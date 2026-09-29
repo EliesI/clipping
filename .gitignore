@@ -1,0 +1,23 @@
+# Médias et données générées
+data/
+output/
+runs/
+experiments/*.mp4
+experiments/*.ass
+experiments/*_tracks.json
+experiments/qa/
+*.mp4
+*.m4a
+*.webm
+
+# Modèles téléchargés
+*.pt
+*.onnx
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets
+.env
