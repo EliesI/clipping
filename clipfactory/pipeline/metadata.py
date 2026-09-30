@@ -51,6 +51,8 @@ def merge_hashtags(required: list[str], generated: list[str]) -> list[str]:
 
 
 def truncate(text: str, limit: int) -> str:
+    if limit <= 0:
+        return ""
     text = text.strip()
     if len(text) <= limit:
         return text
@@ -104,6 +106,8 @@ def write_metadata(s: Session, task: Task, brain: Brain | None = None) -> None:
             meta = getattr(answer, platform, None) if answer else None
             if meta is None:  # repli déterministe si le cerveau a oublié ce clip ou cette plateforme
                 meta = PlatformMetaOut(title=clip.moment.title_idea, description=clip.moment.hook, hashtags=[])
+            if limits[platform].has_title and not (meta.title or "").strip():
+                meta = meta.model_copy(update={"title": clip.moment.title_idea})
             final = finalize(meta, limits[platform], profile.rules)
             row = s.scalar(select(ClipMetadata).where(ClipMetadata.clip_id == clip.id,
                                                       ClipMetadata.platform == platform))

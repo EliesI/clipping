@@ -103,3 +103,27 @@ def test_edited_rows_are_kept_and_payload_limits_clips(session, video, data_dir)
     write_metadata(session, t, brain=brain)
     assert session.query(ClipMetadata).filter_by(clip_id=c1.id, platform="youtube").one().title == "à la main"
     assert session.query(ClipMetadata).filter_by(clip_id=c2.id).count() == 0
+
+
+def test_truncate_zero_limit_returns_empty():
+    assert truncate("abc", 0) == ""
+    assert truncate("abc", -3) == ""
+
+
+def test_finalize_drops_body_when_required_block_fills_limit():
+    limits = PlatformLimits(has_title=False, max_title=None, max_description=20, max_hashtags=5,
+                            hashtags_in_description=True)
+    rules = ProfileRules(required_hashtags=["#partenaire"], required_mentions=["@createur"], caption_suffix="Lien en bio")
+    out = finalize(PlatformMetaOut(description="un long texte généré", hashtags=[]), limits, rules)
+    assert out.description == "@createur\nLien en bio\n#partenaire"
+
+
+def test_null_title_falls_back_to_title_idea(session, video, data_dir):
+    setup_transcript(video)
+    c = add_clip(session, video, 10.0, 40.4, title="Idée de titre")
+    brain = FakeBrain([{"clips": [{"clip_id": c.id, "youtube": plat(title=None)}]}])
+    t = enqueue(session, TaskKind.METADATA, video_id=video.id)
+    session.commit()
+    write_metadata(session, t, brain=brain)
+    yt = session.query(ClipMetadata).filter_by(clip_id=c.id, platform="youtube").one()
+    assert yt.title == "Idée de titre"
