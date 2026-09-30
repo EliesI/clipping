@@ -21,3 +21,6 @@ __pycache__/
 
 # Secrets
 .env
+
+# Vidages de crash
+core.*

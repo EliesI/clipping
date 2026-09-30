@@ -1,0 +1,12 @@
+# Contexte de build : seulement le code, la configuration et les prompts
+.git
+data/
+runs/
+output/
+prototype/
+experiments/
+.superpowers/
+*.mp4
+core.*
+.env
+**/__pycache__
