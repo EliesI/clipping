@@ -24,6 +24,12 @@ def clean_word(text: str, uppercase: bool) -> str:
     return (t.upper() if uppercase else t).strip()
 
 
+def clean_title(text: str, uppercase: bool) -> str:
+    t = text.replace("\\", "").replace("{", "(").replace("}", ")")  # jamais de balise ASS venant du titre
+    t = re.sub(r"\r?\n", r"\\N", t).strip()  # saut de ligne ASS ajouté après retrait des antislashs
+    return t.upper() if uppercase else t
+
+
 def group_words(words: list[Word], per_group: int, max_chars: int) -> list[list[dict]]:
     groups: list[list[dict]] = []
     cur: list[dict] = []
@@ -71,9 +77,8 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
             text = fs + " ".join((hl + x["t"] + "{\\r}" + fs) if j == i else x["t"] for j, x in enumerate(g))
             events.append(f"Dialogue: 1,{ass_time(s - t0)},{ass_time(e - t0)},Sub,,0,0,0,,"
                           f"{{\\pos({out_w // 2},{y})}}{text}")
-    if tpl.title_bar.enabled and title:
-        # jamais de balise ASS venant du titre : { } \ neutralisés dans les deux cas
-        title_text = clean_word(title, True) if tpl.uppercase else clean_word(title, False)
+    title_text = clean_title(title, tpl.uppercase) if title else ""
+    if tpl.title_bar.enabled and title_text:
         events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(dur)},Title,,0,0,0,,{title_text}")
     tb = tpl.title_bar
     return "\n".join([

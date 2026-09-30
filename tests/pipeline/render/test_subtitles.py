@@ -1,7 +1,7 @@
 import re
 
 from clipfactory.config import TemplateConfig, TitleBar
-from clipfactory.pipeline.render.subtitles import ass_color, ass_time, build_ass, clean_word, group_words
+from clipfactory.pipeline.render.subtitles import ass_color, ass_time, build_ass, clean_title, clean_word, group_words
 
 TPL = TemplateConfig()
 
@@ -85,3 +85,23 @@ def test_no_ass_override_injection_from_words_or_title():
             text = line.split(",,", 1)[1]
             assert set(re.findall(r"\{([^}]*)\}", text)) <= generated
             assert "\\N" not in text and "\\p1" not in text
+
+
+def title_lines(title, tpl=TPL):
+    return dialogues(build_ass([w(" a", 0, 1)], 0.0, 1.0, title, tpl, []), "Title")
+
+
+def test_title_keeps_punctuation():
+    assert clean_title('"Sober" but 20 beers.', True) == '"SOBER" BUT 20 BEERS.'
+    assert title_lines('"Sober" but 20 beers.')[0].endswith(',,"SOBER" BUT 20 BEERS.')
+
+
+def test_title_newline_becomes_ass_break_on_one_line():
+    lines = title_lines("a\nb")
+    assert len(lines) == 1 and lines[0].endswith("A\\NB")
+    assert clean_title("a\r\nb", False) == "a\\Nb"
+
+
+def test_title_has_no_override_tag_and_blank_title_emits_nothing():
+    assert "{\\" not in title_lines("{\\p1}x")[0]
+    assert title_lines("   ") == []
