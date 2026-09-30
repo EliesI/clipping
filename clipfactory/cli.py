@@ -16,8 +16,12 @@ def client() -> httpx.Client:
 
 
 def _call(method: str, path: str, **kwargs) -> dict | list:
-    with client() as c:
-        r = c.request(method, path, **kwargs)
+    try:
+        with client() as c:
+            r = c.request(method, path, **kwargs)
+    except httpx.HTTPError as e:
+        typer.echo(f"API injoignable ({get_settings().api_url}) : {e}", err=True)
+        raise typer.Exit(1)
     if r.status_code >= 400:
         typer.echo(f"erreur {r.status_code} : {r.text}", err=True)
         raise typer.Exit(1)
@@ -36,8 +40,13 @@ def add(source: str, profile: str = typer.Option("default", help="profil (compte
             raise typer.Exit(1)
         inbox = get_settings().data_dir / "inbox"
         inbox.mkdir(parents=True, exist_ok=True)
-        if src.resolve().parent != inbox.resolve():
-            shutil.copyfile(src, inbox / src.name)
+        dest = inbox / src.name
+        if dest.exists() and not dest.samefile(src):
+            if dest.stat().st_size != src.stat().st_size or dest.read_bytes() != src.read_bytes():
+                typer.echo(f"{dest} existe déjà avec un contenu différent : renommez le fichier.", err=True)
+                raise typer.Exit(1)
+        elif not dest.exists():
+            shutil.copyfile(src, dest)
         body = {"path": src.name, "profile": profile}
     v = _call("POST", "/videos", json=body)
     typer.echo(f"vidéo {v['id']} {'déjà connue' if v['existing'] else 'ajoutée'} : {v['state']}")
@@ -68,7 +77,7 @@ def status(video_id: int | None = typer.Argument(None)) -> None:
 def list_clips(state: str = typer.Option("to_review")) -> None:
     """Liste les clips dans un état donné."""
     for c in _call("GET", "/clips", params={"state": state}):
-        typer.echo(f"#{c['id']:<5} vidéo {c['video_id']:<5} {c['qa_score']}  {c['title_idea']}")
+        typer.echo(f"#{c['id']:<5} vidéo {c['video_id']:<5} {c['qa_score'] if c['qa_score'] is not None else '-'}  {c['title_idea']}")
 
 
 @app.command()

@@ -64,3 +64,69 @@ def test_status_shows_clips_and_stage_durations(api):
 def test_rerender(api):
     result = runner.invoke(cli.app, ["rerender", "3", "--template", "bold"])
     assert result.exit_code == 0 and api[0] == ("POST", "/clips/3/rerender", {"template": "bold"})
+
+
+def _mock(monkeypatch, handler):
+    monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
+                                                            base_url="http://test"))
+
+
+def test_network_error_is_readable(monkeypatch):
+    def handler(request):
+        raise httpx.ConnectError("refusé")
+
+    _mock(monkeypatch, handler)
+    result = runner.invoke(cli.app, ["status", "7"])
+    assert result.exit_code == 1
+    assert "API injoignable" in result.output and "Traceback" not in result.output
+
+
+def test_add_identical_inbox_file_is_reused(api, data_dir, tmp_path):
+    (data_dir / "inbox").mkdir(parents=True)
+    (data_dir / "inbox" / "talk.mp4").write_bytes(b"x")
+    src = tmp_path / "talk.mp4"
+    src.write_bytes(b"x")
+    result = runner.invoke(cli.app, ["add", str(src)])
+    assert result.exit_code == 0
+    assert api[0][2] == {"path": "talk.mp4", "profile": "default"}
+
+
+def test_add_different_inbox_file_is_refused(api, data_dir, tmp_path):
+    (data_dir / "inbox").mkdir(parents=True)
+    (data_dir / "inbox" / "talk.mp4").write_bytes(b"ancien")
+    src = tmp_path / "talk.mp4"
+    src.write_bytes(b"nouveau")
+    result = runner.invoke(cli.app, ["add", str(src)])
+    assert result.exit_code == 1 and api == []
+    assert (data_dir / "inbox" / "talk.mp4").read_bytes() == b"ancien"
+    assert "renomm" in result.output
+
+
+@pytest.mark.parametrize("code", [404, 409])
+def test_http_errors_exit_1_with_status(monkeypatch, code):
+    _mock(monkeypatch, lambda request: httpx.Response(code, json={"detail": "non"}))
+    result = runner.invoke(cli.app, ["retry", "5"])
+    assert result.exit_code == 1 and str(code) in result.output
+
+
+def test_list_regen_retry_and_status_without_id(monkeypatch):
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, request.url.path, dict(request.url.params)))
+        if request.url.path == "/clips":
+            return httpx.Response(200, json=[{"id": 3, "video_id": 7, "qa_score": None, "title_idea": "Pari"}])
+        if request.url.path == "/videos":
+            return httpx.Response(200, json=[{"id": 7, "state": "done", "title": "Vegas", "url": None}])
+        return httpx.Response(202, json={"id": 9, "state": "pending"})
+
+    _mock(monkeypatch, handler)
+    r = runner.invoke(cli.app, ["list", "--state", "approved"])
+    assert r.exit_code == 0 and "#3" in r.output and "Pari" in r.output and "-" in r.output
+    assert seen[-1] == ("GET", "/clips", {"state": "approved"})
+    r = runner.invoke(cli.app, ["regen-meta", "3"])
+    assert r.exit_code == 0 and "tâche 9" in r.output and seen[-1][1] == "/clips/3/regen-meta"
+    r = runner.invoke(cli.app, ["retry", "5"])
+    assert r.exit_code == 0 and "pending" in r.output and seen[-1][1] == "/tasks/5/retry"
+    r = runner.invoke(cli.app, ["status"])
+    assert r.exit_code == 0 and "Vegas" in r.output and seen[-1][1] == "/videos"
