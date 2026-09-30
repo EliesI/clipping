@@ -21,7 +21,7 @@ class ShotPlan(BaseModel):
     sy: list[list[float]] | None = None
     size: list[float] | None = None
     box: list[float] | None = None     # zone utile d'une capture d'écran (FIT)
-    fallback: bool = False             # aucune piste : cadrage centré par défaut
+    fallback: bool = False             # ancien cadrage centré par défaut (gardé pour les anciens plans)
 
 
 class ClipPlan(BaseModel):
@@ -77,15 +77,14 @@ def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int,
         n = b - a
         people = main_people(track_shot(dets, a, b), n, p)
         if not people:
-            if box := content_box(frames, a, b):
-                out.append(ShotPlan(a=a, b=b, layout=["FIT"] * n, x=[0.5] * n, zoom=[src_h] * n, box=box))
-                continue
+            # Personne à suivre : capture d'écran sombre → zone utile ; sinon l'image entière (FIT sans zone),
+            # plutôt qu'un recadrage centré qui couperait du texte au hasard.
+            out.append(ShotPlan(a=a, b=b, layout=["FIT"] * n, x=[0.5] * n, zoom=[src_h] * n,
+                                box=content_box(frames, a, b)))
+            continue
         zoom = np.full(n, src_h, dtype=int)
         for lo, hi, top in text_runs(ocr_fn, frames, a, b, p):
             zoom[lo - a:hi - a] = int(min(max_zoom_frac, top - 0.05) * src_h) // 2 * 2
-        if not people:
-            out.append(ShotPlan(a=a, b=b, layout=["S0"] * n, x=[0.5] * n, zoom=zoom.tolist(), fallback=True))
-            continue
         people.sort(key=lambda t: t.mean_x())
         xs = [camera_path(t, a, b, fps, 0, p.dead_zone, p.smooth_s) for t in people]
         layout = choose_layout(people, xs, a, b, fps, crop_wn, p) if len(people) == 2 else ["S0"] * n

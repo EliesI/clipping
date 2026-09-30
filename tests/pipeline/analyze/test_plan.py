@@ -78,11 +78,22 @@ def test_build_plan_layouts():
     assert plan.seams() == [(0.0, 1.6)]
 
 
-def test_empty_shot_without_screen_is_center_fallback():
-    plan = plan_for(gray(30), [{"persons": [], "faces": []}] * 30, [(0, 30)])
+def test_empty_shot_without_screen_shows_whole_frame():
+    # personne à suivre, écran plein cadre : image entière (FIT sans zone), pas un recadrage centré au hasard
+    for value in (90, 230):
+        plan = plan_for(gray(30, value=value), [{"persons": [], "faces": []}] * 30, [(0, 30)])
+        shot = plan.shots[0]
+        assert set(shot.layout) == {"FIT"} and shot.box is None and not shot.fallback
+        assert plan.fallback_ratio() == 0.0
+
+
+def test_empty_shot_ignores_burned_text_zoom():
+    def ocr(img):
+        return [([[0, 20], [300, 20], [300, 60], [0, 60]], "texte incrusté", 0.95)]
+
+    plan = plan_for(gray(30), [{"persons": [], "faces": []}] * 30, [(0, 30)], ocr=ocr)
     shot = plan.shots[0]
-    assert shot.fallback and set(shot.layout) == {"S0"} and set(shot.x) == {0.5}
-    assert plan.fallback_ratio() == 1.0
+    assert set(shot.layout) == {"FIT"} and shot.box is None and set(shot.zoom) == {1080}
 
 
 def test_text_zoom_on_single_person_shot():

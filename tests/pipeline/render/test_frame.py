@@ -33,3 +33,15 @@ def test_crop_single_follows_center_and_clamps():
     _, [(x_mid, _, _, _)] = crop_single(frame, 0.5, 1080)
     _, [(x_right, _, _, _)] = crop_single(frame, 1.0, 1080)
     assert (w, h) == (608, 1080) and x_left == 0 and x_right == 1920 - 608 and x_mid == 656
+
+
+def test_fit_without_box_shows_whole_frame():
+    # image entière mise à la largeur 1080, centrée (un peu au-dessus du milieu) sur le fond flou
+    frame = np.full((1080, 1920, 3), 200, np.uint8)
+    frame[:, :40] = frame[:, -40:] = 0  # bords sombres : doivent rester visibles
+    out = compose(frame, ShotPlan(a=0, b=1, layout=["FIT"], x=[0.5], zoom=[1080]), 0, face_frac=0.28)
+    assert out.shape == (1920, 1080, 3)
+    fg_h = int(1080 * 1080 / 1920)
+    top = (1920 - fg_h) // 2 - 80
+    mid = top + fg_h // 2
+    assert out[mid, :5].max() < 30 and out[mid, -5:].max() < 30 and out[mid, 540].min() > 190
