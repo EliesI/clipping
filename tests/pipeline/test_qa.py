@@ -67,14 +67,18 @@ def test_loudness_and_contact_sheet(tmp_path):
     assert img.width == 10 * 216 and img.height >= 384
 
 
-def _prepare_clip(session, video):
-    make_test_video(video_dir(video.id) / "source.mp4", seconds=3, size="640x360")
+# source : son continu sauf les 0,2 premières et dernières secondes (coupes dans un silence)
+QUIET_EDGES = "volume=enable='lt(t,0.2)+gt(t,2.8)':volume=0"
+
+
+def _prepare_clip(session, video, audio_filter=QUIET_EDGES, start=0.0, end=3.0):
+    make_test_video(video_dir(video.id) / "source.mp4", seconds=3, size="640x360", audio_filter=audio_filter)
     video.language, video.fps_str = "fr", "25/1"
     words = [{"w": " salut", "s": 0.2, "e": 0.8, "p": 1}, {"w": " toi", "s": 2.0, "e": 2.6, "p": 1}]
     (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": words}))
     m = Moment(video_id=video.id, start_s=0, end_s=3, score=8, hook="", reason="", title_idea="T", flags=[],
                selected=True, prompt_version="select/v1")
-    clip = Clip(video_id=video.id, moment=m, start_s=0.0, end_s=3.0)
+    clip = Clip(video_id=video.id, moment=m, start_s=start, end_s=end)
     session.add(clip)
     session.flush()
     cdir = clip_dir(video.id, clip.id)
@@ -98,12 +102,56 @@ def test_qa_handler_with_fake_hearing(session, video, data_dir):
     assert (cdir / "qa.png").exists() and clip.qa_score >= 9
 
 
-def test_qa_handler_rejects_cut_end(session, video, data_dir):
+def _run_qa(session, clip):
+    qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: ["salut", "toi"])
+    return clip.qa_report
+
+
+def test_qa_hearing_mismatch_alone_does_not_reject(session, video, data_dir):
+    # retranscription de 3 s sans contexte (« monstre » pour « monstrueux ») : informative seulement
     clip, cdir = _prepare_clip(session, video)
     heard = iter([["salut", "toi"], ["salut", "quoi"]])
     qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: next(heard))
-    assert clip.state == ClipState.AUTO_REJECTED and clip.qa_report["blocking"] == ["cut_end"]
-    assert clip.qa_score < 9 and (cdir / "qa.png").exists()
+    d = clip.qa_report["details"]
+    assert clip.state == ClipState.TO_REVIEW and clip.qa_report["blocking"] == []
+    assert d["words_match_start"] is True and d["words_match_end"] is False and d["heard_end"] == ["salut", "quoi"]
+
+
+def test_qa_cut_end_in_silence_is_ok(session, video, data_dir):
+    clip, _ = _prepare_clip(session, video, audio_filter="volume=enable='lt(t,0.5)+gt(t,2.3)':volume=0",
+                            start=0.4, end=2.6)
+    report = _run_qa(session, clip)
+    d = report["details"]
+    assert report["checks"]["cut_end"] and report["checks"]["cut_start"] and report["blocking"] == []
+    assert d["edge_db_end"] < d["speech_db"] - 18 and d["edge_db_start"] < d["speech_db"] - 18
+
+
+def test_qa_rejects_cut_end_in_continuous_sound(session, video, data_dir):
+    clip, cdir = _prepare_clip(session, video, audio_filter="volume=enable='lt(t,0.5)':volume=0", start=0.4, end=2.5)
+    report = _run_qa(session, clip)
+    assert clip.state == ClipState.AUTO_REJECTED and report["blocking"] == ["cut_end"]
+    assert report["checks"]["cut_start"] and clip.qa_score < 9 and (cdir / "qa.png").exists()
+
+
+def test_qa_rejects_cut_start_in_continuous_sound(session, video, data_dir):
+    # son continu du début à 2,5 s : un début à 1,0 s tombe en plein son, la fin (2,8 s) dans le silence
+    clip, _ = _prepare_clip(session, video, audio_filter="volume=enable='gt(t,2.5)':volume=0", start=1.0, end=2.8)
+    report = _run_qa(session, clip)
+    assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]
+
+
+def test_qa_cut_start_in_silence_is_ok(session, video, data_dir):
+    clip, _ = _prepare_clip(session, video, audio_filter="volume=enable='between(t,0.8,1.2)+gt(t,2.8)':volume=0",
+                            start=1.0, end=2.9)
+    report = _run_qa(session, clip)
+    assert report["checks"]["cut_start"] and report["checks"]["cut_end"] and report["blocking"] == []
+
+
+def test_qa_silent_clip_cuts_are_ok(session, video, data_dir):
+    clip, _ = _prepare_clip(session, video, audio_filter="volume=0")
+    report = _run_qa(session, clip)
+    assert report["checks"]["cut_start"] and report["checks"]["cut_end"]
+    assert report["details"]["speech_db"] < -60
 
 
 def test_evaluate_no_words_blocks_alone():
@@ -117,3 +165,13 @@ def test_qa_handler_rejects_without_words(session, video, data_dir):
     calls = []
     qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: calls.append(1) or [])
     assert clip.state == ClipState.AUTO_REJECTED and clip.qa_report["blocking"] == ["no_words"] and calls == []
+
+
+def test_qa_source_edges_are_not_cuts(session, video, data_dir):
+    # son continu partout : début et fin de la source ne sont pas des coupes (rien avant, rien après)
+    clip, _ = _prepare_clip(session, video, audio_filter=None)
+    report = _run_qa(session, clip)
+    assert report["checks"]["cut_start"] and report["checks"]["cut_end"] and report["blocking"] == []
+    clip.start_s, clip.end_s = 0.5, 2.5  # mêmes coupes à l'intérieur de la source : en plein son
+    report = _run_qa(session, clip)
+    assert report["blocking"] == ["cut_end", "cut_start"]

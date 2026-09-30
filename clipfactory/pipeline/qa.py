@@ -1,4 +1,4 @@
-"""Étape qa : retranscription des bornes, images vides, débordement des sous-titres, volume, format ; planche d'images."""
+"""Étape qa : silence aux coupes (son source), retranscription des bornes (informative), images vides, débordement des sous-titres, volume, format ; planche d'images."""
 import math
 import re
 import struct
@@ -28,6 +28,13 @@ PENALTIES = {"cut_start": 4, "cut_end": 4, "empty_frames": 3, "subtitle_overflow
 BLOCKING = ("no_words", "cut_end", "cut_start", "empty_frames", "format", "subtitle_overflow")
 MAX_EMPTY = 0.2
 EDGE_S = 3.0
+SR = 16000
+WINDOW_S = 0.04        # fenêtre d'énergie de 40 ms, comme refine
+SPEECH_PCTL = 90       # niveau de parole du clip : 90e centile des fenêtres
+# Une coupe est propre si l'énergie à la coupe est au moins 18 dB sous le niveau de parole du clip :
+# pause entre deux mots, souffle ou bruit de fond, mais pas une syllabe tranchée.
+CUT_SILENCE_DB = 18.0
+SILENT_CLIP_DB = -60.0  # clip muet (dBFS) : les coupes sont sans objet
 
 
 def norm(word: str) -> str:
@@ -119,6 +126,31 @@ def evaluate(first_ok: bool, last_ok: bool, fallback_ratio: float, overflows: li
     return score, report
 
 
+def _db(seg: np.ndarray) -> float:
+    return 10 * math.log10(float(np.mean(seg ** 2)) + 1e-12) if len(seg) else -120.0
+
+
+def cut_levels(source: Path, start: float, end: float) -> tuple[float, float, float]:
+    """(énergie à la coupe de début, à la coupe de fin, niveau de parole) en dB, mesurés sur le son source :
+    le rendu a des fondus d'entrée et de sortie qui rendent ses bords silencieux."""
+    half = WINDOW_S / 2
+    t0 = max(0.0, start - half)
+    audio = read_audio(source, t0, end + half, sr=SR)
+
+    def window(t: float) -> np.ndarray:
+        c = int(round((t - t0) * SR))
+        return audio[max(0, c - int(half * SR)):c + int(half * SR)]
+
+    step = int(WINDOW_S * SR)
+    body = audio[int(round((start - t0) * SR)):int(round((end - t0) * SR))]
+    levels = [_db(body[i:i + step]) for i in range(0, max(1, len(body) - step + 1), step)]
+    return _db(window(start)), _db(window(end)), float(np.percentile(levels, SPEECH_PCTL))
+
+
+def cut_ok(edge_db: float, speech_db: float) -> bool:
+    return speech_db < SILENT_CLIP_DB or edge_db <= speech_db - CUT_SILENCE_DB
+
+
 def _whisper_hear(audio: np.ndarray, language: str | None) -> list[str]:
     from clipfactory.pipeline.transcribe import whisper_model
     segments, _ = whisper_model(get_settings().whisper_model).transcribe(audio, language=language,
@@ -138,19 +170,29 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     info = probe(out)
     expected = words_between(load_transcript(video_dir(video.id) / "transcript.json")["words"],
                              clip.start_s, clip.end_s)
-    heard_start, heard_end = [], []
+    heard_start, heard_end, words_match = [], [], {}
     first_ok = last_ok = True  # sans mots attendus, les bornes sont sans objet (no_words bloque)
+    levels = {}
     if expected:
+        source = video_dir(video.id) / "source.mp4"
+        edge_start, edge_end, speech = cut_levels(source, clip.start_s, clip.end_s)
+        # Début ou fin de la source : pas une coupe (rien avant, rien après), même si la source y est coupée en plein son.
+        first_ok = clip.start_s < WINDOW_S or cut_ok(edge_start, speech)
+        last_ok = clip.end_s > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech)
+        levels = {"edge_db_start": round(edge_start, 1), "edge_db_end": round(edge_end, 1),
+                  "speech_db": round(speech, 1)}
+        # Retranscription de 3 s sans contexte : Whisper se trompe souvent (« monstre » pour « monstrueux ») ;
+        # gardée pour information, elle ne décide plus des coupes.
         heard_start = hear(read_audio(out, 0, EDGE_S), video.language)[:3]
         heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), video.language)[-3:]
-        first_ok = boundary_ok(expected[0]["w"], heard_start)
-        last_ok = boundary_ok(expected[-1]["w"], heard_end)
+        words_match = {"words_match_start": boundary_ok(expected[0]["w"], heard_start),
+                       "words_match_end": boundary_ok(expected[-1]["w"], heard_end)}
     plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8"))
     fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == video.fps_str
     score, report = evaluate(first_ok, last_ok, plan.fallback_ratio(),
                              overflowing_groups(expected, TemplateConfig(**tpl_row.config)), loudness(out), fmt_ok,
                              has_words=bool(expected))
-    report["details"]["heard_start"], report["details"]["heard_end"] = heard_start, heard_end
+    report["details"].update(levels, heard_start=heard_start, heard_end=heard_end, **words_match)
     contact_sheet(out, clip_dir(video.id, clip.id) / "qa.png")
     clip.qa_score, clip.qa_report = score, report
     clip.state = ClipState.AUTO_REJECTED if report["blocking"] else ClipState.TO_REVIEW
