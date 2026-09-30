@@ -2,6 +2,9 @@
 
 claim() et heartbeat() valident leur propre transaction ; les autres fonctions laissent l'appelant valider,
 pour que terminer une tâche et créer les suivantes se fasse dans la même transaction.
+claim() doit être appelé sur une session propre : il valide ou annule la session entière.
+Contrôle de propriété : un worker qui a perdu son bail (tentative différente) ne doit plus écrire ;
+heartbeat() et lock_if_owned() comparent le numéro de tentative.
 """
 from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
@@ -13,7 +16,7 @@ from sqlalchemy.orm import Session
 from clipfactory.db.models import Task, TaskKind, TaskState
 
 RETRY_DELAYS_S = (60, 300, 1500)
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 4  # 1 tentative + 3 reprises (1, 5, 25 min)
 
 
 def utcnow() -> datetime:
@@ -33,7 +36,8 @@ def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime |
     now = now or utcnow()
     ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
                  or_(Task.not_before.is_(None), Task.not_before <= now))
-    abandoned = and_(Task.state == TaskState.RUNNING, Task.lease_until < now)  # worker mort : bail expiré
+    abandoned = and_(Task.state == TaskState.RUNNING, Task.lease_until < now,
+                     Task.attempts < MAX_ATTEMPTS)  # worker mort : bail expiré (sinon voir reap_abandoned)
     stmt = (select(Task).where(Task.kind.in_([k.value for k in kinds]), or_(ready, abandoned))
             .order_by(Task.id).limit(1).with_for_update(skip_locked=True))
     task = s.execute(stmt).scalar_one_or_none()
@@ -48,10 +52,35 @@ def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime |
     return task
 
 
-def heartbeat(s: Session, task_id: int, lease_s: int) -> None:
-    s.execute(update(Task).where(Task.id == task_id, Task.state == TaskState.RUNNING)
-              .values(lease_until=utcnow() + timedelta(seconds=lease_s)))
+def heartbeat(s: Session, task_id: int, lease_s: int, attempts: int) -> bool:
+    """Renouvelle le bail ; False si la tâche a été reprise par un autre worker (tentative différente)."""
+    res = s.execute(update(Task).where(Task.id == task_id, Task.state == TaskState.RUNNING,
+                                       Task.attempts == attempts)
+                    .values(lease_until=utcnow() + timedelta(seconds=lease_s)))
     s.commit()
+    return res.rowcount > 0
+
+
+def lock_if_owned(s: Session, task_id: int, attempts: int) -> Task | None:
+    """Verrouille la tâche et la renvoie seulement si ce worker en est toujours propriétaire (pas de commit)."""
+    task = s.execute(select(Task).where(Task.id == task_id).with_for_update()).scalar_one_or_none()
+    if task is None or task.state != TaskState.RUNNING or task.attempts != attempts:
+        return None
+    return task
+
+
+def reap_abandoned(s: Session, now: datetime | None = None) -> list[Task]:
+    """Passe en FAILED les tâches au bail expiré ayant épuisé leurs tentatives (pas de commit)."""
+    now = now or utcnow()
+    stmt = (select(Task).where(Task.state == TaskState.RUNNING, Task.lease_until < now,
+                               Task.attempts >= MAX_ATTEMPTS).order_by(Task.id).with_for_update(skip_locked=True))
+    tasks = list(s.execute(stmt).scalars())
+    for task in tasks:
+        task.state = TaskState.FAILED.value
+        task.finished_at = now
+        task.lease_until = None
+        task.error = f"abandonnée après {task.attempts} tentatives : worker arrêté pendant la tâche"
+    return tasks
 
 
 def complete(s: Session, task: Task, duration_ms: int) -> None:

@@ -2,7 +2,8 @@ import threading
 from datetime import timedelta
 
 from clipfactory.db.models import Task, TaskKind, TaskState
-from clipfactory.queue import MAX_ATTEMPTS, claim, complete, enqueue, fail, heartbeat, utcnow, wait_quota
+from clipfactory.queue import (MAX_ATTEMPTS, RETRY_DELAYS_S, claim, complete, enqueue, fail, heartbeat, lock_if_owned,
+                               reap_abandoned, utcnow, wait_quota)
 
 
 def test_claim_marks_running_and_leases(session, video):
@@ -40,7 +41,7 @@ def test_heartbeat_extends_lease(session, video):
     enqueue(session, TaskKind.INGEST, video_id=video.id)
     session.commit()
     t = claim(session, {TaskKind.INGEST}, lease_s=1)
-    heartbeat(session, t.id, lease_s=600)
+    assert heartbeat(session, t.id, lease_s=600, attempts=t.attempts) is True
     assert claim(session, {TaskKind.INGEST}, 600, now=utcnow() + timedelta(seconds=5)) is None
 
 
@@ -117,3 +118,78 @@ def test_complete(session, video):
     session.commit()
     assert t.state == TaskState.DONE and t.duration_ms == 1234 and t.lease_until is None
     assert session.get(Task, t.id).finished_at is not None
+
+
+def test_retry_delays_are_1_5_25_minutes_then_failed_on_4th(session, video):
+    assert MAX_ATTEMPTS == 4 and RETRY_DELAYS_S == (60, 300, 1500)
+    enqueue(session, TaskKind.INGEST, video_id=video.id)
+    session.commit()
+    now = utcnow()
+    for attempt, delay in enumerate(RETRY_DELAYS_S, start=1):
+        t = claim(session, {TaskKind.INGEST}, 600, now=now)
+        assert t.attempts == attempt
+        assert fail(session, t, "x", permanent=False, now=now) is False
+        session.commit()
+        assert t.state == TaskState.PENDING and t.not_before == now + timedelta(seconds=delay)
+        now = t.not_before
+    t = claim(session, {TaskKind.INGEST}, 600, now=now)
+    assert t.attempts == 4
+    assert fail(session, t, "x", permanent=False, now=now) is True
+    session.commit()
+    assert t.state == TaskState.FAILED
+
+
+def _abandon_at(session, attempts):
+    t = claim(session, {TaskKind.INGEST}, lease_s=1)
+    t.attempts = attempts
+    session.commit()
+    return t
+
+
+def test_abandoned_task_at_max_attempts_is_reaped_not_claimed(session, video):
+    enqueue(session, TaskKind.INGEST, video_id=video.id)
+    session.commit()
+    t = _abandon_at(session, MAX_ATTEMPTS)
+    later = utcnow() + timedelta(seconds=5)
+    assert claim(session, {TaskKind.INGEST}, 600, now=later) is None
+    reaped = reap_abandoned(session, now=later)
+    session.commit()
+    assert [r.id for r in reaped] == [t.id]
+    assert t.state == TaskState.FAILED and t.lease_until is None and t.finished_at == later
+    assert t.error == f"abandonnée après {MAX_ATTEMPTS} tentatives : worker arrêté pendant la tâche"
+    assert reap_abandoned(session, now=later) == []
+
+
+def test_abandoned_task_below_cap_is_reclaimed_and_not_reaped(session, video):
+    enqueue(session, TaskKind.INGEST, video_id=video.id)
+    session.commit()
+    t = _abandon_at(session, MAX_ATTEMPTS - 1)
+    later = utcnow() + timedelta(seconds=5)
+    assert reap_abandoned(session, now=later) == []
+    assert claim(session, {TaskKind.INGEST}, 600, now=later).id == t.id
+
+
+def test_heartbeat_refused_after_lease_was_reclaimed(session, video):
+    enqueue(session, TaskKind.INGEST, video_id=video.id)
+    session.commit()
+    t = claim(session, {TaskKind.INGEST}, lease_s=1)
+    old_attempts = t.attempts
+    again = claim(session, {TaskKind.INGEST}, 1, now=utcnow() + timedelta(seconds=5))
+    assert again.attempts == old_attempts + 1
+    session.refresh(again)
+    lease = again.lease_until
+    assert heartbeat(session, t.id, 600, attempts=old_attempts) is False
+    session.refresh(again)
+    assert again.lease_until == lease
+
+
+def test_lock_if_owned(session, video):
+    enqueue(session, TaskKind.INGEST, video_id=video.id)
+    session.commit()
+    t = claim(session, {TaskKind.INGEST}, lease_s=1)
+    old_attempts = t.attempts
+    claim(session, {TaskKind.INGEST}, 600, now=utcnow() + timedelta(seconds=5))
+    assert lock_if_owned(session, t.id, old_attempts) is None
+    session.rollback()
+    owned = lock_if_owned(session, t.id, old_attempts + 1)
+    assert owned is not None and owned.id == t.id
