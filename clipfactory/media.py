@@ -1,0 +1,62 @@
+"""Accès aux médias via ffmpeg/ffprobe : informations, audio mono, images brutes."""
+import json
+import subprocess
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class VideoInfo:
+    width: int
+    height: int
+    fps: float
+    fps_str: str
+    duration: float
+
+
+def probe(path: Path) -> VideoInfo:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=width,height,r_frame_rate:format=duration", "-of", "json", str(path)],
+                         capture_output=True, text=True, check=True).stdout
+    data = json.loads(out)
+    if not data.get("streams"):
+        raise subprocess.CalledProcessError(1, "ffprobe", output="aucun flux vidéo")
+    stream = data["streams"][0]
+    num, den = map(int, stream["r_frame_rate"].split("/"))
+    return VideoInfo(int(stream["width"]), int(stream["height"]), num / den, stream["r_frame_rate"],
+                     float(data["format"]["duration"]))
+
+
+def _seek(start: float | None, end: float | None) -> list[str]:
+    args = []
+    if start is not None:
+        args += ["-ss", f"{max(start, 0):.3f}"]
+    if end is not None:
+        args += ["-to", f"{end:.3f}"]
+    return args
+
+
+def read_audio(path: Path, start: float | None = None, end: float | None = None, sr: int = 16000) -> np.ndarray:
+    cmd = ["ffmpeg", "-v", "error", *_seek(start, end), "-i", str(path), "-ac", "1", "-ar", str(sr),
+           "-f", "s16le", "-"]
+    pcm = subprocess.run(cmd, capture_output=True, check=True).stdout
+    return np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
+
+
+def iter_frames(path: Path, start: float | None, end: float | None, width: int, height: int) -> Iterator[np.ndarray]:
+    cmd = ["ffmpeg", "-v", "error", *_seek(start, end), "-i", str(path), "-vf", f"scale={width}:{height}",
+           "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    size = width * height * 3
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
+        while len(buf := proc.stdout.read(size)) == size:
+            yield np.frombuffer(buf, np.uint8).reshape(height, width, 3)
+    if proc.returncode not in (0, None, -13):  # -13 : on a fermé le tube avant la fin
+        raise subprocess.CalledProcessError(proc.returncode, cmd)
+
+
+def read_frames(path: Path, start: float | None, end: float | None, width: int, height: int) -> np.ndarray:
+    frames = list(iter_frames(path, start, end, width, height))
+    return np.stack(frames) if frames else np.zeros((0, height, width, 3), np.uint8)
