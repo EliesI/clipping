@@ -1,0 +1,113 @@
+"""Étape qa : retranscription des bornes, images vides, débordement des sous-titres, volume, format ; planche d'images."""
+import math
+import re
+import subprocess
+import unicodedata
+from collections.abc import Callable
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+from PIL import ImageFont
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from clipfactory.config import TemplateConfig
+from clipfactory.db.models import Clip, ClipState, Render, Task, Template
+from clipfactory.errors import PermanentError
+from clipfactory.media import probe, read_audio
+from clipfactory.pipeline.analyze.plan import ClipPlan
+from clipfactory.pipeline.render.subtitles import group_font_size, group_words
+from clipfactory.pipeline.words import load_transcript, words_between
+from clipfactory.settings import get_settings
+from clipfactory.storage import clip_dir, video_dir
+
+Hear = Callable[[np.ndarray, str | None], list[str]]
+PENALTIES = {"cut_start": 4, "cut_end": 4, "empty_frames": 3, "subtitle_overflow": 2, "loudness": 1, "format": 5}
+BLOCKING = ("cut_end", "cut_start", "empty_frames", "format", "subtitle_overflow")
+MAX_EMPTY = 0.2
+EDGE_S = 3.0
+
+
+def norm(word: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", word.lower())
+    return re.sub(r"[^a-z0-9]", "", "".join(c for c in decomposed if not unicodedata.combining(c)))
+
+
+def boundary_ok(expected: str, heard: list[str]) -> bool:
+    return norm(expected) in {norm(h) for h in heard}
+
+
+@lru_cache(maxsize=8)
+def font_file(name: str) -> str:
+    return subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True, check=True).stdout
+
+
+def overflowing_groups(words, tpl: TemplateConfig, out_w: int = 1080) -> list[str]:
+    limit = out_w - 2 * tpl.margin_x
+    out = []
+    for g in group_words(words, tpl.words_per_group, tpl.max_chars):
+        text = " ".join(x["t"] for x in g)
+        font = ImageFont.truetype(font_file(tpl.font), group_font_size(g, tpl))
+        if font.getlength(text) * 1.08 + 2 * tpl.outline > limit:  # 1.08 : mot surligné agrandi
+            out.append(text)
+    return out
+
+
+def loudness(path: Path) -> float:
+    err = subprocess.run(["ffmpeg", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
+                         capture_output=True, text=True).stderr
+    values = re.findall(r"I:\s+(-?[\d.]+) LUFS", err)
+    return float(values[-1]) if values else -70.0
+
+
+def contact_sheet(video_path: Path, dst: Path, every_s: float = 1.5, cols: int = 10) -> None:
+    rows = max(1, math.ceil(probe(video_path).duration / every_s / cols))
+    vf = (f"fps=1/{every_s},scale=216:-1,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
+          f"text='%{{pts\\:hms}}':x=4:y=4:fontsize=14:fontcolor=yellow:box=1:boxcolor=black,tile={cols}x{rows}")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video_path), "-vf", vf, "-frames:v", "1", str(dst)],
+                   check=True)
+
+
+def evaluate(first_ok: bool, last_ok: bool, fallback_ratio: float, overflows: list[str], lufs: float,
+             fmt_ok: bool) -> tuple[float, dict]:
+    checks = {"cut_start": first_ok, "cut_end": last_ok, "empty_frames": fallback_ratio <= MAX_EMPTY,
+              "subtitle_overflow": not overflows, "loudness": -16.0 <= lufs <= -12.0, "format": fmt_ok}
+    score = max(0, 10 - sum(PENALTIES[k] for k, ok in checks.items() if not ok))
+    report = {"checks": checks, "blocking": [k for k in BLOCKING if not checks[k]],
+              "details": {"fallback_ratio": round(fallback_ratio, 3), "overflows": overflows, "lufs": lufs}}
+    return score, report
+
+
+def _whisper_hear(audio: np.ndarray, language: str | None) -> list[str]:
+    from clipfactory.pipeline.transcribe import whisper_model
+    segments, _ = whisper_model(get_settings().whisper_model).transcribe(audio, language=language,
+                                                                        word_timestamps=True)
+    return [w.word for seg in segments for w in seg.words or []]
+
+
+def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
+    hear = hear or _whisper_hear
+    clip = s.get(Clip, task.clip_id)
+    video = clip.video
+    tpl_row = video.profile.template
+    render_row = s.scalar(select(Render).where(Render.clip_id == clip.id, Render.template_id == tpl_row.id))
+    if render_row is None:
+        raise PermanentError("aucun rendu du modèle du profil à contrôler")
+    out = Path(render_row.path)
+    info = probe(out)
+    expected = words_between(load_transcript(video_dir(video.id) / "transcript.json")["words"],
+                             clip.start_s, clip.end_s)
+    heard_start = hear(read_audio(out, 0, EDGE_S), video.language)[:3]
+    heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), video.language)[-3:]
+    first_ok = bool(expected) and boundary_ok(expected[0]["w"], heard_start)
+    last_ok = bool(expected) and boundary_ok(expected[-1]["w"], heard_end)
+    plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8"))
+    fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == video.fps_str
+    score, report = evaluate(first_ok, last_ok, plan.fallback_ratio(),
+                             overflowing_groups(expected, TemplateConfig(**tpl_row.config)), loudness(out), fmt_ok)
+    report["details"]["heard_start"], report["details"]["heard_end"] = heard_start, heard_end
+    contact_sheet(out, clip_dir(video.id, clip.id) / "qa.png")
+    clip.qa_score, clip.qa_report = score, report
+    clip.state = ClipState.AUTO_REJECTED if report["blocking"] else ClipState.TO_REVIEW

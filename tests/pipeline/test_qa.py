@@ -1,0 +1,81 @@
+import json
+
+from PIL import Image
+
+from clipfactory.config import TemplateConfig
+from clipfactory.db.models import Clip, ClipState, Moment, Render, TaskKind, Template
+from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
+from clipfactory.pipeline.qa import boundary_ok, contact_sheet, evaluate, loudness, norm, overflowing_groups, qa
+from clipfactory.queue import enqueue
+from clipfactory.storage import clip_dir, video_dir
+from tests.helpers import make_test_video
+
+
+def test_norm_and_boundary():
+    assert norm(" Monstrueux.") == "monstrueux" and norm("Été!") == "ete"
+    assert boundary_ok(" Claude", ["claude", "est", "un"])
+    assert not boundary_ok(" monstrueux.", ["un", "temps", "monstre"])
+
+
+def test_evaluate_scores_and_blocking():
+    score, report = evaluate(True, True, 0.0, [], -14.0, True)
+    assert score == 10 and report["blocking"] == []
+    score, report = evaluate(True, False, 0.5, ["TROP LONG"], -20.0, True)
+    assert score == 0 and report["blocking"] == ["cut_end", "empty_frames", "subtitle_overflow"]
+    assert report["checks"]["loudness"] is False
+
+
+def test_overflow_detection():
+    tpl = TemplateConfig()
+    ok = [{"w": " salut", "s": 0, "e": 0.5, "p": 1}, {"w": " toi", "s": 0.5, "e": 1, "p": 1}]
+    assert overflowing_groups(ok, tpl) == []
+    huge = TemplateConfig(size=200, max_chars=60)
+    wide = [{"w": " anticonstitutionnellement", "s": 0, "e": 1, "p": 1}]
+    assert overflowing_groups(wide, huge) == ["ANTICONSTITUTIONNELLEMENT"]
+
+
+def test_loudness_and_contact_sheet(tmp_path):
+    v = make_test_video(tmp_path / "v.mp4", seconds=6, size="1080x1920")
+    assert -40 < loudness(v) < 0
+    contact_sheet(v, tmp_path / "qa.png")
+    img = Image.open(tmp_path / "qa.png")
+    assert img.width == 10 * 216 and img.height >= 384
+
+
+def _prepare_clip(session, video):
+    make_test_video(video_dir(video.id) / "source.mp4", seconds=3, size="640x360")
+    video.language, video.fps_str = "fr", "25/1"
+    words = [{"w": " salut", "s": 0.2, "e": 0.8, "p": 1}, {"w": " toi", "s": 2.0, "e": 2.6, "p": 1}]
+    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": words}))
+    m = Moment(video_id=video.id, start_s=0, end_s=3, score=8, hook="", reason="", title_idea="T", flags=[],
+               selected=True, prompt_version="select/v1")
+    clip = Clip(video_id=video.id, moment=m, start_s=0.0, end_s=3.0)
+    session.add(clip)
+    session.flush()
+    cdir = clip_dir(video.id, clip.id)
+    plan = ClipPlan(start=0, end=3, fps=25, fps_str="25/1", src_w=640, src_h=360, frames=75,
+                    shots=[ShotPlan(a=0, b=75, layout=["S0"] * 75, x=[0.5] * 75, zoom=[360] * 75)])
+    (cdir / "renders").mkdir(parents=True)
+    (cdir / "plan.json").write_text(plan.model_dump_json())
+    clip.plan_path = str(cdir / "plan.json")
+    out = make_test_video(cdir / "renders" / "classic.mp4", seconds=3, size="1080x1920")
+    tpl = session.query(Template).filter_by(name="classic").one()
+    session.add(Render(clip_id=clip.id, template_id=tpl.id, path=str(out), duration_s=3.0, size_bytes=1))
+    session.flush()
+    return clip, cdir
+
+
+def test_qa_handler_with_fake_hearing(session, video, data_dir):
+    clip, cdir = _prepare_clip(session, video)
+    heard = iter([["salut", "toi"], ["salut", "toi"]])
+    qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: next(heard))
+    assert clip.state == ClipState.TO_REVIEW and clip.qa_report["blocking"] == []
+    assert (cdir / "qa.png").exists() and clip.qa_score >= 9
+
+
+def test_qa_handler_rejects_cut_end(session, video, data_dir):
+    clip, cdir = _prepare_clip(session, video)
+    heard = iter([["salut", "toi"], ["salut", "quoi"]])
+    qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: next(heard))
+    assert clip.state == ClipState.AUTO_REJECTED and clip.qa_report["blocking"] == ["cut_end"]
+    assert clip.qa_score < 9 and (cdir / "qa.png").exists()
