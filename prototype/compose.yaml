@@ -1,0 +1,20 @@
+services:
+  clip:
+    build: .
+    environment:
+      - YOLO_CONFIG_DIR=/tmp/Ultralytics
+    volumes:
+      - ./src:/app/src
+      - ./data:/app/data
+      - ./output:/app/output
+      - ./experiments:/app/experiments
+      - model-cache:/root/.cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+volumes:
+  model-cache:

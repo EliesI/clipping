@@ -1,0 +1,245 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Sub,Montserrat Black,80,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,7,4,5,60,60,0,1
+Style: Title,Montserrat ExtraBold,50,&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,0,0,0,0,100,100,0,0,3,16,0,8,80,80,70,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 1,0:00:00.09,0:00:00.37,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}HOW{\r} MANY PULL-UPS
+Dialogue: 1,0:00:00.37,0:00:00.49,Sub,,0,0,0,,{\pos(540,960)}HOW {\c&H0000D4FF&\fscx108\fscy108}MANY{\r} PULL-UPS
+Dialogue: 1,0:00:00.49,0:00:00.79,Sub,,0,0,0,,{\pos(540,960)}HOW MANY {\c&H0000D4FF&\fscx108\fscy108}PULL-UPS{\r}
+Dialogue: 1,0:00:00.79,0:00:00.89,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}DO{\r} YOU THINK
+Dialogue: 1,0:00:00.89,0:00:00.95,Sub,,0,0,0,,{\pos(540,960)}DO {\c&H0000D4FF&\fscx108\fscy108}YOU{\r} THINK
+Dialogue: 1,0:00:00.95,0:00:01.01,Sub,,0,0,0,,{\pos(540,960)}DO YOU {\c&H0000D4FF&\fscx108\fscy108}THINK{\r}
+Dialogue: 1,0:00:01.01,0:00:01.13,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}YOU{\r} CAN DO?
+Dialogue: 1,0:00:01.13,0:00:01.17,Sub,,0,0,0,,{\pos(540,960)}YOU {\c&H0000D4FF&\fscx108\fscy108}CAN{\r} DO?
+Dialogue: 1,0:00:01.17,0:00:01.49,Sub,,0,0,0,,{\pos(540,960)}YOU CAN {\c&H0000D4FF&\fscx108\fscy108}DO?{\r}
+Dialogue: 1,0:00:01.49,0:00:01.89,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}TEN{\r}
+Dialogue: 1,0:00:01.89,0:00:02.21,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}THAT'S{\r} GREAT
+Dialogue: 1,0:00:02.21,0:00:02.45,Sub,,0,0,0,,{\pos(540,960)}THAT'S {\c&H0000D4FF&\fscx108\fscy108}GREAT{\r}
+Dialogue: 1,0:00:02.45,0:00:02.59,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I'LL{\r} BET YOU
+Dialogue: 1,0:00:02.59,0:00:02.69,Sub,,0,0,0,,{\pos(540,960)}I'LL {\c&H0000D4FF&\fscx108\fscy108}BET{\r} YOU
+Dialogue: 1,0:00:02.69,0:00:02.83,Sub,,0,0,0,,{\pos(540,960)}I'LL BET {\c&H0000D4FF&\fscx108\fscy108}YOU{\r}
+Dialogue: 1,0:00:02.83,0:00:03.37,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}$5000{\r} I CAN
+Dialogue: 1,0:00:03.37,0:00:03.67,Sub,,0,0,0,,{\pos(540,960)}$5000 {\c&H0000D4FF&\fscx108\fscy108}I{\r} CAN
+Dialogue: 1,0:00:03.67,0:00:03.73,Sub,,0,0,0,,{\pos(540,960)}$5000 I {\c&H0000D4FF&\fscx108\fscy108}CAN{\r}
+Dialogue: 1,0:00:03.73,0:00:03.85,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}DO{\r} MORE
+Dialogue: 1,0:00:03.85,0:00:04.49,Sub,,0,0,0,,{\pos(540,960)}DO {\c&H0000D4FF&\fscx108\fscy108}MORE{\r}
+Dialogue: 1,0:00:05.13,0:00:05.45,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}YOU{\r} WANT TO
+Dialogue: 1,0:00:05.45,0:00:05.63,Sub,,0,0,0,,{\pos(540,960)}YOU {\c&H0000D4FF&\fscx108\fscy108}WANT{\r} TO
+Dialogue: 1,0:00:05.63,0:00:05.73,Sub,,0,0,0,,{\pos(540,960)}YOU WANT {\c&H0000D4FF&\fscx108\fscy108}TO{\r}
+Dialogue: 1,0:00:05.73,0:00:06.03,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}GAMBLE{\r} WHILE
+Dialogue: 1,0:00:06.03,0:00:06.35,Sub,,0,0,0,,{\pos(540,960)}GAMBLE {\c&H0000D4FF&\fscx108\fscy108}WHILE{\r}
+Dialogue: 1,0:00:06.35,0:00:06.65,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}WORKING{\r} OUT?
+Dialogue: 1,0:00:06.65,0:00:07.25,Sub,,0,0,0,,{\pos(540,960)}WORKING {\c&H0000D4FF&\fscx108\fscy108}OUT?{\r}
+Dialogue: 1,0:00:07.25,0:00:07.53,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}NO{\r}
+Dialogue: 1,0:00:07.53,0:00:07.67,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}BECAUSE{\r} THEN
+Dialogue: 1,0:00:07.67,0:00:07.89,Sub,,0,0,0,,{\pos(540,960)}BECAUSE {\c&H0000D4FF&\fscx108\fscy108}THEN{\r}
+Dialogue: 1,0:00:07.89,0:00:08.33,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}BRO{\r}
+Dialogue: 1,0:00:08.33,0:00:08.71,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}OKAY{\r}
+Dialogue: 1,0:00:08.71,0:00:09.01,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}LISTEN{\r}
+Dialogue: 1,0:00:09.01,0:00:09.35,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}LISTEN{\r}
+Dialogue: 1,0:00:09.35,0:00:09.67,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}YOU{\r} SAY YOU
+Dialogue: 1,0:00:09.67,0:00:09.95,Sub,,0,0,0,,{\pos(540,1380)}YOU {\c&H0000D4FF&\fscx108\fscy108}SAY{\r} YOU
+Dialogue: 1,0:00:09.95,0:00:10.09,Sub,,0,0,0,,{\pos(540,1380)}YOU SAY {\c&H0000D4FF&\fscx108\fscy108}YOU{\r}
+Dialogue: 1,0:00:10.09,0:00:10.19,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}CAN{\r} DO EIGHT
+Dialogue: 1,0:00:10.19,0:00:10.35,Sub,,0,0,0,,{\pos(540,1380)}CAN {\c&H0000D4FF&\fscx108\fscy108}DO{\r} EIGHT
+Dialogue: 1,0:00:10.35,0:00:10.79,Sub,,0,0,0,,{\pos(540,1380)}CAN DO {\c&H0000D4FF&\fscx108\fscy108}EIGHT{\r}
+Dialogue: 1,0:00:10.79,0:00:11.11,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} BET YOU
+Dialogue: 1,0:00:11.11,0:00:11.23,Sub,,0,0,0,,{\pos(540,1380)}I {\c&H0000D4FF&\fscx108\fscy108}BET{\r} YOU
+Dialogue: 1,0:00:11.23,0:00:11.31,Sub,,0,0,0,,{\pos(540,1380)}I BET {\c&H0000D4FF&\fscx108\fscy108}YOU{\r}
+Dialogue: 1,0:00:11.31,0:00:11.39,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}CAN{\r} DO 16
+Dialogue: 1,0:00:11.39,0:00:11.49,Sub,,0,0,0,,{\pos(540,1380)}CAN {\c&H0000D4FF&\fscx108\fscy108}DO{\r} 16
+Dialogue: 1,0:00:11.49,0:00:11.83,Sub,,0,0,0,,{\pos(540,1380)}CAN DO {\c&H0000D4FF&\fscx108\fscy108}16{\r}
+Dialogue: 1,0:00:11.83,0:00:12.17,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}IF{\r} YOU GOT
+Dialogue: 1,0:00:12.17,0:00:12.29,Sub,,0,0,0,,{\pos(540,1380)}IF {\c&H0000D4FF&\fscx108\fscy108}YOU{\r} GOT
+Dialogue: 1,0:00:12.29,0:00:12.39,Sub,,0,0,0,,{\pos(540,1380)}IF YOU {\c&H0000D4FF&\fscx108\fscy108}GOT{\r}
+Dialogue: 1,0:00:12.39,0:00:12.61,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}FIVE{\r} RACKS ON
+Dialogue: 1,0:00:12.61,0:00:12.81,Sub,,0,0,0,,{\pos(540,1380)}FIVE {\c&H0000D4FF&\fscx108\fscy108}RACKS{\r} ON
+Dialogue: 1,0:00:12.81,0:00:12.99,Sub,,0,0,0,,{\pos(540,1380)}FIVE RACKS {\c&H0000D4FF&\fscx108\fscy108}ON{\r}
+Dialogue: 1,0:00:12.99,0:00:13.11,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}THE{\r} LINE
+Dialogue: 1,0:00:13.11,0:00:13.47,Sub,,0,0,0,,{\pos(540,1380)}THE {\c&H0000D4FF&\fscx108\fscy108}LINE{\r}
+Dialogue: 1,0:00:13.47,0:00:13.65,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} CAN'T
+Dialogue: 1,0:00:13.65,0:00:14.09,Sub,,0,0,0,,{\pos(540,960)}I {\c&H0000D4FF&\fscx108\fscy108}CAN'T{\r}
+Dialogue: 1,0:00:14.09,0:00:14.27,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}COME{\r} ON
+Dialogue: 1,0:00:14.27,0:00:14.33,Sub,,0,0,0,,{\pos(540,960)}COME {\c&H0000D4FF&\fscx108\fscy108}ON{\r}
+Dialogue: 1,0:00:14.33,0:00:14.41,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}SHAKE{\r} MY HAND
+Dialogue: 1,0:00:14.41,0:00:14.57,Sub,,0,0,0,,{\pos(540,960)}SHAKE {\c&H0000D4FF&\fscx108\fscy108}MY{\r} HAND
+Dialogue: 1,0:00:14.57,0:00:15.07,Sub,,0,0,0,,{\pos(540,960)}SHAKE MY {\c&H0000D4FF&\fscx108\fscy108}HAND{\r}
+Dialogue: 1,0:00:15.07,0:00:15.27,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}OH{\r}
+Dialogue: 1,0:00:15.27,0:00:15.53,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}ARE{\r} YOU SERIOUS?
+Dialogue: 1,0:00:15.53,0:00:15.63,Sub,,0,0,0,,{\pos(540,960)}ARE {\c&H0000D4FF&\fscx108\fscy108}YOU{\r} SERIOUS?
+Dialogue: 1,0:00:15.63,0:00:16.17,Sub,,0,0,0,,{\pos(540,960)}ARE YOU {\c&H0000D4FF&\fscx108\fscy108}SERIOUS?{\r}
+Dialogue: 1,0:00:16.17,0:00:16.41,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}WAIT{\r}
+Dialogue: 1,0:00:16.41,0:00:16.55,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}NO{\r}
+Dialogue: 1,0:00:16.55,0:00:16.63,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} KNOW YOU
+Dialogue: 1,0:00:16.63,0:00:16.85,Sub,,0,0,0,,{\pos(540,960)}I {\c&H0000D4FF&\fscx108\fscy108}KNOW{\r} YOU
+Dialogue: 1,0:00:16.85,0:00:16.99,Sub,,0,0,0,,{\pos(540,960)}I KNOW {\c&H0000D4FF&\fscx108\fscy108}YOU{\r}
+Dialogue: 1,0:00:16.99,0:00:17.09,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}CAN{\r} DO MORE
+Dialogue: 1,0:00:17.09,0:00:17.25,Sub,,0,0,0,,{\pos(540,960)}CAN {\c&H0000D4FF&\fscx108\fscy108}DO{\r} MORE
+Dialogue: 1,0:00:17.25,0:00:17.45,Sub,,0,0,0,,{\pos(540,960)}CAN DO {\c&H0000D4FF&\fscx108\fscy108}MORE{\r}
+Dialogue: 1,0:00:17.45,0:00:17.61,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}THAN{\r} THIS
+Dialogue: 1,0:00:17.61,0:00:17.91,Sub,,0,0,0,,{\pos(540,960)}THAN {\c&H0000D4FF&\fscx108\fscy108}THIS{\r}
+Dialogue: 1,0:00:17.91,0:00:18.09,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}THAT'S{\r} BECAUSE I
+Dialogue: 1,0:00:18.09,0:00:18.19,Sub,,0,0,0,,{\pos(540,960)}THAT'S {\c&H0000D4FF&\fscx108\fscy108}BECAUSE{\r} I
+Dialogue: 1,0:00:18.19,0:00:18.35,Sub,,0,0,0,,{\pos(540,960)}THAT'S BECAUSE {\c&H0000D4FF&\fscx108\fscy108}I{\r}
+Dialogue: 1,0:00:18.35,0:00:18.45,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}BE{\r} GAMBLING ON
+Dialogue: 1,0:00:18.45,0:00:18.75,Sub,,0,0,0,,{\pos(540,960)}BE {\c&H0000D4FF&\fscx108\fscy108}GAMBLING{\r} ON
+Dialogue: 1,0:00:18.75,0:00:19.01,Sub,,0,0,0,,{\pos(540,960)}BE GAMBLING {\c&H0000D4FF&\fscx108\fscy108}ON{\r}
+Dialogue: 1,0:00:19.01,0:00:19.21,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}IT{\r}
+Dialogue: 1,0:00:19.21,0:00:19.25,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}AND{\r} I GO
+Dialogue: 1,0:00:19.25,0:00:19.35,Sub,,0,0,0,,{\pos(540,960)}AND {\c&H0000D4FF&\fscx108\fscy108}I{\r} GO
+Dialogue: 1,0:00:19.35,0:00:19.49,Sub,,0,0,0,,{\pos(540,960)}AND I {\c&H0000D4FF&\fscx108\fscy108}GO{\r}
+Dialogue: 1,0:00:19.49,0:00:19.79,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}CRAZY{\r} BECAUSE I'M
+Dialogue: 1,0:00:19.79,0:00:19.99,Sub,,0,0,0,,{\pos(540,960)}CRAZY {\c&H0000D4FF&\fscx108\fscy108}BECAUSE{\r} I'M
+Dialogue: 1,0:00:19.99,0:00:20.15,Sub,,0,0,0,,{\pos(540,960)}CRAZY BECAUSE {\c&H0000D4FF&\fscx108\fscy108}I'M{\r}
+Dialogue: 1,0:00:20.15,0:00:20.51,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}GAMBLING{\r}
+Dialogue: 1,0:00:20.51,0:00:20.63,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}LIKE{\r}
+Dialogue: 1,0:00:20.63,0:00:20.99,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}OKAY{\r}
+Dialogue: 1,0:00:20.99,0:00:21.17,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}TRUST{\r} ME
+Dialogue: 1,0:00:21.17,0:00:21.53,Sub,,0,0,0,,{\pos(540,1380)}TRUST {\c&H0000D4FF&\fscx108\fscy108}ME{\r}
+Dialogue: 1,0:00:21.53,0:00:21.69,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}THAT{\r} MEANS I
+Dialogue: 1,0:00:21.69,0:00:21.87,Sub,,0,0,0,,{\pos(540,960)}THAT {\c&H0000D4FF&\fscx108\fscy108}MEANS{\r} I
+Dialogue: 1,0:00:21.87,0:00:21.99,Sub,,0,0,0,,{\pos(540,960)}THAT MEANS {\c&H0000D4FF&\fscx108\fscy108}I{\r}
+Dialogue: 1,0:00:21.99,0:00:22.31,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}CAN'T{\r} DO EIGHT
+Dialogue: 1,0:00:22.31,0:00:22.41,Sub,,0,0,0,,{\pos(540,960)}CAN'T {\c&H0000D4FF&\fscx108\fscy108}DO{\r} EIGHT
+Dialogue: 1,0:00:22.41,0:00:22.57,Sub,,0,0,0,,{\pos(540,960)}CAN'T DO {\c&H0000D4FF&\fscx108\fscy108}EIGHT{\r}
+Dialogue: 1,0:00:22.57,0:00:23.15,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}PULL-UPS{\r}
+Dialogue: 1,0:00:23.15,0:00:23.31,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}WELL{\r}
+Dialogue: 1,0:00:23.31,0:00:23.47,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}NO{\r}
+Dialogue: 1,0:00:23.47,0:00:23.53,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} KNOW YOU
+Dialogue: 1,0:00:23.53,0:00:23.69,Sub,,0,0,0,,{\pos(540,960)}I {\c&H0000D4FF&\fscx108\fscy108}KNOW{\r} YOU
+Dialogue: 1,0:00:23.69,0:00:23.85,Sub,,0,0,0,,{\pos(540,960)}I KNOW {\c&H0000D4FF&\fscx108\fscy108}YOU{\r}
+Dialogue: 1,0:00:23.85,0:00:24.15,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}CAN{\r}
+Dialogue: 1,0:00:24.15,0:00:24.47,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}YOU{\r} JUST SAID
+Dialogue: 1,0:00:24.47,0:00:24.63,Sub,,0,0,0,,{\pos(540,960)}YOU {\c&H0000D4FF&\fscx108\fscy108}JUST{\r} SAID
+Dialogue: 1,0:00:24.63,0:00:24.77,Sub,,0,0,0,,{\pos(540,960)}YOU JUST {\c&H0000D4FF&\fscx108\fscy108}SAID{\r}
+Dialogue: 1,0:00:24.77,0:00:24.89,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} COULD MAYBE
+Dialogue: 1,0:00:24.89,0:00:25.01,Sub,,0,0,0,,{\pos(540,960)}I {\c&H0000D4FF&\fscx108\fscy108}COULD{\r} MAYBE
+Dialogue: 1,0:00:25.01,0:00:25.23,Sub,,0,0,0,,{\pos(540,960)}I COULD {\c&H0000D4FF&\fscx108\fscy108}MAYBE{\r}
+Dialogue: 1,0:00:25.23,0:00:25.43,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}DO{\r} TEN
+Dialogue: 1,0:00:25.43,0:00:26.07,Sub,,0,0,0,,{\pos(540,960)}DO {\c&H0000D4FF&\fscx108\fscy108}TEN{\r}
+Dialogue: 1,0:00:26.07,0:00:26.63,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}MAYBE{\r}
+Dialogue: 1,0:00:26.63,0:00:26.95,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}TEN'S{\r} A LOT
+Dialogue: 1,0:00:26.95,0:00:27.01,Sub,,0,0,0,,{\pos(540,960)}TEN'S {\c&H0000D4FF&\fscx108\fscy108}A{\r} LOT
+Dialogue: 1,0:00:27.01,0:00:27.27,Sub,,0,0,0,,{\pos(540,960)}TEN'S A {\c&H0000D4FF&\fscx108\fscy108}LOT{\r}
+Dialogue: 1,0:00:27.27,0:00:27.45,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} THINK
+Dialogue: 1,0:00:27.45,0:00:27.69,Sub,,0,0,0,,{\pos(540,960)}I {\c&H0000D4FF&\fscx108\fscy108}THINK{\r}
+Dialogue: 1,0:00:27.69,0:00:27.87,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} HONESTLY THINK
+Dialogue: 1,0:00:27.87,0:00:28.23,Sub,,0,0,0,,{\pos(540,960)}I {\c&H0000D4FF&\fscx108\fscy108}HONESTLY{\r} THINK
+Dialogue: 1,0:00:28.23,0:00:28.45,Sub,,0,0,0,,{\pos(540,960)}I HONESTLY {\c&H0000D4FF&\fscx108\fscy108}THINK{\r}
+Dialogue: 1,0:00:28.45,0:00:28.69,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} COULD DO
+Dialogue: 1,0:00:28.69,0:00:28.87,Sub,,0,0,0,,{\pos(540,960)}I {\c&H0000D4FF&\fscx108\fscy108}COULD{\r} DO
+Dialogue: 1,0:00:28.87,0:00:29.03,Sub,,0,0,0,,{\pos(540,960)}I COULD {\c&H0000D4FF&\fscx108\fscy108}DO{\r}
+Dialogue: 1,0:00:29.03,0:00:29.35,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}SIX{\r}
+Dialogue: 1,0:00:29.35,0:00:29.61,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}YOU{\r} CAN DO
+Dialogue: 1,0:00:29.61,0:00:29.75,Sub,,0,0,0,,{\pos(540,960)}YOU {\c&H0000D4FF&\fscx108\fscy108}CAN{\r} DO
+Dialogue: 1,0:00:29.75,0:00:29.87,Sub,,0,0,0,,{\pos(540,960)}YOU CAN {\c&H0000D4FF&\fscx108\fscy108}DO{\r}
+Dialogue: 1,0:00:29.87,0:00:30.13,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}12{\r} OR 15
+Dialogue: 1,0:00:30.13,0:00:30.65,Sub,,0,0,0,,{\pos(540,960)}12 {\c&H0000D4FF&\fscx108\fscy108}OR{\r} 15
+Dialogue: 1,0:00:30.65,0:00:31.03,Sub,,0,0,0,,{\pos(540,960)}12 OR {\c&H0000D4FF&\fscx108\fscy108}15{\r}
+Dialogue: 1,0:00:31.03,0:00:31.35,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I'M{\r} SO CURIOUS
+Dialogue: 1,0:00:31.35,0:00:31.45,Sub,,0,0,0,,{\pos(540,960)}I'M {\c&H0000D4FF&\fscx108\fscy108}SO{\r} CURIOUS
+Dialogue: 1,0:00:31.45,0:00:31.69,Sub,,0,0,0,,{\pos(540,960)}I'M SO {\c&H0000D4FF&\fscx108\fscy108}CURIOUS{\r}
+Dialogue: 1,0:00:31.69,0:00:31.91,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}YOU{\r} KNOW
+Dialogue: 1,0:00:31.91,0:00:31.91,Sub,,0,0,0,,{\pos(540,960)}YOU {\c&H0000D4FF&\fscx108\fscy108}KNOW{\r}
+Dialogue: 1,0:00:31.91,0:00:32.15,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}YOU{\r} JUST DON'T
+Dialogue: 1,0:00:32.15,0:00:32.33,Sub,,0,0,0,,{\pos(540,960)}YOU {\c&H0000D4FF&\fscx108\fscy108}JUST{\r} DON'T
+Dialogue: 1,0:00:32.33,0:00:32.51,Sub,,0,0,0,,{\pos(540,960)}YOU JUST {\c&H0000D4FF&\fscx108\fscy108}DON'T{\r}
+Dialogue: 1,0:00:32.51,0:00:32.73,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}BELIEVE{\r} IN
+Dialogue: 1,0:00:32.73,0:00:33.03,Sub,,0,0,0,,{\pos(540,960)}BELIEVE {\c&H0000D4FF&\fscx108\fscy108}IN{\r}
+Dialogue: 1,0:00:33.03,0:00:33.47,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}YOURSELF{\r}
+Dialogue: 1,0:00:33.47,0:00:33.79,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}GET{\r} UP THERE
+Dialogue: 1,0:00:33.79,0:00:33.97,Sub,,0,0,0,,{\pos(540,960)}GET {\c&H0000D4FF&\fscx108\fscy108}UP{\r} THERE
+Dialogue: 1,0:00:33.97,0:00:34.31,Sub,,0,0,0,,{\pos(540,960)}GET UP {\c&H0000D4FF&\fscx108\fscy108}THERE{\r}
+Dialogue: 1,0:00:34.31,0:00:34.67,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} DON'T DO
+Dialogue: 1,0:00:34.67,0:00:35.19,Sub,,0,0,0,,{\pos(540,1380)}I {\c&H0000D4FF&\fscx108\fscy108}DON'T{\r} DO
+Dialogue: 1,0:00:35.19,0:00:35.39,Sub,,0,0,0,,{\pos(540,1380)}I DON'T {\c&H0000D4FF&\fscx108\fscy108}DO{\r}
+Dialogue: 1,0:00:35.39,0:00:35.57,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}THIS{\r} FOR FREE
+Dialogue: 1,0:00:35.57,0:00:35.71,Sub,,0,0,0,,{\pos(540,1380)}THIS {\c&H0000D4FF&\fscx108\fscy108}FOR{\r} FREE
+Dialogue: 1,0:00:35.71,0:00:36.17,Sub,,0,0,0,,{\pos(540,1380)}THIS FOR {\c&H0000D4FF&\fscx108\fscy108}FREE{\r}
+Dialogue: 1,0:00:36.17,0:00:37.03,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}5K{\r}
+Dialogue: 1,0:00:38.60,0:00:38.96,Sub,,0,0,0,,{\pos(540,960)}{\fs75}{\c&H0000D4FF&\fscx108\fscy108}WHERE'S{\r}{\fs75} THE MONEY?
+Dialogue: 1,0:00:38.96,0:00:39.00,Sub,,0,0,0,,{\pos(540,960)}{\fs75}WHERE'S {\c&H0000D4FF&\fscx108\fscy108}THE{\r}{\fs75} MONEY?
+Dialogue: 1,0:00:39.00,0:00:39.52,Sub,,0,0,0,,{\pos(540,960)}{\fs75}WHERE'S THE {\c&H0000D4FF&\fscx108\fscy108}MONEY?{\r}{\fs75}
+Dialogue: 1,0:00:39.52,0:00:39.88,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}YOU{\r} KNOW WHAT?
+Dialogue: 1,0:00:39.88,0:00:39.90,Sub,,0,0,0,,{\pos(540,960)}YOU {\c&H0000D4FF&\fscx108\fscy108}KNOW{\r} WHAT?
+Dialogue: 1,0:00:39.90,0:00:40.04,Sub,,0,0,0,,{\pos(540,960)}YOU KNOW {\c&H0000D4FF&\fscx108\fscy108}WHAT?{\r}
+Dialogue: 1,0:00:40.04,0:00:40.06,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}I{\r} GOT MONEY
+Dialogue: 1,0:00:40.06,0:00:40.14,Sub,,0,0,0,,{\pos(540,960)}I {\c&H0000D4FF&\fscx108\fscy108}GOT{\r} MONEY
+Dialogue: 1,0:00:40.14,0:00:40.82,Sub,,0,0,0,,{\pos(540,960)}I GOT {\c&H0000D4FF&\fscx108\fscy108}MONEY{\r}
+Dialogue: 1,0:00:41.86,0:00:42.22,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}ALL{\r} RIGHT
+Dialogue: 1,0:00:42.22,0:00:42.44,Sub,,0,0,0,,{\pos(540,960)}ALL {\c&H0000D4FF&\fscx108\fscy108}RIGHT{\r}
+Dialogue: 1,0:00:42.44,0:00:42.64,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}PUT{\r} THAT AWAY
+Dialogue: 1,0:00:42.64,0:00:42.78,Sub,,0,0,0,,{\pos(540,960)}PUT {\c&H0000D4FF&\fscx108\fscy108}THAT{\r} AWAY
+Dialogue: 1,0:00:42.78,0:00:43.24,Sub,,0,0,0,,{\pos(540,960)}PUT THAT {\c&H0000D4FF&\fscx108\fscy108}AWAY{\r}
+Dialogue: 1,0:00:43.24,0:00:43.60,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}PUT{\r} THAT AWAY
+Dialogue: 1,0:00:43.60,0:00:43.68,Sub,,0,0,0,,{\pos(540,960)}PUT {\c&H0000D4FF&\fscx108\fscy108}THAT{\r} AWAY
+Dialogue: 1,0:00:43.68,0:00:44.26,Sub,,0,0,0,,{\pos(540,960)}PUT THAT {\c&H0000D4FF&\fscx108\fscy108}AWAY{\r}
+Dialogue: 1,0:00:44.26,0:00:44.62,Sub,,0,0,0,,{\pos(540,960)}{\c&H0000D4FF&\fscx108\fscy108}PUT{\r} YOUR MONEY
+Dialogue: 1,0:00:44.62,0:00:44.86,Sub,,0,0,0,,{\pos(540,960)}PUT {\c&H0000D4FF&\fscx108\fscy108}YOUR{\r} MONEY
+Dialogue: 1,0:00:44.86,0:00:45.06,Sub,,0,0,0,,{\pos(540,960)}PUT YOUR {\c&H0000D4FF&\fscx108\fscy108}MONEY{\r}
+Dialogue: 1,0:00:45.06,0:00:45.26,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}AWAY{\r}
+Dialogue: 1,0:00:45.26,0:00:45.44,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}WE'RE{\r} IN THE
+Dialogue: 1,0:00:45.44,0:00:45.44,Sub,,0,0,0,,{\pos(540,1380)}WE'RE {\c&H0000D4FF&\fscx108\fscy108}IN{\r} THE
+Dialogue: 1,0:00:45.44,0:00:45.58,Sub,,0,0,0,,{\pos(540,1380)}WE'RE IN {\c&H0000D4FF&\fscx108\fscy108}THE{\r}
+Dialogue: 1,0:00:45.58,0:00:45.96,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}GYM{\r}
+Dialogue: 1,0:00:45.96,0:00:46.32,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}ALL{\r} RIGHT
+Dialogue: 1,0:00:46.32,0:00:46.50,Sub,,0,0,0,,{\pos(540,1380)}ALL {\c&H0000D4FF&\fscx108\fscy108}RIGHT{\r}
+Dialogue: 1,0:00:46.50,0:00:46.66,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}I'M{\r} SCARED TO
+Dialogue: 1,0:00:46.66,0:00:46.80,Sub,,0,0,0,,{\pos(540,1380)}I'M {\c&H0000D4FF&\fscx108\fscy108}SCARED{\r} TO
+Dialogue: 1,0:00:46.80,0:00:46.90,Sub,,0,0,0,,{\pos(540,1380)}I'M SCARED {\c&H0000D4FF&\fscx108\fscy108}TO{\r}
+Dialogue: 1,0:00:46.90,0:00:46.98,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}GET{\r} IN THE
+Dialogue: 1,0:00:46.98,0:00:47.06,Sub,,0,0,0,,{\pos(540,1380)}GET {\c&H0000D4FF&\fscx108\fscy108}IN{\r} THE
+Dialogue: 1,0:00:47.06,0:00:47.16,Sub,,0,0,0,,{\pos(540,1380)}GET IN {\c&H0000D4FF&\fscx108\fscy108}THE{\r}
+Dialogue: 1,0:00:47.16,0:00:47.32,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}WALL{\r}
+Dialogue: 1,0:00:47.32,0:00:47.54,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}FIVE{\r} RACKS
+Dialogue: 1,0:00:47.54,0:00:47.86,Sub,,0,0,0,,{\pos(540,1380)}FIVE {\c&H0000D4FF&\fscx108\fscy108}RACKS{\r}
+Dialogue: 1,0:00:47.86,0:00:48.62,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}SARA{\r}
+Dialogue: 1,0:00:48.84,0:00:49.20,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}PUT{\r} YOUR FIVE
+Dialogue: 1,0:00:49.20,0:00:49.40,Sub,,0,0,0,,{\pos(540,1380)}PUT {\c&H0000D4FF&\fscx108\fscy108}YOUR{\r} FIVE
+Dialogue: 1,0:00:49.40,0:00:49.64,Sub,,0,0,0,,{\pos(540,1380)}PUT YOUR {\c&H0000D4FF&\fscx108\fscy108}FIVE{\r}
+Dialogue: 1,0:00:49.64,0:00:49.96,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}UP{\r}
+Dialogue: 1,0:00:49.96,0:00:50.10,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}WHAT{\r} DO YOU
+Dialogue: 1,0:00:50.10,0:00:50.20,Sub,,0,0,0,,{\pos(540,1380)}WHAT {\c&H0000D4FF&\fscx108\fscy108}DO{\r} YOU
+Dialogue: 1,0:00:50.20,0:00:50.26,Sub,,0,0,0,,{\pos(540,1380)}WHAT DO {\c&H0000D4FF&\fscx108\fscy108}YOU{\r}
+Dialogue: 1,0:00:50.26,0:00:50.34,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}THINK{\r} BEN WILL
+Dialogue: 1,0:00:50.34,0:00:50.56,Sub,,0,0,0,,{\pos(540,1380)}THINK {\c&H0000D4FF&\fscx108\fscy108}BEN{\r} WILL
+Dialogue: 1,0:00:50.56,0:00:50.64,Sub,,0,0,0,,{\pos(540,1380)}THINK BEN {\c&H0000D4FF&\fscx108\fscy108}WILL{\r}
+Dialogue: 1,0:00:50.64,0:00:51.06,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}DO?{\r}
+Dialogue: 1,0:00:51.06,0:00:51.38,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}THREE{\r}
+Dialogue: 1,0:00:51.38,0:00:51.62,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}TWO{\r}
+Dialogue: 1,0:00:51.62,0:00:52.26,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}ONE{\r}
+Dialogue: 1,0:00:55.53,0:00:55.89,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}ONE{\r}
+Dialogue: 1,0:00:55.89,0:00:56.41,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}TWO{\r}
+Dialogue: 1,0:00:56.41,0:00:57.31,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}THREE{\r}
+Dialogue: 1,0:00:57.31,0:00:58.05,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}FOUR{\r}
+Dialogue: 1,0:00:58.05,0:00:58.63,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}FIVE{\r}
+Dialogue: 1,0:00:58.63,0:00:59.41,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}SIX{\r}
+Dialogue: 1,0:00:59.41,0:00:59.89,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}UH-OH{\r}
+Dialogue: 1,0:00:59.89,0:01:00.13,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}SHE'S{\r} GASSING
+Dialogue: 1,0:01:00.13,0:01:01.01,Sub,,0,0,0,,{\pos(540,1380)}SHE'S {\c&H0000D4FF&\fscx108\fscy108}GASSING{\r}
+Dialogue: 1,0:01:01.83,0:01:02.64,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}SEVEN{\r}
+Dialogue: 1,0:01:02.64,0:01:03.50,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}EIGHT{\r}
+Dialogue: 1,0:01:06.53,0:01:06.87,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}OH{\r}
+Dialogue: 1,0:01:06.87,0:01:07.57,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}SHIT{\r}
+Dialogue: 1,0:01:10.17,0:01:10.53,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}ONE{\r}
+Dialogue: 1,0:01:10.53,0:01:11.24,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}TWO{\r}
+Dialogue: 1,0:01:11.24,0:01:11.24,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}THREE{\r}
+Dialogue: 1,0:01:11.24,0:01:11.24,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}FOUR{\r}
+Dialogue: 1,0:01:11.24,0:01:11.24,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}FIVE{\r}
+Dialogue: 1,0:01:11.24,0:01:11.60,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}SIX{\r}
+Dialogue: 1,0:01:11.60,0:01:11.96,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}THAT'S{\r} YOUR BEST
+Dialogue: 1,0:01:11.96,0:01:12.10,Sub,,0,0,0,,{\pos(540,1380)}THAT'S {\c&H0000D4FF&\fscx108\fscy108}YOUR{\r} BEST
+Dialogue: 1,0:01:12.10,0:01:12.48,Sub,,0,0,0,,{\pos(540,1380)}THAT'S YOUR {\c&H0000D4FF&\fscx108\fscy108}BEST{\r}
+Dialogue: 1,0:01:12.48,0:01:12.78,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}EFFORT{\r} FOR $5000?
+Dialogue: 1,0:01:12.78,0:01:12.96,Sub,,0,0,0,,{\pos(540,1380)}EFFORT {\c&H0000D4FF&\fscx108\fscy108}FOR{\r} $5000?
+Dialogue: 1,0:01:12.96,0:01:14.34,Sub,,0,0,0,,{\pos(540,1380)}EFFORT FOR {\c&H0000D4FF&\fscx108\fscy108}$5000?{\r}
+Dialogue: 1,0:01:14.42,0:01:14.98,Sub,,0,0,0,,{\pos(540,1380)}{\c&H0000D4FF&\fscx108\fscy108}I'LL{\r}
+Dialogue: 2,0:00:00.00,0:01:14.74,Title,,0,0,0,,$5,000 PULL-UP BET
