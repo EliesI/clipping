@@ -37,3 +37,41 @@ def test_short_last_shot_is_merged():
 
 def test_empty():
     assert detect_shots(np.zeros((0, 36, 64, 3), np.uint8)) == []
+
+
+def test_fast_pan_no_cut_with_diff_ratio():
+    """La clause diff_ratio protège contre les vraies différences de pixels sans coupe.
+    Pavés aléatoires à chaque frame : chaque diff > 18 (pixels très différents),
+    mais histogramme identique (même distribution). Sans diff_ratio, couperait tous les 6 frames."""
+    # Chaque frame a des pavés aléatoires différents (graine différente)
+    # → pixels très différents d'une frame à l'autre (diff >> 18)
+    # → mais histogramme reste identique (même grille aléatoire)
+    frames = np.stack([blocks(100 + i) for i in range(25)])
+    # Doit être un seul shot : diff > 18 seul n'est pas suffisant sans diff_ratio
+    assert detect_shots(frames) == [(0, 25)]
+
+
+def test_cut_on_hue_change_same_luminance():
+    """La clause histogramme détecte les changements de teinte à luminance égale.
+    Deux couleurs saturées dont les valeurs BGR→gray sont quasi égales."""
+    # Cyan (0, 255, 255 en BGR) et Magenta (255, 0, 255 en BGR)
+    # Leur valeur gray est la même (128 environ après cv2.cvtColor)
+    # mais leur histogramme HSV diffère fortement
+    frames = np.concatenate([
+        solid((0, 255, 255), 10),      # Cyan
+        solid((255, 0, 255), 10)       # Magenta
+    ])
+    assert detect_shots(frames) == [(0, 10), (10, 20)]
+
+
+def test_interior_cut_suppressed_by_min_len():
+    """La clause min_len supprime les coupes espacées de < 6 frames.
+    Rouge 10 frames, Bleu 3 frames, Vert 10 frames : la coupe à 13 est supprimée."""
+    frames = np.concatenate([
+        solid((0, 0, 255), 10),        # Rouge
+        solid((0, 255, 0), 3),         # Bleu (3 frames seulement)
+        solid((255, 0, 0), 10)         # Vert
+    ])
+    # Sans min_len, aurait deux coupes à 10 et 13 : [(0,10), (10,13), (13,23)]
+    # Avec min_len=6, la coupe à 13 est supprimée : [(0,10), (10,23)]
+    assert detect_shots(frames) == [(0, 10), (10, 23)]
