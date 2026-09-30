@@ -58,6 +58,14 @@ def test_rate_limit(session, video):
     check_rate(session, limit_per_hour=3)
 
 
+def test_rate_limit_zero_waits_without_any_call(session):
+    # CF_BRAIN_MAX_CALLS_PER_HOUR=0 (critère 4) : attente d'une heure, pas d'IndexError sans appel récent
+    now = utcnow()
+    with pytest.raises(QuotaExceeded) as e:
+        check_rate(session, limit_per_hour=0, now=now)
+    assert e.value.until == now + timedelta(hours=1)
+
+
 def test_load_prompt_latest_and_explicit(tmp_path):
     d = tmp_path / "select"
     d.mkdir()

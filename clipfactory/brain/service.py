@@ -17,7 +17,8 @@ def check_rate(s: Session, limit_per_hour: int, now: datetime | None = None) -> 
     recent = s.scalars(select(BrainCall.created_at).where(BrainCall.created_at >= now - timedelta(hours=1))
                        .order_by(BrainCall.created_at)).all()
     if len(recent) >= limit_per_hour:
-        raise QuotaExceeded(recent[0] + timedelta(hours=1), "débit maximum du cerveau atteint")
+        # plafond à 0 sans appel récent : on attend une heure, comme pour un plafond atteint
+        raise QuotaExceeded((recent[0] if recent else now) + timedelta(hours=1), "débit maximum du cerveau atteint")
 
 
 def _log(s: Session, row: BrainCall) -> None:
