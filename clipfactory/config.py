@@ -1,0 +1,153 @@
+"""Configuration versionnée en YAML : limites des plateformes, modèles de style, profils, seuils de cadrage."""
+import sys
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from clipfactory.db.models import Profile, Template
+
+Platform = Literal["tiktok", "youtube", "instagram"]
+PLATFORMS: tuple[str, ...] = ("tiktok", "youtube", "instagram")
+
+
+class ConfigError(Exception):
+    pass
+
+
+class PlatformLimits(BaseModel):
+    has_title: bool
+    max_title: int | None
+    max_description: int
+    max_hashtags: int
+    hashtags_in_description: bool
+
+
+class TitleBar(BaseModel):
+    enabled: bool = True
+    font: str = "Montserrat ExtraBold"
+    size: int = 50
+    margin_v: int = 70
+
+
+class TemplateConfig(BaseModel):
+    font: str = "Montserrat Black"
+    size: int = 80
+    color: str = "#FFFFFF"
+    highlight: str = "#FFD400"
+    outline: int = 7
+    shadow: int = 4
+    y: int = 1380
+    margin_x: int = 60
+    words_per_group: int = 3
+    max_chars: int = 18
+    uppercase: bool = True
+    title_bar: TitleBar = TitleBar()
+
+
+class ProfileRules(BaseModel):
+    min_duration_s: float = 20
+    max_duration_s: float = 90
+    min_score: float = 7
+    max_clips: int = 8
+    excluded_flags: list[str] = ["sponsor", "sensitive"]
+    required_hashtags: list[str] = []
+    required_mentions: list[str] = []
+    caption_suffix: str = ""
+
+
+class ProfileConfig(BaseModel):
+    name: str
+    template: str
+    platforms: list[Platform]
+    rules: ProfileRules = ProfileRules()
+
+
+class FramingParams(BaseModel):
+    """Seuils validés sur le prototype (spec §5.2 et §7)."""
+    analysis_w: int = 640
+    analysis_h: int = 360
+    dead_zone: float = 0.035
+    smooth_s: float = 0.35
+    presence_window: int = 6
+    dominance: float = 2.5
+    dominance_exit: float = 1.6
+    dominance_smooth_s: float = 1.5
+    min_run_s: float = 0.8
+    fit_ratio: float = 0.9
+    min_presence: float = 0.3
+    min_face_ratio: float = 0.3
+    secondary_ratio: float = 0.35
+    stack_face_frac: float = 0.28
+    text_band: float = 0.62
+    zoom_max_h: int = 800
+    ocr_step: int = 5
+
+
+def _read(path: Path) -> dict:
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+
+def load_platforms(config_dir: Path) -> dict[str, PlatformLimits]:
+    raw = _read(config_dir / "platforms.yaml")
+    return {name: PlatformLimits(**raw[name]) for name in PLATFORMS}
+
+
+def load_templates(config_dir: Path) -> dict[str, TemplateConfig]:
+    return {p.stem: TemplateConfig(**_read(p)) for p in sorted((config_dir / "templates").glob("*.yaml"))}
+
+
+def load_profiles(config_dir: Path, templates: dict[str, TemplateConfig]) -> dict[str, ProfileConfig]:
+    out = {}
+    for p in sorted((config_dir / "profiles").glob("*.yaml")):
+        try:
+            prof = ProfileConfig(name=p.stem, **_read(p))
+        except ValidationError as e:
+            raise ConfigError(f"profil {p.name} invalide : {e}") from e
+        if prof.template not in templates:
+            raise ConfigError(f"profil {p.name} : modèle de style inconnu « {prof.template} »")
+        out[prof.name] = prof
+    return out
+
+
+def load_framing(config_dir: Path) -> FramingParams:
+    path = config_dir / "framing.yaml"
+    return FramingParams(**_read(path)) if path.exists() else FramingParams()
+
+
+def sync_to_db(s: Session, config_dir: Path) -> None:
+    """Crée ou met à jour les modèles de style et les profils par leur nom (idempotent)."""
+    templates = load_templates(config_dir)
+    rows: dict[str, Template] = {}
+    for name, cfg in templates.items():
+        row = s.scalar(select(Template).where(Template.name == name)) or Template(name=name)
+        row.config = cfg.model_dump()
+        s.add(row)
+        rows[name] = row
+    s.flush()
+    for name, prof in load_profiles(config_dir, templates).items():
+        row = s.scalar(select(Profile).where(Profile.name == name)) or Profile(name=name)
+        row.template_id = rows[prof.template].id
+        row.platforms = list(prof.platforms)
+        row.rules = prof.rules.model_dump()
+        s.add(row)
+    s.flush()
+
+
+def profile_config(s: Session, profile_id: int) -> ProfileConfig:
+    row = s.get(Profile, profile_id)
+    return ProfileConfig(name=row.name, template=row.template.name, platforms=row.platforms,
+                         rules=ProfileRules(**row.rules))
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["sync"]:
+    from clipfactory.db.session import session_factory
+    from clipfactory.settings import get_settings
+
+    with session_factory()() as session:
+        sync_to_db(session, get_settings().config_dir)
+        session.commit()
+    print("config synchronisée")

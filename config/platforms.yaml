@@ -1,0 +1,27 @@
+# Limites de métadonnées par plateforme — vérifiées le 2026-09-30 sur :
+#   youtube:   https://support.google.com/youtube/answer/57404?hl=en   (titre 100 caractères, description 5 000 caractères)
+#              https://support.google.com/youtube/answer/6390658?hl=en (3 hashtags affichés au-dessus du titre ; au-delà de 60, tous ignorés)
+#   tiktok:    NON VÉRIFIÉ sur une page officielle lisible (support.tiktok.com et tiktok.com/discover renvoient une page vide
+#              à la récupération). 4 000 caractères d'après des sources secondaires (lettercounter.org, sendcove.app, 2026).
+#   instagram: NON VÉRIFIÉ sur une page officielle lisible (help.instagram.com/351460621611097 renvoie une page vide ;
+#              l'extrait de recherche de cette page indique encore 30 hashtags). Plafond de 5 hashtags déployé depuis décembre 2025
+#              et légende de 2 200 caractères d'après des sources secondaires (https://later.com/blog/ultimate-guide-to-using-instagram-hashtags/).
+#              5 est donc à la fois le choix éditorial et le plafond rapporté : à revérifier.
+tiktok:
+  has_title: false          # pas de titre séparé : tout est dans la légende
+  max_title: null
+  max_description: 4000
+  max_hashtags: 5           # choix éditorial : peu de hashtags ciblés
+  hashtags_in_description: true
+youtube:
+  has_title: true
+  max_title: 100
+  max_description: 5000
+  max_hashtags: 3           # les 3 premiers s'affichent au-dessus du titre (plafond YouTube : 60)
+  hashtags_in_description: true
+instagram:
+  has_title: false
+  max_title: null
+  max_description: 2200
+  max_hashtags: 5           # plafond rapporté depuis décembre 2025
+  hashtags_in_description: true

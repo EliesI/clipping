@@ -1,0 +1,17 @@
+# Style du prototype : Montserrat Black, mot prononcé en jaune, bandeau titre noir sur blanc
+font: Montserrat Black
+size: 80
+color: "#FFFFFF"
+highlight: "#FFD400"
+outline: 7
+shadow: 4
+y: 1380
+margin_x: 60
+words_per_group: 3
+max_chars: 18
+uppercase: true
+title_bar:
+  enabled: true
+  font: Montserrat ExtraBold
+  size: 50
+  margin_v: 70

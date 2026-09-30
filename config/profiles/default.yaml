@@ -1,0 +1,11 @@
+template: classic
+platforms: [tiktok, youtube, instagram]
+rules:
+  min_duration_s: 20
+  max_duration_s: 90
+  min_score: 7
+  max_clips: 8
+  excluded_flags: [sponsor, sensitive]
+  required_hashtags: []
+  required_mentions: []
+  caption_suffix: ""
