@@ -166,3 +166,49 @@ def test_rerender_without_source_is_conflict(client, sf, data_dir):
     assert r.status_code == 409
     with sf() as s:
         assert s.query(Task).count() == 0
+
+
+def test_retry_video_task_revives_failed_video(client, sf, data_dir):
+    from clipfactory.db.models import Video
+
+    with sf() as s:
+        v = Video(url="https://www.youtube.com/watch?v=ko", profile_id=1, state="failed", error="boom")
+        s.add(v)
+        s.flush()
+        t = Task(kind="transcribe", video_id=v.id, state=TaskState.FAILED, attempts=3, error="boom")
+        s.add(t)
+        s.commit()
+        vid, tid = v.id, t.id
+    assert client.post(f"/tasks/{tid}/retry").status_code == 200
+    with sf() as s:
+        v = s.get(Video, vid)
+        assert (v.state, v.error) == ("processing", None)
+
+
+def test_retry_clip_task_revives_clip_rejected_by_error(client, sf, data_dir):
+    vid, cid = seed_clip(sf, data_dir)
+    with sf() as s:
+        c = s.get(Clip, cid)
+        c.state, c.qa_report = "auto_rejected", {"error": "boom"}
+        t = Task(kind="analyze", clip_id=cid, state=TaskState.FAILED, attempts=3, error="boom")
+        s.add(t)
+        s.commit()
+        tid = t.id
+    assert client.post(f"/tasks/{tid}/retry").status_code == 200
+    with sf() as s:
+        c = s.get(Clip, cid)
+        assert (c.state, c.qa_report) == ("analyzing", None)
+
+
+def test_retry_clip_task_keeps_clip_rejected_by_qa(client, sf, data_dir):
+    vid, cid = seed_clip(sf, data_dir)
+    with sf() as s:
+        c = s.get(Clip, cid)
+        c.state, c.qa_report = "auto_rejected", {"score": 2, "reasons": ["flou"]}
+        t = Task(kind="render", clip_id=cid, payload={"chain": False}, state=TaskState.FAILED, attempts=3)
+        s.add(t)
+        s.commit()
+        tid = t.id
+    assert client.post(f"/tasks/{tid}/retry").status_code == 200
+    with sf() as s:
+        assert s.get(Clip, cid).state == "auto_rejected"

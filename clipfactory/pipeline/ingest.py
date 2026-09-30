@@ -81,6 +81,11 @@ def ingest(s: Session, task: Task) -> None:
 
     digest = sha256_file(dest)
     original = s.scalar(select(Video).where(Video.sha256 == digest, Video.id != video.id))
+    if original is not None and original.state == VideoState.FAILED:
+        # l'original a échoué : la nouvelle vidéo reprend son empreinte au lieu d'être un doublon
+        original.sha256 = None
+        s.flush()
+        original = None
     if original is not None:
         video.state = VideoState.DUPLICATE
         video.duplicate_of = original.id

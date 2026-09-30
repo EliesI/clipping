@@ -13,8 +13,9 @@ from clipfactory.api.schemas import (
     ClipDetail, ClipPatch, ClipSummary, RerenderIn, TaskOut, VideoDetail, VideoIn, VideoOut,
 )
 from clipfactory.db.models import (
-    Clip, ClipMetadata, Profile, Render, Task, TaskKind, TaskState, Template, Video, VideoState,
+    Clip, ClipMetadata, ClipState, Profile, Render, Task, TaskKind, TaskState, Template, Video, VideoState,
 )
+from clipfactory.pipeline.graph import update_video_state
 from clipfactory.queue import enqueue
 from clipfactory.settings import get_settings
 from clipfactory.storage import clip_dir, video_dir
@@ -204,5 +205,14 @@ def retry_task(task_id: int, s: SessionDep) -> TaskOut:
     if t.state != TaskState.FAILED:
         raise HTTPException(409, f"seule une tâche en échec peut être relancée (état : {t.state})")
     t.state, t.attempts, t.not_before, t.error = TaskState.PENDING, 0, None, None
+    # l'échec avait fait échouer la vidéo ou rejeter le clip : on les remet en route
+    if t.clip_id is not None:
+        c = s.get(Clip, t.clip_id)
+        if c.state == ClipState.AUTO_REJECTED and set(c.qa_report or {}) == {"error"}:
+            c.state, c.qa_report = ClipState.ANALYZING, None
+        update_video_state(s, c.video_id)
+    elif t.video_id is not None:
+        v = s.get(Video, t.video_id)
+        v.state, v.error = VideoState.PROCESSING, None
     s.commit()
     return _task_out(t)

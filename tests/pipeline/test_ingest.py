@@ -187,3 +187,18 @@ def test_url_keeps_existing_title_when_info_has_none(monkeypatch, session, video
                         lambda u, d: (make_test_video(d / "dl.mp4"), {"title": None}))
     run(session, video)
     assert video.title == "Mine"
+
+
+def test_failed_original_does_not_make_a_duplicate(session, profile, data_dir):
+    src = make_test_video(data_dir / "inbox" / "a.mp4")
+    shutil.copy(src, data_dir / "inbox" / "b.mp4")
+    first = local_video(session, profile, src)
+    run(session, first)
+    first.state, first.error = VideoState.FAILED, "transcription impossible"
+    session.commit()
+    second = local_video(session, profile, data_dir / "inbox" / "b.mp4")
+    run(session, second)
+    session.commit()
+    assert second.state == VideoState.PROCESSING and second.duplicate_of is None and len(second.sha256) == 64
+    assert first.sha256 is None
+    assert (video_dir(second.id) / "source.mp4").exists()
