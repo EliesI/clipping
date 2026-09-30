@@ -65,3 +65,33 @@ def test_main_people_falls_back_to_largest_body():
     body = track_of({i: 0.5 for i in range(50)}, is_face=False, size=0.3)
     assert main_people([body], 50, FramingParams()) == [body]
     assert main_people([], 50, FramingParams()) == []
+
+
+def test_main_people_drops_weak_secondary_face_track():
+    main = track_of({i: 0.3 for i in range(50)}, size=0.1)
+    weak = track_of({i: 0.7 for i in range(50)}, size=0.02)  # 0.02 < 0.35 × 0.1
+    assert main_people([main, weak], 50, FramingParams()) == [main]
+
+
+def test_camera_path_dead_zone_holds_small_step():
+    t = track_of({i: 0.5 if i < 25 else 0.52 for i in range(60)})
+    assert np.ptp(camera_path(t, 0, 60, fps=25)) < 0.005
+
+
+def test_camera_path_dead_zone_follows_large_step_minus_zone():
+    t = track_of({i: 0.5 if i < 25 else 0.6 for i in range(60)})
+    path = camera_path(t, 0, 60, fps=25)
+    assert abs(path[-1] - (0.6 - 0.035)) < 0.005
+
+
+def test_gap_longer_than_max_lost_starts_new_track():
+    dets = [{"persons": [] if 5 <= i < 25 else [person(0.5)], "faces": []} for i in range(40)]
+    tracks = track_shot(dets, 0, 40)
+    assert sorted(len(t.pts) for t in tracks) == [5, 15]
+
+
+def test_camera_path_has_no_lag_on_symmetric_step():
+    t = track_of({i: 0.3 if i < 50 else 0.7 for i in range(100)})
+    path = camera_path(t, 0, 100, fps=25, dead_zone=0.0)
+    cross = int(np.argmax(path >= 0.5))
+    assert abs(cross - 50) <= 2
