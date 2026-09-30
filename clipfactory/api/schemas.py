@@ -10,6 +10,9 @@ class VideoIn(BaseModel):
 
     @model_validator(mode="after")
     def one_source(self) -> "VideoIn":
+        # une chaîne vide ou blanche équivaut à une source absente
+        self.url = self.url.strip() if self.url and self.url.strip() else None
+        self.path = self.path if self.path and self.path.strip() else None
         if (self.url is None) == (self.path is None):
             raise ValueError("donner soit `url`, soit `path`")
         return self

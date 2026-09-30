@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -38,7 +38,7 @@ def normalize_url(url: str) -> str:
     vid = None
     if host == "youtu.be":
         vid = u.path.lstrip("/").split("/")[0]
-    elif host.endswith("youtube.com"):
+    elif host == "youtube.com":
         if u.path == "/watch":
             vid = parse_qs(u.query).get("v", [None])[0]
         elif u.path.startswith(("/shorts/", "/live/", "/embed/")):
@@ -75,7 +75,7 @@ def submit_video(body: VideoIn, s: SessionDep, response: Response) -> VideoOut:
     profile = s.scalar(select(Profile).where(Profile.name == body.profile))
     if profile is None:
         raise HTTPException(404, f"profil inconnu : {body.profile}")
-    if body.url:
+    if body.url is not None:
         url = normalize_url(body.url)
         existing = s.scalar(select(Video).where(Video.url == url, Video.state != VideoState.FAILED))
         if existing is not None:
@@ -83,9 +83,12 @@ def submit_video(body: VideoIn, s: SessionDep, response: Response) -> VideoOut:
             return _video_out(existing, existing=True)
         video = Video(url=url, profile_id=profile.id)
     else:
-        path = get_settings().data_dir / "inbox" / Path(body.path).name
-        if not path.exists():
-            raise HTTPException(400, f"fichier absent de data/inbox : {path.name}")
+        name = Path(body.path).name
+        inbox = (get_settings().data_dir / "inbox").resolve()
+        path = inbox / name
+        # un vrai fichier, situé dans l'inbox une fois les liens symboliques résolus
+        if name in ("", ".", "..") or not path.is_file() or not path.resolve().is_relative_to(inbox):
+            raise HTTPException(400, f"fichier absent de data/inbox : {name}")
         video = Video(source_path=str(path), profile_id=profile.id)
     s.add(video)
     s.flush()
@@ -95,7 +98,7 @@ def submit_video(body: VideoIn, s: SessionDep, response: Response) -> VideoOut:
 
 
 @app.get("/videos", response_model=list[VideoOut])
-def list_videos(s: SessionDep, limit: int = 20) -> list[VideoOut]:
+def list_videos(s: SessionDep, limit: Annotated[int, Query(ge=1, le=500)] = 20) -> list[VideoOut]:
     return [_video_out(v) for v in s.scalars(select(Video).order_by(Video.id.desc()).limit(limit))]
 
 
@@ -186,7 +189,7 @@ def regen_meta(clip_id: int, s: SessionDep) -> TaskOut:
 
 
 @app.get("/tasks", response_model=list[TaskOut])
-def list_tasks(s: SessionDep, state: str | None = None, limit: int = 100) -> list[TaskOut]:
+def list_tasks(s: SessionDep, state: str | None = None, limit: Annotated[int, Query(ge=1, le=500)] = 100) -> list[TaskOut]:
     q = select(Task).order_by(Task.id).limit(limit)
     if state:
         q = q.where(Task.state == state)

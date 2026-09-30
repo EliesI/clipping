@@ -129,3 +129,31 @@ def test_retry_resets_attempts_and_error(client, sf, data_dir):
     body = client.post(f"/tasks/{tid}/retry").json()
     assert (body["state"], body["attempts"], body["error"]) == ("pending", 0, None)
     assert client.post("/tasks/9999/retry").status_code == 404
+
+
+@pytest.mark.parametrize("name", ["..", ".", "sub/x.mp4", "sub", "link.mp4"])
+def test_submit_path_rejects_non_files(client, data_dir, tmp_path_factory, name):
+    inbox = data_dir / "inbox"
+    (inbox / "sub").mkdir(parents=True, exist_ok=True)
+    outside = make_test_video(tmp_path_factory.mktemp("out") / "o.mp4")
+    (inbox / "link.mp4").symlink_to(outside)
+    assert client.post("/videos", json={"path": name, "profile": "default"}).status_code == 400
+
+
+def test_submit_blank_url(client, data_dir):
+    assert client.post("/videos", json={"url": "", "profile": "default"}).status_code == 422
+    make_test_video(data_dir / "inbox" / "x.mp4")
+    assert client.post("/videos", json={"url": "  ", "path": "x.mp4", "profile": "default"}).status_code == 201
+
+
+def test_normalize_lookalike_host_not_youtube():
+    assert normalize_url("https://evilyoutube.com/watch?v=abc") == "https://evilyoutube.com/watch?v=abc"
+
+
+def test_limit_clamped(client):
+    assert client.get("/videos", params={"limit": 0}).status_code == 422
+    assert client.get("/tasks", params={"limit": 501}).status_code == 422
+
+
+def test_submit_blank_path_is_absent_source(client):
+    assert client.post("/videos", json={"path": "", "profile": "default"}).status_code == 422
