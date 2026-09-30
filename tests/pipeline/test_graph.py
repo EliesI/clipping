@@ -1,4 +1,4 @@
-from clipfactory.db.models import Clip, ClipState, Moment, Task, TaskKind, TaskState, VideoState
+from clipfactory.db.models import Clip, ClipState, Moment, Task, TaskKind, TaskState, Video, VideoState
 from clipfactory.pipeline.graph import next_tasks, on_final_failure, update_video_state
 from clipfactory.queue import complete, enqueue
 
@@ -73,3 +73,36 @@ def test_final_failure_marks_video_or_clip(session, video):
     t2.error = "illisible"
     on_final_failure(session, t2)
     assert video.state == VideoState.FAILED and video.error == "illisible"
+
+
+def test_update_video_state_serializes_concurrent_finishers(sf, video):
+    import threading
+
+    with sf() as s:
+        c = add_clip(s, video)
+        t1 = enqueue(s, TaskKind.QA, clip_id=c.id)
+        t2 = enqueue(s, TaskKind.METADATA, video_id=video.id)
+        s.commit()
+        id1, id2 = t1.id, t2.id
+    a_locked, b_done = threading.Event(), threading.Event()
+
+    def finish_b():
+        with sf() as b:
+            b.get(Task, id2).state = TaskState.DONE
+            a_locked.wait(5)
+            update_video_state(b, video.id)  # doit attendre le commit de A
+            b.commit()
+        b_done.set()
+
+    th = threading.Thread(target=finish_b)
+    th.start()
+    with sf() as a:
+        a.get(Task, id1).state = TaskState.DONE
+        update_video_state(a, video.id)  # A voit t2 ouverte : PROCESSING, et tient le verrou
+        a_locked.set()
+        assert not b_done.wait(0.7)  # B est bloquée tant que A n'a pas validé
+        a.commit()
+    th.join(5)
+    assert b_done.is_set()
+    with sf() as s:
+        assert s.get(Video, video.id).state == VideoState.DONE

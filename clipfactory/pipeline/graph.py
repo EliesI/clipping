@@ -42,7 +42,8 @@ def next_tasks(s: Session, task: Task) -> None:
 def update_video_state(s: Session, video_id: int | None) -> None:
     if video_id is None:
         return
-    video = s.get(Video, video_id)
+    # verrou sur la vidéo : deux transactions qui terminent les dernières tâches se sérialisent
+    video = s.get(Video, video_id, with_for_update=True, populate_existing=True)
     if video.state in _FINAL_VIDEO_STATES:
         return
     s.flush()

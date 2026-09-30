@@ -77,9 +77,12 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
         except QuotaExceeded as e:
             with sf() as s:
                 task = lock_if_owned(s, task_id, attempts)
-                if task is not None:
+                if task is None:
+                    s.rollback()
+                    log.warning("tâche %s : bail perdu, mise en attente de quota abandonnée", task_id)
+                else:
                     wait_quota(s, task, e.until)
-                s.commit()
+                    s.commit()
         except PermanentError as e:
             _record_failure(sf, task_id, attempts, str(e), permanent=True)
         except Exception:
@@ -90,7 +93,11 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
 def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, error: str, *, permanent: bool) -> None:
     with sf() as s:
         task = lock_if_owned(s, task_id, attempts)
-        if task is not None and fail(s, task, error, permanent=permanent):
+        if task is None:
+            s.rollback()
+            log.warning("tâche %s : bail perdu, échec ignoré", task_id)
+            return
+        if fail(s, task, error, permanent=permanent):
             on_final_failure(s, task)
         s.commit()
 
