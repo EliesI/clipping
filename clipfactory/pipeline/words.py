@@ -23,7 +23,8 @@ def merge_fragments(words: list[Word], max_gap: float = 0.3) -> list[Word]:
 
 
 def words_between(words: list[Word], start: float, end: float) -> list[Word]:
-    return [w for w in words if w["s"] >= start - 1e-6 and w["e"] <= end + 1e-6]
+    """Mots dont le milieu tombe dans [start, end] : refine peut rogner quelques ms d'un mot de bord."""
+    return [w for w in words if start - 1e-6 <= (w["s"] + w["e"]) / 2 <= end + 1e-6]
 
 
 def load_transcript(path: Path) -> dict:
