@@ -1,0 +1,1 @@
+CREATE DATABASE clip_test;

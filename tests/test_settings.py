@@ -1,0 +1,25 @@
+from pathlib import Path
+
+from clipfactory.settings import Settings, get_settings
+
+
+def test_settings_env_override(monkeypatch, tmp_path):
+    monkeypatch.setenv("CF_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("CF_BRAIN_BACKEND", "anthropic_api")
+    s = Settings()
+    assert s.data_dir == tmp_path
+    assert s.brain_backend == "anthropic_api"
+
+
+def test_defaults():
+    s = Settings(_env_file=None)
+    assert s.whisper_model == "large-v3"
+    assert s.encoder == "x264"
+    assert s.retention_days == 30
+    assert s.lease_seconds == 600
+    assert s.config_dir == Path("/app/config")
+
+
+def test_get_settings_is_cached():
+    get_settings.cache_clear()
+    assert get_settings() is get_settings()
