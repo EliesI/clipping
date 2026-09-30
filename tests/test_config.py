@@ -64,3 +64,17 @@ def test_sync_is_idempotent(session, cfg):
     prof = session.query(Profile).one()
     assert prof.platforms == ["tiktok", "youtube"]
     assert profile_config(session, prof.id).rules.required_hashtags == ["#ad"]
+
+
+def test_template_grade_resolved_from_preset(cfg):
+    write(cfg / "grades" / "Moody.yaml", {"saturation": 0.5, "shadows": [0, 0, 0.1], "curve": [[0, 0.05], [1, 0.9]]})
+    write(cfg / "templates" / "dark.yaml", {"grade": "Moody"})
+    templates = load_templates(cfg)
+    assert templates["classic"].grade is None
+    assert templates["dark"].grade.saturation == 0.5 and templates["dark"].grade.shadows == (0, 0, 0.1)
+
+
+def test_unknown_grade_is_an_error(cfg):
+    write(cfg / "templates" / "dark.yaml", {"grade": "nope"})
+    with pytest.raises(ConfigError, match="nope"):
+        load_templates(cfg)

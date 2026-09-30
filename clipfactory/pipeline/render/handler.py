@@ -34,11 +34,13 @@ def render(s: Session, task: Task) -> None:
     words = words_between(load_transcript(video_dir(video.id) / "transcript.json")["words"], plan.start, plan.end)
     cdir = clip_dir(video.id, clip.id)
     ass_path = cdir / f"subs-{name}.ass"
+    tpl = TemplateConfig(**tpl_row.config)
     atomic_write_text(ass_path, build_ass(words, plan.start, plan.end - plan.start, clip.moment.title_idea,
-                                          TemplateConfig(**tpl_row.config), plan.seams()))
+                                          tpl, plan.seams()))
     dst = cdir / "renders" / f"{name}.mp4"
     with atomic_path(dst) as tmp:
-        render_clip(src, plan, ass_path, tmp, settings.encoder, load_framing(settings.config_dir).stack_face_frac)
+        render_clip(src, plan, ass_path, tmp, settings.encoder, load_framing(settings.config_dir).stack_face_frac,
+                    grade=tpl.grade)
     row = s.scalar(select(Render).where(Render.clip_id == clip.id, Render.template_id == tpl_row.id))
     row = row or Render(clip_id=clip.id, template_id=tpl_row.id)
     row.path, row.duration_s, row.size_bytes = str(dst), probe(dst).duration, dst.stat().st_size

@@ -3,6 +3,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from clipfactory.config import Grade
 from clipfactory.media import iter_frames
 from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.frame import compose
@@ -20,15 +21,32 @@ def _filter_path(path: Path) -> str:
     return esc(esc(str(path), "\\':"), "\\',;[]")
 
 
+def grade_filter(g: Grade | None) -> str:
+    """Chaîne de filtres ffmpeg de l'étalonnage, vide sans étalonnage."""
+    if g is None:
+        return ""
+    def rgb(prefix: str, v: tuple[float, float, float]) -> list[str]:
+        return [f"{c}{prefix}={x:g}" for c, x in zip("rgb", v) if x]
+    parts = [f"eq=brightness={g.brightness:g}:contrast={g.contrast:g}:saturation={g.saturation:g}:gamma={g.gamma:g}"]
+    balance = rgb("s", g.shadows) + rgb("m", g.midtones) + rgb("h", g.highlights)
+    if balance:
+        parts.append("colorbalance=" + ":".join(balance))
+    if g.curve:
+        parts.append("curves=all='" + " ".join(f"{a:g}/{b:g}" for a, b in g.curve) + "'")
+    if g.vignette:
+        parts.append(f"vignette=angle={g.vignette:g}")
+    return ",".join(parts) + ","
+
+
 def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: str, face_frac: float,
-                out_w: int = 1080, out_h: int = 1920) -> int:
+                out_w: int = 1080, out_h: int = 1920, grade: Grade | None = None) -> int:
     dur = plan.end - plan.start
     audio = (f"[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=in:d=0.05,"
              f"afade=t=out:st={max(dur - 0.15, 0):.2f}:d=0.15,aresample=48000[a]")
     cmd = ["ffmpeg", "-v", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{out_w}x{out_h}", "-r", plan.fps_str, "-i", "-",
            "-ss", f"{plan.start:.3f}", "-to", f"{plan.end:.3f}", "-i", str(src),
-           "-filter_complex", f"[0:v]ass={_filter_path(ass_path)}[v];{audio}", "-map", "[v]", "-map", "[a]",
+           "-filter_complex", f"[0:v]{grade_filter(grade)}ass={_filter_path(ass_path)}[v];{audio}", "-map", "[v]", "-map", "[a]",
            *ENCODERS[encoder], "-pix_fmt", "yuv420p", "-r", plan.fps_str,
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)]
     with tempfile.TemporaryFile() as errf:

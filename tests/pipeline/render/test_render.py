@@ -140,3 +140,31 @@ def test_render_invalid_template_name(session, video, data_dir, name):
     clip = setup_clip(session, video, data_dir)
     with pytest.raises(PermanentError, match="nom de modèle de style invalide"):
         render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id, payload={"template": name}))
+
+
+def test_grade_filter():
+    from clipfactory.config import Grade
+    from clipfactory.pipeline.render.encode import grade_filter
+    assert grade_filter(None) == ""
+    assert grade_filter(Grade()) == "eq=brightness=0:contrast=1:saturation=1:gamma=1,"
+    f = grade_filter(Grade(saturation=0.5, shadows=(-0.05, 0, 0.08), highlights=(0.02, 0, 0),
+                           curve=[(0, 0.04), (1, 0.92)], vignette=0.7))
+    assert f == ("eq=brightness=0:contrast=1:saturation=0.5:gamma=1,colorbalance=rs=-0.05:bs=0.08:rh=0.02,"
+                 "curves=all='0/0.04 1/0.92',vignette=angle=0.7,")
+
+
+def test_render_clip_with_grade_darkens(tmp_path):
+    from clipfactory.config import Grade
+    src = make_test_video(tmp_path / "src.mp4", seconds=3, size="640x360")
+    ass = tmp_path / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    render_clip(src, plan_for(), ass, tmp_path / "plain.mp4", "x264", 0.28)
+    render_clip(src, plan_for(), ass, tmp_path / "dark.mp4", "x264", 0.28, grade=Grade(brightness=-0.2, vignette=0.8))
+
+    def mean_luma(p):
+        import subprocess
+        out = subprocess.run(["ffmpeg", "-v", "error", "-ss", "1", "-i", str(p), "-frames:v", "1", "-vf",
+                              "signalstats,metadata=print:file=-", "-f", "null", "-"],
+                             capture_output=True, text=True, check=True).stdout
+        return float(next(l for l in out.splitlines() if "YAVG" in l).split("=")[1])
+    assert mean_luma(tmp_path / "dark.mp4") < mean_luma(tmp_path / "plain.mp4") - 20

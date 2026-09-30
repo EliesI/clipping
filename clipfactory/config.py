@@ -37,6 +37,19 @@ class TitleBar(BaseModel):
     box_padding: int = 16    # épaisseur du bandeau blanc autour du texte
 
 
+class Grade(BaseModel):
+    """Étalonnage appliqué à l'image avant les sous-titres (valeurs des filtres ffmpeg eq / colorbalance / curves)."""
+    brightness: float = 0.0
+    contrast: float = 1.0
+    saturation: float = 1.0
+    gamma: float = 1.0
+    shadows: tuple[float, float, float] = (0.0, 0.0, 0.0)     # décalage R, V, B dans les ombres (-1 à 1)
+    midtones: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    highlights: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    curve: list[tuple[float, float]] = []                     # courbe de tons (entrée, sortie) entre 0 et 1
+    vignette: float = 0.0                                     # angle du vignettage en radians, 0 = aucun
+
+
 class TemplateConfig(BaseModel):
     font: str = "Montserrat Black"
     size: int = 80
@@ -50,6 +63,7 @@ class TemplateConfig(BaseModel):
     max_chars: int = 18
     uppercase: bool = True
     title_bar: TitleBar = TitleBar()
+    grade: Grade | None = None       # dans le YAML : nom d'un preset de config/grades/
 
 
 class ProfileRules(BaseModel):
@@ -100,8 +114,21 @@ def load_platforms(config_dir: Path) -> dict[str, PlatformLimits]:
     return {name: PlatformLimits(**raw[name]) for name in PLATFORMS}
 
 
+def load_grades(config_dir: Path) -> dict[str, Grade]:
+    return {p.stem: Grade(**_read(p)) for p in sorted((config_dir / "grades").glob("*.yaml"))}
+
+
 def load_templates(config_dir: Path) -> dict[str, TemplateConfig]:
-    return {p.stem: TemplateConfig(**_read(p)) for p in sorted((config_dir / "templates").glob("*.yaml"))}
+    grades = load_grades(config_dir)
+    out = {}
+    for p in sorted((config_dir / "templates").glob("*.yaml")):
+        raw = _read(p)
+        if isinstance(raw.get("grade"), str):
+            if raw["grade"] not in grades:
+                raise ConfigError(f"modèle {p.name} : étalonnage inconnu « {raw['grade']} »")
+            raw["grade"] = grades[raw["grade"]]
+        out[p.stem] = TemplateConfig(**raw)
+    return out
 
 
 def load_profiles(config_dir: Path, templates: dict[str, TemplateConfig]) -> dict[str, ProfileConfig]:
