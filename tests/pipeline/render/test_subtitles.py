@@ -1,7 +1,10 @@
 import re
 
 from clipfactory.config import TemplateConfig, TitleBar
-from clipfactory.pipeline.render.subtitles import ass_color, ass_time, build_ass, clean_title, clean_word, group_words
+from clipfactory.pipeline.render.fonts import text_width
+from clipfactory.pipeline.render.subtitles import (
+    ass_color, ass_time, build_ass, clean_title, clean_word, group_words, layout_title,
+)
 
 TPL = TemplateConfig()
 
@@ -105,3 +108,46 @@ def test_title_newline_becomes_ass_break_on_one_line():
 def test_title_has_no_override_tag_and_blank_title_emits_nothing():
     assert "{\\" not in title_lines("{\\p1}x")[0]
     assert title_lines("   ") == []
+
+
+# --- bandeau titre : taille, retour à la ligne, débordement ---
+
+TB = TitleBar()
+LIMIT = 1080 - 2 * TB.margin_x - 2 * TB.box_padding
+
+
+def lines_of(text):
+    return text.split("\\N")
+
+
+def test_short_title_one_line_full_size():
+    text, size, fits = layout_title("QUEL MODÈLE CHOISIR ?", TB)
+    assert (lines_of(text), size, fits) == (["QUEL MODÈLE CHOISIR ?"], TB.size, True)
+
+
+def test_long_title_split_in_two_balanced_lines_that_fit():
+    text, size, fits = layout_title("ARRÊTE DE STRUCTURER TES PROMPTS, FAIS PLUTÔT ÇA", TB)
+    lines = lines_of(text)
+    assert fits and len(lines) == 2 and " ".join(lines) == "ARRÊTE DE STRUCTURER TES PROMPTS, FAIS PLUTÔT ÇA"
+    widths = [text_width(line, TB.font, size) for line in lines]
+    assert max(widths) <= LIMIT
+    assert min(widths) > 0.5 * max(widths)  # coupe équilibrée, pas un mot isolé
+
+
+def test_very_long_title_shrinks_then_reports_overflow():
+    long = "UN TITRE BEAUCOUP TROP LONG POUR TENIR SUR DEUX LIGNES MÊME EN RÉDUISANT LA TAILLE DU TEXTE"
+    text, size, fits = layout_title(long, TB)
+    assert size == TB.min_size and fits is False and len(lines_of(text)) == 2
+
+
+def test_explicit_line_breaks_are_kept():
+    text, size, fits = layout_title("\"SOBER\" BUT 20 BEERS.\\N\"NATTY\" BUT ON TRT.", TB)
+    assert lines_of(text) == ["\"SOBER\" BUT 20 BEERS.", "\"NATTY\" BUT ON TRT."] and fits
+
+
+def test_title_event_uses_layout_size_and_margin():
+    ass = build_ass([], 0.0, 5.0, "Arrête de structurer tes prompts, fais plutôt ça", TPL, [])
+    title = dialogues(ass, "Title")[0]
+    assert "\\N" in title
+    style = next(l for l in ass.splitlines() if l.startswith("Style: Title"))
+    assert style.split(",")[2] == str(TB.size) and style.split(",")[-2] == str(TB.margin_v)

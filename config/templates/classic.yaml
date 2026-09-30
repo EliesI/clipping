@@ -13,5 +13,5 @@ uppercase: true
 title_bar:
   enabled: true
   font: Montserrat ExtraBold
-  size: 50
-  margin_v: 70
+  size: 72
+  margin_v: 220

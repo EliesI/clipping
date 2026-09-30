@@ -1,0 +1,36 @@
+"""Mesure du texte telle que libass le rendra : partagée par le rendu (bandeau titre) et le contrôle qualité."""
+import struct
+import subprocess
+from functools import lru_cache
+from pathlib import Path
+
+from PIL import ImageFont
+
+
+@lru_cache(maxsize=8)
+def font_file(name: str) -> str:
+    return subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True, check=True).stdout
+
+
+@lru_cache(maxsize=8)
+def ass_em_scale(path: str) -> float:
+    """Taille em rendue par libass pour une taille ASS de 1 : libass donne à usWinAscent + usWinDescent
+    (table OS/2) la hauteur demandée, alors que PIL prend la taille comme em."""
+    data = Path(path).read_bytes()
+    base = struct.unpack(">I", data[12:16])[0] if data[:4] == b"ttcf" else 0  # collection : première police
+    tables = {}
+    for i in range(struct.unpack(">H", data[base + 4:base + 6])[0]):
+        rec = base + 12 + 16 * i
+        tables[data[rec:rec + 4]] = struct.unpack(">I", data[rec + 8:rec + 12])[0]
+    if b"OS/2" not in tables or b"head" not in tables:
+        return 1.0
+    upem = struct.unpack(">H", data[tables[b"head"] + 18:tables[b"head"] + 20])[0]
+    win = sum(struct.unpack(">HH", data[tables[b"OS/2"] + 74:tables[b"OS/2"] + 78]))
+    return upem / win if win else 1.0
+
+
+@lru_cache(maxsize=4096)
+def text_width(text: str, font_name: str, size: float) -> float:
+    """Largeur en pixels de sortie d'un texte rendu par libass dans cette police et cette taille ASS."""
+    path = font_file(font_name)
+    return ImageFont.truetype(path, size * ass_em_scale(path)).getlength(text)

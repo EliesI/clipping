@@ -1,15 +1,12 @@
 """Étape qa : silence aux coupes (son source), retranscription des bornes (informative), images vides, débordement des sous-titres, volume, format ; planche d'images."""
 import math
 import re
-import struct
 import subprocess
 import unicodedata
 from collections.abc import Callable
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PIL import ImageFont
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,7 +15,8 @@ from clipfactory.db.models import Clip, ClipState, Render, Task
 from clipfactory.errors import PermanentError
 from clipfactory.media import probe, read_audio
 from clipfactory.pipeline.analyze.plan import ClipPlan
-from clipfactory.pipeline.render.subtitles import group_font_size, group_words
+from clipfactory.pipeline.render.fonts import ass_em_scale, font_file, text_width  # noqa: F401 (réexportés)
+from clipfactory.pipeline.render.subtitles import clean_title, group_font_size, group_words, layout_title
 from clipfactory.pipeline.words import load_transcript, words_between
 from clipfactory.settings import get_settings
 from clipfactory.storage import clip_dir, video_dir
@@ -73,37 +71,18 @@ def boundary_ok(expected: str, heard: list[str]) -> bool:
     return False
 
 
-@lru_cache(maxsize=8)
-def font_file(name: str) -> str:
-    return subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True, check=True).stdout
-
-
-@lru_cache(maxsize=8)
-def ass_em_scale(path: str) -> float:
-    """Taille em rendue par libass pour une taille ASS de 1 : libass donne à usWinAscent + usWinDescent
-    (table OS/2) la hauteur demandée, alors que PIL prend la taille comme em."""
-    data = Path(path).read_bytes()
-    base = struct.unpack(">I", data[12:16])[0] if data[:4] == b"ttcf" else 0  # collection : première police
-    tables = {}
-    for i in range(struct.unpack(">H", data[base + 4:base + 6])[0]):
-        rec = base + 12 + 16 * i
-        tables[data[rec:rec + 4]] = struct.unpack(">I", data[rec + 8:rec + 12])[0]
-    if b"OS/2" not in tables or b"head" not in tables:
-        return 1.0
-    upem = struct.unpack(">H", data[tables[b"head"] + 18:tables[b"head"] + 20])[0]
-    win = sum(struct.unpack(">HH", data[tables[b"OS/2"] + 74:tables[b"OS/2"] + 78]))
-    return upem / win if win else 1.0
-
-
-def overflowing_groups(words, tpl: TemplateConfig, out_w: int = 1080) -> list[str]:
+def overflowing_groups(words, tpl: TemplateConfig, out_w: int = 1080, title: str | None = None) -> list[str]:
+    """Groupes de sous-titres (et bandeau titre) qui dépasseraient de l'écran une fois rendus."""
     limit = out_w - 2 * tpl.margin_x
-    path = font_file(tpl.font)
     out = []
     for g in group_words(words, tpl.words_per_group, tpl.max_chars):
         text = " ".join(x["t"] for x in g)
-        font = ImageFont.truetype(path, group_font_size(g, tpl) * ass_em_scale(path))
-        if font.getlength(text) * 1.08 + 2 * tpl.outline > limit:  # 1.08 : mot surligné agrandi
+        if text_width(text, tpl.font, group_font_size(g, tpl)) * 1.08 + 2 * tpl.outline > limit:  # 1.08 : mot surligné agrandi
             out.append(text)
+    if title and tpl.title_bar.enabled:
+        text, _, fits = layout_title(clean_title(title, tpl.uppercase), tpl.title_bar, out_w)
+        if not fits:
+            out.append("TITRE : " + text)
     return out
 
 
@@ -199,7 +178,7 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8"))
     fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == video.fps_str
     score, report = evaluate(first_ok, last_ok, plan.fallback_ratio(),
-                             overflowing_groups(expected, TemplateConfig(**tpl_row.config)), loudness(out), fmt_ok,
+                             overflowing_groups(expected, TemplateConfig(**tpl_row.config), title=clip.moment.title_idea), loudness(out), fmt_ok,
                              has_words=bool(expected))
     report["details"].update(levels, heard_start=heard_start, heard_end=heard_end, **words_match)
     contact_sheet(out, clip_dir(video.id, clip.id) / "qa.png")

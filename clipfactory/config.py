@@ -29,8 +29,12 @@ class PlatformLimits(BaseModel):
 class TitleBar(BaseModel):
     enabled: bool = True
     font: str = "Montserrat ExtraBold"
-    size: int = 50
-    margin_v: int = 70
+    size: int = 72
+    min_size: int = 44       # plus petit que ça, le titre n'est plus lisible : on signale le débordement
+    max_lines: int = 2
+    margin_v: int = 220      # sous la barre d'interface de TikTok / Reels en haut de l'écran
+    margin_x: int = 80
+    box_padding: int = 16    # épaisseur du bandeau blanc autour du texte
 
 
 class TemplateConfig(BaseModel):

@@ -207,3 +207,11 @@ def test_qa_cut_in_continuous_sound_without_pause_fails(session, video, data_dir
     d = report["details"]
     assert abs(d["noise_floor_db"] - d["speech_db"]) < 3
     assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]  # fin = fin de la source
+
+
+def test_overflow_reports_a_title_that_cannot_fit():
+    from clipfactory.config import TemplateConfig
+    tpl = TemplateConfig()
+    assert overflowing_groups([], tpl, title="Quel modèle choisir ?") == []
+    long = "Un titre beaucoup trop long pour tenir sur deux lignes même en réduisant la taille du texte"
+    assert overflowing_groups([], tpl, title=long)[0].startswith("TITRE : ")

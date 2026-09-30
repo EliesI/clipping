@@ -1,7 +1,8 @@
 """Sous-titres ASS façon TikTok : 2-3 mots à la fois, mot prononcé surligné, bandeau titre optionnel."""
 import re
 
-from clipfactory.config import TemplateConfig
+from clipfactory.config import TemplateConfig, TitleBar
+from clipfactory.pipeline.render.fonts import text_width
 from clipfactory.pipeline.words import Word
 
 GAP_S = 0.35
@@ -55,6 +56,30 @@ def group_font_size(group: list[dict], tpl: TemplateConfig) -> int:
     return tpl.size if n_chars <= tpl.max_chars else int(tpl.size * tpl.max_chars / n_chars)
 
 
+def _two_line_split(words: list[str], font: str, size: int) -> list[str]:
+    """Coupe entre deux mots qui équilibre le mieux la largeur des deux lignes."""
+    best = min(range(1, len(words)), key=lambda i: max(text_width(" ".join(words[:i]), font, size),
+                                                      text_width(" ".join(words[i:]), font, size)))
+    return [" ".join(words[:best]), " ".join(words[best:])]
+
+
+def layout_title(text: str, tb: TitleBar, out_w: int = 1080) -> tuple[str, int, bool]:
+    """Titre prêt pour ASS : lignes (≤ tb.max_lines, coupe équilibrée), taille (la plus grande qui tient,
+    au moins tb.min_size) et si le tout tient dans la largeur. Les sauts de ligne déjà présents sont gardés."""
+    limit = out_w - 2 * tb.margin_x - 2 * tb.box_padding
+    words = text.split()
+    for size in range(tb.size, tb.min_size - 1, -2):
+        if "\\N" in text:
+            options = [text.split("\\N")]
+        else:
+            options = [[text]] + ([_two_line_split(words, tb.font, size)] if tb.max_lines >= 2 and len(words) > 1 else [])
+        for lines in options:
+            if max(text_width(line.strip(), tb.font, size) for line in lines) <= limit:
+                return "\\N".join(line.strip() for line in lines), size, True
+    lines = text.split("\\N") if "\\N" in text else (_two_line_split(words, tb.font, tb.min_size) if len(words) > 1 else [text])
+    return "\\N".join(line.strip() for line in lines), tb.min_size, False
+
+
 def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: TemplateConfig,
               seams: list[tuple[float, float]], out_w: int = 1080, out_h: int = 1920) -> str:
     groups = group_words(words, tpl.words_per_group, tpl.max_chars)
@@ -77,10 +102,12 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
             text = fs + " ".join((hl + x["t"] + "{\\r}" + fs) if j == i else x["t"] for j, x in enumerate(g))
             events.append(f"Dialogue: 1,{ass_time(s - t0)},{ass_time(e - t0)},Sub,,0,0,0,,"
                           f"{{\\pos({out_w // 2},{y})}}{text}")
-    title_text = clean_title(title, tpl.uppercase) if title else ""
-    if tpl.title_bar.enabled and title_text:
-        events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(dur)},Title,,0,0,0,,{title_text}")
     tb = tpl.title_bar
+    title_text = clean_title(title, tpl.uppercase) if title else ""
+    if tb.enabled and title_text:
+        text, size, _ = layout_title(title_text, tb, out_w)
+        fs = "" if size == tb.size else "{\\fs%d}" % size
+        events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(dur)},Title,,0,0,0,,{fs}{text}")
     return "\n".join([
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {out_w}", f"PlayResY: {out_h}", "WrapStyle: 2", "",
         "[V4+ Styles]",
@@ -90,6 +117,6 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         f"Style: Sub,{tpl.font},{tpl.size},{ass_color(tpl.color)},{ass_color(tpl.color)},&H00000000,&H80000000,"
         f"0,0,0,0,100,100,0,0,1,{tpl.outline},{tpl.shadow},5,{tpl.margin_x},{tpl.margin_x},0,1",
         f"Style: Title,{tb.font},{tb.size},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,"
-        f"0,0,0,0,100,100,0,0,3,16,0,8,80,80,{tb.margin_v},1",
+        f"0,0,0,0,100,100,0,0,3,{tb.box_padding},0,8,{tb.margin_x},{tb.margin_x},{tb.margin_v},1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         *events, ""])
