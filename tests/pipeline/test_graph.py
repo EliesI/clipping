@@ -1,3 +1,5 @@
+import pytest
+
 from clipfactory.db.models import Clip, ClipState, Moment, Task, TaskKind, TaskState, Video, VideoState
 from clipfactory.pipeline.graph import next_tasks, on_final_failure, update_video_state
 from clipfactory.queue import complete, enqueue
@@ -106,3 +108,64 @@ def test_update_video_state_serializes_concurrent_finishers(sf, video):
     assert b_done.is_set()
     with sf() as s:
         assert s.get(Video, video.id).state == VideoState.DONE
+
+
+def test_failed_rerender_keeps_approved_clip(session, video):
+    c = add_clip(session, video, state=ClipState.APPROVED)
+    c.qa_report = {"score": 9}
+    t = enqueue(session, TaskKind.RENDER, clip_id=c.id, payload={"template": "classic", "chain": False})
+    t.error = "boom"
+    on_final_failure(session, t)
+    assert c.state == ClipState.APPROVED and c.qa_report == {"score": 9}
+
+
+def test_failed_clip_task_outside_analyzing_keeps_clip(session, video):
+    c = add_clip(session, video, state=ClipState.TO_REVIEW)
+    c.qa_report = {"score": 7}
+    t = enqueue(session, TaskKind.QA, clip_id=c.id)
+    t.error = "boom"
+    on_final_failure(session, t)
+    assert c.state == ClipState.TO_REVIEW and c.qa_report == {"score": 7}
+
+
+def test_failed_regen_meta_does_not_fail_video(session, video):
+    c = add_clip(session, video, state=ClipState.TO_REVIEW)
+    video.state = VideoState.PROCESSING
+    t = enqueue(session, TaskKind.METADATA, video_id=video.id, payload={"clip_ids": [c.id]})
+    t.error = "boom"
+    on_final_failure(session, t)
+    assert video.state == VideoState.PROCESSING and video.error is None
+
+
+@pytest.mark.parametrize("state", [VideoState.DONE, VideoState.NO_CLIPS, VideoState.DUPLICATE, VideoState.FAILED])
+def test_failed_video_task_keeps_final_video_state(session, video, state):
+    video.state, video.error = state, None
+    t = enqueue(session, TaskKind.CLEANUP, video_id=video.id)
+    t.error = "boom"
+    on_final_failure(session, t)
+    assert video.state == state and video.error is None
+
+
+def test_failed_rerender_of_analyzing_clip_keeps_clip(session, video):
+    c = add_clip(session, video)
+    t = enqueue(session, TaskKind.RENDER, clip_id=c.id, payload={"chain": False})
+    t.error = "boom"
+    on_final_failure(session, t)
+    assert c.state == ClipState.ANALYZING and c.qa_report is None
+
+
+def test_initial_render_failure_still_rejects_clip(session, video):
+    c = add_clip(session, video)
+    t = enqueue(session, TaskKind.RENDER, clip_id=c.id)
+    t.error = "boom"
+    on_final_failure(session, t)
+    assert c.state == ClipState.AUTO_REJECTED and c.qa_report == {"error": "boom"}
+
+
+def test_failed_regen_meta_keeps_done_video(session, video):
+    c = add_clip(session, video, state=ClipState.TO_REVIEW)
+    video.state = VideoState.DONE
+    t = enqueue(session, TaskKind.METADATA, video_id=video.id, payload={"clip_ids": [c.id]})
+    t.error = "boom"
+    on_final_failure(session, t)
+    assert video.state == VideoState.DONE and video.error is None

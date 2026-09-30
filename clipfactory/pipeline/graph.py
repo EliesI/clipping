@@ -54,13 +54,19 @@ def update_video_state(s: Session, video_id: int | None) -> None:
 
 
 def on_final_failure(s: Session, task: Task) -> None:
-    """Échec définitif : un clip passe en auto_rejected, une étape de vidéo fait échouer la vidéo."""
+    """Échec définitif de la chaîne initiale : le clip passe en auto_rejected, la vidéo échoue.
+
+    Un rerender ou une régénération de métadonnées ratés ne touchent pas un clip ou une vidéo déjà finis."""
     if task.clip_id is not None:
         clip = s.get(Clip, task.clip_id)
-        clip.state = ClipState.AUTO_REJECTED
-        clip.qa_report = {"error": task.error}
+        rerender = TaskKind(task.kind) is TaskKind.RENDER and not task.payload.get("chain", True)
+        if not rerender and clip.state == ClipState.ANALYZING:
+            clip.state = ClipState.AUTO_REJECTED
+            clip.qa_report = {"error": task.error}
         update_video_state(s, clip.video_id)
     elif task.video_id is not None:
         video = s.get(Video, task.video_id)
-        video.state = VideoState.FAILED
-        video.error = task.error
+        regen = TaskKind(task.kind) is TaskKind.METADATA and task.payload.get("clip_ids")
+        if not regen and video.state not in (VideoState.DONE, *_FINAL_VIDEO_STATES):
+            video.state = VideoState.FAILED
+            video.error = task.error

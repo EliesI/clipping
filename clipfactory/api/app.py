@@ -17,7 +17,7 @@ from clipfactory.db.models import (
 )
 from clipfactory.queue import enqueue
 from clipfactory.settings import get_settings
-from clipfactory.storage import clip_dir
+from clipfactory.storage import clip_dir, video_dir
 
 app = FastAPI(title="Usine à clips")
 
@@ -175,6 +175,8 @@ def rerender(clip_id: int, body: RerenderIn, s: SessionDep) -> TaskOut:
     c = _get(s, Clip, clip_id)
     if s.scalar(select(Template).where(Template.name == body.template)) is None:
         raise HTTPException(404, f"modèle de style inconnu : {body.template}")
+    if not (video_dir(c.video_id) / "source.mp4").exists():
+        raise HTTPException(409, "vidéo source supprimée : rerender impossible")
     task = enqueue(s, TaskKind.RENDER, clip_id=c.id, payload={"template": body.template, "chain": False})
     s.commit()
     return _task_out(task)

@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from clipfactory.api.app import app, get_session, normalize_url
 from clipfactory.db.models import Clip, ClipMetadata, Moment, Render, Task, TaskState, Template
-from clipfactory.storage import clip_dir
+from clipfactory.storage import clip_dir, video_dir
 from tests.helpers import make_test_video
 
 
@@ -82,6 +82,7 @@ def test_clip_listing_detail_and_patch(client, sf, data_dir):
 
 def test_rerender_regen_and_retry(client, sf, data_dir):
     vid, cid = seed_clip(sf, data_dir)
+    make_test_video(video_dir(vid) / "source.mp4")
     assert client.post(f"/clips/{cid}/rerender", json={"template": "absent"}).status_code == 404
     assert client.post(f"/clips/{cid}/rerender", json={"template": "classic"}).status_code == 202
     assert client.post(f"/clips/{cid}/regen-meta").status_code == 202
@@ -157,3 +158,11 @@ def test_limit_clamped(client):
 
 def test_submit_blank_path_is_absent_source(client):
     assert client.post("/videos", json={"path": "", "profile": "default"}).status_code == 422
+
+
+def test_rerender_without_source_is_conflict(client, sf, data_dir):
+    vid, cid = seed_clip(sf, data_dir)
+    r = client.post(f"/clips/{cid}/rerender", json={"template": "classic"})
+    assert r.status_code == 409
+    with sf() as s:
+        assert s.query(Task).count() == 0
