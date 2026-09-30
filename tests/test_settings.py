@@ -23,3 +23,13 @@ def test_defaults():
 def test_get_settings_is_cached():
     get_settings.cache_clear()
     assert get_settings() is get_settings()
+
+
+def test_env_file_is_configurable(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CF_BRAIN_MAX_CALLS_PER_HOUR", raising=False)
+    (tmp_path / ".env").write_text("CF_BRAIN_MAX_CALLS_PER_HOUR=0\n")
+    monkeypatch.setenv("CF_ENV_FILE", "")          # tests : jamais de .env de production
+    assert Settings().brain_max_calls_per_hour == 30
+    monkeypatch.setenv("CF_ENV_FILE", str(tmp_path / ".env"))
+    assert Settings().brain_max_calls_per_hour == 0

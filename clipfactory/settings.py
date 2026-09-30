@@ -1,4 +1,5 @@
 """Réglages de l'usine, lus dans l'environnement (préfixe CF_) et dans .env."""
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -26,6 +27,11 @@ class Settings(BaseSettings):
     lease_seconds: int = 600
     io_concurrency: int = 4
     poll_interval_s: float = 2.0
+
+    def __init__(self, **values):
+        # CF_ENV_FILE choisit le fichier d'environnement (vide = aucun) : les tests ignorent le .env de production
+        values.setdefault("_env_file", os.environ.get("CF_ENV_FILE", ".env") or None)
+        super().__init__(**values)
 
 
 @lru_cache(maxsize=1)
