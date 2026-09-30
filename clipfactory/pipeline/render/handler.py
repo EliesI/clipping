@@ -1,4 +1,5 @@
 """Étape render : un fichier par couple (clip, modèle de style). Changer de modèle ne relance que cette étape."""
+import re
 from pathlib import Path
 
 from sqlalchemy import select
@@ -24,6 +25,8 @@ def render(s: Session, task: Task) -> None:
     if not src.exists():
         raise PermanentError("vidéo source supprimée (rétention) : impossible de refaire le rendu")
     name = task.payload.get("template") or video.profile.template.name
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", name):
+        raise PermanentError(f"nom de modèle de style invalide: {name}")
     tpl_row = s.scalar(select(Template).where(Template.name == name))
     if tpl_row is None:
         raise PermanentError(f"modèle de style inconnu : {name}")

@@ -1,5 +1,6 @@
 """Décodage de la source → composition image par image en Python → encodage ffmpeg avec sous-titres et audio."""
 import subprocess
+import tempfile
 from pathlib import Path
 
 from clipfactory.media import iter_frames
@@ -12,6 +13,13 @@ ENCODERS = {
 }
 
 
+def _filter_path(path: Path) -> str:
+    """Échappe un chemin pour le graphe de filtres ffmpeg (deux niveaux : option du filtre, puis graphe)."""
+    def esc(text: str, chars: str) -> str:
+        return "".join("\\" + c if c in chars else c for c in text)
+    return esc(esc(str(path), "\\':"), "\\',;[]")
+
+
 def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: str, face_frac: float,
                 out_w: int = 1080, out_h: int = 1920) -> int:
     dur = plan.end - plan.start
@@ -20,19 +28,34 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
     cmd = ["ffmpeg", "-v", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{out_w}x{out_h}", "-r", plan.fps_str, "-i", "-",
            "-ss", f"{plan.start:.3f}", "-to", f"{plan.end:.3f}", "-i", str(src),
-           "-filter_complex", f"[0:v]ass='{ass_path}'[v];{audio}", "-map", "[v]", "-map", "[a]",
+           "-filter_complex", f"[0:v]ass={_filter_path(ass_path)}[v];{audio}", "-map", "[v]", "-map", "[a]",
            *ENCODERS[encoder], "-pix_fmt", "yuv420p", "-r", plan.fps_str,
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)]
-    enc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-    written = 0
-    try:
-        for i, frame in enumerate(iter_frames(src, plan.start, plan.end, plan.src_w, plan.src_h)):
-            shot, k = plan.locate(i)
-            enc.stdin.write(compose(frame, shot, k, face_frac, out_w, out_h).tobytes())
-            written += 1
-    except BrokenPipeError:
-        pass  # ffmpeg a échoué : l'erreur est lue ci-dessous
-    _, err = enc.communicate()
-    if enc.returncode != 0:
-        raise RuntimeError(f"encodage ffmpeg en échec : {err.decode(errors='replace')[-2000:]}")
+    with tempfile.TemporaryFile() as errf:
+        enc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=errf)
+        gen = iter_frames(src, plan.start, plan.end, plan.src_w, plan.src_h)
+        written = 0
+        try:
+            for i, frame in enumerate(gen):
+                shot, k = plan.locate(i)
+                enc.stdin.write(compose(frame, shot, k, face_frac, out_w, out_h).tobytes())
+                written += 1
+        except BrokenPipeError:
+            pass  # ffmpeg a échoué : l'erreur est lue ci-dessous
+        except BaseException:
+            enc.kill()
+            enc.wait()
+            raise
+        finally:
+            gen.close()
+            try:
+                enc.stdin.close()
+            except BrokenPipeError:
+                pass
+        enc.wait()
+        if enc.returncode != 0:
+            errf.seek(0)
+            raise RuntimeError(f"encodage ffmpeg en échec : {errf.read().decode(errors='replace')[-2000:]}")
+    if abs(written - plan.frames) > 1:
+        raise RuntimeError(f"nombre d'images inattendu : {written} écrites pour {plan.frames} prévues")
     return written

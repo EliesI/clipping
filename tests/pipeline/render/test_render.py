@@ -66,3 +66,70 @@ def test_render_without_source_is_permanent(session, video, data_dir):
     (video_dir(video.id) / "source.mp4").unlink()
     with pytest.raises(PermanentError, match="source"):
         render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+
+
+def _ffmpeg_children():
+    import os
+    from pathlib import Path
+    found = []
+    for d in Path("/proc").iterdir():
+        if d.name.isdigit():
+            try:
+                stat = (d / "stat").read_text().rsplit(")", 1)
+                if int(stat[1].split()[1]) == os.getpid() and "ffmpeg" in (d / "comm").read_text():
+                    found.append(d.name)
+            except OSError:
+                pass
+    return found
+
+
+def test_render_clip_kills_ffmpeg_when_compose_fails(tmp_path, monkeypatch):
+    from clipfactory.pipeline.render import encode
+    real = encode.compose
+    calls = {"n": 0}
+
+    def boom(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 5:
+            raise ValueError("boom")
+        return real(*a, **k)
+
+    monkeypatch.setattr(encode, "compose", boom)
+    src = make_test_video(tmp_path / "src.mp4", seconds=3, size="640x360")
+    ass = tmp_path / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    with pytest.raises(ValueError, match="boom"):
+        render_clip(src, plan_for(), ass, tmp_path / "out.mp4", "x264", 0.28)
+    assert _ffmpeg_children() == []
+
+
+def test_render_clip_frame_count_mismatch(tmp_path):
+    src = make_test_video(tmp_path / "src.mp4", seconds=3, size="640x360")
+    ass = tmp_path / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    plan = plan_for()
+    plan.frames = 200
+    with pytest.raises(RuntimeError, match="200"):
+        render_clip(src, plan, ass, tmp_path / "out.mp4", "x264", 0.28)
+
+
+def test_filter_path_escapes():
+    from pathlib import Path
+    from clipfactory.pipeline.render.encode import _filter_path
+    assert _filter_path(Path("/a/l'été:x\\y.ass")) == "/a/l\\\\\\'été\\\\:x\\\\\\\\y.ass"
+
+
+def test_render_clip_with_apostrophe_path(tmp_path):
+    d = tmp_path / "l'été"
+    d.mkdir()
+    src = make_test_video(tmp_path / "src.mp4", seconds=3, size="640x360")
+    ass = d / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    assert render_clip(src, plan_for(), ass, tmp_path / "out.mp4", "x264", 0.28) == 75
+
+
+@pytest.mark.parametrize("name", ["../x", "a/b", "l'été", "a b"])
+def test_render_invalid_template_name(session, video, data_dir, name):
+    clip = setup_clip(session, video, data_dir)
+    with pytest.raises(PermanentError, match="nom de modèle de style invalide"):
+        render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id, payload={"template": name}))
