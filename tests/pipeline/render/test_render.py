@@ -1,0 +1,68 @@
+import json
+
+import pytest
+
+from clipfactory.db.models import Clip, Moment, Render, TaskKind, Template
+from clipfactory.errors import PermanentError
+from clipfactory.media import probe
+from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
+from clipfactory.pipeline.render.encode import render_clip
+from clipfactory.pipeline.render.handler import render
+from clipfactory.queue import enqueue
+from clipfactory.storage import clip_dir, video_dir
+from tests.helpers import make_test_video
+
+
+def plan_for(n=75, w=640, h=360):
+    half = n // 2
+    return ClipPlan(start=0.0, end=n / 25, fps=25.0, fps_str="25/1", src_w=w, src_h=h, frames=n, shots=[
+        ShotPlan(a=0, b=half, layout=["S0"] * half, x=[0.5] * half, zoom=[h] * half),
+        ShotPlan(a=half, b=n, layout=["STACK"] * (n - half), x=[0.5] * (n - half), zoom=[h] * (n - half),
+                 sx=[[0.25] * (n - half), [0.75] * (n - half)], sy=[[0.3] * (n - half)] * 2, size=[0.1, 0.1])])
+
+
+def test_render_clip_produces_vertical_video(tmp_path):
+    src = make_test_video(tmp_path / "src.mp4", seconds=3, size="640x360")
+    ass = tmp_path / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    dst = tmp_path / "out.mp4"
+    written = render_clip(src, plan_for(), ass, dst, "x264", 0.28)
+    info = probe(dst)
+    assert written == 75 and (info.width, info.height, info.fps_str) == (1080, 1920, "25/1")
+    assert abs(info.duration - 3.0) < 0.2
+
+
+def setup_clip(session, video, data_dir):
+    make_test_video(video_dir(video.id) / "source.mp4", seconds=3, size="640x360")
+    words = [{"w": " salut", "s": 0.2, "e": 0.8, "p": 1}, {"w": " toi", "s": 0.9, "e": 1.4, "p": 1}]
+    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": words}))
+    m = Moment(video_id=video.id, start_s=0, end_s=3, score=8, hook="", reason="", title_idea="Titre",
+               flags=[], selected=True, prompt_version="select/v1")
+    clip = Clip(video_id=video.id, moment=m, start_s=0.0, end_s=3.0)
+    session.add(clip)
+    session.flush()
+    plan_path = clip_dir(video.id, clip.id) / "plan.json"
+    plan_path.parent.mkdir(parents=True)
+    plan_path.write_text(plan_for().model_dump_json())
+    clip.plan_path = str(plan_path)
+    session.flush()
+    return clip
+
+
+def test_render_handler_default_then_other_template(session, video, data_dir):
+    clip = setup_clip(session, video, data_dir)
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+    session.add(Template(name="bold", config={"highlight": "#00FF00"}))
+    session.flush()
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id, payload={"template": "bold", "chain": False}))
+    rows = session.query(Render).order_by(Render.id).all()
+    assert [r.path.split("/")[-1] for r in rows] == ["classic.mp4", "bold.mp4"]
+    assert all(r.size_bytes > 0 and abs(r.duration_s - 3.0) < 0.2 for r in rows)
+    assert (clip_dir(video.id, clip.id) / "subs-classic.ass").read_text().count("SALUT") >= 1
+
+
+def test_render_without_source_is_permanent(session, video, data_dir):
+    clip = setup_clip(session, video, data_dir)
+    (video_dir(video.id) / "source.mp4").unlink()
+    with pytest.raises(PermanentError, match="source"):
+        render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
