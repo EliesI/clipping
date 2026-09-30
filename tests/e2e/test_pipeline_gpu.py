@@ -47,9 +47,12 @@ class TranscriptAwareBrain(FakeBrain):
             start = words[0]["s"]
             # fin de phrase ponctuée (pas « … » : mot coupé par la fin de l'extrait), sinon fin d'un segment Whisper
             # (la transcription de l'extrait n'est pas toujours ponctuée)
-            end = next((w["e"] for w in words if w["e"] - start >= 22 and w["w"].strip()[-1:] in ".?!"
-                        and not w["w"].strip().endswith(("...", "…"))),
-                       next(seg["end"] for seg in transcript["segments"] if seg["end"] - start >= 22))
+            sentence_ends = [w["e"] for w in words if w["e"] - start >= 22 and w["w"].strip()[-1:] in ".?!"
+                             and not w["w"].strip().endswith(("...", "…"))]
+            segment_ends = [seg["end"] for seg in transcript["segments"] if seg["end"] - start >= 22]
+            if not sentence_ends + segment_ends:
+                raise AssertionError(f"transcription trop courte pour un clip de 22 s : {words[-1]['e']:.1f} s")
+            end = (sentence_ends or segment_ends)[0]
             data = {"moments": [{"start": start, "end": end, "score": 9, "hook": "h", "reason": "r",
                                  "title_idea": "Arrête de structurer tes prompts", "flags": []}]}
         return BrainResult(data=data, model=self.model, duration_ms=1)
@@ -87,6 +90,7 @@ def test_full_pipeline(sf, data_dir, monkeypatch):
         assert video.state == VideoState.DONE, video.error
         clips = s.query(Clip).filter_by(video_id=video_id).all()
         assert clips
+        assert any(c.state == ClipState.TO_REVIEW for c in clips), [c.qa_report for c in clips]  # critère 1
         for clip in clips:
             assert clip.state in (ClipState.TO_REVIEW, ClipState.AUTO_REJECTED), clip.qa_report
             info = probe(clip_dir(video_id, clip.id) / "renders" / "classic.mp4")
