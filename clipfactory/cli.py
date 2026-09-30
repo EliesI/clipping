@@ -1,0 +1,92 @@
+"""Commande `clip` : passe par l'API (docker compose exec api clip …)."""
+import shutil
+from collections import defaultdict
+from pathlib import Path
+
+import httpx
+import typer
+
+from clipfactory.settings import get_settings
+
+app = typer.Typer(help="Usine à clips", no_args_is_help=True)
+
+
+def client() -> httpx.Client:
+    return httpx.Client(base_url=get_settings().api_url, timeout=30)
+
+
+def _call(method: str, path: str, **kwargs) -> dict | list:
+    with client() as c:
+        r = c.request(method, path, **kwargs)
+    if r.status_code >= 400:
+        typer.echo(f"erreur {r.status_code} : {r.text}", err=True)
+        raise typer.Exit(1)
+    return r.json()
+
+
+@app.command()
+def add(source: str, profile: str = typer.Option("default", help="profil (compte ou campagne)")) -> None:
+    """Soumet une vidéo (URL, ou fichier local copié dans data/inbox)."""
+    if source.startswith(("http://", "https://")):
+        body = {"url": source, "profile": profile}
+    else:
+        src = Path(source)
+        if not src.is_file():
+            typer.echo(f"fichier introuvable : {src}", err=True)
+            raise typer.Exit(1)
+        inbox = get_settings().data_dir / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        if src.resolve().parent != inbox.resolve():
+            shutil.copyfile(src, inbox / src.name)
+        body = {"path": src.name, "profile": profile}
+    v = _call("POST", "/videos", json=body)
+    typer.echo(f"vidéo {v['id']} {'déjà connue' if v['existing'] else 'ajoutée'} : {v['state']}")
+
+
+@app.command()
+def status(video_id: int | None = typer.Argument(None)) -> None:
+    """État d'une vidéo (clips et temps par étape), ou des dernières vidéos."""
+    if video_id is None:
+        for v in _call("GET", "/videos"):
+            typer.echo(f"{v['id']:>5}  {v['state']:<11} {v['title'] or v['url'] or ''}")
+        return
+    v = _call("GET", f"/videos/{video_id}")
+    typer.echo(f"vidéo {v['id']} — {v['state']} — {v['title'] or v['url']}")
+    if v["error"]:
+        typer.echo(f"  erreur : {v['error']}")
+    per_stage: dict[str, int] = defaultdict(int)
+    for t in v["tasks"]:
+        per_stage[t["kind"]] += t["duration_ms"] or 0
+    for kind, ms in per_stage.items():
+        typer.echo(f"  {kind:<11} {ms / 1000:8.1f} s")
+    for c in v["clips"]:
+        typer.echo(f"  #{c['id']:<5} {c['state']:<14} {c['qa_score'] if c['qa_score'] is not None else '-':>4}  "
+                   f"{c['start_s']:.1f}-{c['end_s']:.1f}s  {c['title_idea']}")
+
+
+@app.command("list")
+def list_clips(state: str = typer.Option("to_review")) -> None:
+    """Liste les clips dans un état donné."""
+    for c in _call("GET", "/clips", params={"state": state}):
+        typer.echo(f"#{c['id']:<5} vidéo {c['video_id']:<5} {c['qa_score']}  {c['title_idea']}")
+
+
+@app.command()
+def rerender(clip_id: int, template: str = typer.Option(..., help="nom du modèle de style")) -> None:
+    """Refait le rendu d'un clip avec un autre modèle de style (sans refaire l'analyse)."""
+    t = _call("POST", f"/clips/{clip_id}/rerender", json={"template": template})
+    typer.echo(f"tâche {t['id']} en file")
+
+
+@app.command("regen-meta")
+def regen_meta(clip_id: int) -> None:
+    """Régénère titres, légendes et hashtags d'un clip (les textes retouchés à la main sont gardés)."""
+    t = _call("POST", f"/clips/{clip_id}/regen-meta")
+    typer.echo(f"tâche {t['id']} en file")
+
+
+@app.command()
+def retry(task_id: int) -> None:
+    """Relance une tâche en échec."""
+    t = _call("POST", f"/tasks/{task_id}/retry")
+    typer.echo(f"tâche {t['id']} : {t['state']}")
