@@ -1,0 +1,129 @@
+"""Boucle des workers : réserve une tâche, exécute son handler, enchaîne les suivantes.
+
+Rôle "gpu" : une tâche à la fois. Rôle "io" : plusieurs boucles en parallèle (téléchargements, cerveau).
+Un worker qui a perdu son bail (tâche reprise par un autre) n'écrit plus rien : voir lock_if_owned().
+"""
+import logging
+import sys
+import threading
+import time
+import traceback
+from collections.abc import Collection
+from concurrent.futures import ThreadPoolExecutor
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from clipfactory.db.models import GPU_KINDS, IO_KINDS, Task, TaskKind
+from clipfactory.errors import PermanentError, QuotaExceeded
+from clipfactory.pipeline.graph import next_tasks, on_final_failure
+from clipfactory.pipeline.registry import Handler, handlers_for
+from clipfactory.queue import claim, complete, fail, heartbeat, lock_if_owned, reap_abandoned, wait_quota
+
+log = logging.getLogger("clipfactory.worker")
+
+
+class Heartbeat:
+    """Renouvelle le bail de la tâche tant qu'elle tourne (tous les tiers de bail)."""
+
+    def __init__(self, sf: sessionmaker[Session], task_id: int, attempts: int, lease_s: int):
+        self.sf, self.task_id, self.attempts, self.lease_s = sf, task_id, attempts, lease_s
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.lease_s / 3):
+            try:
+                with self.sf() as s:
+                    if not heartbeat(s, self.task_id, self.lease_s, self.attempts):
+                        log.warning("tâche %s reprise par un autre worker : arrêt du heartbeat", self.task_id)
+                        return
+            except Exception:  # un raté de bail ne doit pas tuer la tâche
+                log.exception("heartbeat")
+
+    def __enter__(self) -> "Heartbeat":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5)
+
+
+def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers: dict[TaskKind, Handler],
+                lease_s: int) -> bool:
+    with sf() as s:  # tâches abandonnées ayant épuisé leurs tentatives : échec définitif
+        for abandoned in reap_abandoned(s):
+            on_final_failure(s, abandoned)
+        s.commit()
+    with sf() as s:
+        claimed = claim(s, kinds, lease_s)
+    if claimed is None:
+        return False
+    task_id, attempts = claimed.id, claimed.attempts
+    t0 = time.monotonic()
+    with Heartbeat(sf, task_id, attempts, lease_s):
+        try:
+            with sf() as s:
+                task = s.get(Task, task_id)
+                handlers[TaskKind(task.kind)](s, task)
+                if lock_if_owned(s, task_id, attempts) is None:
+                    s.rollback()
+                    log.warning("tâche %s : bail perdu, résultat abandonné", task_id)
+                    return True
+                complete(s, task, int((time.monotonic() - t0) * 1000))
+                next_tasks(s, task)
+                s.commit()
+            return True
+        except QuotaExceeded as e:
+            with sf() as s:
+                task = lock_if_owned(s, task_id, attempts)
+                if task is not None:
+                    wait_quota(s, task, e.until)
+                s.commit()
+        except PermanentError as e:
+            _record_failure(sf, task_id, attempts, str(e), permanent=True)
+        except Exception:
+            _record_failure(sf, task_id, attempts, traceback.format_exc(limit=8), permanent=False)
+    return True
+
+
+def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, error: str, *, permanent: bool) -> None:
+    with sf() as s:
+        task = lock_if_owned(s, task_id, attempts)
+        if task is not None and fail(s, task, error, permanent=permanent):
+            on_final_failure(s, task)
+        s.commit()
+
+
+def _loop(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers: dict[TaskKind, Handler],
+          lease_s: int, poll_s: float) -> None:
+    while True:
+        try:
+            worked = process_one(sf, kinds, handlers, lease_s)
+        except Exception:  # base pas encore migrée, connexion perdue… : on retente plus tard
+            log.exception("boucle du worker")
+            worked = False
+        if not worked:
+            time.sleep(poll_s)
+
+
+def main(role: str) -> None:
+    from clipfactory.db.session import session_factory
+    from clipfactory.settings import get_settings
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    settings = get_settings()
+    sf = session_factory()
+    handlers = handlers_for(role)
+    kinds = GPU_KINDS if role == "gpu" else IO_KINDS
+    log.info("worker %s prêt pour %s", role, sorted(k.value for k in handlers))
+    if role == "gpu":
+        _loop(sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
+        return
+    with ThreadPoolExecutor(settings.io_concurrency) as pool:
+        for _ in range(settings.io_concurrency):
+            pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

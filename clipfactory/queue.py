@@ -63,7 +63,8 @@ def heartbeat(s: Session, task_id: int, lease_s: int, attempts: int) -> bool:
 
 def lock_if_owned(s: Session, task_id: int, attempts: int) -> Task | None:
     """Verrouille la tâche et la renvoie seulement si ce worker en est toujours propriétaire (pas de commit)."""
-    task = s.execute(select(Task).where(Task.id == task_id).with_for_update()).scalar_one_or_none()
+    task = s.execute(select(Task).where(Task.id == task_id).with_for_update()
+                       .execution_options(populate_existing=True)).scalar_one_or_none()
     if task is None or task.state != TaskState.RUNNING or task.attempts != attempts:
         return None
     return task

@@ -193,3 +193,14 @@ def test_lock_if_owned(session, video):
     session.rollback()
     owned = lock_if_owned(session, t.id, old_attempts + 1)
     assert owned is not None and owned.id == t.id
+
+
+def test_lock_if_owned_reloads_row_from_database(sf, video):
+    with sf() as a, sf() as b:
+        enqueue(a, TaskKind.INGEST, video_id=video.id)
+        a.commit()
+        t = claim(a, {TaskKind.INGEST}, 600)
+        attempts = t.attempts
+        b.get(Task, t.id).attempts = attempts + 1  # reprise par un autre worker
+        b.commit()
+        assert lock_if_owned(a, t.id, attempts) is None

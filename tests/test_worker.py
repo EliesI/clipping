@@ -1,0 +1,111 @@
+from datetime import timedelta
+
+from clipfactory.db.models import Task, TaskKind, TaskState, Video, VideoState
+from clipfactory.errors import PermanentError, QuotaExceeded
+from clipfactory.queue import MAX_ATTEMPTS, enqueue, utcnow
+from clipfactory.workers.run import process_one
+
+
+def setup_task(sf, video, kind=TaskKind.INGEST):
+    with sf() as s:
+        t = enqueue(s, kind, video_id=video.id)
+        s.commit()
+        return t.id
+
+
+def state(sf, task_id):
+    with sf() as s:
+        return s.get(Task, task_id)
+
+
+def test_success_chains_next_task(sf, video):
+    tid = setup_task(sf, video)
+    assert process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: lambda s, t: None}, lease_s=60)
+    assert state(sf, tid).state == TaskState.DONE
+    with sf() as s:
+        assert [t.kind for t in s.query(Task).filter(Task.state == "pending")] == ["transcribe"]
+
+
+def test_nothing_to_do(sf, video):
+    assert process_one(sf, {TaskKind.INGEST}, {}, lease_s=60) is False
+
+
+def test_transient_error_is_retried(sf, video):
+    tid = setup_task(sf, video)
+
+    def boom(s, t):
+        raise RuntimeError("réseau coupé")
+
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: boom}, lease_s=60)
+    t = state(sf, tid)
+    assert t.state == TaskState.PENDING and "réseau coupé" in t.error and t.not_before > utcnow()
+
+
+def test_changes_are_rolled_back_on_error(sf, video):
+    setup_task(sf, video)
+
+    def half(s, t):
+        s.get(Video, t.video_id).title = "ne doit pas rester"
+        raise RuntimeError("x")
+
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: half}, lease_s=60)
+    with sf() as s:
+        assert s.get(Video, video.id).title is None
+
+
+def test_permanent_error_fails_video(sf, video):
+    tid = setup_task(sf, video)
+
+    def private(s, t):
+        raise PermanentError("vidéo privée")
+
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: private}, lease_s=60)
+    assert state(sf, tid).state == TaskState.FAILED
+    with sf() as s:
+        assert s.get(Video, video.id).state == VideoState.FAILED
+
+
+def test_quota_puts_task_on_hold(sf, video):
+    tid = setup_task(sf, video, TaskKind.SELECT)
+    until = utcnow() + timedelta(hours=3)
+
+    def quota(s, t):
+        raise QuotaExceeded(until)
+
+    process_one(sf, {TaskKind.SELECT}, {TaskKind.SELECT: quota}, lease_s=60)
+    t = state(sf, tid)
+    assert t.state == TaskState.WAITING_QUOTA and abs((t.not_before - until).total_seconds()) < 1
+
+
+def test_registry_covers_each_role():
+    from clipfactory.db.models import GPU_KINDS, IO_KINDS
+    from clipfactory.pipeline.registry import handlers_for
+
+    assert set(handlers_for("gpu")) == GPU_KINDS
+    assert set(handlers_for("io")) == IO_KINDS
+
+
+def test_lost_lease_result_is_discarded(sf, video):
+    tid = setup_task(sf, video)
+
+    def lose_lease(s, t):
+        with sf() as other:  # un autre worker a repris la tâche pendant l'exécution
+            other.get(Task, t.id).attempts += 1
+            other.commit()
+
+    assert process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: lose_lease}, lease_s=60)
+    assert state(sf, tid).state == TaskState.RUNNING
+    with sf() as s:
+        assert s.query(Task).filter(Task.id != tid).count() == 0
+
+
+def test_abandoned_task_at_cap_fails_its_video(sf, video):
+    tid = setup_task(sf, video)
+    with sf() as s:
+        t = s.get(Task, tid)
+        t.state, t.attempts, t.lease_until = TaskState.RUNNING, MAX_ATTEMPTS, utcnow() - timedelta(seconds=5)
+        s.commit()
+    assert process_one(sf, {TaskKind.INGEST}, {}, lease_s=60) is False
+    assert state(sf, tid).state == TaskState.FAILED
+    with sf() as s:
+        assert s.get(Video, video.id).state == VideoState.FAILED
