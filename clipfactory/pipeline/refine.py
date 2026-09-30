@@ -12,6 +12,7 @@ from clipfactory.storage import video_dir
 
 SR = 16000
 HALF_WINDOW_S = 0.02  # fenêtre d'énergie de 40 ms
+TOUCH_S = 0.1  # écart en dessous duquel deux mots sont considérés comme collés
 
 
 def quietest_time(audio: np.ndarray, sr: int, t0: float, lo: float, hi: float, fps: float, fallback: float) -> float:
@@ -33,12 +34,16 @@ def quietest_time(audio: np.ndarray, sr: int, t0: float, lo: float, hi: float, f
 def cut_windows(words: list[Word], i0: int, i1: int, duration: float) -> tuple[tuple[float, float], tuple[float, float]]:
     first, last = words[i0], words[i1]
     # Les fenêtres mordent volontairement de 20 ms / 50 ms sur le mot : les timestamps Whisper sont imprécis.
+    # Mots collés (écart < TOUCH_S) : la frontière Whisper n'est pas fiable, la vraie pause peut être plus loin ;
+    # on cherche alors jusque dans le mot voisin, sans dépasser son autre extrémité.
     lo = first["s"] - 0.3
     if i0 > 0:
-        lo = max(lo, words[i0 - 1]["e"] - 0.05)
+        prev = words[i0 - 1]
+        lo = max(lo, prev["s"] + 0.05 if first["s"] - prev["e"] < TOUCH_S else prev["e"] - 0.05)
     hi = last["e"] + 0.4
     if i1 + 1 < len(words):
-        hi = min(hi, words[i1 + 1]["s"] + 0.05)
+        nxt = words[i1 + 1]
+        hi = min(hi, nxt["e"] - 0.05 if nxt["s"] - last["e"] < TOUCH_S else nxt["s"] + 0.05)
     return (max(0.0, round(lo, 3)), round(first["s"] + 0.02, 3)), (round(last["e"] - 0.05, 3), min(duration, round(hi, 3)))
 
 

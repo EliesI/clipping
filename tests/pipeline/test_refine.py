@@ -128,3 +128,26 @@ def test_refine_permanent_error_on_missing_data(session, video, data_dir, ws, fp
     clip = make_clip(session, video, data_dir, ws, 0.2, 1.0, fps=fps, duration=duration, source=False)
     with pytest.raises(PermanentError):
         refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
+
+
+def touching_words():
+    # horodatages Whisper collés (fin d'un mot = début du suivant) alors que l'audio a de vraies pauses
+    return [{"w": " a", "s": 0.2, "e": 1.0, "p": 1}, {"w": " b", "s": 1.0, "e": 2.0, "p": 1},
+            {"w": " c", "s": 2.0, "e": 3.0, "p": 1}]
+
+
+def test_cut_windows_widen_when_words_touch():
+    (a0, a1), (b0, b1) = cut_windows(touching_words(), 1, 1, duration=4.0)
+    assert (a0, a1) == (0.7, 1.02)            # jusqu'à 0.3 s avant, borné au début du mot précédent + 0.05
+    assert (b0, b1) == (1.95, 2.4)            # jusqu'à 0.4 s après, borné à la fin du mot suivant - 0.05
+    (_, _), (_, b1) = cut_windows(touching_words()[:2] + [{"w": " c", "s": 2.0, "e": 2.2, "p": 1}], 1, 1, 4.0)
+    assert b1 == 2.15
+
+
+def test_refine_finds_real_pause_when_words_touch(session, video, data_dir):
+    make_test_video(video_dir(video.id) / "source.mp4", seconds=4,
+                    audio_filter="volume=enable='between(t,0.70,0.85)+between(t,2.15,2.30)':volume=0")
+    clip = make_clip(session, video, data_dir, touching_words(), 1.0, 2.0, source=False)
+    refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
+    assert 0.70 < clip.start_s < 0.85      # l'ancienne fenêtre [0.95, 1.02] coupait dans le son
+    assert 2.15 < clip.end_s < 2.30        # l'ancienne fenêtre [1.95, 2.05] coupait dans le son
