@@ -1,0 +1,136 @@
+import json
+
+import pytest
+
+from clipfactory.config import ProfileRules
+from clipfactory.db.models import BrainCall, Clip, Moment, TaskKind, VideoState
+from clipfactory.errors import PermanentError
+from clipfactory.pipeline.select import (
+    Candidate, chunk_segments, format_transcript, overlap_ratio, retain, select_moments, snap_bounds,
+)
+from clipfactory.queue import enqueue
+from clipfactory.storage import video_dir
+from tests.helpers import FakeBrain
+
+
+def make_words(n=200, step=0.5):
+    return [{"w": f" m{i}", "s": i * step, "e": i * step + 0.4, "p": 0.9} for i in range(n)]
+
+
+def write_transcript(video, words, language="fr"):
+    segs = [{"start": words[i]["s"], "end": words[min(i + 9, len(words) - 1)]["e"],
+             "text": " ".join(w["w"].strip() for w in words[i:i + 10])} for i in range(0, len(words), 10)]
+    d = video_dir(video.id)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "transcript.json").write_text(json.dumps({"language": language, "duration": 100.0,
+                                                   "segments": segs, "words": words}))
+
+
+def moment(start, end, score=8, flags=()):
+    return {"start": start, "end": end, "score": score, "hook": "h", "reason": "r", "title_idea": "t",
+            "flags": list(flags)}
+
+
+def cand(start, end, score=8, flags=()):
+    return Candidate(start, end, score, "h", "r", "t", list(flags))
+
+
+def test_format_transcript():
+    assert format_transcript([{"start": 1.0, "end": 2.5, "text": "Salut"}]) == "[1.0-2.5] Salut"
+
+
+def test_chunk_segments_long_video():
+    segs = [{"start": t, "end": t + 10, "text": "x"} for t in range(0, 10800, 10)]  # 3 h
+    chunks = chunk_segments(segs)
+    assert len(chunks) == 5
+    for c in chunks:
+        assert c[-1]["start"] - c[0]["start"] < 2400
+    for a, b in zip(chunks, chunks[1:]):
+        assert b[0]["start"] <= a[-1]["start"] - 110  # ~2 min de recouvrement
+    assert {s["start"] for c in chunks for s in c} == {s["start"] for s in segs}
+
+
+def test_chunk_segments_short_video_is_one_chunk():
+    segs = [{"start": 0, "end": 5, "text": "a"}, {"start": 5, "end": 9, "text": "b"}]
+    assert chunk_segments(segs) == [segs]
+    assert chunk_segments([]) == []
+
+
+def test_snap_bounds():
+    words = make_words()
+    assert snap_bounds(words, 10.1, 45.3) == (20, 90)  # début du mot 20 (10.0), fin du mot 90 (45.4)
+    assert snap_bounds(words, 10.5, 45.4) == (21, 90)
+    sparse = [{"w": " a", "s": 0.0, "e": 0.4, "p": 1}, {"w": " b", "s": 5.0, "e": 5.4, "p": 1},
+              {"w": " c", "s": 30.0, "e": 30.4, "p": 1}]
+    assert snap_bounds(sparse, 2.5, 30.4) is None       # début à plus de 0.3 s de tout mot (dans un silence)
+    assert snap_bounds(sparse, 5.1, 30.3) == (1, 2)
+    assert snap_bounds(words, 45.0, 10.0) is None       # fin avant début
+    assert snap_bounds(words, 500.0, 520.0) is None     # au-delà de la vidéo
+
+
+def test_overlap_ratio():
+    assert overlap_ratio(0, 10, 5, 30) == 0.5
+    assert overlap_ratio(0, 10, 20, 30) == 0
+
+
+def test_retain_filters_and_caps():
+    rules = ProfileRules(min_duration_s=20, max_duration_s=90, min_score=7, max_clips=2)
+    cs = [cand(0, 30, 9), cand(40, 50, 9), cand(60, 100, 6), cand(100, 140, 8, ["sponsor"]),
+          cand(150, 190, 8), cand(200, 240, 7.5)]
+    kept = retain(cs, rules)
+    assert [(c.start, c.score) for c in kept] == [(0, 9), (150, 8)]
+    assert [c.rejection for c in cs] == [None, "duration", "score", "flag", None, "cap"]
+
+
+def test_overlapping_duplicates_are_dropped():
+    cs = [cand(100, 140, 8), cand(101, 141, 8.5)]  # le même moment vu dans deux fenêtres
+    kept = retain(cs, ProfileRules())
+    assert len(kept) == 1 and kept[0].score == 8.5 and cs[0].rejection == "overlap"
+
+
+def run(session, video, brain):
+    t = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    session.commit()  # comme le worker : la tâche est validée avant le handler (FK du journal brain_call)
+    select_moments(session, t, brain=brain)
+
+
+def test_select_creates_moments_and_clips(session, video, data_dir):
+    write_transcript(video, make_words())
+    brain = FakeBrain([{"moments": [moment(10.1, 45.3, 9), moment(50.0, 80.4, 5)]}])
+    run(session, video, brain)
+    moments = session.query(Moment).order_by(Moment.start_s).all()
+    assert [(m.selected, m.rejection_reason) for m in moments] == [(True, None), (False, "score")]
+    assert moments[0].prompt_version == "select/v1"
+    clip = session.query(Clip).one()
+    assert (clip.start_s, clip.end_s, clip.state) == (10.0, 45.4, "analyzing")
+    assert session.query(BrainCall).count() == 1
+    assert "m20" in brain.prompts[0] and "fr" in brain.prompts[0]
+
+
+def test_select_without_words_gives_no_clips(session, video, data_dir):
+    d = video_dir(video.id)
+    d.mkdir(parents=True)
+    (d / "transcript.json").write_text(json.dumps({"language": "en", "duration": 30.0, "segments": [], "words": []}))
+    brain = FakeBrain([])
+    run(session, video, brain)
+    assert video.state == VideoState.NO_CLIPS and brain.prompts == []
+
+
+def test_no_selected_moment_gives_no_clips(session, video, data_dir):
+    write_transcript(video, make_words())
+    run(session, video, FakeBrain([{"moments": [moment(10.1, 45.3, 3)]}]))
+    assert video.state == VideoState.NO_CLIPS and session.query(Clip).count() == 0
+
+
+def test_invalid_bounds_are_rejected_not_fatal(session, video, data_dir):
+    write_transcript(video, make_words())
+    run(session, video, FakeBrain([{"moments": [moment(45.0, 10.0), moment(500, 530), moment(10.1, 45.3)]}]))
+    reasons = sorted(str(m.rejection_reason) for m in session.query(Moment))
+    assert reasons == ["None", "bounds_not_on_words", "bounds_not_on_words"]
+    assert session.query(Clip).count() == 1
+
+
+def test_invalid_response_twice_is_permanent(session, video, data_dir):
+    write_transcript(video, make_words())
+    with pytest.raises(PermanentError):
+        run(session, video, FakeBrain([{"oops": 1}, {"oops": 2}]))

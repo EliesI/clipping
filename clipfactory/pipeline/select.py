@@ -1,0 +1,135 @@
+"""Étape select : le cerveau propose des moments notés ; on garde ceux qui passent les règles du profil."""
+from dataclasses import dataclass, field
+from string import Template
+
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from clipfactory.brain.base import Brain
+from clipfactory.brain.factory import get_brain
+from clipfactory.brain.prompts import load_prompt
+from clipfactory.brain.service import ask_validated
+from clipfactory.config import ProfileRules, profile_config
+from clipfactory.db.models import Clip, ClipState, Moment, Task, Video, VideoState
+from clipfactory.pipeline.words import Word, load_transcript
+from clipfactory.settings import get_settings
+from clipfactory.storage import video_dir
+
+MAX_OVERLAP = 0.2
+
+
+class MomentOut(BaseModel):
+    start: float
+    end: float
+    score: float = Field(ge=0, le=10)
+    hook: str
+    reason: str
+    title_idea: str
+    flags: list[str] = []
+
+
+class SelectOut(BaseModel):
+    moments: list[MomentOut]
+
+
+@dataclass
+class Candidate:
+    start: float
+    end: float
+    score: float
+    hook: str
+    reason: str
+    title_idea: str
+    flags: list[str] = field(default_factory=list)
+    rejection: str | None = None
+
+
+def format_transcript(segments: list[dict]) -> str:
+    return "\n".join(f"[{s['start']:.1f}-{s['end']:.1f}] {s['text']}" for s in segments)
+
+
+def chunk_segments(segments: list[dict], max_s: float = 2400, overlap_s: float = 120) -> list[list[dict]]:
+    """Fenêtres de 40 min avec 2 min de recouvrement : un moment à cheval reste trouvable."""
+    if not segments:
+        return []
+    chunks, start, last = [], segments[0]["start"], segments[-1]["start"]
+    while True:
+        chunks.append([s for s in segments if start <= s["start"] < start + max_s])
+        if start + max_s > last:
+            return chunks
+        start += max_s - overlap_s
+
+
+def snap_bounds(words: list[Word], start: float, end: float, tol: float = 0.3) -> tuple[int, int] | None:
+    """Indices du premier et du dernier mot, si les bornes tombent sur des mots existants."""
+    if not words or end <= start:
+        return None
+    i0 = min(range(len(words)), key=lambda i: abs(words[i]["s"] - start))
+    i1 = min(range(len(words)), key=lambda i: abs(words[i]["e"] - end))
+    if abs(words[i0]["s"] - start) > tol or abs(words[i1]["e"] - end) > tol or i1 <= i0:
+        return None
+    return i0, i1
+
+
+def overlap_ratio(a0: float, a1: float, b0: float, b1: float) -> float:
+    inter = max(0.0, min(a1, b1) - max(a0, b0))
+    return inter / max(1e-9, min(a1 - a0, b1 - b0))
+
+
+def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
+    """Applique durée, note et drapeaux, puis garde les meilleurs sans chevauchement, dans la limite du plafond."""
+    for c in cands:
+        if c.rejection:
+            continue
+        duration = c.end - c.start
+        if not rules.min_duration_s <= duration <= rules.max_duration_s:
+            c.rejection = "duration"
+        elif c.score < rules.min_score:
+            c.rejection = "score"
+        elif set(c.flags) & set(rules.excluded_flags):
+            c.rejection = "flag"
+    selected: list[Candidate] = []
+    for c in sorted((c for c in cands if not c.rejection), key=lambda c: -c.score):
+        if any(overlap_ratio(c.start, c.end, o.start, o.end) > MAX_OVERLAP for o in selected):
+            c.rejection = "overlap"
+        elif len(selected) >= rules.max_clips:
+            c.rejection = "cap"
+        else:
+            selected.append(c)
+    return selected
+
+
+def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
+    settings = get_settings()
+    video = s.get(Video, task.video_id)
+    transcript = load_transcript(video_dir(video.id) / "transcript.json")
+    words: list[Word] = transcript["words"]
+    rules = profile_config(s, video.profile_id).rules
+    template, version = load_prompt("select")
+    cands: list[Candidate] = []
+    for chunk in chunk_segments(transcript["segments"]):
+        brain = brain or get_brain(settings)
+        prompt = Template(template).safe_substitute(
+            language=transcript["language"], min_duration=int(rules.min_duration_s),
+            max_duration=int(rules.max_duration_s), max_candidates=rules.max_clips * 2,
+            transcript=format_transcript(chunk))
+        out = ask_validated(s, task, brain, stage="select", prompt=prompt, prompt_version=version,
+                            model=SelectOut, limit_per_hour=settings.brain_max_calls_per_hour)
+        for m in out.moments:
+            c = Candidate(m.start, m.end, m.score, m.hook, m.reason, m.title_idea, m.flags)
+            if (snapped := snap_bounds(words, m.start, m.end)) is None:
+                c.rejection = "bounds_not_on_words"
+            else:
+                c.start, c.end = words[snapped[0]]["s"], words[snapped[1]]["e"]
+            cands.append(c)
+    selected = retain(cands, rules)
+    for c in cands:
+        row = Moment(video_id=video.id, start_s=c.start, end_s=c.end, score=c.score, hook=c.hook,
+                     reason=c.reason, title_idea=c.title_idea, flags=c.flags, selected=c in selected,
+                     rejection_reason=c.rejection, prompt_version=version)
+        s.add(row)
+        if c in selected:
+            s.add(Clip(video_id=video.id, moment=row, start_s=c.start, end_s=c.end, state=ClipState.ANALYZING))
+    if not selected:
+        video.state = VideoState.NO_CLIPS
+    s.flush()
