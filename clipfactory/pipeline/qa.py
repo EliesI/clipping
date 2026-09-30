@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clipfactory.config import TemplateConfig
-from clipfactory.db.models import Clip, ClipState, Render, Task, Template
+from clipfactory.db.models import Clip, ClipState, Render, Task
 from clipfactory.errors import PermanentError
 from clipfactory.media import probe, read_audio
 from clipfactory.pipeline.analyze.plan import ClipPlan
@@ -23,19 +23,19 @@ from clipfactory.settings import get_settings
 from clipfactory.storage import clip_dir, video_dir
 
 Hear = Callable[[np.ndarray, str | None], list[str]]
-PENALTIES = {"cut_start": 4, "cut_end": 4, "empty_frames": 3, "subtitle_overflow": 2, "loudness": 1, "format": 5}
-BLOCKING = ("cut_end", "cut_start", "empty_frames", "format", "subtitle_overflow")
+PENALTIES = {"cut_start": 4, "cut_end": 4, "empty_frames": 3, "subtitle_overflow": 2, "loudness": 1, "format": 5, "no_words": 10}
+BLOCKING = ("no_words", "cut_end", "cut_start", "empty_frames", "format", "subtitle_overflow")
 MAX_EMPTY = 0.2
 EDGE_S = 3.0
 
 
 def norm(word: str) -> str:
     decomposed = unicodedata.normalize("NFKD", word.lower())
-    return re.sub(r"[^a-z0-9]", "", "".join(c for c in decomposed if not unicodedata.combining(c)))
+    return re.sub(r"[\W_]", "", "".join(c for c in decomposed if not unicodedata.combining(c)))
 
 
 def boundary_ok(expected: str, heard: list[str]) -> bool:
-    return norm(expected) in {norm(h) for h in heard}
+    return norm(expected) != "" and norm(expected) in {norm(h) for h in heard}
 
 
 @lru_cache(maxsize=8)
@@ -71,8 +71,8 @@ def contact_sheet(video_path: Path, dst: Path, every_s: float = 1.5, cols: int =
 
 
 def evaluate(first_ok: bool, last_ok: bool, fallback_ratio: float, overflows: list[str], lufs: float,
-             fmt_ok: bool) -> tuple[float, dict]:
-    checks = {"cut_start": first_ok, "cut_end": last_ok, "empty_frames": fallback_ratio <= MAX_EMPTY,
+             fmt_ok: bool, has_words: bool = True) -> tuple[float, dict]:
+    checks = {"no_words": has_words, "cut_start": first_ok, "cut_end": last_ok, "empty_frames": fallback_ratio <= MAX_EMPTY,
               "subtitle_overflow": not overflows, "loudness": -16.0 <= lufs <= -12.0, "format": fmt_ok}
     score = max(0, 10 - sum(PENALTIES[k] for k, ok in checks.items() if not ok))
     report = {"checks": checks, "blocking": [k for k in BLOCKING if not checks[k]],
@@ -99,14 +99,18 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     info = probe(out)
     expected = words_between(load_transcript(video_dir(video.id) / "transcript.json")["words"],
                              clip.start_s, clip.end_s)
-    heard_start = hear(read_audio(out, 0, EDGE_S), video.language)[:3]
-    heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), video.language)[-3:]
-    first_ok = bool(expected) and boundary_ok(expected[0]["w"], heard_start)
-    last_ok = bool(expected) and boundary_ok(expected[-1]["w"], heard_end)
+    heard_start, heard_end = [], []
+    first_ok = last_ok = True  # sans mots attendus, les bornes sont sans objet (no_words bloque)
+    if expected:
+        heard_start = hear(read_audio(out, 0, EDGE_S), video.language)[:3]
+        heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), video.language)[-3:]
+        first_ok = boundary_ok(expected[0]["w"], heard_start)
+        last_ok = boundary_ok(expected[-1]["w"], heard_end)
     plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8"))
     fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == video.fps_str
     score, report = evaluate(first_ok, last_ok, plan.fallback_ratio(),
-                             overflowing_groups(expected, TemplateConfig(**tpl_row.config)), loudness(out), fmt_ok)
+                             overflowing_groups(expected, TemplateConfig(**tpl_row.config)), loudness(out), fmt_ok,
+                             has_words=bool(expected))
     report["details"]["heard_start"], report["details"]["heard_end"] = heard_start, heard_end
     contact_sheet(out, clip_dir(video.id, clip.id) / "qa.png")
     clip.qa_score, clip.qa_report = score, report

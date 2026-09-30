@@ -17,6 +17,12 @@ def test_norm_and_boundary():
     assert not boundary_ok(" monstrueux.", ["un", "temps", "monstre"])
 
 
+def test_norm_multilingual_and_punctuation():
+    assert norm("Привет,") == "привет" and boundary_ok("Привет,", ["привет"])
+    assert boundary_ok("こんにちは", ["こんにちは"])
+    assert not boundary_ok("...", ["!"])
+
+
 def test_evaluate_scores_and_blocking():
     score, report = evaluate(True, True, 0.0, [], -14.0, True)
     assert score == 10 and report["blocking"] == []
@@ -79,3 +85,16 @@ def test_qa_handler_rejects_cut_end(session, video, data_dir):
     qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: next(heard))
     assert clip.state == ClipState.AUTO_REJECTED and clip.qa_report["blocking"] == ["cut_end"]
     assert clip.qa_score < 9 and (cdir / "qa.png").exists()
+
+
+def test_evaluate_no_words_blocks_alone():
+    score, report = evaluate(True, True, 0.0, [], -14.0, True, has_words=False)
+    assert report["blocking"] == ["no_words"] and report["checks"]["cut_start"] is True and score == 0
+
+
+def test_qa_handler_rejects_without_words(session, video, data_dir):
+    clip, cdir = _prepare_clip(session, video)
+    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": []}))
+    calls = []
+    qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: calls.append(1) or [])
+    assert clip.state == ClipState.AUTO_REJECTED and clip.qa_report["blocking"] == ["no_words"] and calls == []
