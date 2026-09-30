@@ -1,0 +1,69 @@
+from datetime import timedelta
+
+import pytest
+from pydantic import BaseModel
+
+from clipfactory.brain.factory import get_brain
+from clipfactory.brain.claude_code import ClaudeCodeBrain
+from clipfactory.brain.prompts import load_prompt
+from clipfactory.brain.service import ask_validated, check_rate
+from clipfactory.db.models import BrainCall, TaskKind
+from clipfactory.errors import PermanentError, QuotaExceeded
+from clipfactory.queue import enqueue, utcnow
+from clipfactory.settings import Settings
+from tests.helpers import FakeBrain
+
+
+class Answer(BaseModel):
+    n: int
+
+
+def ask(session, task, brain, limit=30):
+    return ask_validated(session, task, brain, stage="select", prompt="P", prompt_version="select/v1",
+                         model=Answer, limit_per_hour=limit)
+
+
+def test_valid_answer_is_logged(session, video):
+    task = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    assert ask(session, task, FakeBrain([{"n": 3}])).n == 3
+    call = session.query(BrainCall).one()
+    assert call.ok and call.stage == "select" and call.input_tokens == 100
+
+
+def test_invalid_answer_is_retried_once_with_the_error(session, video):
+    task = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    brain = FakeBrain([{"n": "trois"}, {"n": 3}])
+    assert ask(session, task, brain).n == 3
+    assert len(brain.prompts) == 2 and "invalide" in brain.prompts[1]
+
+
+def test_invalid_twice_is_permanent(session, video):
+    task = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    with pytest.raises(PermanentError):
+        ask(session, task, FakeBrain([{"x": 1}, {"y": 2}]))
+
+
+def test_rate_limit(session, video):
+    old = utcnow() - timedelta(minutes=50)
+    for _ in range(2):
+        session.add(BrainCall(stage="select", backend="fake", model="m", prompt_version="v", duration_ms=1,
+                              ok=True, created_at=old))
+    session.flush()
+    with pytest.raises(QuotaExceeded) as e:
+        check_rate(session, limit_per_hour=2)
+    assert abs((e.value.until - (old + timedelta(hours=1))).total_seconds()) < 1
+    check_rate(session, limit_per_hour=3)
+
+
+def test_load_prompt_latest_and_explicit(tmp_path):
+    d = tmp_path / "select"
+    d.mkdir()
+    (d / "v1.md").write_text("un")
+    (d / "v2.md").write_text("deux")
+    (d / "v10.md").write_text("dix")
+    assert load_prompt("select", prompts_dir=tmp_path) == ("dix", "select/v10")
+    assert load_prompt("select", "v2", prompts_dir=tmp_path) == ("deux", "select/v2")
+
+
+def test_factory():
+    assert isinstance(get_brain(Settings(_env_file=None)), ClaudeCodeBrain)
