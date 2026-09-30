@@ -39,6 +39,9 @@ NOISE_PCTL = 10        # bruit de fond de la pièce : 10e centile des fenêtres 
 # Pièce bruyante (parole à peine 20 dB au-dessus du fond) : une coupe à 6 dB du bruit de fond est dans une pause,
 # même si elle n'est pas 18 dB sous la parole.
 NOISE_MARGIN_DB = 6.0
+# Plafond de cette marge : sans pause dans le clip, le « bruit de fond » vaut le niveau de la parole ;
+# une coupe doit alors rester au moins 10 dB sous la parole.
+FLOOR_CAP_DB = 10.0
 
 
 def norm(word: str) -> str:
@@ -153,7 +156,8 @@ def cut_levels(source: Path, start: float, end: float) -> tuple[float, float, fl
 
 
 def cut_ok(edge_db: float, speech_db: float, noise_db: float) -> bool:
-    return speech_db < SILENT_CLIP_DB or edge_db <= max(speech_db - CUT_SILENCE_DB, noise_db + NOISE_MARGIN_DB)
+    floor_limit = min(noise_db + NOISE_MARGIN_DB, speech_db - FLOOR_CAP_DB)
+    return speech_db < SILENT_CLIP_DB or edge_db <= max(speech_db - CUT_SILENCE_DB, floor_limit)
 
 
 def _whisper_hear(audio: np.ndarray, language: str | None) -> list[str]:

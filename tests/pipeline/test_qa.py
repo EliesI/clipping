@@ -198,3 +198,12 @@ def test_qa_cut_in_tone_fails_despite_noise_floor(session, video, data_dir):
     clip, _ = _prepare_clip(session, video, audio_filter=NOISY_ROOM, start=0.8, end=2.6)
     report = _run_qa(session, clip)
     assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]
+
+
+def test_qa_cut_in_continuous_sound_without_pause_fails(session, video, data_dir):
+    # aucune pause : le bruit de fond mesuré vaut le niveau du son, il ne doit pas tout laisser passer
+    clip, _ = _prepare_clip(session, video, audio_filter=None, start=0.5)
+    report = _run_qa(session, clip)
+    d = report["details"]
+    assert abs(d["noise_floor_db"] - d["speech_db"]) < 3
+    assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]  # fin = fin de la source
