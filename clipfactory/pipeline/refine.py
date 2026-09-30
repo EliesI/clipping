@@ -5,6 +5,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from clipfactory.db.models import Clip, Task
+from clipfactory.errors import PermanentError
 from clipfactory.media import read_audio
 from clipfactory.pipeline.words import Word, load_transcript
 from clipfactory.storage import video_dir
@@ -13,8 +14,9 @@ SR = 16000
 HALF_WINDOW_S = 0.02  # fenêtre d'énergie de 40 ms
 
 
-def quietest_time(audio: np.ndarray, sr: int, t0: float, lo: float, hi: float, fps: float) -> float:
-    best, best_t = None, round(lo * fps) / fps
+def quietest_time(audio: np.ndarray, sr: int, t0: float, lo: float, hi: float, fps: float, fallback: float) -> float:
+    """Instant d'image le plus silencieux dans [lo, hi] ; `fallback` si aucun instant d'image n'y tient."""
+    best, best_t = None, fallback
     half = int(HALF_WINDOW_S * sr)
     for k in range(math.ceil(lo * fps - 1e-9), math.floor(hi * fps + 1e-9) + 1):
         t = k / fps
@@ -30,6 +32,7 @@ def quietest_time(audio: np.ndarray, sr: int, t0: float, lo: float, hi: float, f
 
 def cut_windows(words: list[Word], i0: int, i1: int, duration: float) -> tuple[tuple[float, float], tuple[float, float]]:
     first, last = words[i0], words[i1]
+    # Les fenêtres mordent volontairement de 20 ms / 50 ms sur le mot : les timestamps Whisper sont imprécis.
     lo = first["s"] - 0.3
     if i0 > 0:
         lo = max(lo, words[i0 - 1]["e"] - 0.05)
@@ -43,9 +46,18 @@ def refine(s: Session, task: Task) -> None:
     clip = s.get(Clip, task.clip_id)
     video = clip.video
     words = load_transcript(video_dir(video.id) / "transcript.json")["words"]
+    if not words:
+        raise PermanentError("transcription sans mot : ajustement impossible")
+    if video.fps is None or video.duration_s is None:
+        raise PermanentError("fps ou durée de la vidéo inconnus : ajustement impossible")
+    fps = video.fps
     i0 = min(range(len(words)), key=lambda i: abs(words[i]["s"] - clip.start_s))
-    i1 = min(range(len(words)), key=lambda i: abs(words[i]["e"] - clip.end_s))
+    i1 = max(i0, min(range(len(words)), key=lambda i: abs(words[i]["e"] - clip.end_s)))
     (a0, a1), (b0, b1) = cut_windows(words, i0, i1, video.duration_s)
     src = video_dir(video.id) / "source.mp4"
-    clip.start_s = quietest_time(read_audio(src, a0, a1 + 0.05, SR), SR, a0, a0, a1, video.fps)
-    clip.end_s = quietest_time(read_audio(src, b0, b1 + 0.05, SR), SR, b0, b0, b1, video.fps)
+    start = quietest_time(read_audio(src, a0, max(a0, a1) + 0.05, SR), SR, a0, a0, a1, fps,
+                          fallback=math.floor(words[i0]["s"] * fps) / fps)
+    end = quietest_time(read_audio(src, b0, max(b0, b1) + 0.05, SR), SR, b0, b0, b1, fps,
+                        fallback=math.ceil(words[i1]["e"] * fps) / fps)
+    if end > start:  # sinon on garde les bornes d'origine
+        clip.start_s, clip.end_s = start, end

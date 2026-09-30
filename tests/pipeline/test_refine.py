@@ -1,7 +1,9 @@
 import json
 
 import numpy as np
+import pytest
 
+from clipfactory.errors import PermanentError
 from clipfactory.db.models import Clip, Moment, TaskKind
 from clipfactory.pipeline.refine import cut_windows, quietest_time, refine
 from clipfactory.queue import enqueue
@@ -20,13 +22,13 @@ def tone_with_silence(total_s, silence):
 
 def test_quietest_time_picks_silence_on_a_frame():
     audio = tone_with_silence(3.0, (1.00, 1.12))
-    t = quietest_time(audio, SR, t0=0.0, lo=0.90, hi=1.20, fps=25)
+    t = quietest_time(audio, SR, t0=0.0, lo=0.90, hi=1.20, fps=25, fallback=0.9)
     assert 1.0 < t < 1.12 and abs(t * 25 - round(t * 25)) < 1e-9
 
 
 def test_quietest_time_with_offset_audio():
     audio = tone_with_silence(1.0, (0.40, 0.52))  # extrait qui commence à t0 = 10 s
-    assert 10.40 < quietest_time(audio, SR, t0=10.0, lo=10.2, hi=10.7, fps=25) < 10.52
+    assert 10.40 < quietest_time(audio, SR, t0=10.0, lo=10.2, hi=10.7, fps=25, fallback=10.2) < 10.52
 
 
 def words():
@@ -59,3 +61,70 @@ def test_refine_handler_cuts_in_silence(session, video, data_dir):
     refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
     assert 1.0 < clip.start_s < 1.14
     assert 2.55 <= clip.end_s <= 3.0
+    assert clip.start_s < clip.end_s
+    for t in (clip.start_s, clip.end_s):
+        assert abs(t * 25 - round(t * 25)) < 1e-9
+
+
+def make_clip(session, video, data_dir, ws, start, end, fps=25.0, duration=4.0, source=True):
+    if source:
+        make_test_video(video_dir(video.id) / "source.mp4", seconds=4)
+    video_dir(video.id).mkdir(parents=True, exist_ok=True)
+    video.fps, video.duration_s = fps, duration
+    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": ws}))
+    m = Moment(video_id=video.id, start_s=start, end_s=end, score=8, hook="", reason="", title_idea="",
+               flags=[], selected=True, prompt_version="select/v1")
+    clip = Clip(video_id=video.id, moment=m, start_s=start, end_s=end)
+    session.add(clip)
+    session.flush()
+    return clip
+
+
+def test_quietest_time_inverted_window_returns_fallback():
+    audio = tone_with_silence(3.0, (1.00, 1.12))
+    assert quietest_time(audio, SR, 0.0, lo=1.2, hi=1.0, fps=25, fallback=0.96) == 0.96
+
+
+def test_quietest_time_window_without_frame_returns_fallback():
+    audio = tone_with_silence(3.0, (1.00, 1.12))
+    assert quietest_time(audio, SR, 0.0, lo=1.005, hi=1.03, fps=25, fallback=0.96) == 0.96
+
+
+def test_refine_clip_from_start_and_to_end_of_video(session, video, data_dir):
+    ws = [{"w": " a", "s": 0.0, "e": 1.0, "p": 1}, {"w": " b", "s": 1.1, "e": 2.0, "p": 1}]
+    clip = make_clip(session, video, data_dir, ws, 0.0, 2.0, duration=2.0)
+    refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
+    assert 0.0 <= clip.start_s <= 0.02 + 1e-9
+    assert 1.95 <= clip.end_s <= 2.0 and clip.start_s < clip.end_s
+
+
+def test_refine_overlapping_words_uses_frame_fallback(session, video, data_dir):
+    ws = [{"w": " a", "s": 0.2, "e": 1.5, "p": 1}, {"w": " b", "s": 1.14, "e": 2.0, "p": 1}]
+    clip = make_clip(session, video, data_dir, ws, 1.14, 2.0)
+    refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
+    assert clip.start_s <= 1.14 and clip.start_s < clip.end_s
+    assert abs(clip.start_s * 25 - round(clip.start_s * 25)) < 1e-9
+
+
+def test_refine_keeps_bounds_if_end_not_after_start(session, video, data_dir, monkeypatch):
+    ws = [{"w": " a", "s": 0.2, "e": 1.0, "p": 1}, {"w": " b", "s": 1.1, "e": 2.0, "p": 1}]
+    clip = make_clip(session, video, data_dir, ws, 1.1, 2.0)
+    times = iter([1.5, 1.2])  # début raffiné 1.5, fin raffinée 1.2 : incohérent
+    monkeypatch.setattr("clipfactory.pipeline.refine.quietest_time", lambda *a, **k: next(times))
+    refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
+    assert (clip.start_s, clip.end_s) == (1.1, 2.0)
+
+
+def test_refine_end_before_start_clip_gets_coherent_bounds(session, video, data_dir):
+    ws = [{"w": " a", "s": 0.2, "e": 1.0, "p": 1}, {"w": " b", "s": 1.1, "e": 2.0, "p": 1}]
+    clip = make_clip(session, video, data_dir, ws, 1.1, 0.5)
+    refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
+    assert clip.start_s < clip.end_s
+
+
+@pytest.mark.parametrize("ws,fps,duration", [([], 25.0, 4.0), ([{"w": " a", "s": 0.2, "e": 1.0, "p": 1}], None, 4.0),
+                                             ([{"w": " a", "s": 0.2, "e": 1.0, "p": 1}], 25.0, None)])
+def test_refine_permanent_error_on_missing_data(session, video, data_dir, ws, fps, duration):
+    clip = make_clip(session, video, data_dir, ws, 0.2, 1.0, fps=fps, duration=duration, source=False)
+    with pytest.raises(PermanentError):
+        refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
