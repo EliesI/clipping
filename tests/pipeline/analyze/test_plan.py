@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 
 from clipfactory.config import FramingParams
@@ -125,3 +126,45 @@ def test_text_runs_snap_to_shot_edges():
 def test_text_runs_split_when_gap_is_long():
     runs = text_runs(_ocr_at({20, 45}), gray(80), 0, 80, P)
     assert [(r[0], r[1]) for r in runs] == [(15, 26), (40, 51)]
+
+
+def _single(n):
+    return [{"persons": [person(0.5)], "faces": [[0.5, 0.2, 0.06]]}] * n
+
+
+def _low_text(img):  # texte très bas : (top - 0.05) dépasse largement le plafond zoom_max_h
+    return [([[0, 100], [300, 100], [300, 120], [0, 120]], "texte incrusté", 0.95)]
+
+
+def test_zoom_cap_scaled_to_source_height():
+    for src in [(1280, 720), (3840, 2160), (1920, 1080)]:
+        plan = plan_for(gray(40), _single(40), [(0, 40)], ocr=_low_text, src=src)
+        expected = int(P.zoom_max_h / 1080 * src[1]) // 2 * 2
+        assert set(plan.shots[0].zoom) == {expected}, src
+
+
+def test_plan_invariants_and_seam_offset():
+    frames = np.concatenate([gray(40), gray(40, value=5)])
+    frames[40:, 120:240, 200:440] = 200
+    dets = two_people(40) + [{"persons": [], "faces": []}] * 40
+    plan = plan_for(frames, dets, [(0, 40), (40, 80)])
+    for shot in plan.shots:
+        assert len(shot.layout) == len(shot.x) == len(shot.zoom) == shot.b - shot.a
+    stack = plan.shots[0]
+    assert len(stack.sx) == len(stack.sy) == 2 and all(len(v) == 40 for v in stack.sx + stack.sy)
+    assert plan.fallback_ratio() == 0.0
+
+    plan = plan_for(gray(80), _single(30) + two_people(50), [(0, 30), (30, 80)])
+    assert plan.seams() == [(1.2, 3.2)]
+
+
+def test_analyze_rejects_missing_video_metadata():
+    from types import SimpleNamespace
+
+    from clipfactory.errors import PermanentError
+    from clipfactory.pipeline.analyze.handler import analyze
+
+    clip = SimpleNamespace(video=SimpleNamespace(width=None, height=1080, fps=25.0, fps_str="25/1"))
+    s = SimpleNamespace(get=lambda model, pk: clip)
+    with pytest.raises(PermanentError):
+        analyze(s, SimpleNamespace(clip_id=1))

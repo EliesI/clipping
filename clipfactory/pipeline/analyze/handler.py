@@ -29,10 +29,12 @@ def _ocr() -> OcrFn:
 
 
 def analyze(s: Session, task: Task) -> None:
-    settings = get_settings()
-    p = load_framing(settings.config_dir)
     clip = s.get(Clip, task.clip_id)
     video = clip.video
+    if None in (video.width, video.height, video.fps, video.fps_str):
+        raise PermanentError("métadonnées vidéo manquantes")
+    settings = get_settings()
+    p = load_framing(settings.config_dir)
     aw, ah = analysis_size(video.width, video.height, max(p.analysis_w, p.analysis_h))
     frames = read_frames(video_dir(video.id) / "source.mp4", clip.start_s, clip.end_s, aw, ah)
     if len(frames) == 0:
