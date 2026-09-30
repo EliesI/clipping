@@ -45,14 +45,17 @@ class TranscriptAwareBrain(FakeBrain):
             transcript = json.loads(next(self.data_dir.glob("videos/*/transcript.json")).read_text())
             words = transcript["words"]
             start = words[0]["s"]
-            # fin de phrase ponctuée (pas « … » : mot coupé par la fin de l'extrait), sinon fin d'un segment Whisper
-            # (la transcription de l'extrait n'est pas toujours ponctuée)
-            sentence_ends = [w["e"] for w in words if w["e"] - start >= 22 and w["w"].strip()[-1:] in ".?!"
-                             and not w["w"].strip().endswith(("...", "…"))]
-            segment_ends = [seg["end"] for seg in transcript["segments"] if seg["end"] - start >= 22]
+            # fin de phrase ponctuée, sinon fin d'un segment Whisper (la transcription de l'extrait n'est pas toujours
+            # ponctuée) ; jamais la dernière seconde : l'extrait se termine au milieu d'un mot
+            limit = words[-1]["e"] - 1.0
+            sentence_ends = [w["e"] for w in words if 22 <= w["e"] - start and w["e"] <= limit
+                             and w["w"].strip()[-1:] in ".?!" and not w["w"].strip().endswith(("...", "…"))]
+            segment_ends = [seg["end"] for seg in transcript["segments"]
+                            if 22 <= seg["end"] - start and seg["end"] <= limit]
             if not sentence_ends + segment_ends:
-                raise AssertionError(f"transcription trop courte pour un clip de 22 s : {words[-1]['e']:.1f} s")
+                raise AssertionError(f"aucune fin de phrase ni de segment entre 22 s et {limit:.1f} s")
             end = (sentence_ends or segment_ends)[0]
+            print(f"moment simulé : {start:.2f}-{end:.2f} s")
             data = {"moments": [{"start": start, "end": end, "score": 9, "hook": "h", "reason": "r",
                                  "title_idea": "Arrête de structurer tes prompts", "flags": []}]}
         return BrainResult(data=data, model=self.model, duration_ms=1)
