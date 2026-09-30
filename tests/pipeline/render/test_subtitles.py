@@ -1,0 +1,87 @@
+import re
+
+from clipfactory.config import TemplateConfig, TitleBar
+from clipfactory.pipeline.render.subtitles import ass_color, ass_time, build_ass, clean_word, group_words
+
+TPL = TemplateConfig()
+
+
+def w(text, s, e):
+    return {"w": text, "s": s, "e": e, "p": 0.9}
+
+
+def test_color_and_time():
+    assert ass_color("#FFD400") == "&H0000D4FF"
+    assert ass_time(3725.456) == "1:02:05.46"
+    assert ass_time(-1) == "0:00:00.00"
+
+
+def test_clean_word_sanitizes_ass_syntax():
+    assert clean_word(" «Bonjour»,", True) == "BONJOUR"
+    assert clean_word(" {\\b1}hack}", True) == "(B1)HACK)"
+    assert clean_word(" ...", True) == ""
+
+
+def test_grouping_rules():
+    words = [w(" un", 0, 0.2), w(" deux", 0.2, 0.4), w(" trois", 0.4, 0.6), w(" quatre", 0.6, 0.8),  # 3 max
+             w(" fin.", 0.8, 1.0), w(" après", 1.0, 1.2),                                              # ponctuation
+             w(" pause", 2.0, 2.2),                                                                     # silence > 0.35 s
+             w(" anticonstitutionnellement", 2.2, 3.0), w(" long", 3.0, 3.2)]                           # trop de caractères
+    groups = [[x["t"] for x in g] for g in group_words(words, 3, 18)]
+    assert groups == [["UN", "DEUX", "TROIS"], ["QUATRE", "FIN"], ["APRÈS"], ["PAUSE"],
+                      ["ANTICONSTITUTIONNELLEMENT"], ["LONG"]]
+
+
+def dialogues(ass, style="Sub"):
+    return [l for l in ass.splitlines() if l.startswith("Dialogue:") and f",{style}," in l]
+
+
+def test_one_event_per_word_with_one_highlight():
+    words = [w(" a", 0, 0.3), w(" b", 0.3, 0.6), w(" c", 0.6, 0.9)]
+    ass = build_ass(words, 0.0, 1.0, "Titre", TPL, [])
+    subs = dialogues(ass)
+    assert len(subs) == 3
+    assert all(l.count("\\c&H0000D4FF&") == 1 for l in subs)
+    assert all("\\pos(540,1380)" in l for l in subs)
+    assert len(dialogues(ass, "Title")) == 1 and "TITRE" in dialogues(ass, "Title")[0]
+
+
+def test_highlight_follows_spoken_word():
+    words = [w(" a", 0, 0.3), w(" b", 0.3, 0.6), w(" c", 0.6, 0.9)]
+    subs = dialogues(build_ass(words, 0.0, 1.0, None, TPL, []))
+    # le mot surligné change à chaque évènement : A, puis B, puis C
+    for line, word in zip(subs, "ABC"):
+        assert "\\fscy108}" + word + "{\\r}" in line
+
+
+def test_seam_moves_subtitles_to_middle():
+    words = [w(" a", 1.0, 1.3), w(" b", 5.0, 5.3)]
+    subs = dialogues(build_ass(words, 0.0, 6.0, None, TPL, [(0.5, 2.0)]))
+    assert "\\pos(540,960)" in subs[0] and "\\pos(540,1380)" in subs[1]
+    assert "\\pos(540,1380)" not in subs[0] and "\\pos(540,960)" not in subs[1]
+
+
+def test_long_group_shrinks_font_and_title_can_be_disabled():
+    tpl = TemplateConfig(title_bar=TitleBar(enabled=False))
+    ass = build_ass([w(" multi-multi-multi-millionaire", 0, 1)], 0.0, 1.0, "Titre", tpl, [])
+    assert "\\fs49" in dialogues(ass)[0]  # 80 * 18 / 29
+    assert dialogues(ass, "Title") == []
+
+
+def test_short_group_keeps_default_font_size():
+    assert "{\\fs" not in dialogues(build_ass([w(" a", 0, 1)], 0.0, 1.0, None, TPL, []))[0]
+
+
+def test_times_are_relative_to_clip_start():
+    ass = build_ass([w(" a", 100.5, 101.0)], 100.0, 2.0, None, TPL, [])
+    assert dialogues(ass)[0].split(",")[1] == "0:00:00.50"
+
+
+def test_no_ass_override_injection_from_words_or_title():
+    generated = {"\\pos(540,1380)", "\\c&H0000D4FF&\\fscx108\\fscy108", "\\r"}
+    for tpl in (TPL, TemplateConfig(uppercase=False)):
+        ass = build_ass([w(" {\\fs999}hack", 0, 1)], 0.0, 1.0, "{\\p1}x\\N", tpl, [])
+        for line in dialogues(ass) + dialogues(ass, "Title"):
+            text = line.split(",,", 1)[1]
+            assert set(re.findall(r"\{([^}]*)\}", text)) <= generated
+            assert "\\N" not in text and "\\p1" not in text
