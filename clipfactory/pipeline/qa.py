@@ -1,6 +1,7 @@
 """Étape qa : retranscription des bornes, images vides, débordement des sous-titres, volume, format ; planche d'images."""
 import math
 import re
+import struct
 import subprocess
 import unicodedata
 from collections.abc import Callable
@@ -43,12 +44,30 @@ def font_file(name: str) -> str:
     return subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True, check=True).stdout
 
 
+@lru_cache(maxsize=8)
+def ass_em_scale(path: str) -> float:
+    """Taille em rendue par libass pour une taille ASS de 1 : libass donne à usWinAscent + usWinDescent
+    (table OS/2) la hauteur demandée, alors que PIL prend la taille comme em."""
+    data = Path(path).read_bytes()
+    base = struct.unpack(">I", data[12:16])[0] if data[:4] == b"ttcf" else 0  # collection : première police
+    tables = {}
+    for i in range(struct.unpack(">H", data[base + 4:base + 6])[0]):
+        rec = base + 12 + 16 * i
+        tables[data[rec:rec + 4]] = struct.unpack(">I", data[rec + 8:rec + 12])[0]
+    if b"OS/2" not in tables or b"head" not in tables:
+        return 1.0
+    upem = struct.unpack(">H", data[tables[b"head"] + 18:tables[b"head"] + 20])[0]
+    win = sum(struct.unpack(">HH", data[tables[b"OS/2"] + 74:tables[b"OS/2"] + 78]))
+    return upem / win if win else 1.0
+
+
 def overflowing_groups(words, tpl: TemplateConfig, out_w: int = 1080) -> list[str]:
     limit = out_w - 2 * tpl.margin_x
+    path = font_file(tpl.font)
     out = []
     for g in group_words(words, tpl.words_per_group, tpl.max_chars):
         text = " ".join(x["t"] for x in g)
-        font = ImageFont.truetype(font_file(tpl.font), group_font_size(g, tpl))
+        font = ImageFont.truetype(path, group_font_size(g, tpl) * ass_em_scale(path))
         if font.getlength(text) * 1.08 + 2 * tpl.outline > limit:  # 1.08 : mot surligné agrandi
             out.append(text)
     return out

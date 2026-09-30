@@ -1,11 +1,14 @@
 import json
 
+from pathlib import Path
+
 from PIL import Image
 
-from clipfactory.config import TemplateConfig
+from clipfactory.config import TemplateConfig, load_templates
 from clipfactory.db.models import Clip, ClipState, Moment, Render, TaskKind, Template
 from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
-from clipfactory.pipeline.qa import boundary_ok, contact_sheet, evaluate, loudness, norm, overflowing_groups, qa
+from clipfactory.pipeline.qa import (ass_em_scale, boundary_ok, contact_sheet, evaluate, font_file, loudness, norm,
+                                     overflowing_groups, qa)
 from clipfactory.queue import enqueue
 from clipfactory.storage import clip_dir, video_dir
 from tests.helpers import make_test_video
@@ -38,6 +41,15 @@ def test_overflow_detection():
     huge = TemplateConfig(size=200, max_chars=60)
     wide = [{"w": " anticonstitutionnellement", "s": 0, "e": 1, "p": 1}]
     assert overflowing_groups(wide, huge) == ["ANTICONSTITUTIONNELLEMENT"]
+
+
+def test_overflow_uses_libass_font_scale():
+    # libass donne à usWinAscent + usWinDescent la hauteur demandée : Montserrat est rendu ~27 % plus petit
+    # qu'une taille em PIL. Sur un vrai rendu « classic », ce groupe de 18 caractères occupe ~740 px sur 960.
+    assert 0.6 < ass_em_scale(font_file("Montserrat Black")) < 0.8
+    tpl = load_templates(Path("/app/config"))["classic"]
+    words = [{"w": f" {t}", "s": i, "e": i + 0.5, "p": 1} for i, t in enumerate(["la", "plus", "importante"])]
+    assert overflowing_groups(words, tpl) == []
 
 
 def test_loudness_and_contact_sheet(tmp_path):
