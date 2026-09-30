@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 
 from clipfactory.pipeline.analyze.cuts import detect_shots
@@ -53,24 +54,22 @@ def test_fast_pan_no_cut_with_diff_ratio():
 
 def test_cut_on_hue_change_same_luminance():
     """La clause histogramme détecte les changements de teinte à luminance égale.
-    Deux couleurs saturées dont les valeurs BGR→gray sont quasi égales."""
-    # Cyan (0, 255, 255 en BGR) et Magenta (255, 0, 255 en BGR)
-    # Leur valeur gray est la même (128 environ après cv2.cvtColor)
-    # mais leur histogramme HSV diffère fortement
-    frames = np.concatenate([
-        solid((0, 255, 255), 10),      # Cyan
-        solid((255, 0, 255), 10)       # Magenta
-    ])
+    Rouge (0, 0, 255) et vert (0, 130, 0) en BGR ont le même gris (76) : l'écart de pixels est nul,
+    seule la teinte (0 contre 60) distingue les deux plans."""
+    red, green = (0, 0, 255), (0, 130, 0)
+    gray = [int(cv2.cvtColor(np.array([[c]], np.uint8), cv2.COLOR_BGR2GRAY)[0, 0]) for c in (red, green)]
+    assert abs(gray[0] - gray[1]) < 18  # la clause de saut de pixels ne peut pas voir la coupe
+    frames = np.concatenate([solid(red, 10), solid(green, 10)])
     assert detect_shots(frames) == [(0, 10), (10, 20)]
 
 
 def test_interior_cut_suppressed_by_min_len():
     """La clause min_len supprime les coupes espacées de < 6 frames.
-    Rouge 10 frames, Bleu 3 frames, Vert 10 frames : la coupe à 13 est supprimée."""
+    Rouge 10 frames, Vert 3 frames, Bleu 10 frames : la coupe à 13 est supprimée."""
     frames = np.concatenate([
         solid((0, 0, 255), 10),        # Rouge
-        solid((0, 255, 0), 3),         # Bleu (3 frames seulement)
-        solid((255, 0, 0), 10)         # Vert
+        solid((0, 255, 0), 3),         # Vert (3 frames seulement)
+        solid((255, 0, 0), 10)         # Bleu
     ])
     # Sans min_len, aurait deux coupes à 10 et 13 : [(0,10), (10,13), (13,23)]
     # Avec min_len=6, la coupe à 13 est supprimée : [(0,10), (10,23)]
