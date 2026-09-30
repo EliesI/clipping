@@ -1,6 +1,11 @@
 from types import SimpleNamespace
 
+import anthropic
+import httpx
+import pytest
+
 from clipfactory.brain.anthropic_api import AnthropicApiBrain
+from clipfactory.errors import QuotaExceeded
 
 
 class FakeMessages:
@@ -19,3 +24,15 @@ def test_forces_tool_and_returns_input():
     assert r.data == {"moments": []} and (r.input_tokens, r.output_tokens) == (11, 7)
     assert client.messages.kwargs["tool_choice"] == {"type": "tool", "name": "answer"}
     assert client.messages.kwargs["tools"][0]["input_schema"] == {"type": "object"}
+
+
+def test_rate_limit_maps_to_quota():
+    err = anthropic.RateLimitError(
+        "rate", response=httpx.Response(429, request=httpx.Request("POST", "https://api.anthropic.com")), body=None)
+
+    class Boom:
+        def create(self, **kw):
+            raise err
+
+    with pytest.raises(QuotaExceeded):
+        AnthropicApiBrain("m", client=SimpleNamespace(messages=Boom())).complete_json("p", {})

@@ -19,7 +19,7 @@ _LIMIT_RE = re.compile(r"(usage|rate) limit|limit reached|out of (extra )?usage"
 
 def parse_quota_reset(message: str, now: datetime) -> datetime | None:
     if m := _EPOCH_RE.search(message):
-        return datetime.fromtimestamp(int(m.group(1)), tz=timezone.utc)
+        return max(datetime.fromtimestamp(int(m.group(1)), tz=timezone.utc), now + timedelta(seconds=60))
     if _LIMIT_RE.search(message):
         return now + timedelta(hours=1)  # heure de réinitialisation inconnue : on retente dans une heure
     return None
@@ -70,6 +70,8 @@ class ClaudeCodeBrain:
                                   timeout=self.timeout_s)
         except subprocess.TimeoutExpired as e:
             raise BrainError(f"claude -p sans réponse après {self.timeout_s} s") from e
+        except OSError as e:
+            raise BrainError(f"impossible de lancer claude : {e}") from e
         data, usage = parse_cli_output(proc.stdout, proc.stderr, proc.returncode, datetime.now(timezone.utc))
         return BrainResult(data, self.model, int((time.monotonic() - t0) * 1000),
                            usage.get("input_tokens"), usage.get("output_tokens"))

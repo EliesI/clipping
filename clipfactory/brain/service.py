@@ -20,19 +20,24 @@ def check_rate(s: Session, limit_per_hour: int, now: datetime | None = None) -> 
         raise QuotaExceeded(recent[0] + timedelta(hours=1), "débit maximum du cerveau atteint")
 
 
+def _log(s: Session, row: BrainCall) -> None:
+    """Journal dans sa propre session, validé aussitôt : survit au rollback de la tâche et compte dans le débit."""
+    with Session(s.get_bind(), expire_on_commit=False) as log:
+        log.add(row)
+        log.commit()
+
+
 def _call(s: Session, task: Task, brain: Brain, stage: str, prompt: str, prompt_version: str,
           schema: dict) -> dict:
     try:
         r = brain.complete_json(prompt, schema)
     except Exception as e:
-        s.add(BrainCall(task_id=task.id, stage=stage, backend=brain.backend, model=brain.model,
-                        prompt_version=prompt_version, duration_ms=0, ok=False, error=str(e)[:2000]))
-        s.flush()
+        _log(s, BrainCall(task_id=task.id, stage=stage, backend=brain.backend, model=brain.model,
+                          prompt_version=prompt_version, duration_ms=0, ok=False, error=str(e)[:2000]))
         raise
-    s.add(BrainCall(task_id=task.id, stage=stage, backend=brain.backend, model=r.model,
-                    prompt_version=prompt_version, duration_ms=r.duration_ms, input_tokens=r.input_tokens,
-                    output_tokens=r.output_tokens, ok=True))
-    s.flush()
+    _log(s, BrainCall(task_id=task.id, stage=stage, backend=brain.backend, model=r.model,
+                      prompt_version=prompt_version, duration_ms=r.duration_ms, input_tokens=r.input_tokens,
+                      output_tokens=r.output_tokens, ok=True))
     return r.data
 
 

@@ -8,7 +8,7 @@ from clipfactory.brain.claude_code import ClaudeCodeBrain
 from clipfactory.brain.prompts import load_prompt
 from clipfactory.brain.service import ask_validated, check_rate
 from clipfactory.db.models import BrainCall, TaskKind
-from clipfactory.errors import PermanentError, QuotaExceeded
+from clipfactory.errors import BrainError, PermanentError, QuotaExceeded
 from clipfactory.queue import enqueue, utcnow
 from clipfactory.settings import Settings
 from tests.helpers import FakeBrain
@@ -25,6 +25,7 @@ def ask(session, task, brain, limit=30):
 
 def test_valid_answer_is_logged(session, video):
     task = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    session.commit()
     assert ask(session, task, FakeBrain([{"n": 3}])).n == 3
     call = session.query(BrainCall).one()
     assert call.ok and call.stage == "select" and call.input_tokens == 100
@@ -32,6 +33,7 @@ def test_valid_answer_is_logged(session, video):
 
 def test_invalid_answer_is_retried_once_with_the_error(session, video):
     task = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    session.commit()
     brain = FakeBrain([{"n": "trois"}, {"n": 3}])
     assert ask(session, task, brain).n == 3
     assert len(brain.prompts) == 2 and "invalide" in brain.prompts[1]
@@ -39,6 +41,7 @@ def test_invalid_answer_is_retried_once_with_the_error(session, video):
 
 def test_invalid_twice_is_permanent(session, video):
     task = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    session.commit()
     with pytest.raises(PermanentError):
         ask(session, task, FakeBrain([{"x": 1}, {"y": 2}]))
 
@@ -67,3 +70,18 @@ def test_load_prompt_latest_and_explicit(tmp_path):
 
 def test_factory():
     assert isinstance(get_brain(Settings(_env_file=None)), ClaudeCodeBrain)
+
+
+def test_calls_survive_handler_rollback(session, sf, video):
+    task = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    session.commit()
+    brain = FakeBrain([{"n": "trois"}, BrainError("panne")])
+    with pytest.raises(BrainError):
+        ask(session, task, brain)
+    session.rollback()
+    with sf() as fresh:
+        rows = fresh.query(BrainCall).order_by(BrainCall.id).all()
+        assert [r.ok for r in rows] == [True, False]
+        assert "panne" in rows[1].error
+        with pytest.raises(QuotaExceeded):
+            check_rate(fresh, limit_per_hour=2)
