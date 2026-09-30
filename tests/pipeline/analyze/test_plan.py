@@ -1,0 +1,127 @@
+import numpy as np
+
+from clipfactory.config import FramingParams
+from clipfactory.pipeline.analyze.plan import ClipPlan, analysis_size, build_plan
+from clipfactory.pipeline.analyze.screens import content_box
+from clipfactory.pipeline.analyze.textzones import text_runs
+
+P = FramingParams()
+
+
+def gray(n, value=90, h=360, w=640):
+    return np.full((n, h, w, 3), value, np.uint8)
+
+
+def no_ocr(img):
+    return []
+
+
+def person(cx):
+    return [cx - 0.1, 0.1, cx + 0.1, 1.0]
+
+
+def two_people(n):
+    return [{"persons": [person(0.2), person(0.8)], "faces": [[0.2, 0.2, 0.06], [0.8, 0.2, 0.06]]}] * n
+
+
+def plan_for(frames, dets, shots, ocr=no_ocr, src=(1920, 1080)):
+    return build_plan(frames, dets, shots, ocr, P, src_w=src[0], src_h=src[1], fps=25.0, fps_str="25/1",
+                      start=10.0, end=10.0 + len(frames) / 25)
+
+
+def test_analysis_size():
+    assert analysis_size(1920, 1080) == (640, 360)
+    assert analysis_size(1080, 1920) == (360, 640)
+    assert analysis_size(1280, 720) == (640, 360)
+
+
+def test_text_runs_extend_and_merge():
+    frames = gray(60)
+
+    def ocr(img):  # texte détecté seulement sur les images 20 et 25 (échantillonnées toutes les 5)
+        return [([[0, 10], [100, 10], [100, 40], [0, 40]], "gérer le contexte", 0.95)] if ocr.i in (20, 25) else []
+
+    calls = []
+
+    def wrapped(img):
+        ocr.i = len(calls) * P.ocr_step
+        calls.append(1)
+        return ocr(img)
+
+    runs = text_runs(wrapped, frames, 0, 60, P)
+    assert len(runs) == 1 and runs[0][0] == 15 and runs[0][1] == 31
+    assert abs(runs[0][2] - (int(360 * P.text_band) + 10) / 360) < 1e-6
+
+
+def test_low_confidence_or_short_text_is_ignored():
+    frames = gray(20)
+    junk = [([[0, 0], [5, 0], [5, 5], [0, 5]], "福", 0.99), ([[0, 0], [5, 0], [5, 5], [0, 5]], "hello", 0.5)]
+    assert text_runs(lambda img: junk, frames, 0, 20, P) == []
+
+
+def test_content_box_on_screen_capture():
+    frames = gray(10, value=5)
+    frames[:, 120:240, 200:440] = 200  # zone utile claire au milieu d'un fond noir
+    x0, y0, w, h = content_box(frames, 0, 10)
+    assert 0.2 < x0 < 0.32 and 0.25 < y0 < 0.34 and 0.4 <= w < 0.5 and 0.3 < h < 0.5
+    assert content_box(gray(10, value=200), 0, 10) is None  # plein cadre : rien à resserrer
+
+
+def test_build_plan_layouts():
+    frames = np.concatenate([gray(40), gray(40, value=5)])
+    frames[40:, 120:240, 200:440] = 200
+    dets = two_people(40) + [{"persons": [], "faces": []}] * 40
+    plan = plan_for(frames, dets, [(0, 40), (40, 80)])
+    assert set(plan.shots[0].layout) == {"STACK"} and plan.shots[0].sx is not None
+    assert set(plan.shots[1].layout) == {"FIT"} and plan.shots[1].box is not None
+    assert plan.seams() == [(0.0, 1.6)]
+
+
+def test_empty_shot_without_screen_is_center_fallback():
+    plan = plan_for(gray(30), [{"persons": [], "faces": []}] * 30, [(0, 30)])
+    shot = plan.shots[0]
+    assert shot.fallback and set(shot.layout) == {"S0"} and set(shot.x) == {0.5}
+    assert plan.fallback_ratio() == 1.0
+
+
+def test_text_zoom_on_single_person_shot():
+    dets = [{"persons": [person(0.5)], "faces": [[0.5, 0.2, 0.06]]}] * 40
+
+    def ocr(img):
+        return [([[0, 20], [300, 20], [300, 60], [0, 60]], "texte incrusté", 0.95)]
+
+    plan = plan_for(gray(40), dets, [(0, 40)], ocr=ocr)
+    zoom = plan.shots[0].zoom
+    top = (int(360 * P.text_band) + 20) / 360
+    assert set(zoom) == {int(min(P.zoom_max_h / 1080, top - 0.05) * 1080) // 2 * 2}
+
+
+def test_plan_roundtrip_and_locate():
+    plan = plan_for(gray(80), two_people(80), [(0, 30), (30, 80)])
+    again = ClipPlan.model_validate_json(plan.model_dump_json())
+    assert again == plan and again.frames == 80
+    shot, k = again.locate(35)
+    assert (shot.a, k) == (30, 5)
+    assert again.locate(500)[0].a == 30  # au-delà : dernière image du dernier plan
+
+
+def _ocr_at(hits):
+    state = {"n": 0}
+
+    def fn(img):
+        i = state["n"] * P.ocr_step
+        state["n"] += 1
+        return [([[0, 10], [100, 10], [100, 40], [0, 40]], "gérer le contexte", 0.95)] if i in hits else []
+
+    return fn
+
+
+def test_text_runs_snap_to_shot_edges():
+    # texte aux images 10 et 40 sur un plan de 50 : les segments collent au début et à la fin (écart < 8)
+    runs = text_runs(_ocr_at({10, 40}), gray(50), 0, 50, P)
+    assert [(r[0], r[1]) for r in runs] == [(0, 16), (35, 50)]
+
+
+def test_text_runs_split_when_gap_is_long():
+    runs = text_runs(_ocr_at({20, 45}), gray(80), 0, 80, P)
+    assert [(r[0], r[1]) for r in runs] == [(15, 26), (40, 51)]

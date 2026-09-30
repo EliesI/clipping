@@ -1,0 +1,101 @@
+"""Plan de cadrage d'un clip : pour chaque image, quel cadrage et où. Ne dépend pas du style (spec §5.2)."""
+import numpy as np
+from pydantic import BaseModel
+
+from clipfactory.config import FramingParams
+from clipfactory.pipeline.analyze.layout import choose_layout
+from clipfactory.pipeline.analyze.screens import content_box
+from clipfactory.pipeline.analyze.textzones import OcrFn, text_runs
+from clipfactory.pipeline.analyze.tracking import FrameDets, camera_path, main_people, track_shot
+
+PLAN_VERSION = "plan/v1"
+
+
+class ShotPlan(BaseModel):
+    a: int
+    b: int
+    layout: list[str]                  # par image : S0, S1, DUO, STACK, FIT
+    x: list[float]                     # centre horizontal du cadre unique (normalisé)
+    zoom: list[int]                    # hauteur de recadrage en pixels source (cadre unique)
+    sx: list[list[float]] | None = None
+    sy: list[list[float]] | None = None
+    size: list[float] | None = None
+    box: list[float] | None = None     # zone utile d'une capture d'écran (FIT)
+    fallback: bool = False             # aucune piste : cadrage centré par défaut
+
+
+class ClipPlan(BaseModel):
+    version: str = PLAN_VERSION
+    start: float
+    end: float
+    fps: float
+    fps_str: str
+    src_w: int
+    src_h: int
+    frames: int
+    shots: list[ShotPlan]
+
+    def locate(self, i: int) -> tuple[ShotPlan, int]:
+        for shot in self.shots:
+            if i < shot.b:
+                return shot, max(0, i - shot.a)
+        last = self.shots[-1]
+        return last, last.b - last.a - 1
+
+    def seams(self) -> list[tuple[float, float]]:
+        """Intervalles (s, relatifs au début du clip) en écran partagé : les sous-titres passent sur la jonction."""
+        spans = []
+        for shot in self.shots:
+            k = 0
+            while k < len(shot.layout):
+                if shot.layout[k] != "STACK":
+                    k += 1
+                    continue
+                j = k
+                while j < len(shot.layout) and shot.layout[j] == "STACK":
+                    j += 1
+                spans.append((round((shot.a + k) / self.fps, 3), round((shot.a + j) / self.fps, 3)))
+                k = j
+        return spans
+
+    def fallback_ratio(self) -> float:
+        return sum(s.b - s.a for s in self.shots if s.fallback) / max(1, self.frames)
+
+
+def analysis_size(w: int, h: int, longest: int = 640) -> tuple[int, int]:
+    scale = longest / max(w, h)
+    return int(round(w * scale / 2)) * 2, int(round(h * scale / 2)) * 2
+
+
+def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int, int]], ocr_fn: OcrFn,
+               p: FramingParams, *, src_w: int, src_h: int, fps: float, fps_str: str, start: float,
+               end: float) -> ClipPlan:
+    crop_wn = min(1.0, src_h * 9 / 16 / src_w)
+    max_zoom_frac = p.zoom_max_h / 1080
+    out: list[ShotPlan] = []
+    for a, b in shots:
+        n = b - a
+        people = main_people(track_shot(dets, a, b), n, p)
+        if not people:
+            if box := content_box(frames, a, b):
+                out.append(ShotPlan(a=a, b=b, layout=["FIT"] * n, x=[0.5] * n, zoom=[src_h] * n, box=box))
+                continue
+        zoom = np.full(n, src_h, dtype=int)
+        for lo, hi, top in text_runs(ocr_fn, frames, a, b, p):
+            zoom[lo - a:hi - a] = int(min(max_zoom_frac, top - 0.05) * src_h) // 2 * 2
+        if not people:
+            out.append(ShotPlan(a=a, b=b, layout=["S0"] * n, x=[0.5] * n, zoom=zoom.tolist(), fallback=True))
+            continue
+        people.sort(key=lambda t: t.mean_x())
+        xs = [camera_path(t, a, b, fps, 0, p.dead_zone, p.smooth_s) for t in people]
+        layout = choose_layout(people, xs, a, b, fps, crop_wn, p) if len(people) == 2 else ["S0"] * n
+        x = [float(xs[0][k] if L == "S0" else xs[-1][k] if L == "S1" else (xs[0][k] + xs[-1][k]) / 2)
+             for k, L in enumerate(layout)]
+        shot = ShotPlan(a=a, b=b, layout=layout, x=x, zoom=zoom.tolist())
+        if "STACK" in layout:
+            shot.sx = [v.tolist() for v in xs]
+            shot.sy = [camera_path(t, a, b, fps, 1, p.dead_zone, p.smooth_s).tolist() for t in people]
+            shot.size = [float(np.median([c.size for c in t.pts.values()])) for t in people]
+        out.append(shot)
+    return ClipPlan(start=start, end=end, fps=fps, fps_str=fps_str, src_w=src_w, src_h=src_h,
+                    frames=len(frames), shots=out)
