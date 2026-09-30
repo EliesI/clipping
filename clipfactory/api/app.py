@@ -1,0 +1,203 @@
+"""API de l'usine : soumettre des vidéos, suivre le traitement, consulter et modifier les clips."""
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
+
+from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from clipfactory.api.schemas import (
+    ClipDetail, ClipPatch, ClipSummary, RerenderIn, TaskOut, VideoDetail, VideoIn, VideoOut,
+)
+from clipfactory.db.models import (
+    Clip, ClipMetadata, Profile, Render, Task, TaskKind, TaskState, Template, Video, VideoState,
+)
+from clipfactory.queue import enqueue
+from clipfactory.settings import get_settings
+from clipfactory.storage import clip_dir
+
+app = FastAPI(title="Usine à clips")
+
+
+def get_session() -> Iterator[Session]:
+    from clipfactory.db.session import session_factory
+    with session_factory()() as s:
+        yield s
+
+
+SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def normalize_url(url: str) -> str:
+    """Une même vidéo YouTube a une seule forme ; ailleurs, on retire fragments et paramètres de suivi."""
+    u = urlsplit(url.strip())
+    host = u.netloc.lower().removeprefix("www.").removeprefix("m.")
+    vid = None
+    if host == "youtu.be":
+        vid = u.path.lstrip("/").split("/")[0]
+    elif host.endswith("youtube.com"):
+        if u.path == "/watch":
+            vid = parse_qs(u.query).get("v", [None])[0]
+        elif u.path.startswith(("/shorts/", "/live/", "/embed/")):
+            vid = u.path.split("/")[2]
+    if vid:
+        return f"https://www.youtube.com/watch?v={vid}"
+    query = urlencode([(k, v) for k, v in parse_qsl(u.query) if not k.startswith("utm_")])
+    return urlunsplit(((u.scheme or "https").lower(), u.netloc.lower(), u.path, query, ""))
+
+
+def _video_out(v: Video, existing: bool = False) -> VideoOut:
+    return VideoOut(id=v.id, state=v.state, url=v.url, title=v.title, existing=existing)
+
+
+def _clip_summary(c: Clip) -> ClipSummary:
+    return ClipSummary(id=c.id, video_id=c.video_id, state=c.state, start_s=c.start_s, end_s=c.end_s,
+                       qa_score=c.qa_score, title_idea=c.moment.title_idea)
+
+
+def _task_out(t: Task) -> TaskOut:
+    return TaskOut(id=t.id, kind=t.kind, state=t.state, video_id=t.video_id, clip_id=t.clip_id,
+                   attempts=t.attempts, duration_ms=t.duration_ms, error=t.error, payload=t.payload)
+
+
+def _get(s: Session, model, id_: int):
+    row = s.get(model, id_)
+    if row is None:
+        raise HTTPException(404, f"{model.__tablename__} {id_} introuvable")
+    return row
+
+
+@app.post("/videos", response_model=VideoOut, status_code=201)
+def submit_video(body: VideoIn, s: SessionDep, response: Response) -> VideoOut:
+    profile = s.scalar(select(Profile).where(Profile.name == body.profile))
+    if profile is None:
+        raise HTTPException(404, f"profil inconnu : {body.profile}")
+    if body.url:
+        url = normalize_url(body.url)
+        existing = s.scalar(select(Video).where(Video.url == url, Video.state != VideoState.FAILED))
+        if existing is not None:
+            response.status_code = 200
+            return _video_out(existing, existing=True)
+        video = Video(url=url, profile_id=profile.id)
+    else:
+        path = get_settings().data_dir / "inbox" / Path(body.path).name
+        if not path.exists():
+            raise HTTPException(400, f"fichier absent de data/inbox : {path.name}")
+        video = Video(source_path=str(path), profile_id=profile.id)
+    s.add(video)
+    s.flush()
+    enqueue(s, TaskKind.INGEST, video_id=video.id)
+    s.commit()
+    return _video_out(video)
+
+
+@app.get("/videos", response_model=list[VideoOut])
+def list_videos(s: SessionDep, limit: int = 20) -> list[VideoOut]:
+    return [_video_out(v) for v in s.scalars(select(Video).order_by(Video.id.desc()).limit(limit))]
+
+
+@app.get("/videos/{video_id}", response_model=VideoDetail)
+def video_detail(video_id: int, s: SessionDep) -> VideoDetail:
+    v = _get(s, Video, video_id)
+    clip_ids = [c.id for c in v.clips]
+    tasks = s.scalars(select(Task).where((Task.video_id == v.id) | Task.clip_id.in_(clip_ids)).order_by(Task.id))
+    return VideoDetail(**_video_out(v).model_dump(), language=v.language, duration_s=v.duration_s, error=v.error,
+                       clips=[_clip_summary(c) for c in v.clips], tasks=[_task_out(t) for t in tasks])
+
+
+@app.get("/clips", response_model=list[ClipSummary])
+def list_clips(s: SessionDep, state: str | None = None) -> list[ClipSummary]:
+    q = select(Clip).order_by(Clip.id)
+    if state:
+        q = q.where(Clip.state == state)
+    return [_clip_summary(c) for c in s.scalars(q)]
+
+
+def _clip_detail(s: Session, c: Clip) -> ClipDetail:
+    names = s.scalars(select(Template.name).join(Render, Render.template_id == Template.id)
+                      .where(Render.clip_id == c.id))
+    meta = {m.platform: {"title": m.title, "description": m.description, "hashtags": m.hashtags,
+                         "edited": m.edited} for m in c.metadata_rows}
+    return ClipDetail(**_clip_summary(c).model_dump(), hook=c.moment.hook, qa_report=c.qa_report,
+                      metadata=meta, renders=list(names))
+
+
+@app.get("/clips/{clip_id}", response_model=ClipDetail)
+def clip_detail(clip_id: int, s: SessionDep) -> ClipDetail:
+    return _clip_detail(s, _get(s, Clip, clip_id))
+
+
+@app.patch("/clips/{clip_id}", response_model=ClipDetail)
+def patch_clip(clip_id: int, body: ClipPatch, s: SessionDep) -> ClipDetail:
+    c = _get(s, Clip, clip_id)
+    if body.state:
+        c.state = body.state
+    for platform, text in (body.metadata or {}).items():
+        row = s.scalar(select(ClipMetadata).where(ClipMetadata.clip_id == c.id, ClipMetadata.platform == platform))
+        row = row or ClipMetadata(clip_id=c.id, platform=platform, description="", hashtags=[])
+        for field, value in text.model_dump(exclude_none=True).items():
+            setattr(row, field, value)
+        row.edited = True
+        s.add(row)
+    s.commit()
+    s.refresh(c)
+    return _clip_detail(s, c)
+
+
+@app.get("/clips/{clip_id}/render")
+def clip_render(clip_id: int, s: SessionDep, template: str | None = None) -> FileResponse:
+    c = _get(s, Clip, clip_id)
+    name = template or c.video.profile.template.name
+    row = s.scalar(select(Render).join(Template, Render.template_id == Template.id)
+                   .where(Render.clip_id == c.id, Template.name == name))
+    if row is None or not Path(row.path).exists():
+        raise HTTPException(404, "rendu introuvable")
+    return FileResponse(row.path, media_type="video/mp4", filename=f"clip-{c.id}-{name}.mp4")
+
+
+@app.get("/clips/{clip_id}/qa.png")
+def clip_qa_sheet(clip_id: int, s: SessionDep) -> FileResponse:
+    c = _get(s, Clip, clip_id)
+    path = clip_dir(c.video_id, c.id) / "qa.png"
+    if not path.exists():
+        raise HTTPException(404, "planche de contrôle introuvable")
+    return FileResponse(path, media_type="image/png")
+
+
+@app.post("/clips/{clip_id}/rerender", status_code=202, response_model=TaskOut)
+def rerender(clip_id: int, body: RerenderIn, s: SessionDep) -> TaskOut:
+    c = _get(s, Clip, clip_id)
+    if s.scalar(select(Template).where(Template.name == body.template)) is None:
+        raise HTTPException(404, f"modèle de style inconnu : {body.template}")
+    task = enqueue(s, TaskKind.RENDER, clip_id=c.id, payload={"template": body.template, "chain": False})
+    s.commit()
+    return _task_out(task)
+
+
+@app.post("/clips/{clip_id}/regen-meta", status_code=202, response_model=TaskOut)
+def regen_meta(clip_id: int, s: SessionDep) -> TaskOut:
+    c = _get(s, Clip, clip_id)
+    task = enqueue(s, TaskKind.METADATA, video_id=c.video_id, payload={"clip_ids": [c.id]})
+    s.commit()
+    return _task_out(task)
+
+
+@app.get("/tasks", response_model=list[TaskOut])
+def list_tasks(s: SessionDep, state: str | None = None, limit: int = 100) -> list[TaskOut]:
+    q = select(Task).order_by(Task.id).limit(limit)
+    if state:
+        q = q.where(Task.state == state)
+    return [_task_out(t) for t in s.scalars(q)]
+
+
+@app.post("/tasks/{task_id}/retry", response_model=TaskOut)
+def retry_task(task_id: int, s: SessionDep) -> TaskOut:
+    t = _get(s, Task, task_id)
+    if t.state != TaskState.FAILED:
+        raise HTTPException(409, f"seule une tâche en échec peut être relancée (état : {t.state})")
+    t.state, t.attempts, t.not_before, t.error = TaskState.PENDING, 0, None, None
+    s.commit()
+    return _task_out(t)

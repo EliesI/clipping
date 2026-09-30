@@ -1,0 +1,131 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from clipfactory.api.app import app, get_session, normalize_url
+from clipfactory.db.models import Clip, ClipMetadata, Moment, Render, Task, TaskState, Template
+from clipfactory.storage import clip_dir
+from tests.helpers import make_test_video
+
+
+@pytest.fixture
+def client(sf, profile, data_dir):
+    def override():
+        with sf() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = override
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("url", ["https://youtu.be/abc?t=5", "https://m.youtube.com/watch?v=abc&feature=share",
+                                 "https://www.youtube.com/shorts/abc", "https://youtube.com/watch?v=abc"])
+def test_normalize_youtube(url):
+    assert normalize_url(url) == "https://www.youtube.com/watch?v=abc"
+
+
+def test_normalize_other_strips_tracking():
+    assert normalize_url("https://Example.com/v?id=1&utm_source=x#frag") == "https://example.com/v?id=1"
+
+
+def test_submit_url_enqueues_ingest(client, sf):
+    r = client.post("/videos", json={"url": "https://youtu.be/abc", "profile": "default"})
+    assert r.status_code == 201 and r.json()["existing"] is False
+    with sf() as s:
+        assert [t.kind for t in s.query(Task)] == ["ingest"]
+
+
+def test_submit_same_url_returns_existing(client):
+    first = client.post("/videos", json={"url": "https://www.youtube.com/watch?v=abc&t=10", "profile": "default"})
+    again = client.post("/videos", json={"url": "https://youtu.be/abc", "profile": "default"})
+    assert again.status_code == 200 and again.json()["existing"] is True
+    assert again.json()["id"] == first.json()["id"]
+
+
+def test_submit_errors(client, data_dir):
+    assert client.post("/videos", json={"url": "https://x.y/z", "profile": "nope"}).status_code == 404
+    assert client.post("/videos", json={"path": "absent.mp4", "profile": "default"}).status_code == 400
+    assert client.post("/videos", json={"profile": "default"}).status_code == 422
+    make_test_video(data_dir / "inbox" / "ok.mp4")
+    assert client.post("/videos", json={"path": "ok.mp4", "profile": "default"}).status_code == 201
+
+
+def seed_clip(sf, data_dir):
+    from clipfactory.db.models import Video
+
+    with sf() as s:
+        v = Video(url="https://www.youtube.com/watch?v=zz", profile_id=1)
+        s.add(v)
+        s.flush()
+        m = Moment(video_id=v.id, start_s=0, end_s=30, score=8, hook="", reason="", title_idea="t", flags=[],
+                   selected=True, prompt_version="select/v1")
+        clip = Clip(video_id=v.id, moment=m, start_s=0, end_s=30, state="to_review")
+        s.add(clip)
+        s.flush()
+        s.add(ClipMetadata(clip_id=clip.id, platform="youtube", title="a", description="b", hashtags=["#x"]))
+        s.commit()
+        return v.id, clip.id
+
+
+def test_clip_listing_detail_and_patch(client, sf, data_dir):
+    vid, cid = seed_clip(sf, data_dir)
+    assert [c["id"] for c in client.get("/clips", params={"state": "to_review"}).json()] == [cid]
+    detail = client.get(f"/clips/{cid}").json()
+    assert detail["metadata"]["youtube"]["title"] == "a"
+    r = client.patch(f"/clips/{cid}", json={"state": "approved", "metadata": {"youtube": {"title": "nouveau"}}})
+    assert r.status_code == 200
+    with sf() as s:
+        row = s.query(ClipMetadata).filter_by(clip_id=cid, platform="youtube").one()
+        assert row.title == "nouveau" and row.edited and s.get(Clip, cid).state == "approved"
+    assert client.get(f"/videos/{vid}").json()["clips"][0]["state"] == "approved"
+
+
+def test_rerender_regen_and_retry(client, sf, data_dir):
+    vid, cid = seed_clip(sf, data_dir)
+    assert client.post(f"/clips/{cid}/rerender", json={"template": "absent"}).status_code == 404
+    assert client.post(f"/clips/{cid}/rerender", json={"template": "classic"}).status_code == 202
+    assert client.post(f"/clips/{cid}/regen-meta").status_code == 202
+    with sf() as s:
+        tasks = {t.kind: t for t in s.query(Task)}
+        assert tasks["render"].payload == {"template": "classic", "chain": False}
+        assert tasks["metadata"].payload == {"clip_ids": [cid]}
+        tasks["render"].state, tasks["render"].attempts, tasks["render"].error = TaskState.FAILED, 3, "x"
+        s.commit()
+        rid = tasks["render"].id
+    assert client.post(f"/tasks/{rid}/retry").status_code == 200
+    assert client.post(f"/tasks/{rid}/retry").status_code == 409  # déjà en attente
+    assert [t["state"] for t in client.get("/tasks", params={"state": "pending"}).json()] == ["pending", "pending"]
+
+
+def test_render_file(client, sf, data_dir):
+    vid, cid = seed_clip(sf, data_dir)
+    assert client.get(f"/clips/{cid}/render").status_code == 404
+    path = make_test_video(clip_dir(vid, cid) / "renders" / "classic.mp4")
+    with sf() as s:
+        tpl = s.query(Template).filter_by(name="classic").one()
+        s.add(Render(clip_id=cid, template_id=tpl.id, path=str(path), duration_s=2, size_bytes=path.stat().st_size))
+        s.commit()
+    r = client.get(f"/clips/{cid}/render")
+    assert r.status_code == 200 and r.headers["content-type"] == "video/mp4"
+
+
+def test_qa_sheet_file(client, sf, data_dir):
+    vid, cid = seed_clip(sf, data_dir)
+    assert client.get(f"/clips/{cid}/qa.png").status_code == 404
+    (clip_dir(vid, cid)).mkdir(parents=True, exist_ok=True)
+    (clip_dir(vid, cid) / "qa.png").write_bytes(b"\x89PNG")
+    r = client.get(f"/clips/{cid}/qa.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+
+
+def test_retry_resets_attempts_and_error(client, sf, data_dir):
+    vid, cid = seed_clip(sf, data_dir)
+    client.post(f"/clips/{cid}/regen-meta")
+    with sf() as s:
+        t = s.query(Task).one()
+        t.state, t.attempts, t.error = TaskState.FAILED, 4, "boom"
+        s.commit()
+        tid = t.id
+    body = client.post(f"/tasks/{tid}/retry").json()
+    assert (body["state"], body["attempts"], body["error"]) == ("pending", 0, None)
+    assert client.post("/tasks/9999/retry").status_code == 404
