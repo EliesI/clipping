@@ -18,7 +18,7 @@ from clipfactory.storage import atomic_path, video_dir
 
 _PERMANENT = ("private video", "video unavailable", "has been removed", "unsupported url",
               "account associated with this video has been terminated", "not available in your country",
-              "members-only", "this live event will begin")
+              "members-only")
 
 
 def is_permanent_download_error(message: str) -> bool:
@@ -40,7 +40,14 @@ def download(url: str, dest_dir: Path) -> tuple[Path, dict]:
             "quiet": True, "noprogress": True}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
-    return dest_dir / "dl.mp4", info
+    # le conteneur réel peut différer de mp4 (formats de repli) : on prend le fichier effectivement écrit
+    downloads = info.get("requested_downloads") or []
+    if downloads and downloads[0].get("filepath") and Path(downloads[0]["filepath"]).exists():
+        return Path(downloads[0]["filepath"]), info
+    found = sorted(dest_dir.glob("dl.*"))
+    if not found:
+        raise PermanentError("téléchargement terminé mais aucun fichier trouvé")
+    return found[0], info
 
 
 def ingest(s: Session, task: Task) -> None:
@@ -59,7 +66,7 @@ def ingest(s: Session, task: Task) -> None:
                     raise PermanentError(str(e)) from e
                 raise
             os.replace(path, dest)
-            video.title = info.get("title")
+            video.title = info.get("title") or video.title
             video.channel = info.get("channel") or info.get("uploader")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
