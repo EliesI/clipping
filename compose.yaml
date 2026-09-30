@@ -1,10 +1,28 @@
+x-app: &app
+  build: {context: ., dockerfile: docker/app.Dockerfile}
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    CF_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip
+    CF_DATA_DIR: /app/data
+  volumes: ["./:/app"]
+  depends_on: {db: {condition: service_healthy}}
+  restart: unless-stopped
+
+x-gpu: &gpu
+  build: {context: ., dockerfile: docker/gpu.Dockerfile}
+  volumes: ["./:/app", "model-cache:/root/.cache"]
+  depends_on: {db: {condition: service_healthy}}
+  deploy:
+    resources:
+      reservations:
+        devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
 services:
   db:
     image: postgres:16
-    environment:
-      POSTGRES_USER: clip
-      POSTGRES_PASSWORD: clip
-      POSTGRES_DB: clip
+    environment: {POSTGRES_USER: clip, POSTGRES_PASSWORD: clip, POSTGRES_DB: clip}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/initdb:/docker-entrypoint-initdb.d
@@ -12,31 +30,47 @@ services:
       test: ["CMD-SHELL", "pg_isready -U clip"]
       interval: 5s
       retries: 10
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    command: sh -c "alembic upgrade head && python -m clipfactory.config sync && uvicorn clipfactory.api.app:app --host 0.0.0.0 --port 8000"
+    ports: ["127.0.0.1:8000:8000"]
+
+  worker-io:
+    <<: *app
+    command: python -m clipfactory.workers.run io
+
+  worker-gpu:
+    <<: *gpu
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CF_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip
+      CF_DATA_DIR: /app/data
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    command: python -m clipfactory.workers.run gpu
+    restart: unless-stopped
 
   test:
-    build: {context: ., dockerfile: docker/app.Dockerfile}
+    <<: *app
     profiles: ["tools"]
+    restart: "no"
+    env_file: []   # les tests ne lisent jamais le .env de production
     environment:
       CF_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip_test
       CF_TEST_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip_test
       CF_DATA_DIR: /app/data
-    volumes: ["./:/app"]
-    depends_on: {db: {condition: service_healthy}}
 
   test-gpu:
-    build: {context: ., dockerfile: docker/gpu.Dockerfile}
+    <<: *gpu
     profiles: ["tools"]
     environment:
       CF_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip_test
       CF_TEST_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip_test
       CF_DATA_DIR: /app/data
       NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
-    volumes: ["./:/app", "model-cache:/root/.cache"]
-    depends_on: {db: {condition: service_healthy}}
-    deploy:
-      resources:
-        reservations:
-          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
 
 volumes:
   pgdata: {}

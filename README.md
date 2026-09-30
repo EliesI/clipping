@@ -1,0 +1,77 @@
+# Usine à clips
+
+Transforme une vidéo longue en clips verticaux 9:16 sous-titrés, avec titre, légende et hashtags pour
+TikTok, YouTube Shorts et Instagram Reels. Tout tourne en local dans Docker, sur le GPU.
+
+## Installation
+
+1. NVIDIA Container Toolkit installé (le GPU doit être visible dans Docker).
+2. `cp .env.example .env`, puis :
+   - cerveau par abonnement (usage personnel) : lancer `claude setup-token` sur l'hôte et coller le jeton dans
+     `CLAUDE_CODE_OAUTH_TOKEN` ;
+   - ou `CF_BRAIN_BACKEND=anthropic_api` et `ANTHROPIC_API_KEY=…` (obligatoire si l'outil est proposé à d'autres).
+3. `docker compose up -d --build`
+
+## Utilisation
+
+```bash
+alias clip='docker compose exec api clip'
+clip add "https://www.youtube.com/watch?v=…" --profile default   # ou un fichier local
+clip status            # dernières vidéos
+clip status 1          # clips et temps par étape
+clip list --state to_review
+clip rerender 12 --template classic
+clip regen-meta 12
+clip retry 34
+```
+
+Un fichier local doit être visible dans le conteneur `api` (le dossier du projet y est monté sur `/app`) :
+`clip add data/ma_video.mp4` le copie dans `data/inbox/`.
+
+Les clips sont dans `data/videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4` ; l'API est sur http://localhost:8000/docs.
+
+## Configuration
+
+- `config/profiles/*.yaml` : un profil par compte ou campagne (modèle de style, plateformes, règles de sélection,
+  hashtags et mentions imposés).
+- `config/templates/*.yaml` : modèles de style des sous-titres.
+- `config/platforms.yaml` : limites de chaque plateforme (sources en commentaire).
+- `config/framing.yaml` : seuils de cadrage.
+- `prompts/<étape>/vN.md` : prompts versionnés ; la version est enregistrée sur chaque résultat.
+
+La configuration est relue et synchronisée en base à chaque démarrage du service `api`
+(`docker compose restart api` après une modification).
+
+## Tests
+
+```bash
+docker compose run --rm test pytest -q                 # sans GPU
+docker compose run --rm test-gpu pytest -m gpu -q -s   # GPU, avec les fixtures locales de data/fixtures
+```
+
+Les tests GPU utilisent des extraits locaux non versionnés : `data/fixtures/fr_short.mp4` (35 s en français,
+textes incrustés) et `data/fixtures/vlog_pullup.mp4` (75 s, deux personnes puis tractions), en H.264.
+Ne pas lancer les deux suites en même temps : elles partagent la base `clip_test`.
+
+## Performances mesurées
+
+Mesures réelles du 30 septembre 2026 (RTX 5070, 8 cœurs, WSL2), **sur l'extrait de 35 s**
+`data/fixtures/fr_short.mp4` avec un seul clip de 22 s et un cerveau simulé (temps du cerveau exclus) :
+test de bout en bout `tests/e2e` et pile complète (`clip status 1`).
+
+| Étape | Test de bout en bout | Pile complète |
+|---|---|---|
+| ingest | 0,1 s | 0,3 s |
+| transcribe (large-v3, chargement du modèle compris) | 38,9 s | 40,4 s |
+| refine | 0,1 s | 0,1 s |
+| analyze (clip de 22 s) | 50,8 s | 44,2 s |
+| render (x264, clip de 22 s) | 15,9 s | 12,0 s |
+| qa | 3,5 s | 6,6 s |
+| **total** | **109 s** | **104 s** |
+
+Les durées doublent ou triplent quand le GPU est partagé avec une autre application (mesuré : analyze 204 à
+226 s) ; dans ce cas, un profilage d'analyze attribuait 196 s sur 235 s à la lecture de texte incrusté
+(RapidOCR sur CPU, 116 appels pour 22 s).
+
+**Mesure sur une vidéo de 30 minutes (critère ≤ 900 s) : pas encore faite**, elle demande le vrai cerveau
+(jeton `CLAUDE_CODE_OAUTH_TOKEN`). À relever avec `clip status <id>` et à reporter ici, étape par étape.

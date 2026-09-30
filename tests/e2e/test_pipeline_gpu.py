@@ -1,0 +1,96 @@
+"""Bout en bout, dans un seul processus : ingest → … → qa sur un extrait réel, avec un cerveau simulé
+qui choisit un moment d'après la transcription (CF_E2E_REAL_BRAIN=1 pour utiliser le vrai cerveau)."""
+import json
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+
+from clipfactory.config import sync_to_db
+from clipfactory.db.models import Clip, ClipMetadata, ClipState, Profile, Task, TaskKind, Video, VideoState
+from clipfactory.media import probe
+from clipfactory.pipeline import metadata as metadata_mod
+from clipfactory.pipeline import select as select_mod
+from clipfactory.pipeline.registry import handlers_for
+from clipfactory.queue import enqueue
+from clipfactory.storage import clip_dir
+from clipfactory.workers.run import process_one
+from tests.helpers import FakeBrain
+
+FIXTURE = Path("/app/data/fixtures/fr_short.mp4")
+MODELS = Path("/app/data/models")
+pytestmark = [pytest.mark.gpu, pytest.mark.skipif(not FIXTURE.exists(), reason="fixture locale absente")]
+
+
+class TranscriptAwareBrain(FakeBrain):
+    """Choisit, dans les mots horodatés de la transcription, un passage de 22 s au moins qui finit sur une
+    phrase ; renvoie des métadonnées minimales pour chaque clip demandé."""
+
+    def __init__(self, data_dir: Path):
+        super().__init__([])
+        self.data_dir = data_dir
+
+    def complete_json(self, prompt, schema):
+        from clipfactory.brain.base import BrainResult
+
+        self.prompts.append(prompt)
+        if "clip_id" in json.dumps(schema):
+            ids = [int(i) for i in re.findall(r'"clip_id": (\d+)', prompt)]
+            data = {"clips": [{"clip_id": i, **{p: {"title": "Titre", "description": "Légende", "hashtags": ["#ia"]}
+                                                 for p in ("tiktok", "youtube", "instagram")}} for i in ids]}
+        else:
+            transcript = json.loads(next(self.data_dir.glob("videos/*/transcript.json")).read_text())
+            words = transcript["words"]
+            start = words[0]["s"]
+            # fin de phrase ponctuée (pas « … » : mot coupé par la fin de l'extrait), sinon fin d'un segment Whisper
+            # (la transcription de l'extrait n'est pas toujours ponctuée)
+            end = next((w["e"] for w in words if w["e"] - start >= 22 and w["w"].strip()[-1:] in ".?!"
+                        and not w["w"].strip().endswith(("...", "…"))),
+                       next(seg["end"] for seg in transcript["segments"] if seg["end"] - start >= 22))
+            data = {"moments": [{"start": start, "end": end, "score": 9, "hook": "h", "reason": "r",
+                                 "title_idea": "Arrête de structurer tes prompts", "flags": []}]}
+        return BrainResult(data=data, model=self.model, duration_ms=1)
+
+
+@pytest.mark.timeout(1800)
+def test_full_pipeline(sf, data_dir, monkeypatch):
+    if os.environ.get("CF_E2E_REAL_BRAIN") != "1":
+        brain = TranscriptAwareBrain(data_dir)
+        monkeypatch.setattr(select_mod, "get_brain", lambda settings: brain)
+        monkeypatch.setattr(metadata_mod, "get_brain", lambda settings: brain)
+    if MODELS.is_dir():  # modèles de détection déjà téléchargés : pas de réseau
+        (data_dir / "models").symlink_to(MODELS)
+    (data_dir / "inbox").mkdir(parents=True)
+    shutil.copy(FIXTURE, data_dir / "inbox" / "fr_short.mp4")
+    with sf() as s:
+        sync_to_db(s, Path("/app/config"))
+        profile = s.query(Profile).filter_by(name="default").one()
+        video = Video(source_path=str(data_dir / "inbox" / "fr_short.mp4"), profile_id=profile.id)
+        s.add(video)
+        s.flush()
+        enqueue(s, TaskKind.INGEST, video_id=video.id)
+        s.commit()
+        video_id = video.id
+    handlers = {**handlers_for("io"), **handlers_for("gpu")}
+    t0 = time.monotonic()
+    while process_one(sf, set(handlers), handlers, lease_s=600):
+        pass
+    print(f"pipeline complet en {time.monotonic() - t0:.0f} s")
+    with sf() as s:
+        clip_ids = [c.id for c in s.query(Clip).filter_by(video_id=video_id)]
+        for task in s.query(Task).filter((Task.video_id == video_id) | Task.clip_id.in_(clip_ids)).order_by(Task.id):
+            print(f"  {task.kind:<10} {task.state:<8} {(task.duration_ms or 0) / 1000:6.1f} s")
+        video = s.get(Video, video_id)
+        assert video.state == VideoState.DONE, video.error
+        clips = s.query(Clip).filter_by(video_id=video_id).all()
+        assert clips
+        for clip in clips:
+            assert clip.state in (ClipState.TO_REVIEW, ClipState.AUTO_REJECTED), clip.qa_report
+            info = probe(clip_dir(video_id, clip.id) / "renders" / "classic.mp4")
+            assert (info.width, info.height) == (1080, 1920)
+            assert (clip_dir(video_id, clip.id) / "qa.png").exists()
+            assert s.query(ClipMetadata).filter_by(clip_id=clip.id).count() == 3
+            assert clip.qa_report["checks"]["cut_start"] and clip.qa_report["checks"]["cut_end"], clip.qa_report
