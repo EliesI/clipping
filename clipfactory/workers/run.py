@@ -127,7 +127,10 @@ def main(role: str) -> None:
     if role == "gpu":
         _loop(sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
         return
-    with ThreadPoolExecutor(settings.io_concurrency) as pool:
+    from clipfactory.pipeline.cleanup import periodic
+
+    with ThreadPoolExecutor(settings.io_concurrency + 1) as pool:
+        pool.submit(periodic, sf)
         for _ in range(settings.io_concurrency):
             pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
 
