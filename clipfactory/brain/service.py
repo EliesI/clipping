@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from clipfactory.brain.base import Brain
 from clipfactory.db.models import BrainCall, Task
-from clipfactory.errors import PermanentError, QuotaExceeded
+from clipfactory.errors import InvalidBrainResponse, QuotaExceeded
 from clipfactory.queue import utcnow
 
 
@@ -43,8 +43,10 @@ def _call(s: Session, task: Task, brain: Brain, stage: str, prompt: str, prompt_
 
 
 def ask_validated[M: BaseModel](s: Session, task: Task, brain: Brain, *, stage: str, prompt: str,
-                                prompt_version: str, model: type[M], limit_per_hour: int) -> M:
-    schema = model.model_json_schema()
+                                prompt_version: str, model: type[M], limit_per_hour: int,
+                                schema: dict | None = None) -> M:
+    """`schema` (celui de `model` par défaut) est celui demandé au cerveau ; `model` valide la réponse."""
+    schema = schema or model.model_json_schema()
     check_rate(s, limit_per_hour)
     data = _call(s, task, brain, stage, prompt, prompt_version, schema)
     try:
@@ -57,4 +59,4 @@ def ask_validated[M: BaseModel](s: Session, task: Task, brain: Brain, *, stage: 
         try:
             return model.model_validate(data)
         except ValidationError as second:
-            raise PermanentError(f"réponse du cerveau invalide deux fois : {second}") from second
+            raise InvalidBrainResponse(f"réponse du cerveau invalide deux fois : {second}") from second

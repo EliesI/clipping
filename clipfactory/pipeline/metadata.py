@@ -1,5 +1,6 @@
 """Étape metadata : titre, légende et hashtags par plateforme ; les éléments imposés sont ajoutés sans le cerveau."""
 import json
+import logging
 import re
 from string import Template
 
@@ -13,9 +14,12 @@ from clipfactory.brain.prompts import load_prompt
 from clipfactory.brain.service import ask_validated
 from clipfactory.config import PlatformLimits, ProfileRules, load_platforms, profile_config
 from clipfactory.db.models import Clip, ClipMetadata, ClipState, Task, Video
+from clipfactory.errors import InvalidBrainResponse
 from clipfactory.pipeline.words import load_transcript, words_between
 from clipfactory.settings import get_settings
 from clipfactory.storage import video_dir
+
+log = logging.getLogger(__name__)
 
 
 class PlatformMetaOut(BaseModel):
@@ -97,8 +101,13 @@ def write_metadata(s: Session, task: Task, brain: Brain | None = None) -> None:
         language=video.language or "la langue du clip", platforms=", ".join(profile.platforms),
         limits=json.dumps({p: limits[p].model_dump() for p in profile.platforms}, ensure_ascii=False),
         clips=json.dumps(items, ensure_ascii=False, indent=1))
-    out = ask_validated(s, task, brain or get_brain(settings), stage="metadata", prompt=prompt,
-                        prompt_version=version, model=MetadataOut, limit_per_hour=settings.brain_max_calls_per_hour)
+    try:
+        out = ask_validated(s, task, brain or get_brain(settings), stage="metadata", prompt=prompt,
+                            prompt_version=version, model=MetadataOut,
+                            limit_per_hour=settings.brain_max_calls_per_hour)
+    except InvalidBrainResponse as e:  # spec §6 : repli déterministe plutôt que d'échouer la vidéo
+        log.warning("métadonnées : %s ; repli déterministe", e)
+        out = MetadataOut(clips=[])
     by_clip = {c.clip_id: c for c in out.clips}
     for clip in clips:
         answer = by_clip.get(clip.id)

@@ -1,8 +1,10 @@
 """Étape select : le cerveau propose des moments notés ; on garde ceux qui passent les règles du profil."""
+import logging
 from dataclasses import dataclass, field
 from string import Template
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from clipfactory.brain.base import Brain
@@ -14,6 +16,8 @@ from clipfactory.db.models import Clip, ClipState, Moment, Task, Video, VideoSta
 from clipfactory.pipeline.words import Word, load_transcript
 from clipfactory.settings import get_settings
 from clipfactory.storage import video_dir
+
+log = logging.getLogger(__name__)
 
 MAX_OVERLAP = 0.2
 
@@ -30,6 +34,25 @@ class MomentOut(BaseModel):
 
 class SelectOut(BaseModel):
     moments: list[MomentOut]
+
+
+class RawSelectOut(BaseModel):
+    """Forme générale seulement : chaque moment est validé à part (un moment faux n'invalide pas les autres)."""
+    moments: list[dict[str, Any]]
+
+
+def parse_moments(raw: list[dict[str, Any]]) -> list[MomentOut]:
+    """Note bornée à [0, 10], puis validation moment par moment ; les invalides sont journalisés et ignorés."""
+    out = []
+    for item in raw:
+        score = item.get("score")
+        if isinstance(score, int | float) and not isinstance(score, bool):
+            item = {**item, "score": min(10.0, max(0.0, float(score)))}
+        try:
+            out.append(MomentOut.model_validate(item))
+        except ValidationError as e:
+            log.warning("moment invalide ignoré : %s (%s)", item, e.errors(include_url=False))
+    return out
 
 
 @dataclass
@@ -114,8 +137,9 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
             max_duration=int(rules.max_duration_s), max_candidates=rules.max_clips * 2,
             transcript=format_transcript(chunk))
         out = ask_validated(s, task, brain, stage="select", prompt=prompt, prompt_version=version,
-                            model=SelectOut, limit_per_hour=settings.brain_max_calls_per_hour)
-        for m in out.moments:
+                            model=RawSelectOut, limit_per_hour=settings.brain_max_calls_per_hour,
+                            schema=SelectOut.model_json_schema())
+        for m in parse_moments(out.moments):
             c = Candidate(m.start, m.end, m.score, m.hook, m.reason, m.title_idea, m.flags)
             if (snapped := snap_bounds(words, m.start, m.end)) is None:
                 c.rejection = "bounds_not_on_words"

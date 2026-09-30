@@ -134,3 +134,34 @@ def test_invalid_response_twice_is_permanent(session, video, data_dir):
     write_transcript(video, make_words())
     with pytest.raises(PermanentError):
         run(session, video, FakeBrain([{"oops": 1}, {"oops": 2}]))
+
+
+def test_one_invalid_moment_is_ignored_without_second_call(session, video, data_dir, caplog):
+    write_transcript(video, make_words())
+    bad = {"start": 50.0, "end": 80.4, "score": 8}  # hook, reason, title_idea manquants
+    brain = FakeBrain([{"moments": [moment(10.1, 45.3, 9), bad]}])
+    run(session, video, brain)
+    assert len(brain.prompts) == 1 and session.query(BrainCall).count() == 1
+    assert [(m.start_s, m.selected) for m in session.query(Moment)] == [(10.0, True)]
+    assert session.query(Clip).count() == 1
+    assert "moment invalide" in caplog.text
+
+
+def test_out_of_range_score_is_clamped(session, video, data_dir):
+    write_transcript(video, make_words())
+    brain = FakeBrain([{"moments": [moment(10.1, 45.3, 11), moment(50.0, 80.4, -2)]}])
+    run(session, video, brain)
+    scores = [m.score for m in session.query(Moment).order_by(Moment.start_s)]
+    assert scores == [10, 0] and len(brain.prompts) == 1
+
+
+def test_brain_is_asked_for_the_full_moment_schema(session, video, data_dir):
+    class SchemaBrain(FakeBrain):
+        def complete_json(self, prompt, schema):
+            self.schema = schema
+            return super().complete_json(prompt, schema)
+
+    write_transcript(video, make_words())
+    brain = SchemaBrain([{"moments": [moment(10.1, 45.3, 9)]}])
+    run(session, video, brain)
+    assert "MomentOut" in json.dumps(brain.schema) and "title_idea" in json.dumps(brain.schema)

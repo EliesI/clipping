@@ -16,3 +16,7 @@ class QuotaExceeded(Exception):
     def __init__(self, until: datetime, message: str = ""):
         super().__init__(message or f"quota atteint jusqu'à {until.isoformat()}")
         self.until = until
+
+
+class InvalidBrainResponse(PermanentError):
+    """Réponse du cerveau hors schéma, même après la relance."""

@@ -127,3 +127,16 @@ def test_null_title_falls_back_to_title_idea(session, video, data_dir):
     write_metadata(session, t, brain=brain)
     yt = session.query(ClipMetadata).filter_by(clip_id=c.id, platform="youtube").one()
     assert yt.title == "Idée de titre"
+
+
+def test_invalid_answer_twice_falls_back_to_deterministic_metadata(session, video, data_dir):
+    setup_transcript(video)
+    c = add_clip(session, video, 10.0, 40.4, title="Idée de titre")
+    t = enqueue(session, TaskKind.METADATA, video_id=video.id)
+    session.commit()
+    brain = FakeBrain([{"oops": 1}, {"oops": 2}])
+    write_metadata(session, t, brain=brain)
+    assert len(brain.prompts) == 2
+    rows = {r.platform: r for r in session.query(ClipMetadata).filter_by(clip_id=c.id)}
+    assert set(rows) == {"tiktok", "youtube", "instagram"}
+    assert rows["youtube"].title == "Idée de titre" and rows["youtube"].description.startswith("accroche")
