@@ -127,7 +127,9 @@ def test_qa_cut_end_in_silence_is_ok(session, video, data_dir):
 
 
 def test_qa_rejects_cut_end_in_continuous_sound(session, video, data_dir):
-    clip, cdir = _prepare_clip(session, video, audio_filter="volume=enable='lt(t,0.5)':volume=0", start=0.4, end=2.5)
+    # pause assez longue dans le clip : le bruit de fond mesuré est le silence, pas le son continu
+    clip, cdir = _prepare_clip(session, video, audio_filter="volume=enable='between(t,0.8,1.3)':volume=0",
+                               start=0.9, end=2.5)
     report = _run_qa(session, clip)
     assert clip.state == ClipState.AUTO_REJECTED and report["blocking"] == ["cut_end"]
     assert report["checks"]["cut_start"] and clip.qa_score < 9 and (cdir / "qa.png").exists()
@@ -172,6 +174,27 @@ def test_qa_source_edges_are_not_cuts(session, video, data_dir):
     clip, _ = _prepare_clip(session, video, audio_filter=None)
     report = _run_qa(session, clip)
     assert report["checks"]["cut_start"] and report["checks"]["cut_end"] and report["blocking"] == []
-    clip.start_s, clip.end_s = 0.5, 2.5  # mêmes coupes à l'intérieur de la source : en plein son
+    clip.start_s, clip.end_s = 0.5, 2.5  # coupes à l'intérieur de la source, en plein son (pause au milieu)
+    make_test_video(video_dir(video.id) / "source.mp4", seconds=3, size="640x360",
+                    audio_filter="volume=enable='between(t,1.2,1.7)':volume=0")
     report = _run_qa(session, clip)
     assert report["blocking"] == ["cut_end", "cut_start"]
+
+
+# parole ~14 dB seulement au-dessus d'un bruit de fond non nul (pièce bruyante) : pauses au niveau du fond
+NOISY_ROOM = "volume=enable='lt(t,0.5)+between(t,1.2,1.5)+gt(t,2.3)':volume=0.2"
+
+
+def test_qa_cut_in_pause_at_noise_floor_is_ok(session, video, data_dir):
+    clip, _ = _prepare_clip(session, video, audio_filter=NOISY_ROOM, start=0.4, end=2.6)
+    report = _run_qa(session, clip)
+    d = report["details"]
+    assert d["speech_db"] - 18 < d["edge_db_start"] and d["speech_db"] - 18 < d["edge_db_end"]  # 18 dB non atteints
+    assert abs(d["edge_db_end"] - d["noise_floor_db"]) < 3
+    assert report["checks"]["cut_start"] and report["checks"]["cut_end"] and report["blocking"] == []
+
+
+def test_qa_cut_in_tone_fails_despite_noise_floor(session, video, data_dir):
+    clip, _ = _prepare_clip(session, video, audio_filter=NOISY_ROOM, start=0.8, end=2.6)
+    report = _run_qa(session, clip)
+    assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]

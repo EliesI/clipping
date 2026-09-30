@@ -35,6 +35,10 @@ SPEECH_PCTL = 90       # niveau de parole du clip : 90e centile des fenêtres
 # pause entre deux mots, souffle ou bruit de fond, mais pas une syllabe tranchée.
 CUT_SILENCE_DB = 18.0
 SILENT_CLIP_DB = -60.0  # clip muet (dBFS) : les coupes sont sans objet
+NOISE_PCTL = 10        # bruit de fond de la pièce : 10e centile des fenêtres du clip
+# Pièce bruyante (parole à peine 20 dB au-dessus du fond) : une coupe à 6 dB du bruit de fond est dans une pause,
+# même si elle n'est pas 18 dB sous la parole.
+NOISE_MARGIN_DB = 6.0
 
 
 def norm(word: str) -> str:
@@ -130,8 +134,8 @@ def _db(seg: np.ndarray) -> float:
     return 10 * math.log10(float(np.mean(seg ** 2)) + 1e-12) if len(seg) else -120.0
 
 
-def cut_levels(source: Path, start: float, end: float) -> tuple[float, float, float]:
-    """(énergie à la coupe de début, à la coupe de fin, niveau de parole) en dB, mesurés sur le son source :
+def cut_levels(source: Path, start: float, end: float) -> tuple[float, float, float, float]:
+    """(énergie à la coupe de début, à la coupe de fin, niveau de parole, bruit de fond) en dB, sur le son source :
     le rendu a des fondus d'entrée et de sortie qui rendent ses bords silencieux."""
     half = WINDOW_S / 2
     t0 = max(0.0, start - half)
@@ -144,11 +148,12 @@ def cut_levels(source: Path, start: float, end: float) -> tuple[float, float, fl
     step = int(WINDOW_S * SR)
     body = audio[int(round((start - t0) * SR)):int(round((end - t0) * SR))]
     levels = [_db(body[i:i + step]) for i in range(0, max(1, len(body) - step + 1), step)]
-    return _db(window(start)), _db(window(end)), float(np.percentile(levels, SPEECH_PCTL))
+    return (_db(window(start)), _db(window(end)), float(np.percentile(levels, SPEECH_PCTL)),
+            float(np.percentile(levels, NOISE_PCTL)))
 
 
-def cut_ok(edge_db: float, speech_db: float) -> bool:
-    return speech_db < SILENT_CLIP_DB or edge_db <= speech_db - CUT_SILENCE_DB
+def cut_ok(edge_db: float, speech_db: float, noise_db: float) -> bool:
+    return speech_db < SILENT_CLIP_DB or edge_db <= max(speech_db - CUT_SILENCE_DB, noise_db + NOISE_MARGIN_DB)
 
 
 def _whisper_hear(audio: np.ndarray, language: str | None) -> list[str]:
@@ -175,12 +180,12 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     levels = {}
     if expected:
         source = video_dir(video.id) / "source.mp4"
-        edge_start, edge_end, speech = cut_levels(source, clip.start_s, clip.end_s)
+        edge_start, edge_end, speech, noise = cut_levels(source, clip.start_s, clip.end_s)
         # Début ou fin de la source : pas une coupe (rien avant, rien après), même si la source y est coupée en plein son.
-        first_ok = clip.start_s < WINDOW_S or cut_ok(edge_start, speech)
-        last_ok = clip.end_s > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech)
+        first_ok = clip.start_s < WINDOW_S or cut_ok(edge_start, speech, noise)
+        last_ok = clip.end_s > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech, noise)
         levels = {"edge_db_start": round(edge_start, 1), "edge_db_end": round(edge_end, 1),
-                  "speech_db": round(speech, 1)}
+                  "speech_db": round(speech, 1), "noise_floor_db": round(noise, 1)}
         # Retranscription de 3 s sans contexte : Whisper se trompe souvent (« monstre » pour « monstrueux ») ;
         # gardée pour information, elle ne décide plus des coupes.
         heard_start = hear(read_audio(out, 0, EDGE_S), video.language)[:3]
