@@ -20,6 +20,13 @@ def test_norm_and_boundary():
     assert not boundary_ok(" monstrueux.", ["un", "temps", "monstre"])
 
 
+def test_boundary_tolerates_one_letter_on_long_words():
+    assert boundary_ok(" dépasser", [" c", "'est", " dépassé."])   # homophones : même son, autre orthographe
+    assert not boundary_ok(" dépasser", [" dépas"])                # vraie troncature
+    assert not boundary_ok(" est", [" et"])                        # mots courts : égalité stricte
+    assert not boundary_ok(" monstrueux", [" monstrueuses"])       # deux lettres d'écart
+
+
 def test_norm_multilingual_and_punctuation():
     assert norm("Привет,") == "привет" and boundary_ok("Привет,", ["привет"])
     assert boundary_ok("こんにちは", ["こんにちは"])

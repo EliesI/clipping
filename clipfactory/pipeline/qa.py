@@ -35,8 +35,28 @@ def norm(word: str) -> str:
     return re.sub(r"[\W_]", "", "".join(c for c in decomposed if not unicodedata.combining(c)))
 
 
+def _edit_distance_at_most_1(a: str, b: str) -> bool:
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    # une substitution (même longueur) ou une lettre en plus dans b
+    return a[i + 1:] == b[i + 1:] if len(a) == len(b) else a[i:] == b[i + 1:]
+
+
 def boundary_ok(expected: str, heard: list[str]) -> bool:
-    return norm(expected) != "" and norm(expected) in {norm(h) for h in heard}
+    """Mot attendu parmi les mots entendus ; une lettre d'écart tolérée sur les mots longs (homophones :
+    « dépasser » / « dépassé »), égalité stricte sur les mots courts."""
+    e = norm(expected)
+    if not e:
+        return False
+    for h in map(norm, heard):
+        if h == e or (min(len(h), len(e)) >= 5 and _edit_distance_at_most_1(e, h)):
+            return True
+    return False
 
 
 @lru_cache(maxsize=8)
