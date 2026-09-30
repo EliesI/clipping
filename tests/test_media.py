@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from clipfactory.media import probe, read_audio, read_frames
-from tests.helpers import make_test_video
+from tests.helpers import make_test_video, make_vfr_video
 
 
 @pytest.fixture
@@ -37,3 +37,10 @@ def test_probe_unreadable(tmp_path):
     bad.write_bytes(b"not a video")
     with pytest.raises(subprocess.CalledProcessError):
         probe(bad)
+
+
+def test_read_frames_forces_constant_rate_on_vfr_source(tmp_path):
+    vfr = make_vfr_video(tmp_path / "vfr.mp4")  # 2 s à 12 im/s puis 2 s à 25 im/s
+    # sans cadence imposée, ffmpeg sortirait ~12 im/s : l'indice d'image ne correspondrait plus au temps
+    assert abs(len(read_frames(vfr, 0.0, 4.0, 32, 24, fps_str="25/1")) - 100) <= 1
+    assert abs(len(read_frames(vfr, 1.0, 4.0, 32, 24, fps_str="25/1")) - 75) <= 1

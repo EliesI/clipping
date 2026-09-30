@@ -46,8 +46,11 @@ def read_audio(path: Path, start: float | None = None, end: float | None = None,
     return np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
 
 
-def iter_frames(path: Path, start: float | None, end: float | None, width: int, height: int) -> Iterator[np.ndarray]:
-    cmd = ["ffmpeg", "-v", "error", *_seek(start, end), "-i", str(path), "-vf", f"scale={width}:{height}",
+def iter_frames(path: Path, start: float | None, end: float | None, width: int, height: int,
+                fps_str: str | None = None) -> Iterator[np.ndarray]:
+    """Images BGR ; avec `fps_str`, cadence constante imposée (source à cadence variable : indice = temps × fps)."""
+    rate = ["-fps_mode", "cfr", "-r", fps_str] if fps_str else []
+    cmd = ["ffmpeg", "-v", "error", *_seek(start, end), "-i", str(path), "-vf", f"scale={width}:{height}", *rate,
            "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     size = width * height * 3
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
@@ -57,6 +60,7 @@ def iter_frames(path: Path, start: float | None, end: float | None, width: int, 
         raise subprocess.CalledProcessError(proc.returncode, cmd)
 
 
-def read_frames(path: Path, start: float | None, end: float | None, width: int, height: int) -> np.ndarray:
-    frames = list(iter_frames(path, start, end, width, height))
+def read_frames(path: Path, start: float | None, end: float | None, width: int, height: int,
+                fps_str: str | None = None) -> np.ndarray:
+    frames = list(iter_frames(path, start, end, width, height, fps_str))
     return np.stack(frames) if frames else np.zeros((0, height, width, 3), np.uint8)

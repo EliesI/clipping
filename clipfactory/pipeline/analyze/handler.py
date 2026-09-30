@@ -36,7 +36,7 @@ def analyze(s: Session, task: Task) -> None:
     settings = get_settings()
     p = load_framing(settings.config_dir)
     aw, ah = analysis_size(video.width, video.height, max(p.analysis_w, p.analysis_h))
-    frames = read_frames(video_dir(video.id) / "source.mp4", clip.start_s, clip.end_s, aw, ah)
+    frames = read_frames(video_dir(video.id) / "source.mp4", clip.start_s, clip.end_s, aw, ah, video.fps_str)
     if len(frames) == 0:
         raise PermanentError("aucune image dans la plage du clip")
     dets = _detector(settings.data_dir / "models").detect(frames)

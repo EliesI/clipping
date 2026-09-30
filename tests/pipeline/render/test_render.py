@@ -10,7 +10,7 @@ from clipfactory.pipeline.render.encode import render_clip
 from clipfactory.pipeline.render.handler import render
 from clipfactory.queue import enqueue
 from clipfactory.storage import clip_dir, video_dir
-from tests.helpers import make_test_video
+from tests.helpers import make_test_video, make_vfr_video
 
 
 def plan_for(n=75, w=640, h=360):
@@ -30,6 +30,13 @@ def test_render_clip_produces_vertical_video(tmp_path):
     info = probe(dst)
     assert written == 75 and (info.width, info.height, info.fps_str) == (1080, 1920, "25/1")
     assert abs(info.duration - 3.0) < 0.2
+
+
+def test_render_clip_on_vfr_source_writes_every_planned_frame(tmp_path):
+    src = make_vfr_video(tmp_path / "src.mp4", size="640x360")  # 4 s à cadence variable
+    ass = tmp_path / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    assert abs(render_clip(src, plan_for(100), ass, tmp_path / "out.mp4", "x264", 0.28) - 100) <= 1
 
 
 def setup_clip(session, video, data_dir):

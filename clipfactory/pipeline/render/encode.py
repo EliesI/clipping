@@ -33,7 +33,7 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)]
     with tempfile.TemporaryFile() as errf:
         enc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=errf)
-        gen = iter_frames(src, plan.start, plan.end, plan.src_w, plan.src_h)
+        gen = iter_frames(src, plan.start, plan.end, plan.src_w, plan.src_h, plan.fps_str)
         written = 0
         try:
             for i, frame in enumerate(gen):
