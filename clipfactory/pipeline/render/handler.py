@@ -13,7 +13,8 @@ from clipfactory.media import probe
 from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.band import title_band, title_zone
 from clipfactory.pipeline.render.encode import render_clip
-from clipfactory.pipeline.render.subtitles import build_ass
+from clipfactory.pipeline.render.sfx import build_sfx, write_wav
+from clipfactory.pipeline.render.subtitles import build_ass, plan_hook
 from clipfactory.pipeline.words import load_transcript, words_between
 from clipfactory.settings import get_settings
 from clipfactory.storage import atomic_path, atomic_write_text, clip_dir, video_dir
@@ -43,12 +44,21 @@ def render(s: Session, task: Task) -> None:
     atomic_write_text(ass_path, build_ass(words, plan.start, plan.end - plan.start, clip.moment.title_idea,
                                           tpl, plan.seams(), band=band, hook_keyword=clip.hook_keyword,
                                           first_cut=first_cut))
+    sfx_path = None
+    hook = plan_hook(words, plan.start, tpl, clip.hook_keyword, first_cut)
+    if hook and tpl.hook.sfx:
+        sfx_path = cdir / f"sfx-{name}.wav"
+        track = build_sfx(plan.end - plan.start, hook.switches, hook.end, tpl.hook, settings.assets_dir / "sfx",
+                          seed=int(round(plan.start * 1000)))
+        with atomic_path(sfx_path) as tmp_sfx:
+            write_wav(tmp_sfx, track)
     dst = cdir / "renders" / f"{name}.mp4"
     with ExitStack() as stack:
         tmp = stack.enter_context(atomic_path(dst))
         dbg_tmp = stack.enter_context(atomic_path(cdir / f"debug-{name}.mp4")) if settings.debug_videos else None
         render_clip(src, plan, ass_path, tmp, settings.encoder, face_frac, grade=tpl.grade, band=band,
-                    debug_dst=dbg_tmp, title_zone=title_zone(clip.moment.title_idea, tpl, band))
+                    debug_dst=dbg_tmp, title_zone=title_zone(clip.moment.title_idea, tpl, band),
+                    sfx_path=sfx_path)
     row = s.scalar(select(Render).where(Render.clip_id == clip.id, Render.template_id == tpl_row.id))
     row = row or Render(clip_id=clip.id, template_id=tpl_row.id)
     row.path, row.duration_s, row.size_bytes = str(dst), probe(dst).duration, dst.stat().st_size

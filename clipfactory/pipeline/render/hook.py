@@ -1,5 +1,6 @@
 """Accroche en cascade (modèle minimal) : les mots de la première phrase s'accumulent en escalier, chacun sur
 sa ligne ; les petits mots sont plus petits ; le mot-clé (choisi par le cerveau) change de police en boucle."""
+import random
 import re
 import unicodedata
 
@@ -67,3 +68,15 @@ def layout(texts: list[str], kidx: int, hk: Hook, font: str, spacing: float,
             return out
         scale *= (y1 - y0) / (bottom - y0)
     return out
+
+
+def glitch_switches(start: float, end: float, lo: float, hi: float, seed: int) -> list[float]:
+    """Instants des changements de police du mot-clé : le premier à son apparition, puis à intervalles irréguliers
+    tirés entre `lo` et `hi` (déterministes pour un même clip : le son et l'image tombent ensemble)."""
+    rng = random.Random(seed)
+    out, t = [round(start, 3)], start
+    while True:
+        t += rng.uniform(lo, hi)
+        if t >= end:
+            return out
+        out.append(round(t, 3))

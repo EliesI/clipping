@@ -69,7 +69,13 @@ class Hook(BaseModel):
     top: int = 300                # haut de la zone (descendu sous le titre si besoin)
     bottom: int = 1300
     glitch_fonts: list[str] = ["Standard Symbols PS", "Z003"]
-    glitch_period_s: float = 0.125
+    glitch_min_s: float = 0.02    # intervalle entre deux changements de police du mot-clé (irrégulier)
+    glitch_max_s: float = 0.14
+    sfx: bool = False             # tic à chaque changement de police + impact à la fin de l'accroche
+    tick_gain: float = 0.5        # niveau des tics (1 = pleine échelle)
+    impact: str | None = None     # fichier de assets/sfx/ (sans extension) joué à la fin de l'accroche
+    impact_gain: float = 0.8
+    impact_hit_s: float = 0.5     # instant du coup dans le fichier d'impact (aligné sur la fin de l'accroche)
 
 
 class TemplateConfig(BaseModel):

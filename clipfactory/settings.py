@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("/app/data")
     config_dir: Path = Path("/app/config")
     prompts_dir: Path = Path("/app/prompts")
+    assets_dir: Path = Path("/app/assets")
     api_url: str = "http://localhost:8000"
 
     brain_backend: Literal["claude_code", "anthropic_api"] = "claude_code"

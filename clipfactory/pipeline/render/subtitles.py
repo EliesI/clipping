@@ -1,10 +1,11 @@
 """Sous-titres ASS façon TikTok : 2-3 mots à la fois, mot prononcé surligné, bandeau titre optionnel,
 accroche en cascade optionnelle."""
 import re
+from dataclasses import dataclass
 
 from clipfactory.config import TemplateConfig, TitleBar
 from clipfactory.pipeline.render.fonts import text_width
-from clipfactory.pipeline.render.hook import hook_span, keyword_index, layout
+from clipfactory.pipeline.render.hook import glitch_switches, hook_span, keyword_index, layout
 from clipfactory.pipeline.words import Word
 
 GAP_S = 0.35
@@ -88,36 +89,57 @@ def _soft_shadow(start: float, end: float, place: str, tpl: TemplateConfig, text
             f"{{{place}\\1c&H000000&\\1a&H60&\\bord0\\shad0\\blur{tpl.shadow_blur:g}}}{text}")
 
 
-def _hook_events(words: list[Word], t0: float, tpl: TemplateConfig, title_bottom: int, out_w: int,
-                 keyword: str | None, first_cut: float | None) -> tuple[list[str], list[Word]]:
-    """Événements de l'accroche en cascade, et les mots restants pour les sous-titres normaux."""
+@dataclass
+class HookTiming:
+    """Accroche en cascade d'un clip (temps en s, relatifs au début du clip)."""
+    n: int                    # mots de la transcription consommés par l'accroche
+    texts: list[str]          # textes affichés
+    starts: list[float]       # apparition de chaque mot
+    kidx: int                 # mot-clé
+    switches: list[float]     # changements de police du mot-clé (le premier : son apparition)
+    end: float                # fin de l'accroche
+
+
+def plan_hook(words: list[Word], t0: float, tpl: TemplateConfig, keyword: str | None,
+              first_cut: float | None) -> HookTiming | None:
+    """Calendrier de l'accroche, partagé par les sous-titres et les effets sonores."""
     hk = tpl.hook
     n = hook_span(words, t0, hk, first_cut) if hk.enabled else 0
     if not n:
-        return [], words
-    items = [(w, clean_word(w["w"], tpl.uppercase)) for w in words[:n]]
-    items = [(w, t.lower() if tpl.lowercase and not tpl.uppercase else t) for w, t in items if t]
+        return None
+    items = [(w["s"] - t0, clean_word(w["w"], tpl.uppercase)) for w in words[:n]]
+    items = [(s, t.lower() if tpl.lowercase and not tpl.uppercase else t) for s, t in items if t]
     if len(items) < hk.min_words:
-        return [], words
+        return None
     texts = [t for _, t in items]
+    starts = [round(s, 3) for s, _ in items]
     kidx = keyword_index(texts, keyword)
+    end = round((words[n]["s"] if n < len(words) else words[n - 1]["e"] + 0.5) - t0, 3)
+    switches = (glitch_switches(starts[kidx], end, hk.glitch_min_s, hk.glitch_max_s, seed=int(round(t0 * 1000)))
+                if hk.glitch_fonts else [starts[kidx]])
+    return HookTiming(n, texts, starts, kidx, switches, end)
+
+
+def _hook_events(hook: HookTiming, tpl: TemplateConfig, title_bottom: int, out_w: int) -> list[str]:
+    """Les mots s'accumulent jusqu'à la fin de l'accroche ; le mot-clé change de police à chaque instant de
+    `hook.switches` (même horloge que les tics sonores)."""
+    hk = tpl.hook
     zone = (hk.margin_x, max(hk.top, title_bottom + 40), out_w - hk.margin_x, hk.bottom)
-    places = layout(texts, kidx, hk, tpl.font_query, tpl.spacing, zone)
-    end = (words[n]["s"] if n < len(words) else words[n - 1]["e"] + 0.5) - t0
+    places = layout(hook.texts, hook.kidx, hk, tpl.font_query, tpl.spacing, zone)
+    fonts = [""] + [f"\\fn{f}\\b0" for f in hk.glitch_fonts]
     events = []
-    for i, ((w, t), (x, y, size)) in enumerate(zip(items, places)):
-        start = w["s"] - t0
-        fonts = [""] + [f"\\fn{f}\\b0" for f in hk.glitch_fonts] if i == kidx else [""]
-        k, slice_start = 0, start
-        while slice_start < end:  # le mot-clé change de police en boucle ; les autres : une seule tranche
-            slice_end = min(end, slice_start + hk.glitch_period_s) if len(fonts) > 1 else end
-            over = f"\\an7\\fs{size}{fonts[k % len(fonts)]}"
-            events.append(f"Dialogue: 1,{ass_time(slice_start)},{ass_time(slice_end)},Sub,,0,0,0,,"
-                          f"{{\\pos({x},{y}){over}}}{t}")
+    for i, (t, start, (x, y, size)) in enumerate(zip(hook.texts, hook.starts, places)):
+        if i == hook.kidx:
+            bounds = hook.switches + [hook.end]
+            slices = [(a, b, fonts[k % len(fonts)]) for k, (a, b) in enumerate(zip(bounds, bounds[1:])) if b > a]
+        else:
+            slices = [(start, hook.end, "")]
+        for a, b, font in slices:
+            over = f"\\an7\\fs{size}{font}"
+            events.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Sub,,0,0,0,,{{\\pos({x},{y}){over}}}{t}")
             if tpl.shadow_blur:
-                events.append(_soft_shadow(slice_start, slice_end, f"\\pos({x},{y + tpl.shadow}){over}", tpl, t))
-            k, slice_start = k + 1, slice_end
-    return events, words[n:]
+                events.append(_soft_shadow(a, b, f"\\pos({x},{y + tpl.shadow}){over}", tpl, t))
+    return events
 
 
 def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: TemplateConfig,
@@ -129,7 +151,9 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
     title_layout = layout_title(title_text, tb, out_w) if tb.enabled and title_text else None
     title_bottom = band or (tb.margin_v + (title_layout[0].count("\\N") + 1) * title_layout[1] + tb.box_padding
                             if title_layout else 0)
-    events, words = _hook_events(words, t0, tpl, title_bottom, out_w, hook_keyword, first_cut)
+    hook = plan_hook(words, t0, tpl, hook_keyword, first_cut)
+    events = _hook_events(hook, tpl, title_bottom, out_w) if hook else []
+    words = words[hook.n:] if hook else words
     groups = group_words(words, tpl.words_per_group, tpl.max_chars)
     if not tpl.uppercase:
         for g in groups:
