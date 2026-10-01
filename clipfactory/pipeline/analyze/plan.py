@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from clipfactory.config import FramingParams
 from clipfactory.pipeline.analyze.layout import choose_layout
 from clipfactory.pipeline.analyze.screens import content_box
+from clipfactory.pipeline.analyze.speakers import is_speaker
 from clipfactory.pipeline.analyze.textzones import OcrFn, text_runs
 from clipfactory.pipeline.analyze.tracking import FrameDets, Track, camera_path, main_people, track_shot
 
@@ -82,16 +83,21 @@ def face_tops(track: Track, a: int, b: int, aspect: float, side: float = -0.6) -
 
 def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int, int]], ocr_fn: OcrFn,
                p: FramingParams, *, src_w: int, src_h: int, fps: float, fps_str: str, start: float,
-               end: float) -> ClipPlan:
+               end: float, speakers: np.ndarray | None = None) -> ClipPlan:
+    """`speakers` : empreintes des orateurs de la vidéo. Seuls eux sont cadrés ; un plan sans orateur est un
+    B-roll montré en entier. None : pas de filtre (toute personne présente est cadrée)."""
     crop_wn = min(1.0, src_h * 9 / 16 / src_w)
     max_zoom_frac = p.zoom_max_h / 1080
     out: list[ShotPlan] = []
     for a, b in shots:
         n = b - a
-        people = main_people(track_shot(dets, a, b), n, p)
+        tracks = track_shot(dets, a, b)
+        if speakers is not None:
+            tracks = [t for t in tracks if is_speaker(t, speakers, p.speaker_sim, p.speaker_min_match)]
+        people = main_people(tracks, n, p)
         if not people:
-            # Personne à suivre : capture d'écran sombre → zone utile ; sinon l'image entière (FIT sans zone),
-            # plutôt qu'un recadrage centré qui couperait du texte au hasard.
+            # Personne à suivre (ou B-roll sans orateur) : capture d'écran sombre → zone utile ; sinon l'image
+            # entière (FIT sans zone), plutôt qu'un recadrage centré qui couperait du texte au hasard.
             out.append(ShotPlan(a=a, b=b, layout=["FIT"] * n, x=[0.5] * n, zoom=[src_h] * n,
                                 box=content_box(frames, a, b)))
             continue

@@ -8,9 +8,10 @@ import numpy as np
 from clipfactory.config import FramingParams
 
 
-class FrameDets(TypedDict):
+class FrameDets(TypedDict, total=False):
     persons: list[list[float]]  # [x0, y0, x1, y1] normalisés
     faces: list[list[float]]    # [cx, cy, w] normalisés
+    feats: list[list[float] | None]  # empreinte SFace de chaque visage (calculée une image sur N), sinon None
 
 
 class Cand(NamedTuple):
@@ -19,6 +20,7 @@ class Cand(NamedTuple):
     size: float
     box: tuple[float, float, float, float]
     is_face: bool
+    feat: list[float] | None = None
 
 
 @dataclass
@@ -37,6 +39,7 @@ class Track:
 
 
 def anchors(d: FrameDets) -> list[Cand]:
+    feats = d.get("feats") or [None] * len(d["faces"])
     cands, used = [], set()
     for x0, y0, x1, y1 in d["persons"]:
         inside = [i for i, f in enumerate(d["faces"])
@@ -45,12 +48,12 @@ def anchors(d: FrameDets) -> list[Cand]:
             i = max(inside, key=lambda i: d["faces"][i][2])
             used.add(i)
             fx, fy, fw = d["faces"][i]
-            cands.append(Cand(fx, fy, fw, (x0, y0, x1, y1), True))
+            cands.append(Cand(fx, fy, fw, (x0, y0, x1, y1), True, feats[i]))
         else:  # visage perdu (dos, tête levée, masque) : tête estimée à 12 % du haut du corps
             cands.append(Cand((x0 + x1) / 2, y0 + 0.12 * (y1 - y0), 0.35 * (x1 - x0), (x0, y0, x1, y1), False))
     for i, (fx, fy, fw) in enumerate(d["faces"]):  # gros plans où YOLO ne voit pas de corps
         if i not in used:
-            cands.append(Cand(fx, fy, fw, (fx - fw, fy - fw, fx + fw, fy + 3 * fw), True))
+            cands.append(Cand(fx, fy, fw, (fx - fw, fy - fw, fx + fw, fy + 3 * fw), True, feats[i]))
     return cands
 
 

@@ -107,6 +107,10 @@ class FramingParams(BaseModel):
     text_band: float = 0.62
     zoom_max_h: int = 800
     ocr_step: int = 5
+    speaker_step_s: float = 2.0     # échantillonnage de la vidéo entière pour trouver les orateurs
+    speaker_min_share: float = 0.10  # part des images échantillonnées où un visage doit apparaître
+    speaker_sim: float = 0.363       # similarité cosinus SFace « même personne »
+    speaker_min_match: float = 0.5   # part des empreintes d'une piste qui doivent ressembler à un orateur
 
 
 def _read(path: Path) -> dict:

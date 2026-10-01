@@ -198,3 +198,23 @@ def test_plan_records_face_tops_per_person():
     assert len(tops) == 2 and len(tops[0]) == 40
     # visage centré à 0,2, largeur 0,06 de l'image 16:9 → haut ≈ 0,2 - 0,6 × 0,06 × 16/9
     assert tops[0][0] == pytest.approx(0.2 - 0.6 * 0.06 * 1920 / 1080, abs=1e-3)
+
+
+def _with_feats(dets, feats):
+    return [{**d, "feats": feats} for d in dets]
+
+
+def test_only_speakers_are_framed_and_b_roll_is_shown_whole():
+    rng = np.random.default_rng(1)
+    host, extra = rng.normal(size=128), rng.normal(size=128)
+    refs = np.stack([host / np.linalg.norm(host)])
+    # plan 1 : orateur à gauche, figurant à droite → seul l'orateur est cadré (pas d'écran partagé)
+    shot1 = _with_feats(two_people(40), [host.tolist(), extra.tolist()])
+    # plan 2 : B-roll avec une personne qui n'est pas l'orateur → image entière
+    shot2 = _with_feats(_single(40), [extra.tolist()])
+    plan = build_plan(gray(80), shot1 + shot2, [(0, 40), (40, 80)], no_ocr, P, src_w=1920, src_h=1080,
+                      fps=25.0, fps_str="25/1", start=0.0, end=3.2, speakers=refs)
+    assert set(plan.shots[0].layout) == {"S0"} and plan.shots[0].x[0] == pytest.approx(0.2, abs=0.05)
+    assert set(plan.shots[1].layout) == {"FIT"} and plan.shots[1].box is None
+    # sans filtre (anciens appels) : toute personne est cadrée
+    assert plan_for(gray(40), shot2[:40], [(0, 40)]).shots[0].layout[0] == "S0"
