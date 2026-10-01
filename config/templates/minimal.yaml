@@ -16,7 +16,7 @@ max_chars: 14
 uppercase: false
 lowercase: true
 title_bar:
-  enabled: true
+  enabled: false   # pas de titre ni de bandeau sur ce style
   font: Montserrat ExtraBold
   size: 72
   margin_v: 220
