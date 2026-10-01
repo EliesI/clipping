@@ -100,7 +100,7 @@ def test_select_creates_moments_and_clips(session, video, data_dir):
     run(session, video, brain)
     moments = session.query(Moment).order_by(Moment.start_s).all()
     assert [(m.selected, m.rejection_reason) for m in moments] == [(True, None), (False, "score")]
-    assert moments[0].prompt_version == "select/v1"
+    assert moments[0].prompt_version == "select/v2"
     clip = session.query(Clip).one()
     assert (clip.start_s, clip.end_s, clip.state) == (10.0, 45.4, "analyzing")
     assert session.query(BrainCall).count() == 1
@@ -165,3 +165,18 @@ def test_brain_is_asked_for_the_full_moment_schema(session, video, data_dir):
     brain = SchemaBrain([{"moments": [moment(10.1, 45.3, 9)]}])
     run(session, video, brain)
     assert "MomentOut" in json.dumps(brain.schema) and "title_idea" in json.dumps(brain.schema)
+
+
+def test_profile_brief_reaches_the_brain(session, video, data_dir):
+    write_transcript(video, make_words())
+    video.profile.rules = {**video.profile.rules, "brief": "Moments contemplatifs, voix posée."}
+    brain = FakeBrain([{"moments": []}])
+    run(session, video, brain)
+    assert "Consignes de ce compte" in brain.prompts[0] and "Moments contemplatifs, voix posée." in brain.prompts[0]
+
+
+def test_no_brief_no_extra_section(session, video, data_dir):
+    write_transcript(video, make_words())
+    brain = FakeBrain([{"moments": []}])
+    run(session, video, brain)
+    assert "Consignes de ce compte" not in brain.prompts[0] and "$brief" not in brain.prompts[0]

@@ -107,6 +107,7 @@ class ProfileRules(BaseModel):
     required_hashtags: list[str] = []
     required_mentions: list[str] = []
     caption_suffix: str = ""
+    brief: str = ""                  # ce que ce compte cherche : transmis au cerveau quand il choisit les moments
 
 
 class ProfileConfig(BaseModel):

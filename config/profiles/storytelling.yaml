@@ -1,0 +1,23 @@
+# Style « storytelling » (modèle minimal : un mot à la fois, accroche en cascade sur la première phrase)
+template: minimal
+platforms: [tiktok, youtube, instagram]
+rules:
+  min_duration_s: 20
+  max_duration_s: 75
+  min_score: 7
+  max_clips: 6
+  excluded_flags: [sponsor, sensitive]
+  required_hashtags: []
+  required_mentions: []
+  caption_suffix: ""
+  brief: |
+    Ce compte publie des clips au style « storytelling » contemplatif : un mot à la fois au centre de l'écran,
+    sur des images posées. Cherche avant tout :
+    - des passages narratifs ou réflexifs : une anecdote vécue, une leçon de vie, une prise de conscience,
+      une conviction personnelle, une phrase qu'on a envie de relire ;
+    - une voix posée plutôt qu'une énumération rapide ou un ton de vendeur ;
+    - une première phrase forte et autonome d'au moins 5 mots, qui fonctionne comme une accroche écrite
+      (elle s'affiche en grand, mot par mot) et qui contient un mot évocateur à mettre en valeur ;
+    - un moment qui se suffit à lui-même et se termine sur une chute ou une phrase qui reste en tête.
+    Évite : les listes, les tutoriels pas à pas, les démonstrations d'écran, les chiffres en rafale,
+    les passages qui dépendent d'une image pour être compris, les appels à s'abonner.

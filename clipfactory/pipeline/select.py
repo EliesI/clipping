@@ -135,6 +135,8 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
         prompt = Template(template).safe_substitute(
             language=transcript["language"], min_duration=int(rules.min_duration_s),
             max_duration=int(rules.max_duration_s), max_candidates=rules.max_clips * 2,
+            brief=f"Consignes de ce compte, prioritaires sur les critères ci-dessus :\n{rules.brief.strip()}\n"
+            if rules.brief.strip() else "",
             transcript=format_transcript(chunk))
         out = ask_validated(s, task, brain, stage="select", prompt=prompt, prompt_version=version,
                             model=RawSelectOut, limit_per_hour=settings.brain_max_calls_per_hour,
