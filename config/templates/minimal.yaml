@@ -22,3 +22,5 @@ title_bar:
   margin_v: 220
 hook:
   enabled: true
+  size: 150
+  small_ratio: 0.7
