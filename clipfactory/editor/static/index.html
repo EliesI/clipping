@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Éditeur de clip (prototype)</title>
+<link rel="stylesheet" href="/editor/static/editor.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Éditeur de clip <span class="tag">prototype</span></div>
+  <div class="clip-title" id="clipTitle">Chargement…</div>
+  <div class="actions">
+    <span id="saveState" class="save-state"></span>
+    <button id="btnSave" class="primary">Enregistrer</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage">
+    <div class="preview-wrap">
+      <canvas id="preview" width="1080" height="1920"></canvas>
+    </div>
+    <div class="transport">
+      <button id="btnStart" title="Début du clip">⏮</button>
+      <button id="btnPlay" class="play" title="Lecture / pause (espace)">▶</button>
+      <span id="timeLabel" class="time">0,00 / 0,00 s</span>
+    </div>
+    <p class="hint">Glisse l'image à gauche ou à droite pour déplacer le cadrage du plan en cours.</p>
+  </section>
+
+  <aside class="side">
+    <nav class="tabs">
+      <button data-tab="inspect" class="active">Sélection</button>
+      <button data-tab="style">Style des sous-titres</button>
+      <button data-tab="add">Ajouter</button>
+    </nav>
+    <div class="panel" id="tab-inspect"></div>
+    <div class="panel hidden" id="tab-style"></div>
+    <div class="panel hidden" id="tab-add">
+      <h3>Ajouter au montage</h3>
+      <p class="muted">Les éléments sont placés à la tête de lecture ; déplace-les ensuite dans la timeline.</p>
+      <button id="addBand" class="wide">+ Bande de texte</button>
+      <label class="wide file">+ B-roll (image ou vidéo)<input type="file" id="addBroll" accept="image/*,video/*"></label>
+      <label class="wide file">+ Musique / son<input type="file" id="addMusic" accept="audio/*"></label>
+      <h3>Fichiers déjà importés</h3>
+      <div id="assetList" class="asset-list"></div>
+    </div>
+  </aside>
+</main>
+
+<section class="timeline">
+  <div class="tl-toolbar">
+    <span class="muted">Timeline</span>
+    <label>Zoom <input type="range" id="zoom" min="20" max="400" value="90"></label>
+  </div>
+  <div class="tl-body" id="tlBody">
+    <div class="tl-labels" id="tlLabels"></div>
+    <div class="tl-scroll" id="tlScroll">
+      <div class="tl-content" id="tlContent"></div>
+    </div>
+  </div>
+</section>
+
+<script src="/editor/static/editor.js"></script>
+</body>
+</html>
