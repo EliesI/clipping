@@ -50,12 +50,12 @@ def test_cascade_events_accumulate_then_normal_subtitles_resume():
     hook = [l for l in lines if "\\an7" in l]
     normal = [l for l in lines if "\\an7" not in l]
     # chaque mot de l'accroche reste jusqu'au mot suivant la phrase (2,0 s)
-    someone = next(l for l in hook if l.endswith("}someone:"))
+    someone = next(l for l in hook if l.endswith("}someone"))
     assert someone.split(",")[1:3] == ["0:00:00.00", "0:00:02.00"]
     # le mot-clé change de police en boucle (tranches de 0,125 s)
     music = [l for l in hook if l.endswith("music")]
     assert len(music) >= 3 and any("\\fnStandard Symbols PS" in l for l in music) and any("\\fnZ003" in l for l in music)
-    assert any(l.endswith("}.to") for l in hook)                          # petit point décoratif
+    assert not any(re.search(r"\}[.:]|[.:]$", l) for l in hook)          # que des mots, aucune ponctuation
     # après l'accroche : un mot à la fois au centre, comme d'habitude
     assert [re.sub(r"\{.*\}", "", l.rsplit(",,", 1)[1]) for l in normal] == ["and", "then"]
 

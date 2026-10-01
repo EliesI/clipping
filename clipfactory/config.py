@@ -70,7 +70,6 @@ class Hook(BaseModel):
     bottom: int = 1300
     glitch_fonts: list[str] = ["Standard Symbols PS", "Z003"]
     glitch_period_s: float = 0.125
-    dots: bool = True             # « : » après le premier mot, « . » devant les petits mots
 
 
 class TemplateConfig(BaseModel):

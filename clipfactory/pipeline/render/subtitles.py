@@ -4,7 +4,7 @@ import re
 
 from clipfactory.config import TemplateConfig, TitleBar
 from clipfactory.pipeline.render.fonts import text_width
-from clipfactory.pipeline.render.hook import hook_span, is_small, keyword_index, layout
+from clipfactory.pipeline.render.hook import hook_span, keyword_index, layout
 from clipfactory.pipeline.words import Word
 
 GAP_S = 0.35
@@ -106,7 +106,6 @@ def _hook_events(words: list[Word], t0: float, tpl: TemplateConfig, title_bottom
     end = (words[n]["s"] if n < len(words) else words[n - 1]["e"] + 0.5) - t0
     events = []
     for i, ((w, t), (x, y, size)) in enumerate(zip(items, places)):
-        shown = t + ":" if hk.dots and i == 0 else "." + t if hk.dots and is_small(t) else t
         start = w["s"] - t0
         fonts = [""] + [f"\\fn{f}\\b0" for f in hk.glitch_fonts] if i == kidx else [""]
         k, slice_start = 0, start
@@ -114,9 +113,9 @@ def _hook_events(words: list[Word], t0: float, tpl: TemplateConfig, title_bottom
             slice_end = min(end, slice_start + hk.glitch_period_s) if len(fonts) > 1 else end
             over = f"\\an7\\fs{size}{fonts[k % len(fonts)]}"
             events.append(f"Dialogue: 1,{ass_time(slice_start)},{ass_time(slice_end)},Sub,,0,0,0,,"
-                          f"{{\\pos({x},{y}){over}}}{shown}")
+                          f"{{\\pos({x},{y}){over}}}{t}")
             if tpl.shadow_blur:
-                events.append(_soft_shadow(slice_start, slice_end, f"\\pos({x},{y + tpl.shadow}){over}", tpl, shown))
+                events.append(_soft_shadow(slice_start, slice_end, f"\\pos({x},{y + tpl.shadow}){over}", tpl, t))
             k, slice_start = k + 1, slice_end
     return events, words[n:]
 
