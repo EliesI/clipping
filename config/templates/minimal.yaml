@@ -26,7 +26,6 @@ hook:
   small_ratio: 0.7
   max_words: 5
   sfx: true
-  impact: souffle-boom
   glitch_fonts:          # « Famille:b » gras, « :i » italique, « :bi » les deux
     - "Standard Symbols PS"
     - "Z003"
