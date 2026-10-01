@@ -151,3 +151,8 @@ def test_title_event_uses_layout_size_and_margin():
     assert "\\N" in title
     style = next(l for l in ass.splitlines() if l.startswith("Style: Title"))
     assert style.split(",")[2] == str(TB.size) and style.split(",")[-2] == str(TB.margin_v)
+
+
+def test_seam_follows_title_band():
+    subs = dialogues(build_ass([w(" a", 1.0, 1.3)], 0.0, 6.0, None, TPL, [(0.5, 2.0)], band=400))
+    assert "\\pos(540,1160)" in subs[0]

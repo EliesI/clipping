@@ -6,7 +6,7 @@ from clipfactory.config import FramingParams
 from clipfactory.pipeline.analyze.layout import choose_layout
 from clipfactory.pipeline.analyze.screens import content_box
 from clipfactory.pipeline.analyze.textzones import OcrFn, text_runs
-from clipfactory.pipeline.analyze.tracking import FrameDets, camera_path, main_people, track_shot
+from clipfactory.pipeline.analyze.tracking import FrameDets, Track, camera_path, main_people, track_shot
 
 PLAN_VERSION = "plan/v1"
 
@@ -21,6 +21,7 @@ class ShotPlan(BaseModel):
     sy: list[list[float]] | None = None
     size: list[float] | None = None
     box: list[float] | None = None     # zone utile d'une capture d'écran (FIT)
+    tops: list[list[float]] | None = None  # par personne (ordre de sx) et par image : haut du visage (normalisé)
     fallback: bool = False             # ancien cadrage centré par défaut (gardé pour les anciens plans)
 
 
@@ -67,6 +68,18 @@ def analysis_size(w: int, h: int, longest: int = 640) -> tuple[int, int]:
     return int(round(w * scale / 2)) * 2, int(round(h * scale / 2)) * 2
 
 
+def face_tops(track: Track, a: int, b: int, aspect: float) -> list[float]:
+    """Haut du visage par image (y normalisé) : centre moins 0,6 hauteur de visage (visage ≈ carré en pixels),
+    trous interpolés, médiane sur 5 images pour ignorer les détections isolées."""
+    n = b - a
+    raw = np.full(n, np.nan)
+    for i, c in track.pts.items():
+        raw[i - a] = c.y - 0.6 * c.size * aspect
+    known = np.flatnonzero(~np.isnan(raw))
+    raw = np.interp(np.arange(n), known, raw[known])
+    return [round(float(np.median(raw[max(0, k - 2):k + 3])), 4) for k in range(n)]
+
+
 def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int, int]], ocr_fn: OcrFn,
                p: FramingParams, *, src_w: int, src_h: int, fps: float, fps_str: str, start: float,
                end: float) -> ClipPlan:
@@ -90,7 +103,8 @@ def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int,
         layout = choose_layout(people, xs, a, b, fps, crop_wn, p) if len(people) == 2 else ["S0"] * n
         x = [float(xs[0][k] if L == "S0" else xs[-1][k] if L == "S1" else (xs[0][k] + xs[-1][k]) / 2)
              for k, L in enumerate(layout)]
-        shot = ShotPlan(a=a, b=b, layout=layout, x=x, zoom=zoom.tolist())
+        shot = ShotPlan(a=a, b=b, layout=layout, x=x, zoom=zoom.tolist(),
+                        tops=[face_tops(t, a, b, src_w / src_h) for t in people])
         if "STACK" in layout:
             shot.sx = [v.tolist() for v in xs]
             shot.sy = [camera_path(t, a, b, fps, 1, p.dead_zone, p.smooth_s).tolist() for t in people]

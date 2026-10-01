@@ -10,6 +10,7 @@ from clipfactory.db.models import Clip, Render, Task, Template
 from clipfactory.errors import PermanentError
 from clipfactory.media import probe
 from clipfactory.pipeline.analyze.plan import ClipPlan
+from clipfactory.pipeline.render.band import title_band
 from clipfactory.pipeline.render.encode import render_clip
 from clipfactory.pipeline.render.subtitles import build_ass
 from clipfactory.pipeline.words import load_transcript, words_between
@@ -35,12 +36,13 @@ def render(s: Session, task: Task) -> None:
     cdir = clip_dir(video.id, clip.id)
     ass_path = cdir / f"subs-{name}.ass"
     tpl = TemplateConfig(**tpl_row.config)
+    face_frac = load_framing(settings.config_dir).stack_face_frac
+    band = title_band(plan, clip.moment.title_idea, tpl, face_frac)
     atomic_write_text(ass_path, build_ass(words, plan.start, plan.end - plan.start, clip.moment.title_idea,
-                                          tpl, plan.seams()))
+                                          tpl, plan.seams(), band=band))
     dst = cdir / "renders" / f"{name}.mp4"
     with atomic_path(dst) as tmp:
-        render_clip(src, plan, ass_path, tmp, settings.encoder, load_framing(settings.config_dir).stack_face_frac,
-                    grade=tpl.grade)
+        render_clip(src, plan, ass_path, tmp, settings.encoder, face_frac, grade=tpl.grade, band=band)
     row = s.scalar(select(Render).where(Render.clip_id == clip.id, Render.template_id == tpl_row.id))
     row = row or Render(clip_id=clip.id, template_id=tpl_row.id)
     row.path, row.duration_s, row.size_bytes = str(dst), probe(dst).duration, dst.stat().st_size

@@ -81,7 +81,7 @@ def layout_title(text: str, tb: TitleBar, out_w: int = 1080) -> tuple[str, int, 
 
 
 def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: TemplateConfig,
-              seams: list[tuple[float, float]], out_w: int = 1080, out_h: int = 1920) -> str:
+              seams: list[tuple[float, float]], out_w: int = 1080, out_h: int = 1920, band: int = 0) -> str:
     groups = group_words(words, tpl.words_per_group, tpl.max_chars)
     if not tpl.uppercase:
         for g in groups:
@@ -98,7 +98,7 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         for i, w in enumerate(g):
             s = w["s"] if i else g[0]["s"]
             e = g[i + 1]["s"] if i + 1 < len(g) else g_end
-            y = out_h // 2 if any(a <= s - t0 < b for a, b in seams) else tpl.y
+            y = band + (out_h - band) // 2 if any(a <= s - t0 < b for a, b in seams) else tpl.y
             text = fs + " ".join((hl + x["t"] + "{\\r}" + fs) if j == i else x["t"] for j, x in enumerate(g))
             events.append(f"Dialogue: 1,{ass_time(s - t0)},{ass_time(e - t0)},Sub,,0,0,0,,"
                           f"{{\\pos({out_w // 2},{y})}}{text}")

@@ -35,6 +35,9 @@ class TitleBar(BaseModel):
     margin_v: int = 220      # sous la barre d'interface de TikTok / Reels en haut de l'écran
     margin_x: int = 80
     box_padding: int = 16    # épaisseur du bandeau blanc autour du texte
+    avoid_faces: bool = True     # visage sous le titre → bandeau réservé en haut, image en dessous
+    avoid_faces_s: float = 0.3   # tolérance (s cumulées) avant de passer en bandeau
+    face_gap: int = 30           # marge (px) entre le bas du titre et le haut du visage
 
 
 class Grade(BaseModel):

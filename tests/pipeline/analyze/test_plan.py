@@ -179,3 +179,11 @@ def test_analyze_rejects_missing_video_metadata():
     s = SimpleNamespace(get=lambda model, pk: clip)
     with pytest.raises(PermanentError):
         analyze(s, SimpleNamespace(clip_id=1))
+
+
+def test_plan_records_face_tops_per_person():
+    plan = plan_for(gray(40), two_people(40), [(0, 40)])
+    tops = plan.shots[0].tops
+    assert len(tops) == 2 and len(tops[0]) == 40
+    # visage centré à 0,2, largeur 0,06 de l'image 16:9 → haut ≈ 0,2 - 0,6 × 0,06 × 16/9
+    assert tops[0][0] == pytest.approx(0.2 - 0.6 * 0.06 * 1920 / 1080, abs=1e-3)

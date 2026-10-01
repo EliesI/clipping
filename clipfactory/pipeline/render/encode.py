@@ -39,7 +39,7 @@ def grade_filter(g: Grade | None) -> str:
 
 
 def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: str, face_frac: float,
-                out_w: int = 1080, out_h: int = 1920, grade: Grade | None = None) -> int:
+                out_w: int = 1080, out_h: int = 1920, grade: Grade | None = None, band: int = 0) -> int:
     dur = plan.end - plan.start
     audio = (f"[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=in:d=0.05,"
              f"afade=t=out:st={max(dur - 0.15, 0):.2f}:d=0.15,aresample=48000[a]")
@@ -56,7 +56,7 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
         try:
             for i, frame in enumerate(gen):
                 shot, k = plan.locate(i)
-                enc.stdin.write(compose(frame, shot, k, face_frac, out_w, out_h).tobytes())
+                enc.stdin.write(compose(frame, shot, k, face_frac, out_w, out_h, band).tobytes())
                 written += 1
         except BrokenPipeError:
             pass  # ffmpeg a échoué : l'erreur est lue ci-dessous

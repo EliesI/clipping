@@ -11,24 +11,25 @@ def _clamp(v: float, lo: float, hi: float) -> int:
     return int(min(max(v, lo), hi))
 
 
-def crop_single(frame: np.ndarray, cx: float, ch: float, out_w: int = 1080, out_h: int = 1920
-                ) -> tuple[np.ndarray, list[Rect]]:
-    h, w = frame.shape[:2]
+def single_rect(w: int, h: int, cx: float, ch: float, out_w: int = 1080, out_h: int = 1920) -> Rect:
     ch = int(min(ch, h))
     cw = int(round(ch * out_w / out_h))
     if cw > w:  # source étroite ou déjà verticale : on garde toute la largeur
         cw, ch = w, int(round(w * out_h / out_w))
-    x = _clamp(cx * w - cw / 2, 0, w - cw)
+    return _clamp(cx * w - cw / 2, 0, w - cw), 0, cw, ch
+
+
+def crop_single(frame: np.ndarray, cx: float, ch: float, out_w: int = 1080, out_h: int = 1920
+                ) -> tuple[np.ndarray, list[Rect]]:
+    x, y, cw, ch = single_rect(frame.shape[1], frame.shape[0], cx, ch, out_w, out_h)
     out = cv2.resize(frame[:ch, x:x + cw], (out_w, out_h), interpolation=cv2.INTER_CUBIC)
     return out, [(x, 0, cw, ch)]
 
 
-def crop_stack(frame: np.ndarray, xs: list[float], ys: list[float], sizes: list[float], face_frac: float,
-               out_w: int = 1080, out_h: int = 1920) -> tuple[np.ndarray, list[Rect]]:
-    """Écran partagé : personne de gauche en haut ; visage ≈ `face_frac` de la largeur du panneau."""
-    h, w = frame.shape[:2]
+def stack_rects(w: int, h: int, xs: list[float], ys: list[float], sizes: list[float], face_frac: float,
+                out_w: int = 1080, out_h: int = 1920) -> list[Rect]:
     ph_out = out_h // 2
-    panels, rects = [], []
+    rects = []
     for cx, cy, fw in zip(xs, ys, sizes):
         pw = min(max(fw * w / face_frac, 0.28 * w), 0.625 * w)
         ph = pw * ph_out / out_w
@@ -39,9 +40,43 @@ def crop_stack(frame: np.ndarray, xs: list[float], ys: list[float], sizes: list[
         pw, ph = int(pw), int(ph)
         x = _clamp(cx * w - pw / 2, 0, w - pw)
         y = _clamp(cy * h - 0.4 * ph, 0, h - ph)  # visage dans le tiers haut du panneau
-        panels.append(cv2.resize(frame[y:y + ph, x:x + pw], (out_w, ph_out), interpolation=cv2.INTER_CUBIC))
         rects.append((x, y, pw, ph))
+    return rects
+
+
+def crop_stack(frame: np.ndarray, xs: list[float], ys: list[float], sizes: list[float], face_frac: float,
+               out_w: int = 1080, out_h: int = 1920) -> tuple[np.ndarray, list[Rect]]:
+    """Écran partagé : personne de gauche en haut ; visage ≈ `face_frac` de la largeur du panneau."""
+    rects = stack_rects(frame.shape[1], frame.shape[0], xs, ys, sizes, face_frac, out_w, out_h)
+    panels = [cv2.resize(frame[y:y + ph, x:x + pw], (out_w, out_h // 2), interpolation=cv2.INTER_CUBIC)
+              for x, y, pw, ph in rects]
     return np.vstack(panels), rects
+
+
+def face_top_out(shot: ShotPlan, k: int, w: int, h: int, face_frac: float, out_w: int = 1080,
+                 out_h: int = 1920) -> float | None:
+    """Ordonnée en sortie du plus haut visage visible à l'image k (None : pas de visage connu, ou capture)."""
+    layout = shot.layout[k]
+    if not shot.tops or layout == "FIT":
+        return None
+    if layout == "STACK":  # seul le panneau du haut peut passer sous le titre
+        x, y, pw, ph = stack_rects(w, h, [v[k] for v in shot.sx], [v[k] for v in shot.sy], shot.size,
+                                   face_frac, out_w, out_h)[0]
+        return (shot.tops[0][k] * h - y) * (out_h // 2) / ph
+    shown = {"S0": shot.tops[:1], "S1": shot.tops[-1:]}.get(layout, shot.tops)
+    ch = single_rect(w, h, shot.x[k], shot.zoom[k], out_w, out_h)[3]
+    return min(t[k] for t in shown) * h * out_h / ch
+
+
+def band_background(frame: np.ndarray, out_w: int, band: int) -> np.ndarray:
+    """Fond du bandeau titre : l'image source floutée et assombrie."""
+    h, w = frame.shape[:2]
+    scale = max(out_w / w, band / h)
+    small = cv2.resize(frame, (max(1, int(w * scale) // 8), max(1, int(h * scale) // 8)), interpolation=cv2.INTER_AREA)
+    small = cv2.GaussianBlur(small, (0, 0), 4)
+    y0, x0 = (small.shape[0] - band // 8) // 2, (small.shape[1] - out_w // 8) // 2
+    small = small[max(0, y0):max(0, y0) + max(1, band // 8), max(0, x0):max(0, x0) + out_w // 8]
+    return (cv2.resize(small, (out_w, band), interpolation=cv2.INTER_LINEAR) * 0.6).astype(np.uint8)
 
 
 def fit_box(frame: np.ndarray, box: list[float] | None, out_w: int = 1080, out_h: int = 1920) -> np.ndarray:
@@ -66,7 +101,11 @@ def fit_box(frame: np.ndarray, box: list[float] | None, out_w: int = 1080, out_h
 
 
 def compose(frame: np.ndarray, shot: ShotPlan, k: int, face_frac: float, out_w: int = 1080,
-            out_h: int = 1920) -> np.ndarray:
+            out_h: int = 1920, band: int = 0) -> np.ndarray:
+    """`band` > 0 : bandeau de cette hauteur en haut pour le titre, l'image cadrée est placée en dessous."""
+    if band:
+        return np.vstack([band_background(frame, out_w, band),
+                          compose(frame, shot, k, face_frac, out_w, out_h - band)])
     layout = shot.layout[k]
     if layout == "STACK":
         return crop_stack(frame, [x[k] for x in shot.sx], [y[k] for y in shot.sy], shot.size, face_frac,
