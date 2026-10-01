@@ -3,6 +3,7 @@ import numpy as np
 from clipfactory.config import TemplateConfig, TitleBar
 from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
 from clipfactory.pipeline.render.band import title_band, title_bottom
+from clipfactory.pipeline.render.subtitles import build_ass
 from clipfactory.pipeline.render.frame import compose, face_top_out
 
 TPL = TemplateConfig()  # titre : margin_v 220, 72 px
@@ -38,7 +39,8 @@ def test_band_only_when_a_face_is_under_the_title():
     assert 300 < bottom < 450
     assert title_band(plan(single([0.45] * 50)), title, TPL, 0.28) == 0           # visage bien plus bas
     band = title_band(plan(single([0.15] * 50)), title, TPL, 0.28)
-    assert band == (bottom + TPL.title_bar.face_gap + 1) // 2 * 2 and band % 2 == 0
+    tb = TPL.title_bar
+    assert band == 2 * 72 + 2 * (tb.box_padding + tb.band_padding) and band < bottom  # juste la taille du titre
     assert title_band(plan(single([0.15] * 50)), None, TPL, 0.28) == 0           # pas de titre
     off = TemplateConfig(title_bar=TitleBar(avoid_faces=False))
     assert title_band(plan(single([0.15] * 50)), title, off, 0.28) == 0
@@ -62,3 +64,9 @@ def test_compose_with_band_keeps_output_size():
         out = compose(frame, s, 0, 0.28, band=420)
         assert out.shape == (1920, 1080, 3)
         assert out[:420].mean() < out[420:].mean()  # bandeau assombri au-dessus de l'image
+
+
+def test_title_centred_in_band():
+    ass = build_ass([], 0.0, 1.0, "Le bouton sans nom qui coûte un procès", TPL, [], band=208)
+    title = next(l for l in ass.splitlines() if ",Title," in l)
+    assert ",0,0,32,," in title  # (208 - 2 × 72) / 2

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     whisper_model: str = "large-v3"
     encoder: Literal["x264", "nvenc"] = "x264"
+    debug_videos: bool = True    # debug-<modèle>.mp4 dans le dossier du clip (cadrage annoté + rendu)
     retention_days: int = 30
     lease_seconds: int = 600
     io_concurrency: int = 4

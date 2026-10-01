@@ -168,3 +168,15 @@ def test_render_clip_with_grade_darkens(tmp_path):
                              capture_output=True, text=True, check=True).stdout
         return float(next(l for l in out.splitlines() if "YAVG" in l).split("=")[1])
     assert mean_luma(tmp_path / "dark.mp4") < mean_luma(tmp_path / "plain.mp4") - 20
+
+
+def test_render_clip_writes_debug_video(tmp_path):
+    src = make_test_video(tmp_path / "src.mp4", seconds=3, size="640x360")
+    ass = tmp_path / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    plan = plan_for()
+    plan.shots[0].tops = [[0.2] * len(plan.shots[0].layout)]
+    render_clip(src, plan, ass, tmp_path / "out.mp4", "x264", 0.28, band=208,
+                debug_dst=tmp_path / "debug.mp4", title_zone=(0, 208))
+    info = probe(tmp_path / "debug.mp4")
+    assert (info.width, info.height) == (960 + 304, 540) and info.duration > 2.5

@@ -6,6 +6,7 @@ from pathlib import Path
 from clipfactory.config import Grade
 from clipfactory.media import iter_frames
 from clipfactory.pipeline.analyze.plan import ClipPlan
+from clipfactory.pipeline.render.debug import debug_frame, debug_size
 from clipfactory.pipeline.render.frame import compose
 
 ENCODERS = {
@@ -39,7 +40,9 @@ def grade_filter(g: Grade | None) -> str:
 
 
 def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: str, face_frac: float,
-                out_w: int = 1080, out_h: int = 1920, grade: Grade | None = None, band: int = 0) -> int:
+                out_w: int = 1080, out_h: int = 1920, grade: Grade | None = None, band: int = 0,
+                debug_dst: Path | None = None, title_zone: tuple[int, int] | None = None) -> int:
+    """Rendu du clip ; avec `debug_dst`, écrit aussi la vidéo de debug (source annotée + rendu, sans sous-titres)."""
     dur = plan.end - plan.start
     audio = (f"[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=in:d=0.05,"
              f"afade=t=out:st={max(dur - 0.15, 0):.2f}:d=0.15,aresample=48000[a]")
@@ -49,6 +52,13 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
            "-filter_complex", f"[0:v]{grade_filter(grade)}ass={_filter_path(ass_path)}[v];{audio}", "-map", "[v]", "-map", "[a]",
            *ENCODERS[encoder], "-pix_fmt", "yuv420p", "-r", plan.fps_str,
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)]
+    dbg = None
+    if debug_dst is not None:
+        vis_w, fin_w, dh = debug_size(plan.src_w, plan.src_h, out_w, out_h)
+        dbg = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
+                                "-s", f"{vis_w + fin_w}x{dh}", "-r", plan.fps_str, "-i", "-", "-c:v", "libx264",
+                                "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", str(debug_dst)],
+                               stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
     with tempfile.TemporaryFile() as errf:
         enc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=errf)
         gen = iter_frames(src, plan.start, plan.end, plan.src_w, plan.src_h, plan.fps_str)
@@ -56,7 +66,11 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
         try:
             for i, frame in enumerate(gen):
                 shot, k = plan.locate(i)
-                enc.stdin.write(compose(frame, shot, k, face_frac, out_w, out_h, band).tobytes())
+                out = compose(frame, shot, k, face_frac, out_w, out_h, band)
+                enc.stdin.write(out.tobytes())
+                if dbg is not None:
+                    dbg.stdin.write(debug_frame(frame, out, shot, k, i / plan.fps, face_frac, band,
+                                                title_zone, out_w, out_h).tobytes())
                 written += 1
         except BrokenPipeError:
             pass  # ffmpeg a échoué : l'erreur est lue ci-dessous
@@ -66,6 +80,12 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
             raise
         finally:
             gen.close()
+            if dbg is not None:
+                try:
+                    dbg.stdin.close()
+                except BrokenPipeError:
+                    pass
+                dbg.wait()
             try:
                 enc.stdin.close()
             except BrokenPipeError:

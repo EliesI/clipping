@@ -107,7 +107,9 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
     if tb.enabled and title_text:
         text, size, _ = layout_title(title_text, tb, out_w)
         fs = "" if size == tb.size else "{\\fs%d}" % size
-        events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(dur)},Title,,0,0,0,,{fs}{text}")
+        # en bandeau, le titre est centré verticalement dans le bandeau (MarginV de l'événement)
+        mv = (band - (text.count("\\N") + 1) * size) // 2 if band else 0
+        events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(dur)},Title,,0,0,{mv},,{fs}{text}")
     return "\n".join([
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {out_w}", f"PlayResY: {out_h}", "WrapStyle: 2", "",
         "[V4+ Styles]",
