@@ -9,6 +9,11 @@ from PIL import ImageFont
 
 @lru_cache(maxsize=8)
 def font_file(name: str) -> str:
+    """Fichier de police comme libass le choisit : nom complet exact (« Nimbus Sans Bold »), sinon famille."""
+    exact = subprocess.run(["fc-list", f":fullname={name}", "file"], capture_output=True, text=True, check=True).stdout
+    files = sorted(line.rstrip(": \n") for line in exact.splitlines() if line.strip())
+    if files:
+        return next((f for f in files if f.endswith((".otf", ".ttf"))), files[0])
     return subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True, check=True).stdout
 
 

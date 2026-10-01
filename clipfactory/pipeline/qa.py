@@ -77,7 +77,7 @@ def overflowing_groups(words, tpl: TemplateConfig, out_w: int = 1080, title: str
     out = []
     for g in group_words(words, tpl.words_per_group, tpl.max_chars):
         text = " ".join(x["t"] for x in g)
-        if text_width(text, tpl.font, group_font_size(g, tpl)) * 1.08 + 2 * tpl.outline > limit:  # 1.08 : mot surligné agrandi
+        if text_width(text, tpl.font_query, group_font_size(g, tpl)) * 1.08 + 2 * tpl.outline > limit:  # 1.08 : mot surligné agrandi
             out.append(text)
     if title and tpl.title_bar.enabled:
         text, _, fits = layout_title(clean_title(title, tpl.uppercase), tpl.title_bar, out_w)

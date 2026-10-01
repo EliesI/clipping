@@ -13,3 +13,5 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY clipfactory ./clipfactory
 RUN pip install -e ".[gpu,dev]"
+# Nimbus Sans (clone libre d'Helvetica) pour le modèle minimal ; couche à part pour ne pas tout reconstruire
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-urw-base35 && rm -rf /var/lib/apt/lists/*

@@ -58,14 +58,23 @@ class TemplateConfig(BaseModel):
     font: str = "Montserrat Black"
     size: int = 80
     color: str = "#FFFFFF"
-    highlight: str = "#FFD400"
+    highlight: str | None = "#FFD400"   # None : pas de mise en valeur du mot prononcé
     outline: int = 7
     shadow: int = 4
+    shadow_blur: float = 0     # > 0 : ombre douce floutée (calque à part) au lieu de l'ombre nette de libass
+    spacing: float = 0         # espacement des lettres en px (négatif : lettres resserrées)
+    bold: bool = False         # graisse grasse de la famille `font` (pour les familles sans nom « … Bold » dédié)
+
+    @property
+    def font_query(self) -> str:
+        """Police à mesurer, telle que libass la choisira (famille + graisse)."""
+        return f"{self.font}:bold" if self.bold else self.font
     y: int = 1380
     margin_x: int = 60
     words_per_group: int = 3
     max_chars: int = 18
     uppercase: bool = True
+    lowercase: bool = False    # sous-titres tout en minuscules (si uppercase est faux) ; le titre garde sa casse
     title_bar: TitleBar = TitleBar()
     grade: Grade | None = None       # dans le YAML : nom d'un preset de config/grades/
 

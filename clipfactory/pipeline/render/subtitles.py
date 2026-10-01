@@ -87,7 +87,9 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         for g in groups:
             for x in g:
                 x["t"] = clean_word(x["w"], False)
-    hl = "{\\c" + ass_color(tpl.highlight) + "&\\fscx108\\fscy108}"
+                if tpl.lowercase:
+                    x["t"] = x["t"].lower()
+    hl = "{\\c" + ass_color(tpl.highlight) + "&\\fscx108\\fscy108}" if tpl.highlight else ""
     events = []
     for gi, g in enumerate(groups):
         g_end = g[-1]["e"] + 0.2
@@ -99,9 +101,15 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
             s = w["s"] if i else g[0]["s"]
             e = g[i + 1]["s"] if i + 1 < len(g) else g_end
             y = band + (out_h - band) // 2 if any(a <= s - t0 < b for a, b in seams) else tpl.y
-            text = fs + " ".join((hl + x["t"] + "{\\r}" + fs) if j == i else x["t"] for j, x in enumerate(g))
+            text = fs + " ".join((hl + x["t"] + "{\\r}" + fs) if j == i and hl else x["t"]
+                                 for j, x in enumerate(g))
             events.append(f"Dialogue: 1,{ass_time(s - t0)},{ass_time(e - t0)},Sub,,0,0,0,,"
                           f"{{\\pos({out_w // 2},{y})}}{text}")
+            if tpl.shadow_blur:  # ombre douce : le même texte en noir translucide, flouté, juste en dessous
+                plain = fs + " ".join(x["t"] for x in g)
+                events.append(f"Dialogue: 0,{ass_time(s - t0)},{ass_time(e - t0)},Sub,,0,0,0,,"
+                              f"{{\\pos({out_w // 2},{y + tpl.shadow})\\1c&H000000&\\1a&H60&\\bord0\\shad0"
+                              f"\\blur{tpl.shadow_blur:g}}}{plain}")
     tb = tpl.title_bar
     title_text = clean_title(title, tpl.uppercase) if title else ""
     if tb.enabled and title_text:
@@ -117,7 +125,8 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         "Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding",
         f"Style: Sub,{tpl.font},{tpl.size},{ass_color(tpl.color)},{ass_color(tpl.color)},&H00000000,&H80000000,"
-        f"0,0,0,0,100,100,0,0,1,{tpl.outline},{tpl.shadow},5,{tpl.margin_x},{tpl.margin_x},0,1",
+        f"{-1 if tpl.bold else 0},0,0,0,100,100,{tpl.spacing:g},0,1,{tpl.outline},{0 if tpl.shadow_blur else tpl.shadow},5,"
+        f"{tpl.margin_x},{tpl.margin_x},0,1",
         f"Style: Title,{tb.font},{tb.size},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,"
         f"0,0,0,0,100,100,0,0,3,{tb.box_padding},0,8,{tb.margin_x},{tb.margin_x},{tb.margin_v},1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",

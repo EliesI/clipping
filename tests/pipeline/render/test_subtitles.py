@@ -156,3 +156,17 @@ def test_title_event_uses_layout_size_and_margin():
 def test_seam_follows_title_band():
     subs = dialogues(build_ass([w(" a", 1.0, 1.3)], 0.0, 6.0, None, TPL, [(0.5, 2.0)], band=400))
     assert "\\pos(540,1160)" in subs[0]
+
+
+def test_minimal_style_one_word_no_highlight_soft_shadow():
+    tpl = TemplateConfig(font="Nimbus Sans", bold=True, highlight=None, outline=0, shadow=3, shadow_blur=8, spacing=-4,
+                         words_per_group=1, uppercase=False, lowercase=True, y=960)
+    ass = build_ass([w(" Someone", 0, 0.4), w(" is", 0.4, 0.6)], 0.0, 1.0, None, tpl, [])
+    subs = dialogues(ass)
+    crisp = [d for d in subs if d.startswith("Dialogue: 1")]
+    soft = [d for d in subs if d.startswith("Dialogue: 0")]
+    assert [d.rsplit("}", 1)[1] for d in crisp] == ["someone", "is"]
+    assert not any("\\fscx108" in d for d in subs)                    # pas de mot mis en valeur
+    assert len(soft) == 2 and all("\\blur8" in d and "\\pos(540,963)" in d for d in soft)
+    style = next(l for l in ass.splitlines() if l.startswith("Style: Sub"))
+    assert style.split(",")[7] == "-1" and ",-4,0,1,0,0,5," in style                                  # espacement -4, sans contour ni ombre nette

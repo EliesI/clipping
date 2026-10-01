@@ -1,0 +1,22 @@
+# Style « storytelling » (réf. TikTok @jackkgriffith) : un mot à la fois, minuscules, blanc,
+# Helvetica grasse aux lettres resserrées, sans contour, ombre douce, au centre de l'image
+font: Nimbus Sans
+bold: true
+size: 96
+color: "#FFFFFF"
+highlight: null
+outline: 0
+shadow: 3
+shadow_blur: 8
+spacing: -4
+y: 960
+margin_x: 60
+words_per_group: 1
+max_chars: 14
+uppercase: false
+lowercase: true
+title_bar:
+  enabled: true
+  font: Montserrat ExtraBold
+  size: 72
+  margin_v: 220
