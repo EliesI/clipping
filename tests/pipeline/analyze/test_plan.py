@@ -108,6 +108,17 @@ def test_text_zoom_on_single_person_shot():
     assert set(zoom) == {int(min(P.zoom_max_h / 1080, top - 0.05) * 1080) // 2 * 2}
 
 
+def test_text_zoom_never_cuts_the_tracked_face():
+    # visage bas dans l'image (photo punaisée sous un texte incrusté) : le zoom le sortirait du cadre
+    dets = [{"persons": [], "faces": [[0.5, 0.8, 0.06]]}] * 40
+
+    def ocr(img):
+        return [([[0, 20], [300, 20], [300, 60], [0, 60]], "texte incrusté", 0.95)]
+
+    plan = plan_for(gray(40), dets, [(0, 40)], ocr=ocr)
+    assert set(plan.shots[0].zoom) == {1080}
+
+
 def test_plan_roundtrip_and_locate():
     plan = plan_for(gray(80), two_people(80), [(0, 30), (30, 80)])
     again = ClipPlan.model_validate_json(plan.model_dump_json())

@@ -68,13 +68,13 @@ def analysis_size(w: int, h: int, longest: int = 640) -> tuple[int, int]:
     return int(round(w * scale / 2)) * 2, int(round(h * scale / 2)) * 2
 
 
-def face_tops(track: Track, a: int, b: int, aspect: float) -> list[float]:
+def face_tops(track: Track, a: int, b: int, aspect: float, side: float = -0.6) -> list[float]:
     """Haut du visage par image (y normalisé) : centre moins 0,6 hauteur de visage (visage ≈ carré en pixels),
-    trous interpolés, médiane sur 5 images pour ignorer les détections isolées."""
+    trous interpolés, médiane sur 5 images pour ignorer les détections isolées. `side` = +0,6 : le bas."""
     n = b - a
     raw = np.full(n, np.nan)
     for i, c in track.pts.items():
-        raw[i - a] = c.y - 0.6 * c.size * aspect
+        raw[i - a] = c.y + side * c.size * aspect
     known = np.flatnonzero(~np.isnan(raw))
     raw = np.interp(np.arange(n), known, raw[known])
     return [round(float(np.median(raw[max(0, k - 2):k + 3])), 4) for k in range(n)]
@@ -96,8 +96,11 @@ def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int,
                                 box=content_box(frames, a, b)))
             continue
         zoom = np.full(n, src_h, dtype=int)
+        bottoms = np.max([face_tops(t, a, b, src_w / src_h, side=0.6) for t in people], axis=0)
         for lo, hi, top in text_runs(ocr_fn, frames, a, b, p):
-            zoom[lo - a:hi - a] = int(min(max_zoom_frac, top - 0.05) * src_h) // 2 * 2
+            frac = min(max_zoom_frac, top - 0.05)
+            if bottoms[lo - a:hi - a].max() <= frac:  # sinon le zoom couperait la personne suivie
+                zoom[lo - a:hi - a] = int(frac * src_h) // 2 * 2
         people.sort(key=lambda t: t.mean_x())
         xs = [camera_path(t, a, b, fps, 0, p.dead_zone, p.smooth_s) for t in people]
         layout = choose_layout(people, xs, a, b, fps, crop_wn, p) if len(people) == 2 else ["S0"] * n
