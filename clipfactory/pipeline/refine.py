@@ -57,8 +57,9 @@ def refine(s: Session, task: Task) -> None:
     if video.fps is None or video.duration_s is None:
         raise PermanentError("fps ou durée de la vidéo inconnus : ajustement impossible")
     fps = video.fps
-    i0 = min(range(len(words)), key=lambda i: abs(words[i]["s"] - clip.start_s))
-    i1 = max(i0, min(range(len(words)), key=lambda i: abs(words[i]["e"] - clip.end_s)))
+    # bornes du moment (cerveau, alignées sur les mots), pas celles du clip : relancer refine ne dérive pas
+    i0 = min(range(len(words)), key=lambda i: abs(words[i]["s"] - clip.moment.start_s))
+    i1 = max(i0, min(range(len(words)), key=lambda i: abs(words[i]["e"] - clip.moment.end_s)))
     (a0, a1), (b0, b1) = cut_windows(words, i0, i1, video.duration_s)
     src = video_dir(video.id) / "source.mp4"
     start = quietest_time(read_audio(src, a0, max(a0, a1) + 0.05, SR), SR, a0, a0, a1, fps,

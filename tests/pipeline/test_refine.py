@@ -160,3 +160,14 @@ def test_refine_finds_real_pause_when_words_touch(session, video, data_dir):
     refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
     assert 0.70 < clip.start_s < 0.85      # l'ancienne fenêtre [0.95, 1.02] coupait dans le son
     assert 2.15 < clip.end_s < 2.30        # l'ancienne fenêtre [1.95, 2.05] coupait dans le son
+
+
+
+def test_refine_starts_from_the_moment_not_a_previous_adjustment(session, video, data_dir):
+    # début du clip déjà déplacé près du mot précédent (ancien ajustement) : refine repart du moment (mot « b »)
+    make_test_video(video_dir(video.id) / "source.mp4", seconds=4,
+                    audio_filter="volume=enable='between(t,0.70,0.85)+between(t,2.15,2.30)':volume=0")
+    clip = make_clip(session, video, data_dir, touching_words(), 1.0, 2.0, source=False)
+    clip.start_s = 0.3
+    refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
+    assert 0.70 < clip.start_s < 0.85
