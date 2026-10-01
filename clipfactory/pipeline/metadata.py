@@ -30,6 +30,7 @@ class PlatformMetaOut(BaseModel):
 
 class ClipMetaOut(BaseModel):
     clip_id: int
+    hook_keyword: str | None = None
     tiktok: PlatformMetaOut | None = None
     youtube: PlatformMetaOut | None = None
     instagram: PlatformMetaOut | None = None
@@ -111,6 +112,8 @@ def write_metadata(s: Session, task: Task, brain: Brain | None = None) -> None:
     by_clip = {c.clip_id: c for c in out.clips}
     for clip in clips:
         answer = by_clip.get(clip.id)
+        if answer and answer.hook_keyword and answer.hook_keyword.strip():
+            clip.hook_keyword = answer.hook_keyword.strip()
         for platform in profile.platforms:
             meta = getattr(answer, platform, None) if answer else None
             if meta is None:  # repli déterministe si le cerveau a oublié ce clip ou cette plateforme

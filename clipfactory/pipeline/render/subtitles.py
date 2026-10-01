@@ -1,8 +1,10 @@
-"""Sous-titres ASS façon TikTok : 2-3 mots à la fois, mot prononcé surligné, bandeau titre optionnel."""
+"""Sous-titres ASS façon TikTok : 2-3 mots à la fois, mot prononcé surligné, bandeau titre optionnel,
+accroche en cascade optionnelle."""
 import re
 
 from clipfactory.config import TemplateConfig, TitleBar
 from clipfactory.pipeline.render.fonts import text_width
+from clipfactory.pipeline.render.hook import hook_span, is_small, keyword_index, layout
 from clipfactory.pipeline.words import Word
 
 GAP_S = 0.35
@@ -80,8 +82,55 @@ def layout_title(text: str, tb: TitleBar, out_w: int = 1080) -> tuple[str, int, 
     return "\\N".join(line.strip() for line in lines), tb.min_size, False
 
 
+def _soft_shadow(start: float, end: float, place: str, tpl: TemplateConfig, text: str) -> str:
+    """Ombre douce : le même texte en noir translucide, flouté, juste en dessous (calque 0)."""
+    return (f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Sub,,0,0,0,,"
+            f"{{{place}\\1c&H000000&\\1a&H60&\\bord0\\shad0\\blur{tpl.shadow_blur:g}}}{text}")
+
+
+def _hook_events(words: list[Word], t0: float, tpl: TemplateConfig, title_bottom: int, out_w: int,
+                 keyword: str | None, first_cut: float | None) -> tuple[list[str], list[Word]]:
+    """Événements de l'accroche en cascade, et les mots restants pour les sous-titres normaux."""
+    hk = tpl.hook
+    n = hook_span(words, t0, hk, first_cut) if hk.enabled else 0
+    if not n:
+        return [], words
+    items = [(w, clean_word(w["w"], tpl.uppercase)) for w in words[:n]]
+    items = [(w, t.lower() if tpl.lowercase and not tpl.uppercase else t) for w, t in items if t]
+    if len(items) < hk.min_words:
+        return [], words
+    texts = [t for _, t in items]
+    kidx = keyword_index(texts, keyword)
+    zone = (hk.margin_x, max(hk.top, title_bottom + 40), out_w - hk.margin_x, hk.bottom)
+    places = layout(texts, kidx, hk, tpl.font_query, tpl.spacing, zone)
+    end = (words[n]["s"] if n < len(words) else words[n - 1]["e"] + 0.5) - t0
+    events = []
+    for i, ((w, t), (x, y, size)) in enumerate(zip(items, places)):
+        shown = t + ":" if hk.dots and i == 0 else "." + t if hk.dots and is_small(t) else t
+        start = w["s"] - t0
+        fonts = [""] + [f"\\fn{f}\\b0" for f in hk.glitch_fonts] if i == kidx else [""]
+        k, slice_start = 0, start
+        while slice_start < end:  # le mot-clé change de police en boucle ; les autres : une seule tranche
+            slice_end = min(end, slice_start + hk.glitch_period_s) if len(fonts) > 1 else end
+            over = f"\\an7\\fs{size}{fonts[k % len(fonts)]}"
+            events.append(f"Dialogue: 1,{ass_time(slice_start)},{ass_time(slice_end)},Sub,,0,0,0,,"
+                          f"{{\\pos({x},{y}){over}}}{shown}")
+            if tpl.shadow_blur:
+                events.append(_soft_shadow(slice_start, slice_end, f"\\pos({x},{y + tpl.shadow}){over}", tpl, shown))
+            k, slice_start = k + 1, slice_end
+    return events, words[n:]
+
+
 def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: TemplateConfig,
-              seams: list[tuple[float, float]], out_w: int = 1080, out_h: int = 1920, band: int = 0) -> str:
+              seams: list[tuple[float, float]], out_w: int = 1080, out_h: int = 1920, band: int = 0,
+              hook_keyword: str | None = None, first_cut: float | None = None) -> str:
+    """`hook_keyword` : mot-clé de l'accroche (cerveau) ; `first_cut` : première coupe de plan (s, relatif au clip)."""
+    tb = tpl.title_bar
+    title_text = clean_title(title, tpl.uppercase) if title else ""
+    title_layout = layout_title(title_text, tb, out_w) if tb.enabled and title_text else None
+    title_bottom = band or (tb.margin_v + (title_layout[0].count("\\N") + 1) * title_layout[1] + tb.box_padding
+                            if title_layout else 0)
+    events, words = _hook_events(words, t0, tpl, title_bottom, out_w, hook_keyword, first_cut)
     groups = group_words(words, tpl.words_per_group, tpl.max_chars)
     if not tpl.uppercase:
         for g in groups:
@@ -90,7 +139,6 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
                 if tpl.lowercase:
                     x["t"] = x["t"].lower()
     hl = "{\\c" + ass_color(tpl.highlight) + "&\\fscx108\\fscy108}" if tpl.highlight else ""
-    events = []
     for gi, g in enumerate(groups):
         g_end = g[-1]["e"] + 0.2
         if gi + 1 < len(groups):
@@ -105,15 +153,11 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
                                  for j, x in enumerate(g))
             events.append(f"Dialogue: 1,{ass_time(s - t0)},{ass_time(e - t0)},Sub,,0,0,0,,"
                           f"{{\\pos({out_w // 2},{y})}}{text}")
-            if tpl.shadow_blur:  # ombre douce : le même texte en noir translucide, flouté, juste en dessous
-                plain = fs + " ".join(x["t"] for x in g)
-                events.append(f"Dialogue: 0,{ass_time(s - t0)},{ass_time(e - t0)},Sub,,0,0,0,,"
-                              f"{{\\pos({out_w // 2},{y + tpl.shadow})\\1c&H000000&\\1a&H60&\\bord0\\shad0"
-                              f"\\blur{tpl.shadow_blur:g}}}{plain}")
-    tb = tpl.title_bar
-    title_text = clean_title(title, tpl.uppercase) if title else ""
-    if tb.enabled and title_text:
-        text, size, _ = layout_title(title_text, tb, out_w)
+            if tpl.shadow_blur:
+                events.append(_soft_shadow(s - t0, e - t0, f"\\pos({out_w // 2},{y + tpl.shadow})", tpl,
+                                           fs + " ".join(x["t"] for x in g)))
+    if title_layout:
+        text, size, _ = title_layout
         fs = "" if size == tb.size else "{\\fs%d}" % size
         # en bandeau, le titre est centré verticalement dans le bandeau (MarginV de l'événement)
         mv = (band - (text.count("\\N") + 1) * size) // 2 if band else 0

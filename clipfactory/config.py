@@ -54,6 +54,25 @@ class Grade(BaseModel):
     vignette: float = 0.0                                     # angle du vignettage en radians, 0 = aucun
 
 
+class Hook(BaseModel):
+    """Accroche en cascade sur la première phrase du clip."""
+    enabled: bool = False
+    min_words: int = 4           # phrase plus courte (« Numéro 1. ») : l'accroche continue sur la suivante
+    max_words: int = 10
+    max_s: float = 4.0
+    size: int = 110
+    small_ratio: float = 0.6      # mots de 3 lettres ou moins
+    keyword_ratio: float = 1.3
+    step: float = 0.6             # décalage du mot suivant : part de la largeur du précédent
+    leading: float = 0.85         # interligne en part de la taille
+    margin_x: int = 70
+    top: int = 300                # haut de la zone (descendu sous le titre si besoin)
+    bottom: int = 1300
+    glitch_fonts: list[str] = ["Standard Symbols PS", "Z003"]
+    glitch_period_s: float = 0.125
+    dots: bool = True             # « : » après le premier mot, « . » devant les petits mots
+
+
 class TemplateConfig(BaseModel):
     font: str = "Montserrat Black"
     size: int = 80
@@ -76,6 +95,7 @@ class TemplateConfig(BaseModel):
     uppercase: bool = True
     lowercase: bool = False    # sous-titres tout en minuscules (si uppercase est faux) ; le titre garde sa casse
     title_bar: TitleBar = TitleBar()
+    hook: Hook = Hook()
     grade: Grade | None = None       # dans le YAML : nom d'un preset de config/grades/
 
 

@@ -39,8 +39,10 @@ def render(s: Session, task: Task) -> None:
     tpl = TemplateConfig(**tpl_row.config)
     face_frac = load_framing(settings.config_dir).stack_face_frac
     band = title_band(plan, clip.moment.title_idea, tpl, face_frac)
+    first_cut = plan.shots[1].a / plan.fps if len(plan.shots) > 1 else None
     atomic_write_text(ass_path, build_ass(words, plan.start, plan.end - plan.start, clip.moment.title_idea,
-                                          tpl, plan.seams(), band=band))
+                                          tpl, plan.seams(), band=band, hook_keyword=clip.hook_keyword,
+                                          first_cut=first_cut))
     dst = cdir / "renders" / f"{name}.mp4"
     with ExitStack() as stack:
         tmp = stack.enter_context(atomic_path(dst))

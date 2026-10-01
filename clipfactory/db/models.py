@@ -130,6 +130,7 @@ class Clip(Base):
     qa_score: Mapped[float | None]
     qa_report: Mapped[dict[str, Any] | None]
     state: Mapped[str] = mapped_column(String(20), default=ClipState.ANALYZING)
+    hook_keyword: Mapped[str | None] = mapped_column(Text)  # mot-clé de l'accroche, choisi par le cerveau
     video: Mapped[Video] = relationship(back_populates="clips")
     moment: Mapped[Moment] = relationship()
     metadata_rows: Mapped[list["ClipMetadata"]] = relationship(order_by="ClipMetadata.platform")

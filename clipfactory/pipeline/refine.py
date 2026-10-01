@@ -35,15 +35,16 @@ def cut_windows(words: list[Word], i0: int, i1: int, duration: float) -> tuple[t
     first, last = words[i0], words[i1]
     # Les fenêtres mordent volontairement de 20 ms / 50 ms sur le mot : les timestamps Whisper sont imprécis.
     # Mots collés (écart < TOUCH_S) : la frontière Whisper n'est pas fiable, la vraie pause peut être plus loin ;
-    # on cherche alors jusque dans le mot voisin, sans dépasser son autre extrémité.
+    # on cherche alors jusque dans le mot voisin, sans dépasser son milieu : il reste hors du clip pour les
+    # sous-titres (un mot est dans le clip si son milieu y est).
     lo = first["s"] - 0.3
     if i0 > 0:
         prev = words[i0 - 1]
-        lo = max(lo, prev["s"] + 0.05 if first["s"] - prev["e"] < TOUCH_S else prev["e"] - 0.05)
+        lo = max(lo, (prev["s"] + prev["e"]) / 2 + 0.02 if first["s"] - prev["e"] < TOUCH_S else prev["e"] - 0.05)
     hi = last["e"] + 0.4
     if i1 + 1 < len(words):
         nxt = words[i1 + 1]
-        hi = min(hi, nxt["e"] - 0.05 if nxt["s"] - last["e"] < TOUCH_S else nxt["s"] + 0.05)
+        hi = min(hi, (nxt["s"] + nxt["e"]) / 2 - 0.02 if nxt["s"] - last["e"] < TOUCH_S else nxt["s"] + 0.05)
     return (max(0.0, round(lo, 3)), round(first["s"] + 0.02, 3)), (round(last["e"] - 0.05, 3), min(duration, round(hi, 3)))
 
 

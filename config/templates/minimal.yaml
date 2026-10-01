@@ -20,3 +20,5 @@ title_bar:
   font: Montserrat ExtraBold
   size: 72
   margin_v: 220
+hook:
+  enabled: true

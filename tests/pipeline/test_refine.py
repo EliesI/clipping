@@ -138,10 +138,19 @@ def touching_words():
 
 def test_cut_windows_widen_when_words_touch():
     (a0, a1), (b0, b1) = cut_windows(touching_words(), 1, 1, duration=4.0)
-    assert (a0, a1) == (0.7, 1.02)            # jusqu'à 0.3 s avant, borné au début du mot précédent + 0.05
-    assert (b0, b1) == (1.95, 2.4)            # jusqu'à 0.4 s après, borné à la fin du mot suivant - 0.05
+    assert (a0, a1) == (0.7, 1.02)            # jusqu'à 0.3 s avant (le milieu du mot précédent est plus tôt)
+    assert (b0, b1) == (1.95, 2.4)            # jusqu'à 0.4 s après
     (_, _), (_, b1) = cut_windows(touching_words()[:2] + [{"w": " c", "s": 2.0, "e": 2.2, "p": 1}], 1, 1, 4.0)
-    assert b1 == 2.15
+    assert b1 == 2.08                         # jamais au-delà du milieu du mot suivant (2.1) : il reste hors du clip
+
+
+def test_cut_never_takes_half_of_a_short_neighbour_word():
+    # cas réel (clip 10) : « code. » [333.56-333.72] collé à « Numéro » [333.78] ; couper à 333.64 faisait
+    # entrer « code. » dans les sous-titres du clip
+    ws = [{"w": " de", "s": 333.38, "e": 333.56, "p": 1}, {"w": " code.", "s": 333.56, "e": 333.72, "p": 1},
+          {"w": " Numéro", "s": 333.78, "e": 333.92, "p": 1}, {"w": " 1.", "s": 333.92, "e": 334.12, "p": 1}]
+    (a0, a1), _ = cut_windows(ws, 2, 3, duration=400.0)
+    assert a0 > (333.56 + 333.72) / 2 and a1 == 333.8
 
 
 def test_refine_finds_real_pause_when_words_touch(session, video, data_dir):

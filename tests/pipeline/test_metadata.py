@@ -70,14 +70,16 @@ def plat(title="Un titre", desc="Une légende", tags=("#ia",)):
 def test_write_metadata_for_each_platform(session, video, data_dir):
     setup_transcript(video)
     c = add_clip(session, video, 10.0, 40.4)
-    brain = FakeBrain([{"clips": [{"clip_id": c.id, "tiktok": plat(), "youtube": plat(), "instagram": plat()}]}])
+    brain = FakeBrain([{"clips": [{"clip_id": c.id, "hook_keyword": " m21 ", "tiktok": plat(), "youtube": plat(),
+                                   "instagram": plat()}]}])
     t = enqueue(session, TaskKind.METADATA, video_id=video.id)
     session.commit()
     write_metadata(session, t, brain=brain)
     rows = {r.platform: r for r in session.query(ClipMetadata)}
     assert set(rows) == {"tiktok", "youtube", "instagram"}
     assert rows["youtube"].title == "Un titre" and rows["tiktok"].title is None
-    assert rows["tiktok"].prompt_version == "metadata/v1"
+    assert rows["tiktok"].prompt_version == "metadata/v2"
+    assert c.hook_keyword == "m21"  # mot-clé de l'accroche gardé sur le clip
     assert "m20" in brain.prompts[0]  # le texte du clip est transmis
 
 
