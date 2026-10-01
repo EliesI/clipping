@@ -27,3 +27,14 @@ hook:
   max_words: 5
   sfx: true
   impact: souffle-boom
+  glitch_fonts:          # « Famille:b » gras, « :i » italique, « :bi » les deux
+    - "Standard Symbols PS"
+    - "Z003"
+    - "Nimbus Mono PS:b"
+    - "P052:bi"
+    - "URW Gothic:b"
+    - "Montserrat Thin"
+    - "Nimbus Roman:bi"
+    - "C059:i"
+    - "Montserrat Alternates Black"
+    - "URW Bookman:bi"

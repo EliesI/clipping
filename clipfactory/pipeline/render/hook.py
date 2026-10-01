@@ -80,3 +80,25 @@ def glitch_switches(start: float, end: float, lo: float, hi: float, seed: int) -
         if t >= end:
             return out
         out.append(round(t, 3))
+
+
+def parse_font(spec: str) -> tuple[str, bool, bool]:
+    """« Famille:bi » → (famille, gras, italique) ; sans suffixe : graisse et style normaux."""
+    family, _, flags = spec.partition(":")
+    return family.strip(), "b" in flags, "i" in flags
+
+
+def font_query(spec: str) -> str:
+    """Requête fontconfig pour mesurer la police telle que libass la choisira."""
+    family, bold, italic = parse_font(spec)
+    return family + (":bold" if bold else "") + (":italic" if italic else "")
+
+
+def font_sequence(n: int, n_fonts: int, seed: int) -> list[int]:
+    """Indice de police pour chacun des `n` changements : 0 (police du modèle) au premier, puis au hasard parmi
+    toutes, jamais deux fois la même de suite."""
+    rng = random.Random(seed)
+    seq = [0]
+    while len(seq) < n:
+        seq.append(rng.choice([k for k in range(n_fonts) if k != seq[-1]]) if n_fonts > 1 else 0)
+    return seq[:n]

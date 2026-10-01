@@ -5,7 +5,9 @@ from dataclasses import dataclass
 
 from clipfactory.config import TemplateConfig, TitleBar
 from clipfactory.pipeline.render.fonts import text_width
-from clipfactory.pipeline.render.hook import glitch_switches, hook_span, keyword_index, layout
+from clipfactory.pipeline.render.hook import (
+    font_query, font_sequence, glitch_switches, hook_span, keyword_index, layout, parse_font,
+)
 from clipfactory.pipeline.words import Word
 
 GAP_S = 0.35
@@ -97,6 +99,7 @@ class HookTiming:
     starts: list[float]       # apparition de chaque mot
     kidx: int                 # mot-clé
     switches: list[float]     # changements de police du mot-clé (le premier : son apparition)
+    fonts: list[int]          # police à chaque changement : 0 = celle du modèle, k = glitch_fonts[k - 1]
     end: float                # fin de l'accroche
 
 
@@ -115,9 +118,21 @@ def plan_hook(words: list[Word], t0: float, tpl: TemplateConfig, keyword: str | 
     starts = [round(s, 3) for s, _ in items]
     kidx = keyword_index(texts, keyword)
     end = round((words[n]["s"] if n < len(words) else words[n - 1]["e"] + 0.5) - t0, 3)
-    switches = (glitch_switches(starts[kidx], end, hk.glitch_min_s, hk.glitch_max_s, seed=int(round(t0 * 1000)))
+    seed = int(round(t0 * 1000))
+    switches = (glitch_switches(starts[kidx], end, hk.glitch_min_s, hk.glitch_max_s, seed=seed)
                 if hk.glitch_fonts else [starts[kidx]])
-    return HookTiming(n, texts, starts, kidx, switches, end)
+    fonts = font_sequence(len(switches), len(hk.glitch_fonts) + 1, seed=seed + 1)
+    return HookTiming(n, texts, starts, kidx, switches, fonts, end)
+
+
+def _glitch_override(spec: str, text: str, size: int, tpl: TemplateConfig) -> str:
+    """Balises ASS d'une police de glitch ; resserrée en largeur si elle est plus large que la police du modèle,
+    pour que le mot reste à sa place sans sortir de l'écran."""
+    family, bold, italic = parse_font(spec)
+    base = text_width(text, tpl.font_query, size)
+    width = text_width(text, font_query(spec), size)
+    squeeze = f"\\fscx{int(100 * base / width)}" if width > base * 1.02 else ""
+    return f"\\fn{family}\\b{int(bold)}\\i{int(italic)}{squeeze}"
 
 
 def _hook_events(hook: HookTiming, tpl: TemplateConfig, title_bottom: int, out_w: int) -> list[str]:
@@ -126,12 +141,12 @@ def _hook_events(hook: HookTiming, tpl: TemplateConfig, title_bottom: int, out_w
     hk = tpl.hook
     zone = (hk.margin_x, max(hk.top, title_bottom + 40), out_w - hk.margin_x, hk.bottom)
     places = layout(hook.texts, hook.kidx, hk, tpl.font_query, tpl.spacing, zone)
-    fonts = [""] + [f"\\fn{f}\\b0" for f in hk.glitch_fonts]
     events = []
     for i, (t, start, (x, y, size)) in enumerate(zip(hook.texts, hook.starts, places)):
         if i == hook.kidx:
+            fonts = [""] + [_glitch_override(spec, t, size, tpl) for spec in hk.glitch_fonts]
             bounds = hook.switches + [hook.end]
-            slices = [(a, b, fonts[k % len(fonts)]) for k, (a, b) in enumerate(zip(bounds, bounds[1:])) if b > a]
+            slices = [(a, b, fonts[f]) for (a, b), f in zip(zip(bounds, bounds[1:]), hook.fonts) if b > a]
         else:
             slices = [(start, hook.end, "")]
         for a, b, font in slices:

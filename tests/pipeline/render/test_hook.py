@@ -65,3 +65,29 @@ def test_hook_starts_below_the_title():
     first = next(l for l in ass.splitlines() if "\\an7" in l)
     y = int(re.search(r"\\pos\(\d+,(\d+)\)", first).group(1))
     assert y >= 300
+
+
+def test_font_sequence_starts_on_template_font_and_never_repeats():
+    from clipfactory.pipeline.render.hook import font_sequence
+    seq = font_sequence(40, 11, seed=7)
+    assert seq[0] == 0 and len(seq) == 40
+    assert all(a != b for a, b in zip(seq, seq[1:]))
+    assert len(set(seq)) >= 8                                           # beaucoup de styles différents
+    assert font_sequence(40, 11, seed=7) == seq                          # même clip : même suite
+
+
+def test_parse_font_spec():
+    from clipfactory.pipeline.render.hook import font_query, parse_font
+    assert parse_font("P052:bi") == ("P052", True, True)
+    assert parse_font("Z003") == ("Z003", False, False)
+    assert font_query("Nimbus Mono PS:b") == "Nimbus Mono PS:bold"
+
+
+def test_wide_glitch_font_is_squeezed_to_stay_in_place():
+    tpl = MINIMAL.model_copy(update={"hook": Hook(enabled=True, glitch_fonts=["Standard Symbols PS", "Z003"])})
+    ass = build_ass(SENTENCE, 0.0, 3.0, None, tpl, [], hook_keyword="music")
+    music = [l for l in ass.splitlines() if l.startswith("Dialogue: 1") and l.endswith("music")]
+    symbols = [l for l in music if "\\fnStandard Symbols PS" in l]
+    script = [l for l in music if "\\fnZ003" in l]
+    assert symbols and all("\\fscx" in l for l in symbols)              # plus large : resserrée
+    assert script and not any("\\fscx" in l for l in script)            # plus étroite : telle quelle
