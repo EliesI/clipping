@@ -139,7 +139,9 @@
   .tl-scroll { overflow-x: auto; overflow-y: hidden; position: relative; }
   .tl-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   /* au doigt, tout défile nativement ; un bloc ou la tête de lecture ne se glisse qu'après un appui long (Timeline.tsx) */
-  .tl-content { position: relative; touch-action: pan-x pan-y; height: calc(var(--ruler-h) + var(--track-h) * var(--tracks)); }
+  /* pas de sélection de texte ni de menu « copier » à l'appui long (il sert à saisir un bloc) */
+  .tl-content { position: relative; touch-action: pan-x pan-y; height: calc(var(--ruler-h) + var(--track-h) * var(--tracks));
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .ruler { position: absolute; left: 0; top: 0; height: var(--ruler-h); border-bottom: 1px solid var(--border); cursor: pointer; }
   .tick { position: absolute; top: 0; height: 100%; padding-left: 3px; border-left: 1px solid var(--border-strong);
     line-height: var(--ruler-h); font-size: 0.625rem; color: var(--ink-faint); pointer-events: none; white-space: nowrap; }
