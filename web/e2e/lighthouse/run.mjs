@@ -50,36 +50,118 @@ async function sessionCookie(email) {
   throw new Error("pas de cookie de session à la connexion");
 }
 
-// Cookies posés par le protocole du navigateur (les en-têtes Cookie d'extraHeaders ne survivent pas aux redirections)
-async function setCookies(port, cookies) {
+// Session CDP du navigateur (WebSocket de Node) : cookies, et lecture de la classe de <html> d'une page
+async function cdpConnect(port) {
   const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const ws = new WebSocket(webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  const answer = new Promise((resolve) => { ws.onmessage = (m) => resolve(JSON.parse(m.data)); });
-  ws.send(JSON.stringify({ id: 1, method: "Storage.clearCookies", params: {} }));
-  await answer;
-  const done = new Promise((resolve) => { ws.onmessage = (m) => resolve(JSON.parse(m.data)); });
-  ws.send(JSON.stringify({ id: 2, method: "Storage.setCookies", params: { cookies } }));
-  const res = await done;
-  ws.close();
-  if (res.error) throw new Error(`setCookies : ${res.error.message}`);
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id && pending.has(msg.id)) pending.get(msg.id)(msg);
+  };
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const n = ++id;
+    pending.set(n, (msg) => (msg.error ? reject(new Error(`${method} : ${msg.error.message}`)) : resolve(msg.result)));
+    ws.send(JSON.stringify({ id: n, method, params, sessionId }));
+  });
+  return { send, close: () => ws.close() };
+}
+
+// Cookies posés par le protocole du navigateur (les en-têtes Cookie d'extraHeaders ne survivent pas aux redirections)
+async function setCookies(port, cookies) {
+  const cdp = await cdpConnect(port);
+  try {
+    await cdp.send("Storage.clearCookies");
+    await cdp.send("Storage.setCookies", { cookies });
+  } finally {
+    cdp.close();
+  }
+}
+
+// Ouvre la page avec les cookies déjà posés et rend si <html> porte la classe `dark`
+async function htmlIsDark(port, url) {
+  const cdp = await cdpConnect(port);
+  try {
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    await cdp.send("Page.enable", {}, sessionId);
+    await cdp.send("Page.navigate", { url }, sessionId);
+    for (let i = 0; i < 100; i++) {
+      const r = await cdp.send("Runtime.evaluate",
+        { expression: "document.readyState === 'complete' && location.href !== 'about:blank'", returnByValue: true }, sessionId);
+      if (r.result.value) break;
+      await new Promise((ok) => setTimeout(ok, 200));
+    }
+    const r = await cdp.send("Runtime.evaluate",
+      { expression: "document.documentElement.classList.contains('dark')", returnByValue: true }, sessionId);
+    await cdp.send("Target.closeTarget", { targetId });
+    return r.result.value === true;
+  } finally {
+    cdp.close();
+  }
 }
 
 const tag = randomBytes(4).toString("hex");
 const email = `lh-${tag}@exemple.test`;
 let videoId = null;
-let previous = null;
+let previous = null;   // propriétaire d'avant (null : aucun)
 let created = false;
+let assigned = false;  // la vidéo est rattachée au compte jetable
 let chrome = null;
+let failure = null;
 const rows = [];
+
+// Nettoyage (fin normale, erreur, SIGINT/SIGTERM) : le compte n'est supprimé que si la vidéo a été rendue
+async function cleanup() {
+  try {
+    if (chrome) await chrome.kill();
+  } catch (e) {
+    console.error(`chrome : ${e.message}`);
+  }
+  if (!created) return;
+  try {
+    if (assigned) {
+      await api("POST", "/admin/assign-owner", { email: previous, video_ids: [videoId] });
+      assigned = false;
+    }
+  } catch (e) {
+    console.error(`ÉCHEC de la restitution de la vidéo ${videoId} : ${e.message}`);
+    console.error(`Compte jetable ${email} CONSERVÉ. Récupération à la main :`);
+    console.error(`  clip assign-owner ${previous ?? "<propriétaire d'avant>"} --video ${videoId}`);
+    console.error(`  puis supprimer le compte ${email} (DELETE /admin/users/${email} avec le jeton admin)`);
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    await api("DELETE", `/admin/users/${encodeURIComponent(email)}`);
+    created = false;
+  } catch (e) {
+    console.error(`suppression du compte ${email} impossible : ${e.message}`);
+    process.exitCode = 1;
+  }
+}
+
+let stopping = false;
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, async () => {
+    if (stopping) return;
+    stopping = true;
+    console.error(`${sig} : nettoyage…`);
+    await cleanup();
+    process.exit(130);
+  });
+}
 
 try {
   videoId = (await (await api("GET", `/clips/${CLIP}`)).json()).video_id;
-  previous = (await (await api("GET", `/videos/${videoId}`)).json()).owner_email;
-  console.log(`clip ${CLIP}, vidéo ${videoId}, propriétaire d'avant : ${previous}`);
+  previous = (await (await api("GET", `/videos/${videoId}`)).json()).owner_email ?? null;
+  console.log(`clip ${CLIP}, vidéo ${videoId}, propriétaire d'avant : ${previous ?? "(aucun)"}`);
   await api("POST", "/auth/signup", { email, password: PASSWORD, username: `lh${tag}` }, { admin: false });
   created = true;
   await api("POST", "/admin/assign-owner", { email, video_ids: [videoId] });
+  assigned = true;
   const session = await sessionCookie(email);
 
   chrome = await launch({
@@ -95,6 +177,10 @@ try {
         { name: "theme", value: theme, domain: host, path: "/" },
         { name: "NEXT_LOCALE", value: locale, domain: host, path: "/" },
       ]);
+      const dark = await htmlIsDark(chrome.port, `${BASE}${path}`);
+      if (dark !== (theme === "dark")) {
+        throw new Error(`${path} : thème ${theme} demandé mais <html> ${dark ? "porte" : "ne porte pas"} la classe dark`);
+      }
       const { lhr } = await lighthouse(`${BASE}${path}`, {
         port: chrome.port,
         output: "json",
@@ -113,30 +199,27 @@ try {
         .filter((a) => a.score === 0 && a.scoreDisplayMode === "binary")
         .map((a) => a.id);
       rows.push({
-        page: path, langue: locale, theme, score, contraste: contrast === 1 ? "OK" : "ÉCHEC",
+        page: path, langue: locale, theme, score, contraste: contrast === 1 ? "OK" : "ÉCHEC", themeVerifie: "OK",
         ok: score !== null && score >= MIN_SCORE && contrast === 1,
         echecs: failing.join(","),
       });
     }
   }
+} catch (e) {
+  failure = e;
 } finally {
-  try {
-    if (chrome) await chrome.kill();
-  } finally {
-    try {
-      if (videoId !== null && previous && created) {
-        await api("POST", "/admin/assign-owner", { email: previous, video_ids: [videoId] });
-      }
-    } finally {
-      if (created) await api("DELETE", `/admin/users/${encodeURIComponent(email)}`).catch((e) => console.error(e.message));
-    }
-  }
+  await cleanup();
 }
 
-console.table(rows.map(({ ok, ...r }) => r));
+if (rows.length) console.table(rows.map(({ ok, ...r }) => r));
+if (failure) {
+  console.error(`Audit interrompu : ${failure.message}`);
+  process.exit(1);
+}
 const bad = rows.filter((r) => !r.ok);
 if (bad.length) {
   console.error(`${bad.length} ligne(s) sous ${MIN_SCORE} ou avec un contraste en échec`);
   process.exit(1);
 }
-console.log("Audit Lighthouse : tout est au-dessus du seuil.");
+if (process.exitCode) process.exit(process.exitCode);
+console.log("Audit Lighthouse : tout est au-dessus du seuil, thème vérifié.");

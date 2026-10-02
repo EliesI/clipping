@@ -97,6 +97,8 @@ Lighthouse (`web/e2e/lighthouse/run.mjs`, catégorie accessibilité, pile démar
 (cookie `theme`). Il échoue si un score est < 0,95 ou si l'audit `color-contrast` n'est pas à 1. Comme les tests e2e,
 il rattache le temps de l'audit la vidéo du clip à un compte jetable (`lh-…@exemple.test`), puis la rend à son
 propriétaire et supprime le compte : ne pas le lancer en même temps que le test e2e (même vidéo).
+Si la vidéo ne peut pas être rendue, le compte `lh-…` est conservé et la commande de récupération s'affiche :
+`clip assign-owner <email du propriétaire d'avant> --video <N>`, puis supprimer le compte jetable.
 
 Pour ajouter une page au backoffice : `docs/backoffice.md`.
 
