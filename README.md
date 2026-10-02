@@ -46,6 +46,10 @@ docker compose up -d web      # puis ouvrir http://localhost:3010
 
 La page d'accueil se règle dans `config/landing.yaml` (nom du produit, clips de démo, formules indicatives).
 
+Le site n'écrit dans l'API que depuis les adresses de `CF_ALLOWED_ORIGINS` (par défaut localhost:3010 et
+127.0.0.1:3010) : l'ouvrir par une autre adresse donne 403 « origine non autorisée », il faut alors l'ajouter dans
+`.env`. En production derrière HTTPS, mettre `CF_COOKIE_SECURE=true`.
+
 ## Éditeur de montage
 
 Retouche d'un clip dans le navigateur (aperçu en direct, timeline, inspecteur, rendu), réservée au propriétaire du
@@ -72,6 +76,10 @@ E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout :
 Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu
 automatique du clip (modèle du profil), dont il attend la fin. Le contrôle qualité n'est pas refait par ce
 rendu : l'état et le rapport de contrôle du clip restent ceux laissés par le rendu monté.
+
+Il rattache le temps du test la vidéo du clip à un compte jetable (`e2e-…@exemple.test`), puis la rend à son
+propriétaire et supprime ce compte. S'il est tué brutalement (Ctrl+C répété, conteneur arrêté), rendre la vidéo à
+la main : `clip assign-owner <ton email> --video <N>` (N : vidéo du clip testé, `clip status`).
 
 ## Configuration
 

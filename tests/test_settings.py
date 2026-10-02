@@ -47,3 +47,11 @@ def test_origins_parsing(monkeypatch):
     from clipfactory.settings import Settings
     monkeypatch.setenv("CF_ALLOWED_ORIGINS", " https://a.fr , https://b.fr ,")
     assert Settings(_env_file=None).origins == {"https://a.fr", "https://b.fr"}
+
+
+def test_env_example_documents_site_settings():
+    lines = (Path(__file__).parent.parent / ".env.example").read_text(encoding="utf-8").splitlines()
+    values = dict(line.split("=", 1) for line in lines if line.startswith("CF_"))
+    defaults = Settings(_env_file=None)
+    assert values["CF_ALLOWED_ORIGINS"] == defaults.allowed_origins
+    assert values["CF_COOKIE_SECURE"] == "false" and defaults.cookie_secure is False
