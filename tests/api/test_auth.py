@@ -38,6 +38,11 @@ def test_signup_errors(client, sf):
     assert client.post("/auth/signup", json={"email": "pas-un-email", "password": "motdepasse"}).status_code == 422
     assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "court"}).status_code == 422
     assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "x" * 129}).status_code == 422
+    long_email = "a" * 250 + "@b.fr"                            # 255 caractères : au-delà de la limite de 254
+    assert client.post("/auth/signup", json={"email": long_email, "password": "motdepasse"}).status_code == 422
+    assert client.post("/auth/login", json={"email": long_email, "password": "motdepasse"}).status_code == 422
+    ok = "a" * 249 + "@b.fr"                                    # 254 : accepté
+    assert client.post("/auth/signup", json={"email": ok, "password": "motdepasse"}).status_code == 201
 
 
 def test_login_failures_same_message(client, sf):

@@ -15,7 +15,7 @@ router = APIRouter(prefix="/auth")
 
 
 class Credentials(BaseModel):
-    email: str
+    email: str = Field(max_length=254)
     password: str = Field(min_length=8, max_length=128)
 
     @field_validator("email")
