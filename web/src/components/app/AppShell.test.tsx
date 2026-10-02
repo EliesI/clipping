@@ -78,3 +78,19 @@ it("mobile (< 768 px) : tiroir, focus sur l'entrée courante, fermeture traduite
   fireEvent.click(screen.getByRole("link", { name: /Tableau de bord/ }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+it("mémorise la page quittée lors d'une navigation client (page concernée du retour d'aide)", () => {
+  const tree = () => (
+    <NextIntlClientProvider locale="fr" messages={fr}>
+      <AppShell user={{ email: "moi@ex.fr", username: "moi", display_name: null }} theme="system" defaultOpen><p>contenu</p></AppShell>
+    </NextIntlClientProvider>);
+  window.history.replaceState(null, "", "/fr/app/clips/7?etat=ready");
+  pathname = "/app/clips/[id]";
+  const { rerender } = render(tree());
+  window.history.replaceState(null, "", "/fr/app/help");
+  pathname = "/app/help";
+  rerender(tree());
+  expect(sessionStorage.getItem("clipy:previous-page")).toBe("/fr/app/clips/7?etat=ready");
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
+});

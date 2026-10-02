@@ -1,7 +1,9 @@
 "use client";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useParams } from "next/navigation";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { usePathname } from "@/i18n/navigation";
+import { trackPage } from "@/lib/lastPage";
 import type { ThemeChoice } from "@/lib/theme";
 import type { Identity } from "@/lib/username";
 import AppSidebar from "./AppSidebar";
@@ -19,6 +21,9 @@ export default function AppShell({ children, user, theme, defaultOpen, fullBleed
   // lu côté client : la mise en page n'est pas recalculée lors d'une navigation entre pages du backoffice
   const path = usePathname();
   const bleed = fullBleed ?? FULL_BLEED.test(path);
+  // page précédente pour le retour d'aide : usePathname renvoie le modèle (/app/clips/[id]), d'où les paramètres
+  const params = JSON.stringify(useParams());
+  useEffect(() => { trackPage(location.pathname + location.search); }, [path, params]);
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar user={user} />
