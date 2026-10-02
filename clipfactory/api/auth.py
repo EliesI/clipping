@@ -2,6 +2,7 @@
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from clipfactory.accounts import (
     COOKIE, SESSION_DAYS, clear_failures, close_session, hash_password, normalize_email, open_session,
@@ -10,6 +11,7 @@ from clipfactory.accounts import (
 from clipfactory.api.deps import SessionDep, current_user
 from clipfactory.db.models import AppUser
 from clipfactory.settings import get_settings
+from clipfactory.usernames import normalize_username, username_problem
 
 router = APIRouter(prefix="/auth")
 
@@ -27,6 +29,18 @@ class Credentials(BaseModel):
         return v
 
 
+class SignupIn(Credentials):
+    username: str = Field(max_length=64)
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str) -> str:
+        v = normalize_username(v)
+        if username_problem(v) is not None:
+            raise ValueError("pseudo invalide ou réservé")
+        return v
+
+
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", path="/",
                         secure=get_settings().cookie_secure)
@@ -36,13 +50,31 @@ def _me(user: AppUser) -> dict:
     return {"id": user.id, "email": user.email}
 
 
+@router.get("/username-available")
+def username_available(username: str, s: SessionDep) -> dict:
+    name = normalize_username(username)
+    problem = username_problem(name)
+    if problem is not None:
+        return {"available": False, "reason": problem}
+    if s.scalar(select(AppUser.id).where(AppUser.username == name)) is not None:
+        return {"available": False, "reason": "taken"}
+    return {"available": True, "reason": None}
+
+
 @router.post("/signup", status_code=201)
-def signup(body: Credentials, s: SessionDep, response: Response) -> dict:
+def signup(body: SignupIn, s: SessionDep, response: Response) -> dict:
     if s.scalar(select(AppUser).where(AppUser.email == body.email)) is not None:
-        raise HTTPException(409, "Cet e-mail est déjà utilisé")
-    user = AppUser(email=body.email, password_hash=hash_password(body.password))
+        raise HTTPException(409, {"code": "email_taken"})
+    if s.scalar(select(AppUser.id).where(AppUser.username == body.username)) is not None:
+        raise HTTPException(409, {"code": "username_taken"})
+    user = AppUser(email=body.email, password_hash=hash_password(body.password), username=body.username)
     s.add(user)
-    s.flush()
+    try:
+        s.flush()
+    except IntegrityError:      # course avec une autre inscription
+        s.rollback()
+        taken = s.scalar(select(AppUser.id).where(AppUser.email == body.email)) is not None
+        raise HTTPException(409, {"code": "email_taken" if taken else "username_taken"})
     _set_cookie(response, open_session(s, user))
     s.commit()
     return _me(user)

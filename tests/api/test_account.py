@@ -23,7 +23,8 @@ def test_me_and_locale(client, sf):
     assert client.get("/me").json()["locale"] == "fr"
     r = client.patch("/me", json={"locale": "en"})
     assert r.status_code == 200 and r.json()["locale"] == "en"
-    assert client.get("/me").json() == {"id": r.json()["id"], "email": "moi@ex.fr", "locale": "en"}
+    assert client.get("/me").json() == {"id": r.json()["id"], "email": "moi@ex.fr", "locale": "en",
+                                         "username": "moi", "display_name": None}
     assert client.patch("/me", json={"locale": "de"}).status_code == 422
 
 
@@ -79,3 +80,35 @@ def test_password_attempts_are_limited(client, sf):
         assert r.status_code == 400
     r = client.post("/auth/password", json={"current_password": "motdepasse", "new_password": "nouveaumdp"})
     assert r.status_code == 429
+
+
+def test_patch_me_username_and_display_name(client, sf):
+    make_user(sf, "moi@ex.fr", username="moi")
+    make_user(sf, "autre@ex.fr", username="autre")
+    login(client, "moi@ex.fr")
+    r = client.patch("/me", json={"username": "Nouveau_1", "display_name": "  Élodie D.  "})
+    assert r.status_code == 200
+    assert r.json()["username"] == "nouveau_1" and r.json()["display_name"] == "Élodie D."
+    assert client.get("/me").json()["username"] == "nouveau_1"
+    assert client.patch("/me", json={"locale": "en"}).json()["display_name"] == "Élodie D."   # champs absents : inchangés
+    assert client.patch("/me", json={"username": "NOUVEAU_1"}).status_code == 200            # le sien : pas un conflit
+    r = client.patch("/me", json={"username": "Autre"})
+    assert r.status_code == 409 and r.json()["detail"] == {"code": "username_taken"}
+    assert client.get("/me").json()["username"] == "nouveau_1"
+    for bad in ("ab", "admin", "a__b", "_x_y", None, ""):
+        assert client.patch("/me", json={"username": bad}).status_code == 422, bad
+    assert client.patch("/me", json={"locale": None}).status_code == 422
+    assert client.patch("/me", json={"display_name": "x" * 51}).status_code == 422
+    assert client.patch("/me", json={"display_name": "a\nb"}).status_code == 422
+    assert client.patch("/me", json={"display_name": None}).json()["display_name"] is None
+    client.patch("/me", json={"display_name": "Zoé"})
+    assert client.patch("/me", json={"display_name": "   "}).json()["display_name"] is None
+
+
+def test_patch_me_requires_origin_and_login(client, sf):
+    make_user(sf, "moi@ex.fr")
+    assert client.patch("/me", json={"username": "zzz"}).status_code == 401
+    login(client, "moi@ex.fr")
+    r = client.patch("/me", json={"username": "zzz"}, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    assert client.get("/me").json()["username"] == "moi"

@@ -13,11 +13,15 @@ def admin_token(monkeypatch):
     get_settings.cache_clear()
 
 
-def make_user(sf, email: str, password: str = "motdepasse"):
+def make_user(sf, email: str, password: str = "motdepasse", username: str | None = None):
     from clipfactory.accounts import hash_password
     from clipfactory.db.models import AppUser
+    from clipfactory.usernames import suggest_username
     with sf() as s:
-        u = AppUser(email=email, password_hash=hash_password(password))
+        if username is None:
+            username = suggest_username(email.split("@")[0],
+                                        lambda n: s.query(AppUser).filter_by(username=n).first() is not None)
+        u = AppUser(email=email, password_hash=hash_password(password), username=username)
         s.add(u)
         s.commit()
         return u

@@ -2,23 +2,51 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from clipfactory.accounts import (
     COOKIE, clear_failures, close_other_sessions, hash_password, record_failure, too_many_attempts, verify_password,
 )
 from clipfactory.api.deps import SessionDep, current_user
 from clipfactory.db.models import AppUser, Feedback
+from clipfactory.usernames import clean_display_name, normalize_username, username_problem
 
 router = APIRouter()
 
 
 def _me(u: AppUser) -> dict:
-    return {"id": u.id, "email": u.email, "locale": u.locale}
+    return {"id": u.id, "email": u.email, "locale": u.locale, "username": u.username, "display_name": u.display_name}
 
 
 class MePatch(BaseModel):
-    locale: Literal["fr", "en"]
+    locale: Literal["fr", "en"] | None = None
+    username: str | None = Field(default=None, max_length=64)
+    display_name: str | None = Field(default=None, max_length=200)
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = normalize_username(v)
+        if username_problem(v) is not None:
+            raise ValueError("pseudo invalide ou réservé")
+        return v
+
+    @field_validator("display_name")
+    @classmethod
+    def _display_name(cls, v: str | None) -> str | None:
+        return clean_display_name(v)
+
+    @model_validator(mode="after")
+    def _no_null_locale_or_username(self):
+        # locale/username absents = inchangés ; null explicite refusé (seul display_name peut être effacé)
+        for f in ("locale", "username"):
+            if f in self.model_fields_set and getattr(self, f) is None:
+                raise ValueError(f"{f} ne peut pas être vide")
+        return self
 
 
 class PasswordIn(BaseModel):
@@ -40,8 +68,20 @@ def get_me(request: Request, s: SessionDep) -> dict:
 @router.patch("/me")
 def patch_me(body: MePatch, request: Request, s: SessionDep) -> dict:
     user = current_user(request, s)
-    user.locale = body.locale
-    s.commit()
+    sent = body.model_fields_set
+    if body.locale is not None:
+        user.locale = body.locale
+    if body.username is not None and body.username != user.username:
+        if s.scalar(select(AppUser.id).where(AppUser.username == body.username, AppUser.id != user.id)) is not None:
+            raise HTTPException(409, {"code": "username_taken"})
+        user.username = body.username
+    if "display_name" in sent:
+        user.display_name = body.display_name
+    try:
+        s.commit()
+    except IntegrityError:      # course avec un autre compte
+        s.rollback()
+        raise HTTPException(409, {"code": "username_taken"})
     return _me(user)
 
 

@@ -86,6 +86,8 @@ class AppUser(Base):
     email: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     locale: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")
+    username: Mapped[str] = mapped_column(String(24), unique=True)          # minuscules, voir clipfactory/usernames.py
+    display_name: Mapped[str | None] = mapped_column(String(50), default=None)
     created_at: Mapped[datetime] = _now_col()
 
 
