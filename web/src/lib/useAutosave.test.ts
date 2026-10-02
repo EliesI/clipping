@@ -61,4 +61,15 @@ describe("useAutosave", () => {
     await act(async () => { puts[1].resolve(ok(5)); await vi.advanceTimersByTimeAsync(0); });
     expect(result.current.version).toBe(5);
   });
+
+  it("expose le dernier montage enregistré (pour signaler une retouche en attente)", async () => {
+    const { result, rerender } = renderHook(({ m }) => useAutosave(1, m, 3), { initialProps: { m: base } });
+    expect(result.current.saved).toBe(base);
+    const edited = { ...base, voice_volume: 0.5 };
+    rerender({ m: edited });
+    expect(result.current.saved).toBe(base);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    await act(async () => { puts[0].resolve(ok(4)); await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.saved).toBe(edited);
+  });
 });

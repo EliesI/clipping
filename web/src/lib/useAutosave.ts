@@ -13,6 +13,7 @@ export function useAutosave(clipId: number, montage: Montage, initialVersion: nu
   const [state, setState] = useState<SaveState>("idle");
   const [messages, setMessages] = useState<string[]>([]);
   const [shown, setShown] = useState(initialVersion);
+  const [saved, setSaved] = useState(montage);   // dernier montage enregistré (au départ : celui d'ouverture)
   const latest = useRef(montage);         // dernier montage connu
   const sent = useRef(montage);           // dernier montage envoyé (au départ : celui d'ouverture, jamais renvoyé tel quel)
   const version = useRef(initialVersion);
@@ -31,6 +32,7 @@ export function useAutosave(clipId: number, montage: Montage, initialVersion: nu
       try {
         version.current = (await saveMontage(clipId, version.current, mine)).version;
         setShown(version.current);
+        setSaved(mine);
         failed.current = false;
         setState("saved"); setMessages([]);
       } catch (e) {
@@ -51,5 +53,5 @@ export function useAutosave(clipId: number, montage: Montage, initialVersion: nu
     const timer = setTimeout(() => { void flush.current(); }, 2000);
     return () => clearTimeout(timer);
   }, [montage]);
-  return { state, messages, version: shown };
+  return { state, messages, version: shown, saved };
 }

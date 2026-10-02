@@ -11,7 +11,9 @@ import type { EditorData, Montage } from "@/lib/types";
 export type Selection = { track: Track; id: string } | null;
 
 interface Props { data: EditorData; montage: Montage; time: number; onSeek: (t: number) => void;
-  dispatch: Dispatch<HistoryAction>; selected: Selection; onSelect: (s: Selection) => void; }
+  dispatch: Dispatch<HistoryAction>; selected: Selection; onSelect: (s: Selection) => void;
+  /** Signale le début et la fin d'un glisser d'élément (l'éditeur ignore alors annuler / rétablir). */
+  onDragChange?: (dragging: boolean) => void; }
 
 const RULER_H = 26, TRACK_H = 36;
 const HINT: Record<Track, string> = {
@@ -26,7 +28,7 @@ type Mode = "move" | "start" | "end";
 type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | null; x0: number; limits: DragLimits;
   last: TrackItem; pushed: boolean };
 
-export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect }: Props) {
+export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange }: Props) {
   const [pxPerSec, setPxPerSec] = useState(60);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -82,6 +84,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     const mode: Mode = target.classList.contains("h-start") ? "start" : target.classList.contains("h-end") ? "end" : "move";
     drag.current = { kind: "item", item, mode: fixed ? null : mode, x0: ev.clientX,
       limits: dragLimits(item, data, montage), last: item, pushed: false };
+    if (!fixed) onDragChange?.(true);
     ev.currentTarget.setPointerCapture(ev.pointerId);
     if (item.track !== "clip") onSeek(Math.max(item.start, montage.trim.start));
   };
@@ -101,7 +104,10 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     d.pushed = true;
   };
 
-  const onPointerUp = () => { drag.current = null; };
+  const onPointerUp = () => {
+    if (drag.current?.kind === "item" && drag.current.mode) onDragChange?.(false);
+    drag.current = null;
+  };
 
   const step = pxPerSec >= 120 ? 1 : pxPerSec >= 50 ? 2 : 5;
   const ticks: number[] = [];
