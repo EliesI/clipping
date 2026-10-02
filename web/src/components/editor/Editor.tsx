@@ -9,7 +9,7 @@ import { fetchEditor } from "@/lib/api";
 import { historyReducer, initialMontage, type Action, type HistoryAction } from "@/lib/montage";
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
-import { isFieldTarget, shortcutFor } from "@/lib/shortcuts";
+import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
@@ -106,7 +106,7 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   const onKey = useEffectEvent((ev: KeyboardEvent) => {
     const el = ev.target as HTMLElement | null;
     const inField = isFieldTarget(el);
-    const action = shortcutFor(ev, { inField, dragging: dragging.current });
+    const action = shortcutFor(ev, { inField, dragging: dragging.current, inScrollRegion: isScrollRegionTarget(el) });
     if (!action) return;
     ev.preventDefault();
     // Espace sur un bouton qui a le focus le cliquerait aussi au relâchement : on lui retire le focus
