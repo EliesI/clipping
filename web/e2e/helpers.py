@@ -44,9 +44,14 @@ def account_owning_clip():
             api("DELETE", f"/admin/users/{email}")
 
 
-def log_in(page, email: str, suite: str = "/app") -> None:
-    page.goto(f"{BASE}/connexion?suite={suite}", wait_until="load")
+def fill_login(page, email: str) -> None:
+    """Remplit et envoie le formulaire de connexion de la page courante (son « suite » reste celui de l'URL)."""
     page.get_by_label("E-mail").fill(email)
     page.get_by_label("Mot de passe").fill(PASSWORD)
     page.get_by_role("button", name="Se connecter").click()
+
+
+def log_in(page, email: str, suite: str = "/app") -> None:
+    page.goto(f"{BASE}/connexion?suite={suite}", wait_until="load")
+    fill_login(page, email)
     page.wait_for_url(f"{BASE}{suite}", timeout=20000)

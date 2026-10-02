@@ -1,10 +1,11 @@
-"""Parcours des comptes : inscription → backoffice vide ; connexion → grille → détail → éditeur ; déconnexion."""
+"""Parcours des comptes : inscription → backoffice vide ; lien profond → connexion → éditeur → grille → détail →
+éditeur ; déconnexion."""
 import urllib.error
 import uuid
 
 from playwright.sync_api import expect, sync_playwright
 
-from helpers import BASE, CLIP, PASSWORD, account_owning_clip, api, log_in
+from helpers import BASE, CLIP, PASSWORD, account_owning_clip, api, fill_login
 
 
 def test_signup_gives_empty_backoffice():
@@ -33,7 +34,10 @@ def test_owner_flow_and_logout():
         page = p.chromium.launch().new_page(viewport={"width": 1440, "height": 900})
         page.goto(f"{BASE}/clips/{CLIP}/edit", wait_until="load")
         page.wait_for_url(f"{BASE}/connexion?suite=%2Fclips%2F{CLIP}%2Fedit")
-        log_in(page, email)
+        fill_login(page, email)                                  # formulaire de la page : retour à l'éditeur
+        page.wait_for_url(f"{BASE}/clips/{CLIP}/edit", timeout=20000)
+        expect(page.locator("canvas.preview-frame")).to_be_visible(timeout=20000)
+        page.goto(f"{BASE}/app", wait_until="load")
         page.locator(f"a[href='/app/clips/{CLIP}']").click()
         expect(page.get_by_role("link", name="Modifier dans l'éditeur")).to_be_visible(timeout=20000)
         page.get_by_role("link", name="Modifier dans l'éditeur").click()
@@ -43,3 +47,5 @@ def test_owner_flow_and_logout():
         page.wait_for_url(f"{BASE}/", timeout=20000)
         page.goto(f"{BASE}/clips/{CLIP}/edit", wait_until="load")
         expect(page).to_have_url(f"{BASE}/connexion?suite=%2Fclips%2F{CLIP}%2Fedit")
+        page.goto(f"{BASE}/app/clips/{CLIP}", wait_until="load")   # lien profond du backoffice conservé
+        expect(page).to_have_url(f"{BASE}/connexion?suite=%2Fapp%2Fclips%2F{CLIP}")
