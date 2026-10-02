@@ -50,7 +50,7 @@ Python + axe-playwright-python ; Lighthouse ; Docker Compose.
 | ink-muted | #4B4860 | #B4B1C6 |
 | ink-faint | #625E78 | #9592A8 |
 | border | #E2E0EC | rgb(255 255 255 / 0.08) |
-| border-strong | #8E8AA6 | #6E6A85 |
+| border-strong | #8D89A5 | #6E6A85 |
 | accent | #7C3AED | #7C3AED |
 | accent-hover | #6D28D9 | #8754F4 |
 | accent-ink | #6D28D9 | #A78BFA |
@@ -400,7 +400,7 @@ describe.each(["light", "dark"] as const)("paires de contraste (%s)", (theme) =>
 :root {
   --canvas: #FAFAFC; --surface: #FFFFFF; --surface-raised: #F3F2F8;
   --ink: #14121F; --ink-muted: #4B4860; --ink-faint: #625E78;
-  --border: #E2E0EC; --border-strong: #8E8AA6;
+  --border: #E2E0EC; --border-strong: #8D89A5;
   --accent: #7C3AED; --accent-hover: #6D28D9; --accent-ink: #6D28D9; --accent-soft: #EDE9FE; --focus: #7C3AED;
   --danger-solid: #991B1B;
   --success: #DCFCE7; --success-ink: #166534; --warning: #FEF3C7; --warning-ink: #92400E;

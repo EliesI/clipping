@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { THEME_COOKIE, applyTheme } from "./theme";
 
-afterEach(() => { document.documentElement.className = ""; document.cookie = `${THEME_COOKIE}=; max-age=0; path=/`; });
+const matchMediaOrigine = window.matchMedia;
+afterEach(() => { window.matchMedia = matchMediaOrigine; document.documentElement.className = ""; document.cookie = `${THEME_COOKIE}=; max-age=0; path=/`; });
 
 describe("applyTheme", () => {
   it("dark met la classe et le cookie", () => {

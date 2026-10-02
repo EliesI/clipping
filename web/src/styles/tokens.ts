@@ -7,12 +7,12 @@ export type TokenName =
   | "success" | "success-ink" | "warning" | "warning-ink"
   | "danger" | "danger-ink" | "info" | "info-ink";
 
-/** Valeurs de l'identité (spec §3.1). Miroir de `globals.css`, vérifié par `contrast.test.ts`. */
+/** Valeurs de l'identité (spec §3.1). Doit rester identique à `globals.css` (vérifié par `tokens-css.test.ts`) ; les contrastes sont vérifiés par `contrast.test.ts`. */
 export const TOKENS: Record<"light" | "dark", Record<TokenName, string>> = {
   light: {
     canvas: "#FAFAFC", surface: "#FFFFFF", "surface-raised": "#F3F2F8",
     ink: "#14121F", "ink-muted": "#4B4860", "ink-faint": "#625E78",
-    border: "#E2E0EC", "border-strong": "#8E8AA6",
+    border: "#E2E0EC", "border-strong": "#8D89A5",
     accent: "#7C3AED", "accent-hover": "#6D28D9", "accent-ink": "#6D28D9", "accent-soft": "#EDE9FE", focus: "#7C3AED",
     "danger-solid": "#991B1B",
     success: "#DCFCE7", "success-ink": "#166534", warning: "#FEF3C7", "warning-ink": "#92400E",
@@ -33,7 +33,7 @@ export const CONTRAST_PAIRS: { fg: TokenName | "white"; bg: TokenName; min: 4.5 
   ...(["ink", "ink-muted", "ink-faint"] as const).flatMap((fg) =>
     (["canvas", "surface", "surface-raised"] as const).map((bg) => ({ fg, bg, min: 4.5 as const, label: `${fg} sur ${bg}` })),
   ),
-  ...(["canvas", "surface", "accent-soft"] as const).map((bg) => ({ fg: "accent-ink" as const, bg, min: 4.5 as const, label: `accent-ink sur ${bg}` })),
+  ...(["canvas", "surface", "surface-raised", "accent-soft"] as const).map((bg) => ({ fg: "accent-ink" as const, bg, min: 4.5 as const, label: `accent-ink sur ${bg}` })),
   { fg: "white", bg: "accent", min: 4.5, label: "blanc sur accent" },
   { fg: "white", bg: "accent-hover", min: 4.5, label: "blanc sur accent-hover" },
   { fg: "white", bg: "danger-solid", min: 4.5, label: "blanc sur danger-solid" },
@@ -41,6 +41,6 @@ export const CONTRAST_PAIRS: { fg: TokenName | "white"; bg: TokenName; min: 4.5 
   { fg: "warning-ink", bg: "warning", min: 4.5, label: "warning-ink sur warning" },
   { fg: "danger-ink", bg: "danger", min: 4.5, label: "danger-ink sur danger" },
   { fg: "info-ink", bg: "info", min: 4.5, label: "info-ink sur info" },
-  ...(["canvas", "surface"] as const).map((bg) => ({ fg: "border-strong" as const, bg, min: 3 as const, label: `border-strong sur ${bg}` })),
-  ...(["canvas", "surface"] as const).map((bg) => ({ fg: "focus" as const, bg, min: 3 as const, label: `focus sur ${bg}` })),
+  ...(["canvas", "surface", "surface-raised"] as const).map((bg) => ({ fg: "border-strong" as const, bg, min: 3 as const, label: `border-strong sur ${bg}` })),
+  ...(["canvas", "surface", "surface-raised"] as const).map((bg) => ({ fg: "focus" as const, bg, min: 3 as const, label: `focus sur ${bg}` })),
 ];

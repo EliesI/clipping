@@ -68,7 +68,7 @@ langue de la vidéo), codes d'erreur traduisibles pour la validation détaillée
 | `--ink-muted` | `#4B4860` | `#B4B1C6` | texte secondaire |
 | `--ink-faint` | `#625E78` | `#9592A8` | texte discret (≥ 4,5:1 sur canvas et surface) |
 | `--border` | `#E2E0EC` | `rgb(255 255 255 / 0.08)` | bordures décoratives |
-| `--border-strong` | `#8E8AA6` | `#6E6A85` | bordures porteuses de sens (champs, contrôles ; ≥ 3:1) |
+| `--border-strong` | `#8D89A5` | `#6E6A85` | bordures porteuses de sens (champs, contrôles ; ≥ 3:1) |
 | `--accent` | `#7C3AED` | `#7C3AED` | fond des boutons/éléments actifs (texte blanc : 5,7:1) |
 | `--accent-hover` | `#6D28D9` | `#8754F4` | survol des boutons d'accent (texte blanc ≥ 4,5:1) |
 | `--accent-ink` | `#6D28D9` | `#A78BFA` | liens et texte en accent (≥ 4,5:1 sur canvas/surface) |

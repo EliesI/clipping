@@ -1,13 +1,13 @@
 type Rgba = { r: number; g: number; b: number; a: number };
 
-function parse(color: string): Rgba {
+export function parseColor(color: string): Rgba {
   const c = color.trim();
   const hex = /^#([0-9a-f]{6})$/i.exec(c);
   if (hex) {
     const n = parseInt(hex[1], 16);
     return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, a: 1 };
   }
-  const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(c);
+  const m = /^rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)\s*(?:[,/]\s*([\d.]+)\s*)?\)$/i.exec(c);
   if (m) return { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] };
   throw new Error(`Couleur non reconnue : ${color}`);
 }
@@ -28,9 +28,9 @@ function luminance({ r, g, b }: Rgba): number {
 
 /** Rapport de contraste WCAG 2.1. Une couleur rgba est composée sur `under` (blanc par défaut). */
 export function contrastRatio(fg: string, bg: string, under = "#FFFFFF"): number {
-  const base = parse(under);
-  const back = flatten(parse(bg), base);
-  const front = flatten(parse(fg), back);
+  const base = parseColor(under);
+  const back = flatten(parseColor(bg), base);
+  const front = flatten(parseColor(fg), back);
   const l1 = luminance(front);
   const l2 = luminance(back);
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
