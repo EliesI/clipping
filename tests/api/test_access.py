@@ -67,6 +67,46 @@ def test_owner_write_needs_origin(client, owned):
     assert client.put(url, json={"version": 0, "montage": None}, headers={"Origin": "https://evil.example"}).status_code == 403
 
 
+def _png() -> bytes:
+    import cv2
+    import numpy as np
+    return cv2.imencode(".png", np.zeros((20, 20, 3), np.uint8))[1].tobytes()
+
+
+MONTAGE = {"trim": {"start": 0.0, "end": 6.0}, "style": {"template": "classic"}}
+# (méthode, chemin, arguments de la requête, code attendu pour le propriétaire)
+OWNER_ROUTES = [
+    ("put", "/clips/{clip}/montage", {"json": {"version": 0, "montage": MONTAGE}}, 200),
+    ("put", "/clips/{clip}/assets/img.png", {"content": "png"}, 200),
+    ("post", "/clips/{clip}/montage/render", {}, 409),               # aucun montage enregistré : refus métier
+    ("post", "/clips/{clip}/montage/preview.ass", {"json": MONTAGE}, 409),  # clip non analysé : refus métier
+    ("get", "/clips/{clip}/qa.png", {}, 200),
+    ("get", "/clips/{clip}/thumb.jpg", {}, 200),
+    ("get", "/clips/{clip}/assets/deja.png", {}, 200),
+    ("get", "/me/clips/{clip}", {}, 200),
+]
+
+
+@pytest.mark.parametrize("method,path,kwargs,owner_code", OWNER_ROUTES, ids=[f"{m} {p}" for m, p, _, _ in OWNER_ROUTES])
+def test_owner_routes_write_and_files(client, owned, sf, method, path, kwargs, owner_code):
+    from clipfactory.storage import assets_dir
+    folder = clip_dir(owned["video"], owned["clip"])
+    (folder / "qa.png").write_bytes(_png())
+    assets_dir(owned["video"], owned["clip"]).mkdir(parents=True, exist_ok=True)
+    (assets_dir(owned["video"], owned["clip"]) / "deja.png").write_bytes(_png())
+    if kwargs.get("content") == "png":
+        kwargs = {"content": _png()}
+    url = path.format(**owned)
+    call = getattr(client, method)
+    assert call(url, **kwargs).status_code == 401                  # sans session (Origin permis présent)
+    login(client, "autre@ex.fr")
+    assert call(url, **kwargs).status_code == 404                  # compte d'un autre
+    client.cookies.clear()
+    login(client, "proprio@ex.fr")
+    r = call(url, **kwargs)
+    assert r.status_code == owner_code, r.text                     # propriétaire
+
+
 @pytest.mark.parametrize("method,path", ADMIN_ROUTES)
 def test_admin_routes_refuse_sessions(client, owned, method, path):
     login(client, "proprio@ex.fr")
