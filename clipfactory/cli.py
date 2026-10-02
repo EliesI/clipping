@@ -25,6 +25,9 @@ def _call(method: str, path: str, **kwargs) -> dict | list:
         raise typer.Exit(1)
     if r.status_code >= 400:
         typer.echo(f"erreur {r.status_code} : {r.text}", err=True)
+        if r.status_code == 403 and "jeton d'administration" in r.text:
+            typer.echo("indice : renseigne CF_ADMIN_TOKEN dans .env puis redémarre l'API (docker compose up -d api)",
+                       err=True)
         raise typer.Exit(1)
     return r.json()
 

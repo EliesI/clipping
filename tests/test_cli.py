@@ -111,6 +111,13 @@ def test_http_errors_exit_1_with_status(monkeypatch, code):
     assert result.exit_code == 1 and str(code) in result.output
 
 
+def test_admin_token_error_gives_hint(monkeypatch):
+    _mock(monkeypatch, lambda request: httpx.Response(403, json={"detail": "jeton d'administration requis"}))
+    result = runner.invoke(cli.app, ["list"])
+    assert result.exit_code == 1 and "403" in result.output
+    assert "CF_ADMIN_TOKEN" in result.output and "docker compose up -d api" in result.output
+
+
 def test_list_regen_retry_and_status_without_id(monkeypatch):
     seen = []
 
