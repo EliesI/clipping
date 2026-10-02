@@ -157,9 +157,38 @@ def _hook_events(hook: HookTiming, tpl: TemplateConfig, title_bottom: int, out_w
     return events
 
 
+def _band_lines(band, i: int, t0: float, out_w: int) -> tuple[str, list[str]]:
+    """Style et événements ASS d'une bande. Pleine largeur : rectangle dessiné (\\p1) sous le texte ;
+    sinon boîte ajustée au texte (BorderStyle 3)."""
+    query = f"{band.font}:bold" if band.bold else band.font
+    text = clean_title(band.text, False)
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if cur and text_width(trial, query, band.size) > out_w - 120:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    lines.append(cur)
+    fg, bg = ass_color(band.color), ass_color(band.background)
+    border = 1 if band.full_width else 3
+    style = (f"Style: Band{i},{band.font},{band.size},{fg},{fg},&H00000000,{bg},{-1 if band.bold else 0},0,0,0,"
+             f"100,100,0,0,{border},{0 if band.full_width else band.padding},0,8,60,60,0,1")
+    start, end = ass_time(band.start - t0), ass_time(band.end - t0)
+    events = []
+    if band.full_width:
+        h = len(lines) * band.size + 2 * band.padding
+        events.append(f"Dialogue: 3,{start},{end},Band{i},,0,0,0,,"
+                      f"{{\\an7\\pos(0,{band.y})\\p1\\bord0\\shad0\\1c{bg[:2]}{bg[4:]}&}}m 0 0 l {out_w} 0 {out_w} {h} 0 {h}")
+    events.append(f"Dialogue: 4,{start},{end},Band{i},,0,0,{band.y + (band.padding if band.full_width else 0)},,"
+                  + "\\N".join(lines))
+    return style, events
+
+
 def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: TemplateConfig,
               seams: list[tuple[float, float]], out_w: int = 1080, out_h: int = 1920, band: int = 0,
-              hook_keyword: str | None = None, first_cut: float | None = None) -> str:
+              hook_keyword: str | None = None, first_cut: float | None = None, bands: list = ()) -> str:
     """`hook_keyword` : mot-clé de l'accroche (cerveau) ; `first_cut` : première coupe de plan (s, relatif au clip)."""
     tb = tpl.title_bar
     title_text = clean_title(title, tpl.uppercase) if title else ""
@@ -200,6 +229,11 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         # en bandeau, le titre est centré verticalement dans le bandeau (MarginV de l'événement)
         mv = (band - (text.count("\\N") + 1) * size) // 2 if band else 0
         events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(dur)},Title,,0,0,{mv},,{fs}{text}")
+    band_styles = []
+    for i, b in enumerate(bands):
+        style, evs = _band_lines(b, i, t0, out_w)
+        band_styles.append(style)
+        events.extend(evs)
     return "\n".join([
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {out_w}", f"PlayResY: {out_h}", "WrapStyle: 2", "",
         "[V4+ Styles]",
@@ -211,5 +245,6 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         f"{tpl.margin_x},{tpl.margin_x},0,1",
         f"Style: Title,{tb.font},{tb.size},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,"
         f"0,0,0,0,100,100,0,0,3,{tb.box_padding},0,8,{tb.margin_x},{tb.margin_x},{tb.margin_v},1",
+        *band_styles,
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         *events, ""])

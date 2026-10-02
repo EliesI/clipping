@@ -1,0 +1,54 @@
+import json
+
+import pytest
+
+from clipfactory.db.models import Clip, Moment, Template
+from clipfactory.montage.model import Montage
+from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
+from clipfactory.storage import clip_dir, video_dir
+from tests.pipeline.render.test_render import plan_for
+
+
+def setup(session, video):
+    words = [{"w": " salut", "s": 0.2, "e": 0.8, "p": 1}, {"w": " toi", "s": 1.0, "e": 1.4, "p": 1},
+             {"w": " encore", "s": 2.0, "e": 2.6, "p": 1}]
+    video_dir(video.id).mkdir(parents=True, exist_ok=True)
+    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": words}))
+    m = Moment(video_id=video.id, start_s=0, end_s=3, score=8, hook="", reason="", title_idea="Titre auto",
+               flags=[], selected=True, prompt_version="select/v1")
+    clip = Clip(video_id=video.id, moment=m, start_s=0.0, end_s=3.0)
+    session.add(clip)
+    session.flush()
+    path = clip_dir(video.id, clip.id) / "plan.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(plan_for().model_dump_json())
+    clip.plan_path = str(path)
+    session.flush()
+    return clip
+
+
+def test_prepare_without_montage_matches_automatic(session, video, data_dir):
+    clip = setup(session, video)
+    inp = prepare(session, clip, None, None)
+    assert inp.template_name == "classic" and inp.title == "Titre auto"
+    assert [w["w"] for w in inp.words] == [" salut", " toi", " encore"] and "SALUT" in inp.ass
+
+
+def test_prepare_applies_montage(session, video, data_dir):
+    clip = setup(session, video)
+    session.add(Template(name="minimal", config={"uppercase": False, "lowercase": True}))
+    session.flush()
+    mt = Montage.model_validate({"trim": {"start": 0.52, "end": 2.92}, "style": {"template": "minimal"},
+                                 "words": {"2": {"text": "Bravo"}}, "title": {"enabled": False},
+                                 "bands": [{"text": "Bande", "start": 1.0, "end": 2.0, "y": 1400}]})
+    inp = prepare(session, clip, None, mt)
+    assert inp.template_name == "minimal" and inp.title is None
+    assert inp.plan.start == pytest.approx(0.52) and inp.plan.frames == 60
+    assert [w["w"] for w in inp.words] == [" toi", " Bravo"] and "bravo" in inp.ass and "Bande" in inp.ass
+
+
+def test_prepare_needs_analysis_when_trim_exceeds_plan(session, video, data_dir):
+    clip = setup(session, video)
+    mt = Montage.model_validate({"trim": {"start": 0.0, "end": 6.0}, "style": {"template": "classic"}})
+    with pytest.raises(NeedsAnalysis):
+        prepare(session, clip, None, mt)
