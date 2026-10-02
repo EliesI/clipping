@@ -38,6 +38,18 @@ function EditorBody({ clipId, data }: { clipId: number; data: EditorData }) {
   const onTime = useCallback((t: number) => { if (!seeking.current) setTime(t); }, []);
   // effet du parent : il passe après ceux de l'aperçu, qui a donc déjà calé la vidéo sur la position demandée
   useEffect(() => { seeking.current = false; }, [time, playing]);
+  // Ctrl+Z / Ctrl+Y : annuler / rétablir, sauf quand le focus est dans un champ
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      const el = ev.target as HTMLElement | null;
+      if (el?.closest("input, textarea, select, [contenteditable=true]") || !(ev.ctrlKey || ev.metaKey)) return;
+      const key = ev.key.toLowerCase();
+      if (key === "z" && !ev.shiftKey) { ev.preventDefault(); dispatch({ type: "undo" }); }
+      else if (key === "y") { ev.preventDefault(); dispatch({ type: "redo" }); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <main>
       <h1>#{data.clip.id} — {data.clip.title}</h1>
