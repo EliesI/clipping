@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
+import { BRAND } from "@/config/brand";
 import { getLanding, getUser } from "@/lib/session";
 import { THEME_COOKIE, type ThemeChoice } from "@/lib/theme";
 
@@ -29,13 +30,13 @@ export default async function Home({ params }: Props) {
   const [landing, user, jar, t, tc] = await Promise.all([
     getLanding(), getUser().catch(() => null), cookies(), getTranslations("landing"), getTranslations("common"),
   ]);
-  const name = landing.product_name;
+  const product = BRAND.name;
   const theme = THEMES.find((x) => x === jar.get(THEME_COOKIE)?.value) ?? "system";
   const demo = landing.demo.slice(0, 3);
   return (
     <div className="min-h-dvh bg-canvas text-ink">
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 md:px-6">
-        <Link href="/" aria-label={name} className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus"><span className="sm:hidden"><Logo name={name} compact /></span><span className="hidden sm:inline-flex"><Logo name={name} /></span></Link>
+        <Link href="/" aria-label={product} className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus"><span className="sm:hidden"><Logo compact /></span><span className="hidden sm:inline-flex"><Logo /></span></Link>
         <nav aria-label={t("navLabel")} className="flex items-center gap-1 sm:gap-2">
           <LocaleSwitcher label={tc("language")} signedIn={!!user} />
           <ThemeToggle initial={theme} labels={{ trigger: tc("theme"), light: tc("themeLight"), dark: tc("themeDark"), system: tc("themeSystem") }} />
@@ -51,7 +52,7 @@ export default async function Home({ params }: Props) {
             <h1 className="font-heading text-[clamp(2rem,6vw,3.75rem)] leading-[1.05] font-bold tracking-tight text-balance">
               {t.rich("heroTitle", { em: (chunks) => <em className="not-italic text-accent-ink">{chunks}</em> })}
             </h1>
-            <p className="mx-auto mt-5 max-w-xl text-lg text-ink-muted">{t("heroText", { name })}</p>
+            <p className="mx-auto mt-5 max-w-xl text-lg text-ink-muted">{t("heroText", { product })}</p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Button asChild size="lg">
                 {user ? <Link href="/app">{t("ctaOpen")}</Link> : <Link href="/inscription">{t("ctaSignup")}</Link>}
@@ -115,7 +116,7 @@ export default async function Home({ params }: Props) {
       </main>
 
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 pt-14 pb-8 text-sm text-ink-muted md:px-6">
-        <span>{t("footer", { name, year: new Date().getFullYear() })}</span>
+        <span>{t("footer", { product, year: new Date().getFullYear() })}</span>
         <LocaleSwitcher label={tc("language")} signedIn={!!user} />
       </footer>
     </div>

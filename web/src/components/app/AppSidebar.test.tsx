@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { BRAND } from "@/config/brand";
 import fr from "../../../messages/fr.json";
 import en from "../../../messages/en.json";
 
@@ -10,30 +11,36 @@ vi.mock("@/i18n/navigation", () => ({
   usePathname: () => nav.pathname,
   Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
 }));
+const go = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", () => ({ BACKEND: "/backend", navigation: { go } }));
 
 import AppSidebar from "./AppSidebar";
+import { initials } from "./NavUser";
 
-afterEach(() => { cleanup(); nav.pathname = "/app/clips/[id]"; });
+afterEach(() => { cleanup(); nav.pathname = "/app/clips/[id]"; vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
-function renderSidebar(props: Partial<React.ComponentProps<typeof AppSidebar>> = {}, messages = fr, locale: "fr" | "en" = "fr") {
+function renderSidebar({ open = true, messages = fr, locale = "fr" as "fr" | "en", email = "moi@ex.fr" } = {}) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <TooltipProvider><AppSidebar productName="ClipFactory" {...props} /></TooltipProvider>
+      <SidebarProvider defaultOpen={open}><AppSidebar email={email} /></SidebarProvider>
     </NextIntlClientProvider>);
 }
 
-it("une entrée « bientôt » n'est pas un lien : grisée, focusable, badge « Bientôt »", () => {
+it("une entrée « bientôt » n'est pas un lien : aria-disabled, badge « Bientôt », info-bulle au clic", async () => {
   renderSidebar();
   expect(screen.queryByRole("link", { name: /Campagnes/ })).toBeNull();
-  const soon = screen.getByText("Campagnes").closest("[aria-disabled]") as HTMLElement;
+  const soon = screen.getByRole("button", { name: /Campagnes/ });
   expect(soon.getAttribute("aria-disabled")).toBe("true");
-  expect(soon.tabIndex).toBe(0);
-  expect(soon.textContent).toContain("Bientôt");
+  expect(soon.closest("li")?.textContent).toContain("Bientôt");
+  fireEvent.click(soon);
+  expect((await screen.findAllByText("Arrive bientôt")).length).toBeGreaterThan(0);
 });
 
-it("l'entrée active porte aria-current=page, les autres non", () => {
+it("l'entrée active porte aria-current=page et data-active, les autres non", () => {
   renderSidebar();
-  expect(screen.getByRole("link", { name: /Mes clips/ }).getAttribute("aria-current")).toBe("page");
+  const clips = screen.getByRole("link", { name: /Mes clips/ });
+  expect(clips.getAttribute("aria-current")).toBe("page");
+  expect(clips.getAttribute("data-active")).toBe("true");
   expect(screen.getByRole("link", { name: /Tableau de bord/ }).getAttribute("aria-current")).toBeNull();
   nav.pathname = "/app";
   cleanup();
@@ -41,26 +48,46 @@ it("l'entrée active porte aria-current=page, les autres non", () => {
   expect(screen.getByRole("link", { name: /Tableau de bord/ }).getAttribute("aria-current")).toBe("page");
 });
 
-it("groupes Principal et Compte, encart crédits, libellés anglais", () => {
-  renderSidebar({}, en, "en");
+it("navigation déclarée : toutes les entrées de NAV_ITEMS, groupes Principal et Compte, libellés anglais", () => {
+  renderSidebar({ messages: en, locale: "en" });
+  expect(screen.getByRole("navigation", { name: "Back office navigation" })).toBeTruthy();
   expect(screen.getByText("Main")).toBeTruthy();
   expect(screen.getByText("Account")).toBeTruthy();
-  expect(screen.getByRole("link", { name: /My clips/ })).toBeTruthy();
-  expect(screen.getByText(/beta: unlimited/)).toBeTruthy();
+  for (const name of ["Dashboard", "My clips", "Settings", "Help"]) expect(screen.getByRole("link", { name })).toBeTruthy();
+  for (const name of [/New video/, /Campaigns/, /Twitch/, /Plan & credits/]) expect(screen.getByRole("button", { name })).toBeTruthy();
 });
 
-it("repliée : bouton de dépliage, libellés gardés pour les lecteurs d'écran", () => {
-  const onToggle = vi.fn();
-  renderSidebar({ collapsed: true, onToggle });
+it("marque : lien vers l'accueil du backoffice nommé d'après config/brand.ts, mot-logo et initiale", () => {
+  renderSidebar();
+  const home = screen.getByRole("link", { name: BRAND.name });
+  expect(home.getAttribute("href")).toBe("/app");
+  expect(home.querySelector(".font-brand")).toBeTruthy();
+});
+
+it("repliée : libellés gardés pour les lecteurs d'écran (liens toujours nommés)", () => {
+  renderSidebar({ open: false });
+  expect(document.querySelector('[data-slot="sidebar"]')?.getAttribute("data-collapsible")).toBe("icon");
   expect(screen.getByRole("link", { name: /Mes clips/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Déplier la barre latérale" }));
-  expect(onToggle).toHaveBeenCalled();
 });
 
-it("dans le tiroir : cliquer un lien referme le tiroir, pas de bouton de repli", () => {
-  const onNavigate = vi.fn();
-  renderSidebar({ onNavigate });
-  expect(screen.queryByRole("button", { name: /barre latérale/ })).toBeNull();
-  fireEvent.click(screen.getByRole("link", { name: /Tableau de bord/ }));
-  expect(onNavigate).toHaveBeenCalled();
+it("initiales tirées de l'e-mail", () => {
+  expect(initials("jean.dupont@ex.fr")).toBe("JD");
+  expect(initials("elies@ex.fr")).toBe("EL");
+  expect(initials("x@ex.fr")).toBe("X");
+});
+
+it("menu du compte : e-mail tronqué, Paramètres, Aide ; se déconnecter → POST /backend/auth/logout puis accueil", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetchMock);
+  renderSidebar({ email: "un.e-mail.tres.long@exemple.fr" });
+  const trigger = screen.getByRole("button", { name: /un\.e-mail\.tres\.long@exemple\.fr/ });
+  expect(trigger.textContent).toContain("UE");
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  expect((await screen.findByRole("menuitem", { name: "Paramètres" })).getAttribute("href")).toBe("/app/settings");
+  expect(screen.getByRole("menuitem", { name: "Aide" }).getAttribute("href")).toBe("/app/help");
+  const emails = screen.getAllByText("un.e-mail.tres.long@exemple.fr");
+  for (const e of emails) { expect(e.className).toContain("truncate"); expect(e.getAttribute("title")).toBe("un.e-mail.tres.long@exemple.fr"); }
+  fireEvent.click(screen.getByRole("menuitem", { name: "Se déconnecter" }));
+  await waitFor(() => expect(go).toHaveBeenCalledWith("/fr"));
+  expect(fetchMock).toHaveBeenCalledWith("/backend/auth/logout", expect.objectContaining({ method: "POST" }));
 });

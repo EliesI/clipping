@@ -5,14 +5,20 @@ import StatCard from "./StatCard";
 
 afterEach(cleanup);
 
-it("affiche libellé, valeur et indice", () => {
-  render(<StatCard label="Clips" value="42" hint="+3 cette semaine" icon={Film} />);
+it("carte de chiffre (section-cards) : libellé, valeur en grand, badge et pied de carte", () => {
+  const { container } = render(<StatCard label="Clips" value="42" badge="3 vidéos" footer="Tirés de toutes tes vidéos" icon={Film} />);
   expect(screen.getByText("Clips")).toBeTruthy();
-  expect(screen.getByText("42")).toBeTruthy();
-  expect(screen.getByText("+3 cette semaine")).toBeTruthy();
+  const value = screen.getByText("42");
+  expect(value.className).toContain("tabular-nums");
+  expect(value.className).toMatch(/text-3xl/);
+  expect(screen.getByText("3 vidéos").closest('[data-slot="badge"]')).toBeTruthy();
+  expect(screen.getByText("Tirés de toutes tes vidéos").className).toContain("text-ink-muted");
+  expect(container.querySelector('[data-slot="card-footer"]')).toBeTruthy();
 });
 
-it("sans indice ni icône", () => {
+it("sans badge, pied ni icône", () => {
   const { container } = render(<StatCard label="Clips" value="42" />);
   expect(container.querySelector("svg")).toBeNull();
+  expect(container.querySelector('[data-slot="badge"]')).toBeNull();
+  expect(container.querySelector('[data-slot="card-footer"]')).toBeNull();
 });

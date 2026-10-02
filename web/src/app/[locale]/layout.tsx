@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { setRequestLocale } from "next-intl/server";
+import ThemeSync from "@/components/app/ThemeSync";
 import { Toaster } from "@/components/ui/sonner";
+import { BRAND } from "@/config/brand";
 import { routing } from "@/i18n/routing";
-import { inter, spaceGrotesk } from "@/lib/fonts";
-import { getLanding } from "@/lib/session";
-import { THEME_SCRIPT } from "@/lib/theme";
+import { FONT_VARIABLES } from "@/lib/fonts";
+import { THEME_COOKIE, THEME_SCRIPT } from "@/lib/theme";
 import "../globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { product_name } = await getLanding();
-  return { title: { template: `%s · ${product_name}`, default: product_name } };
+  return { title: { template: `%s · ${BRAND.name}`, default: BRAND.name } };
 }
 
 export default async function LocaleLayout({ children, params }: {
@@ -20,12 +21,16 @@ export default async function LocaleLayout({ children, params }: {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
+  // thème sombre choisi explicitement : posé dès le rendu serveur, sinon un changement de langue (qui remonte cette
+  // mise en page) remplacerait la classe posée par THEME_SCRIPT ; « système » : script + ThemeSync
+  const dark = (await cookies()).get(THEME_COOKIE)?.value === "dark";
   return (
-    <html lang={locale} className={`${inter.variable} ${spaceGrotesk.variable}`} suppressHydrationWarning>
+    <html lang={locale} className={dark ? `${FONT_VARIABLES} dark` : FONT_VARIABLES} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="bg-canvas font-body text-ink">
+        <ThemeSync />
         <NextIntlClientProvider>
           {children}
           <Toaster richColors closeButton position="top-right" />

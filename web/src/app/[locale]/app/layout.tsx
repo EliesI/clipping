@@ -3,7 +3,7 @@ import { setRequestLocale } from "next-intl/server";
 import AppShell from "@/components/app/AppShell";
 import type { Locale } from "@/i18n/routing";
 import { SIDEBAR_COOKIE } from "@/lib/navigation";
-import { getLanding, requireUser } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { THEME_COOKIE, type ThemeChoice } from "@/lib/theme";
 
 const THEMES: ThemeChoice[] = ["light", "dark", "system"];
@@ -17,11 +17,11 @@ export default async function AppLayout({ children, params }: {
   setRequestLocale(locale);
   const path = (await headers()).get("x-pathname") ?? `/${locale}/app`;
   const user = await requireUser(path, locale);
-  const [landing, jar] = await Promise.all([getLanding(), cookies()]);
+  const jar = await cookies();
   const theme = THEMES.find((x) => x === jar.get(THEME_COOKIE)?.value) ?? "system";
   return (
-    <AppShell email={user.email} productName={landing.product_name} theme={theme}
-      initialCollapsed={jar.get(SIDEBAR_COOKIE)?.value === "collapsed"}>
+    // barre dépliée par défaut ; repliée seulement si le cookie de shadcn vaut « false »
+    <AppShell email={user.email} theme={theme} defaultOpen={jar.get(SIDEBAR_COOKIE)?.value !== "false"}>
       {children}
     </AppShell>
   );

@@ -10,7 +10,7 @@ export default function ClipCard({ clip, href, labels }: {
 }) {
   const style = clip.has_render ? { backgroundImage: `url(${BACKEND}/clips/${clip.id}/thumb.jpg)` } : undefined;
   return (
-    <Link href={href} className="group flex flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-soft transition-colors hover:border-border-strong">
+    <Link href={href} className="group flex flex-col overflow-hidden rounded-lg border border-border bg-surface outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus">
       <div className="relative aspect-[9/16] w-full bg-surface-raised bg-cover bg-center" data-testid="thumb" style={style}>
         {clip.edited && <Badge variant="secondary" className="absolute top-2 left-2">{labels.edited}</Badge>}
         <span className="absolute right-2 bottom-2 rounded-sm bg-scrim px-1.5 py-0.5 text-xs font-medium text-white">

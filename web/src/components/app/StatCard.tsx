@@ -1,17 +1,31 @@
 import type { LucideIcon } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
-export default function StatCard({ label, value, hint, icon: Icon }: {
-  label: string; value: string; hint?: string; icon?: LucideIcon;
+/** Carte de chiffre (bloc shadcn dashboard-01, « section-cards ») : libellé, valeur en grand, badge d'information
+ *  à droite, pied de carte discret. */
+export default function StatCard({ label, value, badge, footer, icon: Icon }: {
+  label: string; value: string; badge?: string; footer?: string; icon?: LucideIcon;
 }) {
   return (
-    <Card className="gap-1 p-5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-ink-muted">{label}</p>
-        {Icon && <Icon className="size-4 text-ink-faint" aria-hidden="true" />}
-      </div>
-      <p className="font-heading text-3xl font-bold text-ink">{value}</p>
-      {hint && <p className="text-xs text-ink-faint">{hint}</p>}
+    <Card className="@container/card gap-4 py-5 shadow-none">
+      <CardHeader className="px-5">
+        <CardDescription>{label}</CardDescription>
+        <CardTitle className="font-heading text-2xl font-semibold text-ink tabular-nums @[15rem]/card:text-3xl">{value}</CardTitle>
+        {badge && (
+          <CardAction>
+            <Badge variant="outline" className="text-ink-muted">
+              {Icon && <Icon aria-hidden="true" />}
+              {badge}
+            </Badge>
+          </CardAction>
+        )}
+      </CardHeader>
+      {footer && (
+        <CardFooter className="px-5">
+          <p className="line-clamp-2 text-sm text-ink-muted">{footer}</p>
+        </CardFooter>
+      )}
     </Card>
   );
 }

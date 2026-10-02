@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { safeNext, withLocale } from "@/lib/nav";
-import { getLanding, getUser } from "@/lib/session";
+import { getUser } from "@/lib/session";
 
 export interface AuthPageProps {
   params: Promise<{ locale: string }>;
@@ -21,9 +21,7 @@ export default async function AuthScreen({ mode, params, searchParams }: AuthPag
   // la page de connexion est dans la langue choisie (bascule FR/EN comprise) : la suite la suit ; la langue du compte
   // ne s'applique que sans choix explicite (pas de cookie NEXT_LOCALE, voir AuthForm)
   const suite = withLocale(safeNext((await searchParams).suite, locale), locale);
-  const [user, landing, t, tc] = await Promise.all([
-    getUser(), getLanding(), getTranslations("auth"), getTranslations("common"),
-  ]);
+  const [user, t, tc] = await Promise.all([getUser(), getTranslations("auth"), getTranslations("common")]);
   // `suite` est déjà une adresse localisée : redirect de next/navigation, pas celui de next-intl (qui la préfixerait)
   if (user) redirect(suite);
   const signup = mode === "signup";
@@ -31,7 +29,7 @@ export default async function AuthScreen({ mode, params, searchParams }: AuthPag
     <main className="flex min-h-dvh flex-col items-center px-4 py-6">
       <div className="flex w-full max-w-md items-center justify-between">
         <Link href="/" aria-label={tc("home")} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus">
-          <Logo name={landing.product_name} />
+          <Logo />
         </Link>
         <LocaleSwitcher label={tc("language")} signedIn={false} />
       </div>

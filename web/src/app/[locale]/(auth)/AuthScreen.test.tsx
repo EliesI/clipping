@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({
   getUser: vi.fn(async () => null as null | { id: number }),
-  getLanding: vi.fn(async () => ({ product_name: "ClipFactory", plans: [], demo: [] })),
 }));
 const redirect = vi.hoisted(() => vi.fn((url: string) => { throw new Error(`redirect ${url}`); }));
 vi.mock("@/lib/session", () => session);

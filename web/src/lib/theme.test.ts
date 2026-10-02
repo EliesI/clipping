@@ -22,3 +22,21 @@ describe("applyTheme", () => {
     expect(document.cookie).toContain("theme=system");
   });
 });
+
+describe("themeFromCookie / syncTheme", () => {
+  it("lit le choix dans une chaîne de cookies (inconnu ou absent : system)", async () => {
+    const { themeFromCookie } = await import("./theme");
+    expect(themeFromCookie("a=1; theme=dark")).toBe("dark");
+    expect(themeFromCookie("theme=rose")).toBe("system");
+    expect(themeFromCookie(undefined)).toBe("system");
+  });
+  it("syncTheme repose la classe dark d'après le cookie, sans le réécrire", async () => {
+    const { syncTheme } = await import("./theme");
+    document.cookie = `${THEME_COOKIE}=dark; path=/`;
+    syncTheme();
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    document.cookie = `${THEME_COOKIE}=light; path=/`;
+    syncTheme();
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+  });
+});

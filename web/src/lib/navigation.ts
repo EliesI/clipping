@@ -16,8 +16,9 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "help", href: "/app/help", icon: HelpCircle, group: "account" },
 ];
 
-/** Cookie de la barre latérale repliée (« collapsed ») : lu par la mise en page serveur, écrit par AppShell. */
-export const SIDEBAR_COOKIE = "sidebar";
+/** Cookie de la barre latérale (nom de shadcn) : « true » dépliée, « false » repliée ; écrit par SidebarProvider
+ *  (components/ui/sidebar.tsx), lu par la mise en page serveur du backoffice pour `defaultOpen`. */
+export const SIDEBAR_COOKIE = "sidebar_state";
 
 export const NAV_GROUPS: NavGroup[] = ["main", "account"];
 

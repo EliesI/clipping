@@ -2,17 +2,15 @@
 import { Fragment } from "react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { Menu } from "lucide-react";
 import {
   Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Link, usePathname } from "@/i18n/navigation";
 import { activeItem } from "@/lib/navigation";
 import type { ThemeChoice } from "@/lib/theme";
-import LocaleSwitcher from "./LocaleSwitcher";
 import ThemeToggle from "./ThemeToggle";
-import UserMenu from "./UserMenu";
 
 type Href = "/app" | "/app/clips" | "/app/settings" | "/app/help" | { pathname: "/app/clips/[id]"; params: { id: string } };
 export interface Crumb { label: string; href?: Href }
@@ -31,15 +29,16 @@ export function useCrumbs(): Crumb[] {
   return crumbs;
 }
 
-export default function AppTopbar({ email, theme, onMenu }: { email: string; theme: ThemeChoice; onMenu: () => void }) {
+/** En-tête de la zone de contenu (bloc sidebar-07) : repli de la barre, fil d'Ariane, thème. La langue se change
+ *  dans Paramètres > Profil. Hauteur 4 rem : l'éditeur plein écran s'y cale (editor.css). */
+export default function AppTopbar({ theme }: { theme: ThemeChoice }) {
   const t = useTranslations("nav");
   const tc = useTranslations("common");
   const crumbs = useCrumbs();
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-canvas/90 px-4 backdrop-blur md:px-6">
-      <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenu} aria-label={t("menu")}>
-        <Menu aria-hidden="true" />
-      </Button>
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-border bg-canvas/90 px-4 backdrop-blur md:px-6">
+      <SidebarTrigger label={t("toggleSidebar")} className="-ml-1" />
+      <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
       <Breadcrumb label={t("breadcrumb")} className="min-w-0 flex-1">
         <BreadcrumbList className="flex-nowrap">
           {crumbs.map((c, i) => {
@@ -58,11 +57,7 @@ export default function AppTopbar({ email, theme, onMenu }: { email: string; the
           })}
         </BreadcrumbList>
       </Breadcrumb>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-        <LocaleSwitcher label={tc("language")} signedIn />
-        <ThemeToggle initial={theme} labels={{ trigger: tc("theme"), light: tc("themeLight"), dark: tc("themeDark"), system: tc("themeSystem") }} />
-        <UserMenu email={email} />
-      </div>
+      <ThemeToggle initial={theme} labels={{ trigger: tc("theme"), light: tc("themeLight"), dark: tc("themeDark"), system: tc("themeSystem") }} />
     </header>
   );
 }

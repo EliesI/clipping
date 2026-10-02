@@ -11,6 +11,9 @@
   --danger-solid: #991B1B; --scrim: rgb(0 0 0 / 0.6);
   --success: #DCFCE7; --success-ink: #166534; --warning: #FEF3C7; --warning-ink: #92400E;
   --danger: #FEE2E2; --danger-ink: #991B1B; --info: #DBEAFE; --info-ink: #1E40AF;
+  --sidebar: var(--surface); --sidebar-foreground: var(--ink); --sidebar-accent: var(--surface-raised);
+  --sidebar-accent-foreground: var(--ink); --sidebar-primary: var(--accent); --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-border: var(--border); --sidebar-ring: var(--focus);
   color-scheme: light;
 }
 .dark {
@@ -21,6 +24,9 @@
   --danger-solid: #991B1B; --scrim: rgb(0 0 0 / 0.6);
   --success: #0F2E1B; --success-ink: #4ADE80; --warning: #33260A; --warning-ink: #FBBF24;
   --danger: #3A1414; --danger-ink: #F87171; --info: #0F1F3D; --info-ink: #60A5FA;
+  --sidebar: var(--surface); --sidebar-foreground: var(--ink); --sidebar-accent: var(--surface-raised);
+  --sidebar-accent-foreground: var(--ink); --sidebar-primary: var(--accent); --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-border: var(--border); --sidebar-ring: var(--focus);
   color-scheme: dark;
 }
 
@@ -34,8 +40,13 @@
   --color-warning: var(--warning); --color-warning-ink: var(--warning-ink);
   --color-danger: var(--danger); --color-danger-ink: var(--danger-ink);
   --color-info: var(--info); --color-info-ink: var(--info-ink);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-primary: var(--sidebar-primary); --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-border: var(--sidebar-border); --color-sidebar-ring: var(--sidebar-ring);
   --font-heading: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-unbounded), ui-sans-serif, system-ui, sans-serif;
   --radius-sm: 0.5rem; --radius-md: 0.75rem; --radius-lg: 1rem;
   --shadow-soft: 0 1px 2px rgb(20 18 31 / 0.06), 0 8px 24px rgb(20 18 31 / 0.08);
   --shadow-overlay: 0 4px 12px rgb(20 18 31 / 0.12), 0 24px 48px rgb(20 18 31 / 0.18);

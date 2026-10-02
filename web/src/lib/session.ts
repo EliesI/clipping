@@ -8,15 +8,15 @@ import { loginUrl } from "./nav";
 const API = process.env.API_URL ?? "http://localhost:8000";
 
 export interface User { id: number; email: string; locale: Locale; }
+/** Le nom du produit ne vient plus de l'API (`product_name` est ignoré) : voir config/brand.ts. */
 export interface Landing {
-  product_name: string;
   plans: { name: string; price_eur: number; credits: number }[];
   demo: { id: number; title: string; duration: number }[];
 }
 export class ServiceUnavailable extends Error {}
 
 const DEFAULT_LANDING: Landing = {
-  product_name: "ClipFactory", demo: [],
+  demo: [],
   plans: [{ name: "Découverte", price_eur: 9, credits: 120 }, { name: "Clippeur", price_eur: 29, credits: 600 },
           { name: "Pro", price_eur: 79, credits: 2000 }],
 };

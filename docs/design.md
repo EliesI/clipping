@@ -27,6 +27,14 @@ Source de vérité : `web/src/app/globals.css` (variables CSS + `@theme inline` 
 | danger / danger-ink | #FEE2E2 / #991B1B | #3A1414 / #F87171 |
 | info / info-ink | #DBEAFE / #1E40AF | #0F1F3D / #60A5FA |
 
+| sidebar, sidebar-foreground | = surface, = ink | = surface, = ink |
+| sidebar-accent, sidebar-accent-foreground | = surface-raised, = ink | idem |
+| sidebar-primary, sidebar-primary-foreground | = accent, #FFFFFF | idem |
+| sidebar-border, sidebar-ring | = border, = focus | idem |
+
+Les variables `--sidebar-*` (composant `sidebar` de shadcn) sont des **alias** de nos tokens (`var(--surface)`…) dans
+`globals.css` ; `tokens.ts` les dérive des mêmes valeurs et `tokens-css.test.ts` résout les alias pour vérifier la parité.
+
 Classes : `bg-canvas`, `text-ink`, `border-border`, `bg-accent hover:bg-accent-hover`, `ring-focus`, etc.
 
 ## Paires de contraste
@@ -36,11 +44,34 @@ Testées dans `web/src/styles/contrast.test.ts` (clair et sombre) à partir de `
 - 4,5:1 : ink, ink-muted, ink-faint sur canvas, surface, surface-raised ; accent-ink sur canvas, surface,
   accent-soft ; blanc sur accent, accent-hover, danger-solid ; canvas sur ink (infobulle) ; blanc sur scrim composé sur blanc (pastille de durée) ; `*-ink` sur son fond (success, warning, danger, info).
 - 3:1 : border-strong et focus sur canvas et surface.
+- Barre latérale : sidebar-foreground, ink-muted et ink-faint sur sidebar ; sidebar-accent-foreground et ink-muted sur
+  sidebar-accent (entrée active, badge « Bientôt ») ; sidebar-primary-foreground sur sidebar-primary ; sidebar-ring
+  sur sidebar (3:1).
 
 Le test fait foi : si une paire échoue, on corrige le token (tokens.ts, globals.css, spec) dans le même commit.
 
+## Marque
+
+- Nom du produit : **un seul endroit**, `web/src/config/brand.ts` (`BRAND.name`, « Clipy »). Titres des pages
+  (`[locale]/layout.tsx`), logo, accueil, pages d'auth, 404 ; les messages le reçoivent par la variable ICU `{product}`.
+  Le champ `product_name` de `GET /landing` n'est plus lu par le site.
+- Logo (`components/app/Logo.tsx`) : le mot « Clipy » seul, sans pictogramme, en **Unbounded** extra-gras
+  (`font-brand`) ; taille réglable par `className` ; `compact` : l'initiale « C » (`role="img"`, `aria-label` = nom).
+- Icône d'onglet : `web/src/app/icon.svg`, « C » Unbounded blanc (contour vectorisé) sur fond accent arrondi.
+
+## Cadre du backoffice
+
+Composant officiel shadcn/ui `sidebar` (`components/ui/sidebar.tsx`, adapté : tokens, textes traduits fournis par
+l'appelant, cibles de 40 px sous 768 px) et structure du bloc `sidebar-07` : `SidebarProvider` → `AppSidebar`
+(`Sidebar collapsible="icon"`, marque, groupes générés depuis `NAV_ITEMS`, `NavUser` en pied, `SidebarRail`) →
+`SidebarInset` (en-tête `AppTopbar` de 4 rem : repli, fil d'Ariane, thème ; puis `<main>`). Repli : Ctrl/Cmd+B,
+cookie `sidebar_state` lu côté serveur (`defaultOpen`) ; sous 768 px, tiroir (`Sheet`). La langue se change dans
+Paramètres > Profil (pas de sélecteur dans le backoffice). Tableau de bord dans l'esprit de `dashboard-01` (cartes de
+chiffres `StatCard`, « Derniers clips » en tableau, cartes compactes sous 768 px).
+
 ## Polices, rayons, ombres
 
+- `font-brand` : Unbounded (mot-logo uniquement).
 - `font-heading` : Space Grotesk ; `font-body` : Inter (fichiers woff2 locaux dans `web/src/fonts/`, chargés par
   `web/src/lib/fonts.ts`).
 - Rayons : `rounded-sm` 0,5 rem, `rounded-md` 0,75 rem, `rounded-lg` 1 rem.
@@ -49,7 +80,9 @@ Le test fait foi : si une paire échoue, on corrige le token (tokens.ts, globals
 ## Thème
 
 Classe `dark` sur `<html>`, choix `light | dark | system` dans le cookie `theme` (`web/src/lib/theme.ts`) ;
-`THEME_SCRIPT` l'applique avant le rendu pour éviter le flash.
+`THEME_SCRIPT` l'applique avant le rendu pour éviter le flash. `[locale]/layout.tsx` pose aussi `dark` côté serveur
+quand le cookie vaut `dark`, et `ThemeSync` la repose après chaque navigation (thème « système ») : changer de langue
+remonte cette mise en page et React remplace les attributs de `<html>`.
 
 ## Règles
 

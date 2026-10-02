@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from "vitest";
 const session = vi.hoisted(() => ({
   requireUser: vi.fn<(path: string, locale: string) => Promise<{ id: number; email: string; locale: string }>>(
     async (path) => { throw new Error(`redirection vers la connexion (${path})`); }),
-  getLanding: vi.fn(async () => ({ product_name: "ClipFactory", plans: [], demo: [] })),
 }));
 const hdrs = vi.hoisted(() => ({ pathname: null as string | null, cookies: {} as Record<string, string> }));
 vi.mock("@/lib/session", () => session);
@@ -32,17 +31,28 @@ it("sans x-pathname : retour à l'accueil du backoffice de la langue", async () 
   expect(session.requireUser).toHaveBeenCalledWith("/fr/app", "fr");
 });
 
-it("avec session : cadre avec l'e-mail, le nom du produit, le thème et la barre repliée du cookie", async () => {
+it("avec session : cadre avec l'e-mail, le thème et la barre repliée du cookie sidebar_state (shadcn)", async () => {
   session.requireUser.mockResolvedValueOnce({ id: 1, email: "moi@ex.fr", locale: "fr" });
-  hdrs.cookies = { theme: "dark", sidebar: "collapsed" };
+  hdrs.cookies = { theme: "dark", sidebar_state: "false" };
   const el = (await AppLayout({ children: "contenu", params: params("fr") })) as unknown as { props: Record<string, unknown> };
-  expect(el.props).toMatchObject({ email: "moi@ex.fr", productName: "ClipFactory", theme: "dark", initialCollapsed: true,
-    children: "contenu" });
+  expect(el.props).toMatchObject({ email: "moi@ex.fr", theme: "dark", defaultOpen: false, children: "contenu" });
+  expect(el.props).not.toHaveProperty("productName");
+});
+
+it("cookie sidebar_state=true : barre dépliée ; l'ancien cookie « sidebar » est ignoré", async () => {
+  session.requireUser.mockResolvedValueOnce({ id: 1, email: "moi@ex.fr", locale: "fr" })
+    .mockResolvedValueOnce({ id: 1, email: "moi@ex.fr", locale: "fr" });
+  hdrs.cookies = { sidebar_state: "true" };
+  let el = (await AppLayout({ children: null, params: params("fr") })) as unknown as { props: Record<string, unknown> };
+  expect(el.props).toMatchObject({ defaultOpen: true });
+  hdrs.cookies = { sidebar: "collapsed" };
+  el = (await AppLayout({ children: null, params: params("fr") })) as unknown as { props: Record<string, unknown> };
+  expect(el.props).toMatchObject({ defaultOpen: true });
 });
 
 it("cookie de thème inconnu : système ; barre dépliée par défaut", async () => {
   session.requireUser.mockResolvedValueOnce({ id: 1, email: "moi@ex.fr", locale: "fr" });
   hdrs.cookies = { theme: "rose" };
   const el = (await AppLayout({ children: null, params: params("fr") })) as unknown as { props: Record<string, unknown> };
-  expect(el.props).toMatchObject({ theme: "system", initialCollapsed: false });
+  expect(el.props).toMatchObject({ theme: "system", defaultOpen: true });
 });

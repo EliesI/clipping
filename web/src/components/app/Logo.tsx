@@ -1,27 +1,20 @@
+import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
 
-/** Pictogramme : écran vertical 9:16 arrondi + éclair. */
-function Mark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 18 32" className={cn("h-8 w-[1.125rem] shrink-0", className)} aria-hidden="true" focusable="false">
-      <rect x="1" y="1" width="16" height="30" rx="4.5" fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d="M10.5 6 4.5 18h4l-1 8 6-12h-4z" className="fill-accent" />
-    </svg>
-  );
-}
-
-export default function Logo({ name, compact = false }: { name: string; compact?: boolean }) {
+/** Mot-logo : le nom de la marque (config/brand.ts) en Unbounded. `compact` : l'initiale seule (barre repliée,
+ *  petits écrans), nom complet pour les lecteurs d'écran. Taille réglable par `className` (text-*). */
+export default function Logo({ compact = false, className }: { compact?: boolean; className?: string }) {
   if (compact) {
     return (
-      <span role="img" aria-label={name} className="inline-flex text-ink">
-        <Mark />
+      <span role="img" aria-label={BRAND.name}
+        className={cn("inline-flex font-brand text-xl leading-none font-extrabold text-ink", className)}>
+        {BRAND.name[0]}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-2 text-ink">
-      <Mark />
-      <span className="font-heading text-lg font-bold">{name}</span>
+    <span className={cn("inline-flex font-brand text-xl leading-none font-extrabold tracking-tight text-ink", className)}>
+      {BRAND.name}
     </span>
   );
 }

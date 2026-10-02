@@ -34,16 +34,17 @@ export default async function MyClips({ params, searchParams }: Props) {
         <EmptyState icon={Film} title={t("emptyTitle")} description={t("emptyText")} />
       ) : (
         <>
-          <nav aria-label={t("filterLabel")}>
-            <ul className="flex flex-wrap gap-2">
+          {/* filtres : contrôle segmenté au style des Tabs shadcn ; ce sont des liens (état dans l'adresse, ?etat=) */}
+          <nav aria-label={t("filterLabel")} data-scroll-x className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+            <ul className="inline-flex w-max items-center gap-1 rounded-lg bg-surface-raised p-1">
               {CLIP_FILTERS.map((f) => (
                 <li key={f}>
                   <Link href={f === "all" ? "/app/clips" : { pathname: "/app/clips", query: { etat: f } }}
                     aria-current={f === filter ? "page" : undefined}
-                    className={cn("inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus md:min-h-9",
-                      f === filter ? "border-transparent bg-accent-soft text-accent-ink" : "border-border-strong text-ink-muted hover:bg-surface-raised hover:text-ink")}>
+                    className={cn("inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus md:min-h-8",
+                      f === filter ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink")}>
                     {t(`filters.${f}`)}
-                    <span className="text-xs tabular-nums opacity-80">{counts[f]}</span>
+                    <span className={cn("rounded-full px-1.5 text-xs tabular-nums", f === filter ? "bg-surface-raised text-ink-muted" : "text-ink-muted")}>{counts[f]}</span>
                   </Link>
                 </li>
               ))}
@@ -53,14 +54,14 @@ export default async function MyClips({ params, searchParams }: Props) {
             <EmptyState icon={SearchX} title={t("noMatchTitle")} description={t("noMatchText")}
               action={<Button asChild variant="outline"><Link href="/app/clips">{t("showAll")}</Link></Button>} />
           ) : shown.map((v) => (
-            <section key={v.id} className="flex flex-col gap-3" aria-labelledby={`video-${v.id}`}>
+            <section key={v.id} className="flex flex-col gap-4 border-t border-border pt-6" aria-labelledby={`video-${v.id}`}>
               <header className="min-w-0">
-                <h2 id={`video-${v.id}`} className="font-heading text-lg font-bold break-words text-ink">{v.title ?? t("video", { id: v.id })}</h2>
-                <p className="text-sm break-words text-ink-muted">
+                <h2 id={`video-${v.id}`} className="font-heading text-base font-semibold break-words text-ink">{v.title ?? t("video", { id: v.id })}</h2>
+                <p className="mt-0.5 text-sm break-words text-ink-muted">
                   {[v.channel, formatDuration(v.duration_s), t("clipCount", { count: v.clips.length })].filter(Boolean).join(" · ")}
                 </p>
               </header>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 @md/main:grid-cols-3 @xl/main:grid-cols-4 @4xl/main:grid-cols-5 @6xl/main:grid-cols-6 md:gap-4">
                 {v.clips.map((c) => (
                   <ClipCard key={c.id} clip={c} href={{ pathname: "/app/clips/[id]", params: { id: c.id } }}
                     labels={{ edited: t("edited"), status: ts(c.status) }} />

@@ -12,8 +12,10 @@ export interface Column<T> {
 
 type Direction = "ascending" | "descending";
 
-export default function DataTable<T>({ columns, rows, rowKey, caption }: {
+export default function DataTable<T>({ columns, rows, rowKey, caption, renderCard }: {
   columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string | number; caption: string;
+  /** Sous 768 px : contenu de la carte d'une ligne (par défaut, libellé / valeur de chaque colonne). */
+  renderCard?: (row: T) => ReactNode;
 }) {
   const [sort, setSort] = useState<{ key: string; dir: Direction } | null>(null);
 
@@ -62,9 +64,9 @@ export default function DataTable<T>({ columns, rows, rowKey, caption }: {
           ))}
         </TableBody>
       </Table>
-      {/* Sous 768 px : une carte par ligne, libellé / valeur en liste de définitions */}
+      {/* Sous 768 px : une carte par ligne, libellé / valeur en liste de définitions (ou carte fournie) */}
       <ul className="flex flex-col gap-3 md:hidden" aria-label={caption}>
-        {sorted.map((row) => (
+        {renderCard ? sorted.map((row) => <li key={rowKey(row)}>{renderCard(row)}</li>) : sorted.map((row) => (
           <li key={rowKey(row)} className="rounded-lg border border-border bg-surface p-4">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               {columns.map((c) => (

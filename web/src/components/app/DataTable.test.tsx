@@ -37,3 +37,9 @@ it("propose aussi une liste de cartes (dl) pour les petits écrans", () => {
   expect(list!.querySelectorAll("dl")).toHaveLength(2);
   expect(container.querySelector("table")!.className).toContain("hidden md:table");
 });
+
+it("renderCard : carte compacte fournie sous 768 px", () => {
+  render(<DataTable columns={columns} rows={rows} rowKey={(r) => r.id} caption="Liste" renderCard={(r) => <p>carte {r.name}</p>} />);
+  const list = screen.getByRole("list", { name: "Liste" });
+  expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["carte Bravo", "carte Alpha"]);
+});
