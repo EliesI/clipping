@@ -16,10 +16,6 @@ def covers(plan: ClipPlan, start: float, end: float) -> bool:
     return plan.start <= start + 1e-3 and plan.end >= end - 1e-3
 
 
-def _cut(values, lo: int, hi: int):
-    return None if values is None else values[lo:hi]
-
-
 def slice_plan(plan: ClipPlan, start: float, end: float) -> ClipPlan:
     """Sous-plan couvrant [start, end] (images réindexées à partir de 0)."""
     a0 = max(0, min(plan.frames, round((start - plan.start) * plan.fps)))

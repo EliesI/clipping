@@ -1,5 +1,5 @@
 from clipfactory.montage.apply import (
-    apply_framing, covers, effective_template, effective_title, effective_words, plan_range, slice_plan, stack_spans,
+    apply_framing, covers, effective_keyword, effective_template, effective_title, effective_words, plan_range, slice_plan, stack_spans,
 )
 from clipfactory.montage.model import FramingSegment, Montage
 from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
@@ -64,3 +64,83 @@ def test_title_text_and_switch():
     assert effective_title("Auto", None) == "Auto"
     assert effective_title("Auto", m(title={"text": "Mien"})) == "Mien"
     assert effective_title("Auto", m(title={"enabled": False})) is None
+
+
+def test_words_hidden_mask_independently():
+    """Cas « masqué » séparé : le mot 2 est masqué et reste dans le résultat interne."""
+    words = [{"w": " a", "s": 101.0, "e": 101.5, "p": 1}, {"w": " bonjour", "s": 103.0, "e": 103.4, "p": 1},
+             {"w": " toi", "s": 104.0, "e": 104.3, "p": 1}]
+    mt = m(words={1: {"hidden": True}})
+    out = effective_words(words, mt, 102.0, 108.0)
+    assert [w["w"] for w in out] == [" toi"]
+
+
+def test_words_moved_outside_bounds():
+    """Cas « déplacé hors bornes » séparé : le mot 1 (bonjour) est déplacé au-delà de [start, end]."""
+    words = [{"w": " a", "s": 101.0, "e": 101.5, "p": 1}, {"w": " bonjour", "s": 103.0, "e": 103.4, "p": 1},
+             {"w": " toi", "s": 104.0, "e": 104.3, "p": 1}]
+    mt = m(words={1: {"start": 120.0, "end": 120.5}})
+    out = effective_words(words, mt, 102.0, 108.0)
+    assert [w["w"] for w in out] == [" toi"]
+
+
+def test_slice_plan_with_shots_having_no_sx():
+    """slice_plan avec un plan dont sx=None (pas d'écran partagé)."""
+    a = ShotPlan(a=0, b=40, layout=["S0"] * 40, x=[0.3] * 40, zoom=[1080] * 40, tops=[[0.2] * 40], sx=None)
+    plan = ClipPlan(start=100.0, end=110.0, fps=10.0, fps_str="10/1", src_w=1920, src_h=1080, frames=40, shots=[a])
+    p = slice_plan(plan, 102.0, 104.0)
+    assert p.shots[0].sx is None and p.shots[0].sy is None
+
+
+def test_apply_framing_stack_refused_without_sx():
+    """STACK est refusé si le shot n'a pas sx (pas d'écran partagé possible)."""
+    plan = plan_100_110()
+    p = apply_framing(plan, [FramingSegment(start=102.0, end=103.0, layout="STACK")])
+    lay = [l for s in p.shots for l in s.layout]
+    # Images 20-30 couvrent 102-103 dans le premier shot (sans sx), STACK refusé
+    assert lay[20:30] == ["S0"] * 10
+
+
+def test_apply_framing_stack_accepted_with_sx():
+    """STACK est accepté si le shot a sx (écran partagé possible)."""
+    plan = plan_100_110()
+    p = apply_framing(plan, [FramingSegment(start=104.0, end=105.0, layout="STACK")])
+    lay = [l for s in p.shots for l in s.layout]
+    # Images 40-50 couvrent 104-105 dans le second shot (avec sx), STACK accepté
+    assert lay[40:50] == ["STACK"] * 10
+
+
+def test_apply_framing_with_zoom():
+    """apply_framing applique zoom d'un segment."""
+    plan = plan_100_110()
+    p = apply_framing(plan, [FramingSegment(start=104.0, end=105.0, zoom=800)])
+    zooms = [z for s in p.shots for z in s.zoom]
+    # Images 40-50 couvrent 104-105
+    assert zooms[40:50] == [800] * 10
+
+
+def test_apply_framing_does_not_modify_original():
+    """apply_framing fait une copie profonde : le plan original n'est pas modifié."""
+    plan = plan_100_110()
+    p = apply_framing(plan, [FramingSegment(start=104.0, end=105.0, layout="FIT")])
+    original_lay = [l for s in plan.shots for l in s.layout]
+    modified_lay = [l for s in p.shots for l in s.layout]
+    # Plan original inchangé (reste S0), plan modifié a FIT dans images 40-50
+    assert original_lay[40:50] == ["S0"] * 10 and modified_lay[40:50] == ["FIT"] * 10
+
+
+def test_effective_keyword_none_without_montage():
+    """effective_keyword retourne l'auto_keyword si pas de montage."""
+    assert effective_keyword("my-keyword", None) == "my-keyword"
+    assert effective_keyword(None, None) is None
+
+
+def test_effective_keyword_none_without_hook():
+    """effective_keyword retourne l'auto_keyword si montage n'a pas de hook_keyword."""
+    assert effective_keyword("auto", m(hook_keyword=None)) == "auto"
+
+
+def test_effective_keyword_montage_override():
+    """effective_keyword utilise montage.hook_keyword s'il existe."""
+    assert effective_keyword("auto", m(hook_keyword="override")) == "override"
+    assert effective_keyword(None, m(hook_keyword="override")) == "override"
