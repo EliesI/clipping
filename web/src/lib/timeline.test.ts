@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildItems, dragAction, dragLimits, dragResult, viewRange } from "./timeline";
+import { LONG_PRESS_MS, TOUCH_SLOP, buildItems, touchStep, dragAction, dragLimits, dragResult, viewRange } from "./timeline";
 import type { TrackItem } from "./timeline";
 import type { EditorData, Montage } from "./types";
 
@@ -72,3 +72,19 @@ describe("timeline", () => {
   });
 });
 
+
+describe("appui tactile sur la timeline", () => {
+  it("attend tant que le doigt est immobile et l'appui court", () => {
+    expect(touchStep(0, 0, 0)).toBe("wait");
+    expect(touchStep(LONG_PRESS_MS - 1, 3, 4)).toBe("wait");
+  });
+  it("un déplacement avant l'appui long : défilement natif, pas de glisser", () => {
+    expect(touchStep(50, TOUCH_SLOP + 1, 0)).toBe("scroll");
+    expect(touchStep(50, 0, -(TOUCH_SLOP + 1))).toBe("scroll");
+    expect(touchStep(LONG_PRESS_MS + 100, 8, 8)).toBe("scroll");
+  });
+  it("appui long immobile : le glisser démarre", () => {
+    expect(touchStep(LONG_PRESS_MS, 0, 0)).toBe("drag");
+    expect(touchStep(LONG_PRESS_MS + 50, 5, 5)).toBe("drag");
+  });
+});

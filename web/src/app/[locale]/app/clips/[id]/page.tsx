@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
 import { ArrowLeft, Download, Pencil, VideoOff } from "lucide-react";
 import CopyButton from "@/components/app/CopyButton";
+import EditorLink from "@/components/app/EditorLink";
 import StatusBadge from "@/components/app/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -79,7 +80,8 @@ export default async function ClipPage({ params }: Props) {
               </span>
             </div>
             <Button asChild className="self-start">
-              <Link href={{ pathname: "/app/clips/[id]/edit", params: { id: clip.id } }}><Pencil aria-hidden="true" />{t("edit")}</Link>
+              {/* chargement complet (en-têtes COEP/COOP de l'éditeur), pas de navigation client */}
+              <EditorLink clipId={clip.id} locale={locale as Locale}><Pencil aria-hidden="true" />{t("edit")}</EditorLink>
             </Button>
           </header>
           {Object.keys(clip.metadata).length > 0 && (

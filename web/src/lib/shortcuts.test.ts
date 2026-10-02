@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shortcutFor } from "./shortcuts";
+import { isFieldTarget, shortcutFor } from "./shortcuts";
 
 const k = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) =>
   ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
@@ -25,4 +25,17 @@ describe("raccourcis", () => {
     expect(shortcutFor(k("z", { ctrlKey: true }), { inField: false, dragging: true })).toBeNull();
     expect(shortcutFor(k("y", { ctrlKey: true }), { inField: false, dragging: true })).toBeNull();
   });
+});
+
+describe("cibles qui gardent leurs touches", () => {
+  const el = (html: string) => { document.body.innerHTML = html; return document.querySelector("[data-t]"); };
+  it.each([
+    ['<input data-t>'], ['<textarea data-t></textarea>'], ['<select data-t></select>'],
+    ['<button role="combobox" data-t></button>'], ['<button role="switch" data-t></button>'],
+    ['<div role="listbox"><div role="option" data-t></div></div>'], ['<div role="option"><span data-t></span></div>'],
+    ['<div role="tablist"><button role="tab" data-t></button></div>'],
+  ])("%s : raccourcis ignorés", (html) => expect(isFieldTarget(el(html))).toBe(true));
+  it.each([['<button data-t></button>'], ['<div data-t></div>']])("%s : raccourcis actifs", (html) =>
+    expect(isFieldTarget(el(html))).toBe(false));
+  it("aucune cible", () => expect(isFieldTarget(null)).toBe(false));
 });

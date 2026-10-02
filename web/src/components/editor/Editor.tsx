@@ -9,7 +9,7 @@ import { fetchEditor } from "@/lib/api";
 import { historyReducer, initialMontage, type Action, type HistoryAction } from "@/lib/montage";
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
-import { shortcutFor } from "@/lib/shortcuts";
+import { isFieldTarget, shortcutFor } from "@/lib/shortcuts";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
@@ -105,8 +105,7 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
 
   const onKey = useEffectEvent((ev: KeyboardEvent) => {
     const el = ev.target as HTMLElement | null;
-    // listes et interrupteurs Radix (boutons) : Espace et flèches leur reviennent, comme aux champs natifs d'avant
-    const inField = !!el?.closest("input, textarea, select, [contenteditable=true], [role=combobox], [role=switch], [role=listbox], [role=option]");
+    const inField = isFieldTarget(el);
     const action = shortcutFor(ev, { inField, dragging: dragging.current });
     if (!action) return;
     ev.preventDefault();

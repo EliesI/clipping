@@ -89,3 +89,14 @@ export function dragAction(item: TrackItem, m: Montage, start: number, end: numb
     default: return { type: "updateItem", key: item.track, index: Number(item.id), patch: { start, end } };
   }
 }
+
+/** Doigt sur la timeline : le glisser (bloc, tête de lecture) ne démarre qu'après un appui long immobile ; un
+ *  déplacement avant laisse le défilement natif. */
+export const LONG_PRESS_MS = 300, TOUCH_SLOP = 10;
+export type TouchStep = "wait" | "scroll" | "drag";
+
+/** Étape d'un appui tactile `elapsed` ms après le contact, le doigt ayant bougé de (dx, dy) px. */
+export function touchStep(elapsed: number, dx: number, dy: number): TouchStep {
+  if (Math.hypot(dx, dy) > TOUCH_SLOP) return "scroll";
+  return elapsed >= LONG_PRESS_MS ? "drag" : "wait";
+}

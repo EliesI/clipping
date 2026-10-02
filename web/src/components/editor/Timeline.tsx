@@ -1,11 +1,11 @@
 "use client";
 // Timeline à pistes : règle en secondes du clip, bornes, cadrage, sous-titres, bandes, B-roll et musique.
 // Cliquer sur la règle déplace la tête de lecture ; glisser un bloc (ou ses poignées) le déplace ou le redimensionne.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent } from "react";
 import { useTranslations } from "next-intl";
 import type { HistoryAction } from "@/lib/montage";
-import { TRACKS, buildItems, dragAction, dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
+import { LONG_PRESS_MS, TRACKS, buildItems, touchStep, dragAction, dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
 import type { DragLimits, Track, TrackItem } from "@/lib/timeline";
 import type { EditorData, Montage } from "@/lib/types";
 import { useMsg } from "./useMsg";
@@ -65,13 +65,13 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     return Math.min(view[1], Math.max(view[0], toTime(clientX - rect.left, view, pxPerSec)));
   };
 
-  const onPointerDown = (ev: ReactPointerEvent<HTMLDivElement>) => {
-    if (ev.button !== 0) return;
-    const target = ev.target as HTMLElement;
+  // Démarre l'action d'un appui sur la règle ou un bloc. `drag` : glisser (capture du pointeur) ; sinon simple
+  // appui tactile relâché tôt : déplacement de la tête de lecture ou sélection, sans rien déplacer.
+  const begin = (target: HTMLElement, clientX: number, pointerId: number, dragging: boolean) => {
+    const capture = () => { try { contentRef.current?.setPointerCapture(pointerId); } catch { /* pointeur déjà relâché */ } };
     if (target.closest(".ruler")) {
-      drag.current = { kind: "scrub" };
-      ev.currentTarget.setPointerCapture(ev.pointerId);
-      onSeek(timeAt(ev.clientX));
+      if (dragging) { drag.current = { kind: "scrub" }; capture(); }
+      onSeek(timeAt(clientX));
       return;
     }
     const el = target.closest<HTMLElement>(".item");
@@ -79,16 +79,56 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     const item = items.find((i) => i.track === el.dataset.track && i.id === el.dataset.id);
     if (!item) return;
     onSelect({ track: item.track, id: item.id });
-    const fixed = item.track === "framing" && item.kind === "auto";
-    const mode: Mode = target.classList.contains("h-start") ? "start" : target.classList.contains("h-end") ? "end" : "move";
-    drag.current = { kind: "item", item, mode: fixed ? null : mode, x0: ev.clientX,
-      limits: dragLimits(item, data, montage), last: item, pushed: false };
-    if (!fixed) onDragChange?.(true);
-    ev.currentTarget.setPointerCapture(ev.pointerId);
+    if (dragging) {
+      const fixed = item.track === "framing" && item.kind === "auto";
+      const mode: Mode = target.classList.contains("h-start") ? "start" : target.classList.contains("h-end") ? "end" : "move";
+      drag.current = { kind: "item", item, mode: fixed ? null : mode, x0: clientX,
+        limits: dragLimits(item, data, montage), last: item, pushed: false };
+      if (!fixed) onDragChange?.(true);
+      capture();
+    }
     if (item.track !== "clip") onSeek(Math.max(item.start, montage.trim.start));
   };
 
+  // Au doigt, le glisser n'est armé qu'après un appui long immobile (touchStep) : un balayage fait défiler la
+  // timeline (défilement natif, touch-action: pan-x pan-y) sans déplacer de mot ni de borne.
+  const pending = useRef<{ target: HTMLElement; x: number; y: number; t0: number; pointerId: number;
+    timer: ReturnType<typeof setTimeout> } | null>(null);
+  const cancelPending = () => { if (pending.current) clearTimeout(pending.current.timer); pending.current = null; };
+  useEffect(() => cancelPending, []);
+  // glisser armé : le défilement natif est bloqué (écouteur non passif, React n'en pose pas)
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const block = (e: TouchEvent) => { if (drag.current) e.preventDefault(); };
+    el.addEventListener("touchmove", block, { passive: false });
+    return () => el.removeEventListener("touchmove", block);
+  }, []);
+
+  const onPointerDown = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    if (ev.button !== 0) return;
+    const target = ev.target as HTMLElement;
+    if (!target.closest(".ruler, .item")) return;
+    if (ev.pointerType === "touch") {
+      cancelPending();
+      const p = { target, x: ev.clientX, y: ev.clientY, t0: performance.now(), pointerId: ev.pointerId,
+        timer: setTimeout(() => {
+          if (pending.current !== p) return;
+          pending.current = null;
+          begin(p.target, p.x, p.pointerId, true);
+        }, LONG_PRESS_MS) };
+      pending.current = p;
+      return;
+    }
+    begin(target, ev.clientX, ev.pointerId, true);
+  };
+
   const onPointerMove = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    const p = pending.current;
+    if (p) {
+      if (touchStep(performance.now() - p.t0, ev.clientX - p.x, ev.clientY - p.y) === "scroll") cancelPending();
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     if (d.kind === "scrub") { onSeek(timeAt(ev.clientX)); return; }
@@ -103,10 +143,18 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     d.pushed = true;
   };
 
-  const onPointerUp = () => {
+  const endDrag = () => {
     if (drag.current?.kind === "item" && drag.current.mode) onDragChange?.(false);
     drag.current = null;
   };
+  const onPointerUp = () => {
+    const p = pending.current;
+    // appui tactile court et immobile : sélection ou déplacement de la tête de lecture, sans glisser
+    if (p) { cancelPending(); begin(p.target, p.x, p.pointerId, false); return; }
+    endDrag();
+  };
+  // le navigateur reprend la main (défilement) : appui abandonné
+  const onPointerCancel = () => { cancelPending(); endDrag(); };
 
   const step = pxPerSec >= 120 ? 1 : pxPerSec >= 50 ? 2 : 5;
   const ticks: number[] = [];
@@ -131,7 +179,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
         </div>
         <div className="tl-scroll" ref={scrollRef} data-scroll-x>
           <div className="tl-content" ref={contentRef} style={vars({ width, "--tracks": TRACKS.length })}
-               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
             <div className="ruler" style={{ width }} title={t("timeline.ruler")}>
               {ticks.map((c) => <div key={c} className="tick" style={{ left: x(montage.trim.start + c) }}>{t("timeline.tick", { s: c })}</div>)}
             </div>

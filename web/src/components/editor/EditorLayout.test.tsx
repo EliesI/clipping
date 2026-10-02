@@ -14,7 +14,12 @@ function setWidth(width: number) {
   }) as unknown as typeof window.matchMedia;
 }
 const original = window.matchMedia;
-afterEach(() => { cleanup(); window.matchMedia = original; });
+afterEach(() => { cleanup(); window.matchMedia = original; vi.restoreAllMocks(); });
+
+/** Largeur mesurée de la zone des panneaux (jsdom ne met rien en page : 0 par défaut). */
+const sideWidth = (w: number) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+  return { width: this.classList.contains("ed-side") ? w : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+});
 
 function layout(tab: PanelId = "inspector", onTab = vi.fn()) {
   return render(
@@ -50,6 +55,33 @@ describe("agencement de l'éditeur", () => {
     expect(screen.queryByRole("tablist")).toBeNull();
     for (const text of ["réglages de la sélection", "réglages du style", "ajouts"]) expect(screen.getByText(text)).toBeTruthy();
     expect(screen.getByRole("region", { name: "Style" })).toBeTruthy();
+  });
+
+  it("≥ 768 px mais zone des panneaux étroite (< 42 rem, barre latérale dépliée) : onglets, Ajouter atteignable", () => {
+    setWidth(1024);
+    sideWidth(538);
+    const onTab = vi.fn();
+    layout("inspector", onTab);
+    expect(screen.getByRole("tab", { name: "Ajouter" })).toBeTruthy();
+    expect(document.querySelector(".editor")?.getAttribute("data-panels")).toBe("tabs");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Ajouter" }));
+    expect(onTab).toHaveBeenCalledWith("add");
+  });
+
+  it("zone des panneaux d'au moins 42 rem : trois colonnes", () => {
+    setWidth(1280);
+    sideWidth(717);
+    layout();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(document.querySelectorAll(".ed-panels > .ed-panel")).toHaveLength(3);
+  });
+
+  it("< 768 px : barre de rendu après la timeline (collée en bas de l'écran), hors des onglets", () => {
+    setWidth(390);
+    layout("style");
+    const render = screen.getByRole("button", { name: "Rendre" }).closest(".ed-render")!;
+    expect(render.parentElement?.classList.contains("editor")).toBe(true);
+    expect(render.previousElementSibling?.hasAttribute("data-scroll-x")).toBe(true);
   });
 
   it("change d'agencement quand la largeur franchit 768 px", () => {

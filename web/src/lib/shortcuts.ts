@@ -22,3 +22,12 @@ export function shortcutFor(ev: Key, ctx: { inField: boolean; dragging: boolean 
   if (key === "c") return "cut";
   return null;
 }
+
+/** Cibles qui gardent leurs touches (Espace, flèches) : champs natifs et contrôles Radix rendus en boutons
+ *  (listes, interrupteurs, onglets). Les raccourcis de l'éditeur y sont ignorés. */
+const FIELD = "input, textarea, select, [contenteditable=true], [role=combobox], [role=switch], [role=listbox], " +
+  "[role=option], [role=tab], [role=tablist]";
+
+export function isFieldTarget(el: Element | null): boolean {
+  return !!el?.closest(FIELD);
+}

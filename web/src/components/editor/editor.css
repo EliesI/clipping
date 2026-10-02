@@ -57,6 +57,9 @@
   /* < 768 px : une colonne qui défile avec la page */
   .editor[data-layout="narrow"] .ed-preview { height: min(55dvh, (100vw - 2rem) * 16 / 9); }
   .editor[data-layout="narrow"] .hint { display: none; }
+  /* barre de rendu collée en bas de l'écran, quel que soit l'onglet ou la zone affichée */
+  .editor[data-layout="narrow"] .ed-render { position: sticky; bottom: 0; z-index: 10; max-height: 45dvh; overflow-y: auto;
+    background: var(--surface); box-shadow: var(--shadow-overlay); }
 
   /* ≥ 768 px : hauteur de la fenêtre sous l'en-tête du backoffice (4 rem) ; chaque zone défile à l'intérieur */
   .editor[data-layout="wide"] { flex: none; height: calc(100dvh - 4rem); }
@@ -71,17 +74,19 @@
   .editor[data-layout="wide"] .ed-color { height: 2rem; }
   .editor[data-layout="wide"] .ed-preview { flex: 1; min-height: 0; }
   .editor[data-layout="wide"] .ed-side { border-left: 1px solid var(--border); }
-  /* panneaux côte à côte, autant de colonnes de 15 rem que possible ; chacun défile seul, les lignes en trop
-     (largeur réduite) se rejoignent en faisant défiler la zone */
+  /* panneaux côte à côte (zone ≥ 42 rem, EditorLayout) : trois colonnes qui défilent chacune ; champs empilés
+     par la requête @container quand une colonne est étroite */
   .ed-panels {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-    grid-auto-rows: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
   }
   .ed-panels .ed-panel { overflow-y: auto; padding: var(--ed-gap) 1rem; border-right: 1px solid var(--border); }
+  /* zone plus étroite : onglets, le panneau actif défile sous eux */
+  .editor[data-layout="wide"] .ed-tabs { flex: 1; min-height: 0; }
+  .editor[data-layout="wide"] .ed-tabs .ed-panel { min-height: 0; overflow-y: auto; }
   .editor[data-layout="wide"] .ed-render { max-height: 45%; overflow-y: auto; }
 
   /* aperçu : image recadrée, sous-titres JASSUB par-dessus ; la plus grande taille 9:16 qui tient dans la zone */
@@ -132,9 +137,8 @@
     border-bottom: 1px solid var(--border); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .tl-labels div:first-child { height: var(--ruler-h); }
   .tl-scroll { overflow-x: auto; overflow-y: hidden; position: relative; }
-  /* le fond des pistes laisse défiler au doigt ; règle et blocs captent le glisser */
+  /* au doigt, tout défile nativement ; un bloc ou la tête de lecture ne se glisse qu'après un appui long (Timeline.tsx) */
   .tl-content { position: relative; touch-action: pan-x pan-y; height: calc(var(--ruler-h) + var(--track-h) * var(--tracks)); }
-  .ruler, .item { touch-action: none; }
   .ruler { position: absolute; left: 0; top: 0; height: var(--ruler-h); border-bottom: 1px solid var(--border); cursor: pointer; }
   .tick { position: absolute; top: 0; height: 100%; padding-left: 3px; border-left: 1px solid var(--border-strong);
     line-height: var(--ruler-h); font-size: 0.625rem; color: var(--ink-faint); pointer-events: none; white-space: nowrap; }
