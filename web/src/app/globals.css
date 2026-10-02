@@ -52,3 +52,33 @@ a {
 .preview { position: relative; aspect-ratio: 9 / 16; height: 100%; background: #000; }
 .preview-frame, .preview-subs-box, .preview-subs { position: absolute; inset: 0; width: 100%; height: 100%; }
 .preview-subs-box { pointer-events: none; }
+
+/* timeline de l'éditeur : règle, pistes et blocs positionnés en absolu */
+.timeline { --tl-line: rgba(128, 128, 128, .3); --tl-accent: #f5a524; font-size: 12px; user-select: none; }
+.tl-toolbar { display: flex; justify-content: flex-end; padding: 4px 8px; border-bottom: 1px solid var(--tl-line); }
+.tl-toolbar label { display: flex; align-items: center; gap: 6px; }
+.tl-body { display: grid; grid-template-columns: 100px 1fr; }
+.tl-labels { border-right: 1px solid var(--tl-line); }
+.tl-labels div { height: 36px; display: flex; align-items: center; padding: 0 8px; opacity: .75; border-bottom: 1px solid var(--tl-line); }
+.tl-labels div:first-child { height: 26px; }
+.tl-scroll { overflow-x: auto; overflow-y: hidden; position: relative; }
+.tl-content { position: relative; touch-action: none; }
+.ruler { position: absolute; left: 0; top: 0; height: 26px; border-bottom: 1px solid var(--tl-line); cursor: pointer; }
+.tick { position: absolute; top: 0; height: 100%; padding-left: 3px; border-left: 1px solid var(--tl-line); line-height: 26px; font-size: 10px; opacity: .7; pointer-events: none; }
+.track { position: absolute; left: 0; height: 36px; border-bottom: 1px solid var(--tl-line); }
+.item { position: absolute; top: 5px; height: 26px; border-radius: 4px; padding: 0 7px; line-height: 26px; font-size: 11px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; color: #fff; background: #4b5563; }
+.item.selected { outline: 2px solid var(--tl-accent); z-index: 4; }
+.item .h { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.item .h-start { left: 0; } .item .h-end { right: 0; }
+.item.clip { background: rgba(58, 123, 213, .35); border: 1px solid #3a7bd5; color: inherit; }
+.item.framing.auto { background: #374151; cursor: pointer; }
+.item.framing.edited { background: #7c3aed; }
+.item.words { background: #2563eb; }
+.item.words.edited { background: #0891b2; }
+.item.words.hidden { opacity: .35; text-decoration: line-through; }
+.item.bands { background: #b45309; }
+.item.broll { background: #047857; }
+.item.music { background: #be185d; }
+.outside { position: absolute; top: 26px; bottom: 0; background: rgba(0, 0, 0, .35); pointer-events: none; z-index: 3; }
+.playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--tl-accent); z-index: 5; pointer-events: none; }
