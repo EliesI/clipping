@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import fixture from "./__fixtures__/framing.json";
+import { clipStart, frameAt, singleRect, stackRects } from "./framing";
+import type { Montage, Plan } from "./types";
+
+describe("formules du moteur", () => {
+  it.each(fixture.single)("singleRect %#", ({ args, rect }) => {
+    expect(singleRect(...(args as [number, number, number, number, number, number]))).toEqual(rect);
+  });
+  it.each(fixture.stack)("stackRects %#", ({ args, rects }) => {
+    const [w, h, xs, ys, sizes, ff, ow, oh] = args as [number, number, number[], number[], number[], number, number, number];
+    expect(stackRects(w, h, xs, ys, sizes, ff, ow, oh)).toEqual(rects);
+  });
+});
+
+describe("clipStart", () => {
+  it("cale le début sur une image comme slice_plan (arrondi au pair de Python)", () => {
+    const plan = { start: 0, fps: 25 } as Plan;
+    expect(clipStart(plan, 0.5)).toBeCloseTo(0.48);   // 12,5 images → 12 (arrondi au pair)
+    expect(clipStart(plan, 0.54)).toBeCloseTo(0.56);  // 13,5 images → 14 (arrondi au pair)
+  });
+});
+
+describe("frameAt", () => {
+  const plan: Plan = { start: 100, end: 102, fps: 10, fps_str: "10/1", src_w: 1920, src_h: 1080, frames: 20, shots: [
+    { a: 0, b: 20, layout: Array(20).fill("S0"), x: Array(20).fill(0.3), zoom: Array(20).fill(1080),
+      sx: null, sy: null, size: null, box: null }] };
+  const montage = { framing: [{ start: 101, end: 101.5, layout: "FIT", x: 0.9 }] } as unknown as Montage;
+  it("applique le segment de cadrage", () => {
+    expect(frameAt(plan, 100.5, montage).layout).toBe("S0");
+    expect(frameAt(plan, 101.2, montage)).toMatchObject({ layout: "FIT", x: 0.9 });
+    expect(frameAt(plan, 101.6, montage).x).toBe(0.3);
+  });
+});
