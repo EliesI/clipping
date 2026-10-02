@@ -1,0 +1,47 @@
+{
+  "common": {
+    "language": "Langue",
+    "retry": "Réessayer",
+    "home": "Accueil",
+    "backHome": "Retour à l'accueil"
+  },
+  "nav": {},
+  "landing": {},
+  "auth": {
+    "loginTitle": "Connexion",
+    "loginSubtitle": "Content de te revoir. Connecte-toi pour retrouver tes clips.",
+    "signupTitle": "Créer un compte",
+    "signupSubtitle": "Tes vidéos longues en clips verticaux prêts à poster.",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "passwordHint": "8 caractères minimum",
+    "submitLogin": "Se connecter",
+    "submitSignup": "Créer mon compte",
+    "noAccount": "Pas encore de compte ?",
+    "toSignup": "Créer un compte",
+    "hasAccount": "Déjà un compte ?",
+    "toLogin": "Se connecter"
+  },
+  "dashboard": {},
+  "clips": {},
+  "clip": {},
+  "editor": {},
+  "settings": {},
+  "help": {},
+  "errors": {
+    "emailInvalid": "E-mail invalide",
+    "emailTooLong": "E-mail trop long (254 caractères maximum)",
+    "passwordTooShort": "Mot de passe trop court (8 caractères minimum)",
+    "passwordTooLong": "Mot de passe trop long (128 caractères maximum)",
+    "emailTaken": "Cet e-mail est déjà utilisé",
+    "badCredentials": "E-mail ou mot de passe incorrect",
+    "tooManyAttempts": "Trop de tentatives, réessaie dans quelques minutes",
+    "generic": "Erreur, réessaie dans un instant",
+    "unreachable": "Service injoignable, réessaie dans un instant",
+    "unavailableTitle": "Service indisponible",
+    "unavailableText": "Le service ne répond pas pour le moment, réessaie dans un instant.",
+    "notFoundTitle": "Page introuvable",
+    "notFoundText": "Cette page n'existe pas ou n'est plus disponible."
+  },
+  "status": {}
+}

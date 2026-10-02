@@ -1,3 +1,4 @@
+import type { Locale } from "@/i18n/routing";
 import { loginUrl } from "./nav";
 import type { EditorData, Montage, RenderStatus } from "./types";
 
@@ -6,11 +7,17 @@ export const BACKEND = "/backend";
 /** Navigation hors de la page (objet séparé : remplaçable dans les tests, jsdom ne permet pas de changer location). */
 export const navigation = { go: (url: string) => location.assign(url) };
 
+/** Langue de la page courante : premier segment de l'adresse (`fr` par défaut). */
+function currentLocale(): Locale {
+  const first = location.pathname.split("/")[1];
+  return first === "en" ? "en" : "fr";
+}
+
 /** fetch vers l'API ; session expirée (401) : retour à la connexion, puis à cette page. */
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(input, init);
   if (r.status === 401) {
-    navigation.go(loginUrl(location.pathname));
+    navigation.go(loginUrl(location.pathname + location.search, currentLocale()));
     throw new Error("session expirée");
   }
   return r;

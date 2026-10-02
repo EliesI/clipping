@@ -1,7 +1,7 @@
 import Link from "next/link";
 import DemoClip from "@/components/DemoClip";
 import { getLanding, getUser } from "@/lib/session";
-import "./landing.css";
+import "@/app/landing.css";
 
 const STEPS = [
   ["Colle un lien", "YouTube, rediff Twitch, ou importe ton fichier."],

@@ -49,12 +49,16 @@ describe("api", () => {
 });
 
 describe("apiFetch", () => {
-  it("renvoie vers la connexion sur 401", async () => {
+  it.each([
+    ["/en/app/clips/3/edit?x=1", "/en/login?suite=%2Fen%2Fapp%2Fclips%2F3%2Fedit%3Fx%3D1"],
+    ["/fr/app/clips/3/edit", "/fr/connexion?suite=%2Ffr%2Fapp%2Fclips%2F3%2Fedit"],
+    ["/clips/3/edit", "/fr/connexion?suite=%2Fclips%2F3%2Fedit"],
+  ])("sur 401 depuis %s, renvoie vers la connexion localisée", async (page, expected) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
-    window.history.pushState({}, "", "/clips/3/edit");
+    window.history.pushState({}, "", page);
     const go = vi.spyOn(navigation, "go").mockImplementation(() => {});
     await expect(apiFetch("/backend/clips/3/editor")).rejects.toThrow("session expirée");
-    expect(go).toHaveBeenCalledWith("/connexion?suite=%2Fclips%2F3%2Fedit");
+    expect(go).toHaveBeenCalledWith(expected);
     go.mockRestore();
     vi.unstubAllGlobals();
   });

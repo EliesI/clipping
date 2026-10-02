@@ -1,11 +1,12 @@
 // Côté serveur seulement : lit la session en appelant l'API avec le cookie de la requête.
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import type { Locale } from "@/i18n/routing";
 import { loginUrl } from "./nav";
 
 const API = process.env.API_URL ?? "http://localhost:8000";
 
-export interface User { id: number; email: string; }
+export interface User { id: number; email: string; locale: Locale; }
 export interface Landing {
   product_name: string;
   plans: { name: string; price_eur: number; credits: number }[];
@@ -32,13 +33,14 @@ export async function apiGet<T>(path: string): Promise<{ status: number; data: T
 }
 
 export async function getUser(): Promise<User | null> {
-  const { status, data } = await apiGet<User>("/auth/me");
+  const { status, data } = await apiGet<User>("/me");
   return status === 200 ? data : null;
 }
 
-export async function requireUser(path: string): Promise<User> {
+/** `path` : adresse complète de la page (langue et query comprises), où revenir après la connexion. */
+export async function requireUser(path: string, locale: Locale): Promise<User> {
   const user = await getUser();
-  if (!user) redirect(loginUrl(path));
+  if (!user) redirect(loginUrl(path, locale));
   return user;
 }
 

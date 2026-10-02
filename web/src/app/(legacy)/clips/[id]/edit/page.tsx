@@ -4,6 +4,6 @@ import "@/app/editor.css";
 
 export default async function EditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  await requireUser(`/clips/${id}/edit`);
+  await requireUser(`/fr/app/clips/${id}/edit`, "fr");
   return <Editor clipId={Number(id)} />;
 }

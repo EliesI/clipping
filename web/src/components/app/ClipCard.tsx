@@ -1,11 +1,12 @@
-import Link from "next/link";
+import type { ComponentProps } from "react";
+import { Link } from "@/i18n/navigation";
 import { BACKEND } from "@/lib/api";
 import { type CardClip, formatDuration } from "@/lib/backoffice";
 import { Badge } from "@/components/ui/badge";
 import StatusBadge from "./StatusBadge";
 
 export default function ClipCard({ clip, href, labels }: {
-  clip: CardClip; href: string; labels: { edited: string; status: string };
+  clip: CardClip; href: ComponentProps<typeof Link>["href"]; labels: { edited: string; status: string };
 }) {
   const style = clip.has_render ? { backgroundImage: `url(${BACKEND}/clips/${clip.id}/thumb.jpg)` } : undefined;
   return (

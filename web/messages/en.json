@@ -1,0 +1,47 @@
+{
+  "common": {
+    "language": "Language",
+    "retry": "Try again",
+    "home": "Home",
+    "backHome": "Back to home"
+  },
+  "nav": {},
+  "landing": {},
+  "auth": {
+    "loginTitle": "Sign in",
+    "loginSubtitle": "Good to see you again. Sign in to get back to your clips.",
+    "signupTitle": "Create an account",
+    "signupSubtitle": "Turn your long videos into vertical clips ready to post.",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least 8 characters",
+    "submitLogin": "Sign in",
+    "submitSignup": "Create my account",
+    "noAccount": "No account yet?",
+    "toSignup": "Create an account",
+    "hasAccount": "Already have an account?",
+    "toLogin": "Sign in"
+  },
+  "dashboard": {},
+  "clips": {},
+  "clip": {},
+  "editor": {},
+  "settings": {},
+  "help": {},
+  "errors": {
+    "emailInvalid": "Invalid email",
+    "emailTooLong": "Email too long (254 characters max)",
+    "passwordTooShort": "Password too short (8 characters min)",
+    "passwordTooLong": "Password too long (128 characters max)",
+    "emailTaken": "This email is already in use",
+    "badCredentials": "Incorrect email or password",
+    "tooManyAttempts": "Too many attempts, try again in a few minutes",
+    "generic": "Something went wrong, try again in a moment",
+    "unreachable": "Service unreachable, try again in a moment",
+    "unavailableTitle": "Service unavailable",
+    "unavailableText": "The service isn't responding right now, try again in a moment.",
+    "notFoundTitle": "Page not found",
+    "notFoundText": "This page doesn't exist or is no longer available."
+  },
+  "status": {}
+}

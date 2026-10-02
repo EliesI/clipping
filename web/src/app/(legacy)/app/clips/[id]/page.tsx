@@ -11,7 +11,7 @@ const COPY_LABELS = { copy: "Copier", copied: "Copié", failed: "Échec" };
 export default async function ClipPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
-  await requireUser(`/app/clips/${id}`);
+  await requireUser(`/fr/app/clips/${id}`, "fr");
   const { status, data: clip } = await apiGet<MeClip>(`/me/clips/${id}`);
   if (status === 404 || !clip) notFound();
   const src = clip.render_url ? `${BACKEND}${clip.render_url}` : null;
