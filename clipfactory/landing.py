@@ -1,4 +1,4 @@
-"""Contenu réglable de la page d'accueil (config/landing.yaml) : nom du produit, clips de démo, formules."""
+"""Contenu réglable de la page d'accueil (config/landing.yaml) : clips de démo, formules."""
 import logging
 from pathlib import Path
 
@@ -15,7 +15,6 @@ class Plan(BaseModel):
 
 
 class Landing(BaseModel):
-    product_name: str = "ClipFactory"
     demo_clips: list[int] = []
     plans: list[Plan] = [Plan(name="Découverte", price_eur=9, credits=120),
                          Plan(name="Clippeur", price_eur=29, credits=600),

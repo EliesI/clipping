@@ -116,7 +116,7 @@ def _demo(s: Session) -> list[tuple[Clip, Render]]:
 @router.get("/landing")
 def landing(s: SessionDep) -> dict:
     cfg = load_landing(get_settings().config_dir)
-    return {"product_name": cfg.product_name, "plans": [p.model_dump() for p in cfg.plans],
+    return {"plans": [p.model_dump() for p in cfg.plans],
             "demo": [{"id": c.id, "title": _title(c), "duration": round(c.end_s - c.start_s, 2)} for c, _ in _demo(s)]}
 
 
