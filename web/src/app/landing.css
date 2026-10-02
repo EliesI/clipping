@@ -11,7 +11,9 @@
 .lp-cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 .lp-btn { display: inline-block; padding: 13px 20px; border-radius: 12px; border: 1px solid #33333d; text-decoration: none; font-weight: 700; }
 .lp-btn.primary { background: #ff2d55; border-color: #ff2d55; color: #fff; }
-.lp-demo { display: flex; gap: 16px; justify-content: center; padding: 16px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.lp-demo { display: flex; gap: 16px; padding: 16px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.demo-clip:first-child { margin-left: auto; }
+.demo-clip:last-child { margin-right: auto; }
 .demo-clip { position: relative; margin: 0; flex: 0 0 min(260px, 70vw); scroll-snap-align: center; }
 .demo-clip video { width: 100%; aspect-ratio: 9 / 16; border-radius: 18px; background: #000; display: block; box-shadow: 0 20px 60px #0008; }
 .demo-sound { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px;
