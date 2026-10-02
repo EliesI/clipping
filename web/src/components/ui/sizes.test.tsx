@@ -31,3 +31,26 @@ it("Button sm : 40 px sous 768 px, 32 px au-dessus", () => {
   expect(cls).toContain("min-h-10");
   expect(cls).toContain("md:min-h-8");
 });
+
+// Zone cliquable étendue par pseudo-élément (visuel inchangé)
+import { Checkbox } from "./checkbox";
+import { RadioGroup, RadioGroupItem } from "./radio-group";
+import { Switch } from "./switch";
+
+it("Checkbox : zone cliquable d'au moins 40 px", () => {
+  render(<Checkbox aria-label="c" />);
+  expect(screen.getByLabelText("c").className).toContain("after:-inset-3");
+});
+
+it("RadioGroupItem : zone cliquable d'au moins 40 px", () => {
+  render(<RadioGroup><RadioGroupItem value="a" aria-label="r" /></RadioGroup>);
+  expect(screen.getByLabelText("r").className).toContain("after:-inset-3");
+});
+
+it.each(["default", "sm"] as const)("Switch %s : zone cliquable d'au moins 40 px dans les deux axes", (size) => {
+  render(<Switch size={size} aria-label="s" />);
+  const cls = screen.getByLabelText("s").className;
+  expect(cls).toContain("after:-inset-x-3");
+  // 14 px (sm) + 2 × 13 px = 40 px
+  expect(cls).toContain("after:-inset-y-[13px]");
+});

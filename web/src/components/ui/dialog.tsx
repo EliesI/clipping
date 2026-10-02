@@ -100,11 +100,12 @@ function DialogFooter({
   closeLabel,
   children,
   ...props
-}: React.ComponentProps<"div"> & {
-  showCloseButton?: boolean
-  /** Texte du bouton de fermeture (à traduire par l'appelant). */
-  closeLabel?: string
-}) {
+}: React.ComponentProps<"div"> &
+  (
+    | { showCloseButton?: false; closeLabel?: string }
+    // Le texte est obligatoire dès que le bouton est affiché (à traduire par l'appelant)
+    | { showCloseButton: true; closeLabel: string }
+  )) {
   return (
     <div
       data-slot="dialog-footer"
