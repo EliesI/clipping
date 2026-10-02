@@ -1,27 +1,37 @@
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { BACKEND } from "@/lib/api";
 import { withLocale } from "@/lib/nav";
+import { cleanUsernameInput, usernameSchema } from "@/lib/username";
+import Logo from "./Logo";
+import UsernameField from "./UsernameField";
 
-const STATUS_KEY = { 409: "emailTaken", 401: "badCredentials", 429: "tooManyAttempts" } as const;
-type ErrorKey = "emailInvalid" | "emailTooLong" | "passwordTooShort" | "passwordTooLong";
+const STATUS_KEY = { 401: "badCredentials", 429: "tooManyAttempts" } as const;
+type ErrorKey = "emailInvalid" | "emailTooLong" | "passwordTooShort" | "passwordTooLong" | "usernameInvalid"
+  | "usernameTaken" | "usernameRejected";
 
-const schema = z.object({
+const base = {
   email: z.string().trim().toLowerCase().pipe(z.email("emailInvalid").max(254, "emailTooLong")),
   password: z.string().min(8, "passwordTooShort").max(128, "passwordTooLong"),
-});
+};
+// la connexion se fait par e-mail : le pseudo n'est demandé (et validé) qu'à l'inscription
+const loginSchema = z.object({ ...base, username: z.string() });
+const signupSchema = z.object({ ...base, username: usernameSchema });
 
 const hasLocaleCookie = () => /(?:^|;\s*)NEXT_LOCALE=/.test(document.cookie);
+const noop = () => () => {};
+/** false au rendu serveur et avant l'hydratation, true ensuite. */
+const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
 
 /** Langue enregistrée sur le compte (null si inconnue). */
 async function accountLocale(): Promise<Locale | null> {
@@ -34,17 +44,31 @@ async function accountLocale(): Promise<Locale | null> {
   }
 }
 
-/** `suite` : chemin de retour déjà filtré par safeNext. */
+/** Code d'erreur de l'API (`{"detail": {"code": …}}`), null sinon. */
+async function errorCode(r: Response): Promise<string | null> {
+  try {
+    const code = (await r.json())?.detail?.code;
+    return typeof code === "string" ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Formulaire du bloc shadcn login-04 / signup-04. `suite` : chemin de retour déjà filtré par safeNext.
+ *  Sécurité : `method="post"` (sans `action` : la page elle-même) et bouton désactivé tant que la page n'est pas
+ *  hydratée. Un envoi natif avant hydratation ne met donc jamais l'e-mail ni le mot de passe dans l'adresse. */
 export default function AuthForm({ mode, suite, onDone = (url) => location.assign(url) }: {
   mode: "signup" | "login"; suite: string; onDone?: (url: string) => void;
 }) {
   const t = useTranslations("auth");
   const te = useTranslations("errors");
+  const tc = useTranslations("common");
   const locale = useLocale();
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const signup = mode === "signup";
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
-    resolver: zodResolver(schema), defaultValues: { email: "", password: "" },
+  const { register, handleSubmit, watch, setError: setFieldError, formState: { errors, isSubmitting } } = useForm({
+    resolver: zodResolver(signup ? signupSchema : loginSchema), defaultValues: { email: "", password: "", username: "" },
   });
 
   function fail(message: string) {
@@ -52,17 +76,32 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
     toast.error(message);
   }
 
-  async function submit({ email, password }: z.output<typeof schema>) {
+  async function submit({ email, password, username }: z.output<typeof signupSchema>) {
     setError(null);
     let r: Response;
     try {
       r = await fetch(`${BACKEND}/auth/${mode}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(signup ? { email, password, username } : { email, password }),
       });
     } catch {
       return fail(te("unreachable"));
     }
-    if (!r.ok) return fail(te(STATUS_KEY[r.status as keyof typeof STATUS_KEY] ?? "generic"));
+    if (!r.ok) {
+      if (signup && r.status === 409) {
+        if ((await errorCode(r)) === "username_taken") {
+          setFieldError("username", { message: "usernameTaken" });
+          return fail(te("usernameTaken"));
+        }
+        return fail(te("emailTaken"));
+      }
+      if (signup && r.status === 422) {
+        // format déjà vérifié ici : l'API refuse surtout un pseudo réservé
+        setFieldError("username", { message: "usernameRejected" });
+        return fail(te("usernameRejected"));
+      }
+      return fail(te(STATUS_KEY[r.status as keyof typeof STATUS_KEY] ?? "generic"));
+    }
     let target = suite;
     if (signup) {
       // le compte prend la langue dans laquelle il a été créé (e-mails à venir)
@@ -83,37 +122,57 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
   const fieldError = (key: string | undefined) => (key ? te(key as ErrorKey) : null);
   const emailError = fieldError(errors.email?.message);
   const passwordError = fieldError(errors.password?.message);
+  const usernameError = fieldError(errors.username?.message);
+  const username = register("username");
 
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className="flex flex-col gap-5">
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="auth-email">{t("email")}</Label>
-        <Input id="auth-email" type="email" autoComplete="email" inputMode="email" maxLength={254}
-          aria-invalid={emailError ? true : undefined} aria-describedby={emailError ? "auth-email-error" : undefined}
-          {...register("email")} />
-        {emailError && <p id="auth-email-error" className="text-sm text-danger-ink">{emailError}</p>}
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="auth-password">{t("password")}</Label>
-        <Input id="auth-password" type="password" autoComplete={signup ? "new-password" : "current-password"}
-          aria-invalid={passwordError ? true : undefined}
-          aria-describedby={passwordError ? "auth-password-error" : signup ? "auth-password-hint" : undefined}
-          {...register("password")} />
-        {passwordError
-          ? <p id="auth-password-error" className="text-sm text-danger-ink">{passwordError}</p>
-          : signup && <p id="auth-password-hint" className="text-sm text-ink-muted">{t("passwordHint")}</p>}
-      </div>
-      <Button type="submit" size="lg" disabled={isSubmitting} className="w-full">
-        {signup ? t("submitSignup") : t("submitLogin")}
-      </Button>
-      {error && <p role="alert" className="rounded-md bg-danger px-3 py-2 text-sm text-danger-ink">{error}</p>}
-      <p className="text-center text-sm text-ink-muted">
-        {signup ? t("hasAccount") : t("noAccount")}{" "}
-        <Link href={{ pathname: signup ? "/connexion" : "/inscription", query: { suite } }}
-          className="rounded-sm font-medium text-accent-ink underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-focus outline-none">
-          {signup ? t("toLogin") : t("toSignup")}
-        </Link>
-      </p>
+    <form method="post" onSubmit={handleSubmit(submit)} noValidate className="flex flex-col justify-center p-6 md:p-8">
+      <FieldGroup className="gap-6">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <Link href="/" aria-label={tc("home")}
+            className="mb-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus md:hidden">
+            <Logo className="text-2xl" />
+          </Link>
+          <h1 className="font-heading text-2xl font-bold text-ink">{signup ? t("signupTitle") : t("loginHeading")}</h1>
+          <p className="text-sm text-balance text-ink-muted">{signup ? t("signupSubtitle") : t("loginSubtitle")}</p>
+        </div>
+        <Field data-invalid={emailError ? true : undefined}>
+          <FieldLabel htmlFor="auth-email">{t("email")}</FieldLabel>
+          <Input id="auth-email" type="email" autoComplete="email" inputMode="email" maxLength={254}
+            placeholder={t("emailPlaceholder")}
+            aria-invalid={emailError ? true : undefined} aria-describedby={emailError ? "auth-email-error" : undefined}
+            {...register("email")} />
+          {emailError && <FieldError id="auth-email-error" role={undefined}>{emailError}</FieldError>}
+        </Field>
+        {signup && (
+          <UsernameField id="auth-username" label={t("username")} hint={t("usernameHint")} value={watch("username")}
+            error={usernameError} name={username.name} ref={username.ref} onBlur={username.onBlur}
+            onChange={(e) => { e.target.value = cleanUsernameInput(e.target.value); return username.onChange(e); }} />
+        )}
+        <Field data-invalid={passwordError ? true : undefined}>
+          <FieldLabel htmlFor="auth-password">{t("password")}</FieldLabel>
+          <Input id="auth-password" type="password" autoComplete={signup ? "new-password" : "current-password"}
+            aria-invalid={passwordError ? true : undefined}
+            aria-describedby={passwordError ? "auth-password-error" : signup ? "auth-password-hint" : undefined}
+            {...register("password")} />
+          {passwordError
+            ? <FieldError id="auth-password-error" role={undefined}>{passwordError}</FieldError>
+            : signup && <FieldDescription id="auth-password-hint">{t("passwordHint")}</FieldDescription>}
+        </Field>
+        <Field>
+          <Button type="submit" size="lg" disabled={!hydrated || isSubmitting} className="w-full">
+            {signup ? t("submitSignup") : t("submitLogin")}
+          </Button>
+        </Field>
+        {error && <p role="alert" className="rounded-md bg-danger px-3 py-2 text-sm text-danger-ink">{error}</p>}
+        <FieldDescription className="text-center">
+          {signup ? t("hasAccount") : t("noAccount")}{" "}
+          <Link href={{ pathname: signup ? "/connexion" : "/inscription", query: { suite } }}
+            className="rounded-sm font-medium text-accent-ink underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-focus">
+            {signup ? t("toLogin") : t("toSignup")}
+          </Link>
+        </FieldDescription>
+      </FieldGroup>
     </form>
   );
 }

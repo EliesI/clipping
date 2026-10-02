@@ -31,8 +31,7 @@
     "clipCrumb": "Clip n° {id}",
     "logout": "Se déconnecter",
     "editorCrumb": "Éditeur",
-    "toggleSidebar": "Afficher ou masquer la barre latérale",
-    "plan": "Bêta · crédits illimités"
+    "toggleSidebar": "Afficher ou masquer la barre latérale"
   },
   "landing": {
     "description": "Tes vidéos longues en clips verticaux prêts à poster",
@@ -178,7 +177,7 @@
   },
   "auth": {
     "loginTitle": "Connexion",
-    "loginSubtitle": "Content de te revoir. Connecte-toi pour retrouver tes clips.",
+    "loginSubtitle": "Connecte-toi pour retrouver tes clips.",
     "signupTitle": "Créer un compte",
     "signupSubtitle": "Tes vidéos longues en clips verticaux prêts à poster.",
     "email": "E-mail",
@@ -189,7 +188,21 @@
     "noAccount": "Pas encore de compte ?",
     "toSignup": "Créer un compte",
     "hasAccount": "Déjà un compte ?",
-    "toLogin": "Se connecter"
+    "toLogin": "Se connecter",
+    "emailPlaceholder": "toi@exemple.fr",
+    "username": "Pseudo",
+    "usernameHint": "3 à 24 caractères : lettres minuscules, chiffres et _",
+    "usernameStatus": {
+      "checking": "Vérification…",
+      "available": "@{username} est disponible",
+      "taken": "Ce pseudo est déjà pris",
+      "invalid": "3 à 24 caractères : lettres minuscules, chiffres et _ (pas au début, à la fin, ni deux de suite)",
+      "reserved": "Ce pseudo est réservé"
+    },
+    "visualTagline": "Tes vidéos longues deviennent des clips prêts pour TikTok, Shorts et Reels.",
+    "visualCaption": "Le moment fort",
+    "legal": "En continuant, tu acceptes les conditions d'utilisation et la politique de confidentialité de {product}.",
+    "loginHeading": "Content de te revoir"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -217,7 +230,8 @@
     "no": "Non",
     "open": "Ouvrir",
     "openClip": "Ouvrir le clip « {title} »",
-    "noThumb": "Pas encore d'aperçu"
+    "noThumb": "Pas encore d'aperçu",
+    "greeting": "Bonjour {name}"
   },
   "clips": {
     "title": "Mes clips",
@@ -492,7 +506,13 @@
       "locale": "Langue préférée",
       "localeHint": "Utilisée pour le site et, bientôt, pour nos e-mails.",
       "fr": "Français",
-      "en": "English"
+      "en": "English",
+      "username": "Pseudo",
+      "usernameHint": "Ton identifiant public : 3 à 24 caractères, lettres minuscules, chiffres et _",
+      "displayName": "Nom affiché",
+      "displayNameHint": "Facultatif, 50 caractères maximum. Laisse vide pour afficher ton pseudo.",
+      "save": "Enregistrer",
+      "saved": "Profil enregistré"
     },
     "security": {
       "title": "Mot de passe",
@@ -566,7 +586,12 @@
     "passwordMismatch": "Les deux mots de passe ne correspondent pas",
     "messageTooShort": "Message trop court (10 caractères minimum)",
     "messageTooLong": "Message trop long (2000 caractères maximum)",
-    "currentRequired": "Saisis ton mot de passe actuel"
+    "currentRequired": "Saisis ton mot de passe actuel",
+    "usernameInvalid": "3 à 24 caractères : lettres minuscules, chiffres et _ (pas au début, à la fin, ni deux de suite)",
+    "usernameTaken": "Ce pseudo est déjà pris",
+    "usernameRejected": "Ce pseudo est invalide ou réservé",
+    "displayNameTooLong": "Nom affiché trop long (50 caractères maximum)",
+    "displayNameInvalid": "Le nom affiché contient des caractères non autorisés"
   },
   "status": {
     "to_review": "À revoir",

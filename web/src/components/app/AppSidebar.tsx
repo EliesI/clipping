@@ -9,32 +9,30 @@ import {
 } from "@/components/ui/sidebar";
 import { Link, usePathname } from "@/i18n/navigation";
 import { activeItem, NAV_GROUPS, NAV_ITEMS, type NavItem } from "@/lib/navigation";
+import type { Identity } from "@/lib/username";
 import Logo from "./Logo";
 import NavUser from "./NavUser";
 
-/** Entrée pas encore disponible : pas un lien (aria-disabled), badge « Bientôt », info-bulle « Arrive bientôt » au
- *  survol, au focus et au toucher, que la barre soit dépliée ou repliée. */
+/** Entrée pas encore disponible : pas un lien (aria-disabled), badge « Bientôt », info-bulle « Libellé · Arrive bientôt »
+ *  au survol, au focus et au toucher, que la barre soit dépliée ou repliée. */
 function SoonItem({ item, label }: { item: NavItem; label: string }) {
   const t = useTranslations("nav");
   const [open, setOpen] = useState(false);
-  const { state, isMobile } = useSidebar();
   const Icon = item.icon;
   return (
     <SidebarMenuItem>
       <Tooltip open={open} onOpenChange={setOpen}>
         <TooltipTrigger asChild>
           <SidebarMenuButton aria-disabled="true" onClick={() => setOpen(true)}
-            className="cursor-not-allowed pr-16 text-ink-faint hover:bg-transparent hover:text-ink-faint aria-disabled:pointer-events-auto aria-disabled:opacity-100">
+            className="cursor-not-allowed pr-14 text-ink-faint hover:bg-transparent hover:text-ink-faint aria-disabled:pointer-events-auto aria-disabled:opacity-100">
             <Icon aria-hidden="true" />
             <span>{label}</span>
           </SidebarMenuButton>
         </TooltipTrigger>
-        <TooltipContent side="right">
-          {/* repliée, le libellé n'est plus visible : on le rappelle */}
-          {state === "collapsed" && !isMobile ? `${label} · ${t("soonHint")}` : t("soonHint")}
-        </TooltipContent>
+        {/* libellé toujours rappelé : replié il n'est plus visible, déplié il peut être tronqué */}
+        <TooltipContent side="right">{`${label} · ${t("soonHint")}`}</TooltipContent>
       </Tooltip>
-      <SidebarMenuBadge className="rounded-full bg-surface-raised px-2 font-medium text-ink-muted">{t("soon")}</SidebarMenuBadge>
+      <SidebarMenuBadge className="rounded-full bg-surface-raised px-1.5 text-[11px] font-medium text-ink-muted">{t("soon")}</SidebarMenuBadge>
     </SidebarMenuItem>
   );
 }
@@ -59,7 +57,7 @@ function LinkItem({ item, href, label, active }: {
 
 /** Barre latérale du backoffice (bloc shadcn sidebar-07) : marque, groupes générés depuis NAV_ITEMS, compte en pied.
  *  Repliable en icônes (≥ 768 px), tiroir en dessous. */
-export default function AppSidebar({ email }: { email: string }) {
+export default function AppSidebar({ user }: { user: Identity }) {
   const t = useTranslations("nav");
   const { setOpenMobile } = useSidebar();
   const active = activeItem(usePathname());
@@ -99,7 +97,7 @@ export default function AppSidebar({ email }: { email: string }) {
         </nav>
       </SidebarContent>
       <SidebarFooter>
-        <NavUser email={email} />
+        <NavUser user={user} />
       </SidebarFooter>
       <SidebarRail label={t("toggleSidebar")} />
     </Sidebar>

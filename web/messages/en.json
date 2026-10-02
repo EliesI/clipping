@@ -31,8 +31,7 @@
     "clipCrumb": "Clip #{id}",
     "logout": "Sign out",
     "editorCrumb": "Editor",
-    "toggleSidebar": "Show or hide the sidebar",
-    "plan": "Beta · unlimited credits"
+    "toggleSidebar": "Show or hide the sidebar"
   },
   "landing": {
     "description": "Turn long videos into ready-to-post vertical clips",
@@ -178,7 +177,7 @@
   },
   "auth": {
     "loginTitle": "Sign in",
-    "loginSubtitle": "Good to see you again. Sign in to get back to your clips.",
+    "loginSubtitle": "Sign in to get back to your clips.",
     "signupTitle": "Create an account",
     "signupSubtitle": "Turn your long videos into vertical clips ready to post.",
     "email": "Email",
@@ -189,7 +188,21 @@
     "noAccount": "No account yet?",
     "toSignup": "Create an account",
     "hasAccount": "Already have an account?",
-    "toLogin": "Sign in"
+    "toLogin": "Sign in",
+    "emailPlaceholder": "you@example.com",
+    "username": "Username",
+    "usernameHint": "3 to 24 characters: lowercase letters, digits and _",
+    "usernameStatus": {
+      "checking": "Checking…",
+      "available": "@{username} is available",
+      "taken": "This username is already taken",
+      "invalid": "3 to 24 characters: lowercase letters, digits and _ (not first, last or twice in a row)",
+      "reserved": "This username is reserved"
+    },
+    "visualTagline": "Your long videos become clips ready for TikTok, Shorts and Reels.",
+    "visualCaption": "The best moment",
+    "legal": "By continuing, you agree to the {product} terms of service and privacy policy.",
+    "loginHeading": "Welcome back"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -217,7 +230,8 @@
     "no": "No",
     "open": "Open",
     "openClip": "Open clip “{title}”",
-    "noThumb": "No preview yet"
+    "noThumb": "No preview yet",
+    "greeting": "Hello {name}"
   },
   "clips": {
     "title": "My clips",
@@ -492,7 +506,13 @@
       "locale": "Preferred language",
       "localeHint": "Used for the site and, soon, for our emails.",
       "fr": "Français",
-      "en": "English"
+      "en": "English",
+      "username": "Username",
+      "usernameHint": "Your public handle: 3 to 24 characters, lowercase letters, digits and _",
+      "displayName": "Display name",
+      "displayNameHint": "Optional, 50 characters max. Leave empty to show your username.",
+      "save": "Save",
+      "saved": "Profile saved"
     },
     "security": {
       "title": "Password",
@@ -566,7 +586,12 @@
     "passwordMismatch": "The two passwords don't match",
     "messageTooShort": "Message too short (10 characters minimum)",
     "messageTooLong": "Message too long (2000 characters maximum)",
-    "currentRequired": "Enter your current password"
+    "currentRequired": "Enter your current password",
+    "usernameInvalid": "3 to 24 characters: lowercase letters, digits and _ (not first, last or twice in a row)",
+    "usernameTaken": "This username is already taken",
+    "usernameRejected": "This username is invalid or reserved",
+    "displayNameTooLong": "Display name too long (50 characters max)",
+    "displayNameInvalid": "The display name contains characters that are not allowed"
   },
   "status": {
     "to_review": "To review",

@@ -10,7 +10,8 @@ import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import type { MeVideo } from "@/lib/backoffice";
 import { recentClips, summary } from "@/lib/clips";
-import { apiGet } from "@/lib/session";
+import { apiGet, getUser } from "@/lib/session";
+import { shownName } from "@/lib/username";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -22,15 +23,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // accès garanti par app/layout.tsx (requireUser)
 export default async function Dashboard({ params }: Props) {
   setRequestLocale((await params).locale as Locale);
-  const [{ data }, t, ts] = await Promise.all([
-    apiGet<MeVideo[]>("/me/videos"), getTranslations("dashboard"), getTranslations("status"),
+  const [{ data }, user, t, ts] = await Promise.all([
+    apiGet<MeVideo[]>("/me/videos"), getUser(), getTranslations("dashboard"), getTranslations("status"),
   ]);
   const videos = data ?? [];
   const { total, ready } = summary(videos);
   const recent = recentClips(videos, 8);
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
-      <PageHeader title={t("title")} description={t("subtitle")} />
+      {/* « Bonjour {nom affiché} », sinon « Bonjour @pseudo » */}
+      <PageHeader title={user ? t("greeting", { name: shownName(user) }) : t("title")} description={t("subtitle")} />
       {/* dashboard-01 « section-cards » : 3 colonnes dès que la zone de contenu fait 42 rem */}
       <section className="grid grid-cols-1 gap-4 @2xl/main:grid-cols-3" aria-label={t("title")}>
         <StatCard label={t("statClips")} value={String(total)} icon={Film}

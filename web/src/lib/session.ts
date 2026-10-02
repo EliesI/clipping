@@ -7,7 +7,8 @@ import { loginUrl } from "./nav";
 
 const API = process.env.API_URL ?? "http://localhost:8000";
 
-export interface User { id: number; email: string; locale: Locale; }
+/** GET /me. `username` : pseudo (@), `display_name` : nom affiché facultatif. */
+export interface User { id: number; email: string; locale: Locale; username: string; display_name: string | null; }
 /** Le nom du produit ne vient plus de l'API (`product_name` est ignoré) : voir config/brand.ts. */
 export interface Landing {
   plans: { name: string; price_eur: number; credits: number }[];

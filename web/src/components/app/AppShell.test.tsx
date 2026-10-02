@@ -21,7 +21,7 @@ afterEach(() => {
 
 const shell = (defaultOpen = true) => render(
   <NextIntlClientProvider locale="fr" messages={fr}>
-    <AppShell email="moi@ex.fr" theme="system" defaultOpen={defaultOpen}><p>contenu</p></AppShell>
+    <AppShell user={{ email: "moi@ex.fr", username: "moi", display_name: null }} theme="system" defaultOpen={defaultOpen}><p>contenu</p></AppShell>
   </NextIntlClientProvider>);
 const sidebar = () => document.querySelector('[data-slot="sidebar"]') as HTMLElement;
 const TOGGLE = "Afficher ou masquer la barre latérale";

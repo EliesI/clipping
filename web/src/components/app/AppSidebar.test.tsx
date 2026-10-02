@@ -15,14 +15,16 @@ const go = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ BACKEND: "/backend", navigation: { go } }));
 
 import AppSidebar from "./AppSidebar";
-import { initials } from "./NavUser";
+import type { Identity } from "@/lib/username";
 
 afterEach(() => { cleanup(); nav.pathname = "/app/clips/[id]"; vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
-function renderSidebar({ open = true, messages = fr, locale = "fr" as "fr" | "en", email = "moi@ex.fr" } = {}) {
+const ME: Identity = { email: "moi@ex.fr", username: "moi", display_name: null };
+
+function renderSidebar({ open = true, messages = fr, locale = "fr" as "fr" | "en", user = ME } = {}) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <SidebarProvider defaultOpen={open}><AppSidebar email={email} /></SidebarProvider>
+      <SidebarProvider defaultOpen={open}><AppSidebar user={user} /></SidebarProvider>
     </NextIntlClientProvider>);
 }
 
@@ -33,7 +35,8 @@ it("une entrée « bientôt » n'est pas un lien : aria-disabled, badge « Bient
   expect(soon.getAttribute("aria-disabled")).toBe("true");
   expect(soon.closest("li")?.textContent).toContain("Bientôt");
   fireEvent.click(soon);
-  expect((await screen.findAllByText("Arrive bientôt")).length).toBeGreaterThan(0);
+  // barre dépliée aussi : le libellé (parfois tronqué) est rappelé dans l'info-bulle
+  expect((await screen.findAllByText("Campagnes · Arrive bientôt")).length).toBeGreaterThan(0);
 });
 
 it("l'entrée active porte aria-current=page et data-active, les autres non", () => {
@@ -70,23 +73,29 @@ it("repliée : libellés gardés pour les lecteurs d'écran (liens toujours nomm
   expect(screen.getByRole("link", { name: /Mes clips/ })).toBeTruthy();
 });
 
-it("initiales tirées de l'e-mail", () => {
-  expect(initials("jean.dupont@ex.fr")).toBe("JD");
-  expect(initials("elies@ex.fr")).toBe("EL");
-  expect(initials("x@ex.fr")).toBe("X");
+it("compte sans nom affiché : @pseudo, initiales du pseudo et e-mail sous le nom", () => {
+  renderSidebar({ user: { email: "jean@ex.fr", username: "jean_dupont", display_name: null } });
+  const trigger = screen.getByRole("button", { name: /@jean_dupont/ });
+  expect(trigger.textContent).toContain("JD");
+  expect(trigger.textContent).toContain("jean@ex.fr");
 });
 
-it("menu du compte : e-mail tronqué, Paramètres, Aide ; se déconnecter → POST /backend/auth/logout puis accueil", async () => {
+it("menu du compte : nom affiché + @pseudo, e-mail tronqué, Paramètres, Aide ; se déconnecter → POST /backend/auth/logout puis accueil", async () => {
   const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", fetchMock);
-  renderSidebar({ email: "un.e-mail.tres.long@exemple.fr" });
-  const trigger = screen.getByRole("button", { name: /un\.e-mail\.tres\.long@exemple\.fr/ });
-  expect(trigger.textContent).toContain("UE");
+  renderSidebar({ user: { email: "un.e-mail.tres.long@exemple.fr", username: "elies_h", display_name: "Elies Hariate" } });
+  const trigger = screen.getByRole("button", { name: /Elies Hariate/ });
+  expect(trigger.textContent).toContain("EH");
+  expect(trigger.textContent).toContain("@elies_h");
+  expect(trigger.textContent).not.toContain("exemple.fr"); // l'e-mail est dans le menu, pas dans le pied
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
   expect((await screen.findByRole("menuitem", { name: "Paramètres" })).getAttribute("href")).toBe("/app/settings");
   expect(screen.getByRole("menuitem", { name: "Aide" }).getAttribute("href")).toBe("/app/help");
-  const emails = screen.getAllByText("un.e-mail.tres.long@exemple.fr");
-  for (const e of emails) { expect(e.className).toContain("truncate"); expect(e.getAttribute("title")).toBe("un.e-mail.tres.long@exemple.fr"); }
+  const email = screen.getByText("un.e-mail.tres.long@exemple.fr");
+  expect(email.className).toContain("truncate");
+  expect(email.className).toContain("text-xs");
+  expect(email.getAttribute("title")).toBe("un.e-mail.tres.long@exemple.fr");
+  expect(screen.getAllByText("@elies_h")).toHaveLength(2);
   fireEvent.click(screen.getByRole("menuitem", { name: "Se déconnecter" }));
   await waitFor(() => expect(go).toHaveBeenCalledWith("/fr"));
   expect(fetchMock).toHaveBeenCalledWith("/backend/auth/logout", expect.objectContaining({ method: "POST" }));

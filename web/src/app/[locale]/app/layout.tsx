@@ -21,7 +21,7 @@ export default async function AppLayout({ children, params }: {
   const theme = THEMES.find((x) => x === jar.get(THEME_COOKIE)?.value) ?? "system";
   return (
     // barre dépliée par défaut ; repliée seulement si le cookie de shadcn vaut « false »
-    <AppShell email={user.email} theme={theme} defaultOpen={jar.get(SIDEBAR_COOKIE)?.value !== "false"}>
+    <AppShell user={user} theme={theme} defaultOpen={jar.get(SIDEBAR_COOKIE)?.value !== "false"}>
       {children}
     </AppShell>
   );

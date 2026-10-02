@@ -28,7 +28,7 @@ export default async function Settings({ params, searchParams }: Props) {
     <div className="flex flex-col gap-6">
       <PageHeader title={t("title")} description={t("subtitle")} />
       <SettingsTabs tab={parseTab(onglet)} panels={{
-        profile: <ProfileForm email={user?.email ?? ""} />,
+        profile: <ProfileForm email={user?.email ?? ""} username={user?.username ?? ""} displayName={user?.display_name ?? null} />,
         security: <PasswordForm />,
         appearance: <AppearanceForm initial={theme} />,
       }} />

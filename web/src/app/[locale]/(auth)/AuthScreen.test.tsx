@@ -15,6 +15,7 @@ vi.mock("@/components/app/AuthForm", () => ({ default: () => null }));
 vi.mock("@/components/app/LocaleSwitcher", () => ({ default: () => null }));
 
 import AuthForm from "@/components/app/AuthForm";
+import LocaleSwitcher from "@/components/app/LocaleSwitcher";
 import AuthScreen from "./AuthScreen";
 
 afterEach(() => vi.clearAllMocks());
@@ -48,4 +49,16 @@ it.each([
 it("déjà connecté : redirection vers la suite dans la langue de la page", async () => {
   session.getUser.mockResolvedValueOnce({ id: 1 });
   await expect(render("en", "/fr/app/clips/3")).rejects.toThrow("redirect /en/app/clips/3");
+});
+
+/** Types des éléments de l'arbre rendu. */
+function types(node: unknown): unknown[] {
+  if (!node || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap(types);
+  const el = node as { type?: unknown; props?: { children?: unknown } };
+  return [el.type, ...types(el.props?.children)];
+}
+
+it("pas de sélecteur de langue sur les pages d'auth (détection automatique)", async () => {
+  for (const mode of ["login", "signup"] as const) expect(types(await render("fr", undefined, mode))).not.toContain(LocaleSwitcher);
 });

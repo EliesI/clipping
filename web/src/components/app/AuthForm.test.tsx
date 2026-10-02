@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import fr from "../../../messages/fr.json";
 import en from "../../../messages/en.json";
@@ -55,7 +56,7 @@ describe("AuthForm", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([[409, "Cet e-mail est déjà utilisé"], [401, "E-mail ou mot de passe incorrect"],
+  it.each([[401, "E-mail ou mot de passe incorrect"],
            [429, "Trop de tentatives, réessaie dans quelques minutes"], [500, "Erreur, réessaie dans un instant"]])(
     "erreur %i : message sous le formulaire et notification", async (status, message) => {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({}, status)));
@@ -80,15 +81,17 @@ describe("AuthForm", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Incorrect email or password"));
   });
 
-  it("inscription : appelle l'API, enregistre la langue du compte puis navigue vers la suite", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(json({}, 201));
+  it("inscription : appelle l'API avec le pseudo, enregistre la langue du compte puis navigue vers la suite", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.includes("username-available") ? json({ available: true, reason: null }) : json({}, 201));
     vi.stubGlobal("fetch", fetchMock);
     const onDone = vi.fn();
     renderForm({ mode: "signup", suite: "/en/app/clips/2", onDone }, "en");
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "@Moi_42" } });
     fill(" Moi@Ex.fr ", "motdepasse", ["Email", "Password"]);
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("/en/app/clips/2"));
     expect(fetchMock).toHaveBeenCalledWith("/backend/auth/signup", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ email: "moi@ex.fr", password: "motdepasse" }) }));
+      method: "POST", body: JSON.stringify({ email: "moi@ex.fr", password: "motdepasse", username: "moi_42" }) }));
     expect(fetchMock).toHaveBeenCalledWith("/backend/me", expect.objectContaining({
       method: "PATCH", body: JSON.stringify({ locale: "en" }) }));
   });
@@ -121,5 +124,95 @@ describe("AuthForm", () => {
     renderForm({ suite: "/fr/app/clips/3" });
     expect(screen.getByRole("link", { name: "Créer un compte" }).getAttribute("href"))
       .toBe("/inscription?suite=%2Ffr%2Fapp%2Fclips%2F3");
+  });
+
+  it("sécurité : formulaire en POST, bouton désactivé avant l'hydratation (jamais d'identifiants dans l'URL)", () => {
+    for (const mode of ["login", "signup"] as const) {
+      const html = renderToString(
+        <NextIntlClientProvider locale="fr" messages={fr}>
+          <AuthForm mode={mode} suite="/fr/app" onDone={vi.fn()} />
+        </NextIntlClientProvider>);
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const form = doc.querySelector("form")!;
+      expect(form.getAttribute("method")).toBe("post");
+      expect(form.hasAttribute("action")).toBe(false); // envoi natif : vers la page elle-même, corps de requête
+      expect(doc.querySelector('button[type="submit"]')!.hasAttribute("disabled")).toBe(true);
+      expect(doc.querySelector('input[name="password"]')).toBeTruthy();
+    }
+    // une fois hydraté, le bouton est actif et l'envoi passe par fetch
+    renderForm();
+    expect(screen.getByRole("button", { name: "Se connecter" }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button").closest("form")!.getAttribute("method")).toBe("post");
+  });
+
+  it("connexion : pas de champ pseudo", () => {
+    renderForm();
+    expect(screen.queryByLabelText("Pseudo")).toBeNull();
+  });
+
+  it("inscription : pseudo obligatoire et au bon format, sans appeler l'API d'inscription", async () => {
+    const fetchMock = vi.fn(async () => json({ available: false, reason: "invalid" }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderForm({ mode: "signup" });
+    fill("a@b.fr", "motdepasse");
+    await waitFor(() => expect(screen.getByLabelText("Pseudo").getAttribute("aria-invalid")).toBe("true"));
+    expect(screen.getByText(/3 à 24 caractères : lettres minuscules/).textContent).toContain("pas au début");
+    fireEvent.change(screen.getByLabelText("Pseudo"), { target: { value: "a__b" } });
+    fireEvent.click(screen.getByRole("button"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchMock).not.toHaveBeenCalledWith("/backend/auth/signup", expect.anything());
+  });
+
+  it("inscription : saisie du pseudo en minuscules, sans @", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ available: true, reason: null })));
+    renderForm({ mode: "signup" });
+    const input = screen.getByLabelText("Pseudo") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "@Elies H" } });
+    expect(input.value).toBe("eliesh");
+    expect(input.closest("[data-slot=field]")!.textContent).toContain("@");
+  });
+
+  it.each([
+    [{ available: true, reason: null }, "@moi est disponible"],
+    [{ available: false, reason: "taken" }, "Ce pseudo est déjà pris"],
+    [{ available: false, reason: "reserved" }, "Ce pseudo est réservé"],
+  ])("inscription : disponibilité vérifiée ~400 ms après la frappe (%j)", async (body, message) => {
+    const fetchMock = vi.fn(async () => json(body));
+    vi.stubGlobal("fetch", fetchMock);
+    renderForm({ mode: "signup" });
+    const input = screen.getByLabelText("Pseudo");
+    fireEvent.change(input, { target: { value: "mo" } });
+    fireEvent.change(input, { target: { value: "moi" } });
+    expect(screen.getByText("Vérification…")).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 250));
+    expect(fetchMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText(message)).toBeTruthy());
+    // une seule vérification, pour la dernière saisie
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/backend/auth/username-available?username=moi", expect.anything());
+  });
+
+  it("inscription : format invalide signalé sans appeler l'API", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderForm({ mode: "signup" });
+    fireEvent.change(screen.getByLabelText("Pseudo"), { target: { value: "ab_" } });
+    await waitFor(() => expect(screen.getByText(/pas au début, à la fin/)).toBeTruthy(), { timeout: 1500 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [409, { detail: { code: "username_taken" } }, "Ce pseudo est déjà pris", true],
+    [409, { detail: { code: "email_taken" } }, "Cet e-mail est déjà utilisé", false],
+    [422, { detail: [{ msg: "pseudo invalide ou réservé" }] }, "Ce pseudo est invalide ou réservé", true],
+  ])("inscription : erreur %i %j → message traduit", async (status, body, message, onUsername) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url.includes("username-available") ? json({ available: true, reason: null }) : json(body, status)));
+    renderForm({ mode: "signup" });
+    fireEvent.change(screen.getByLabelText("Pseudo"), { target: { value: "moi" } });
+    fill("a@b.fr", "motdepasse");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(message));
+    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(screen.getByLabelText("Pseudo").getAttribute("aria-invalid") === "true").toBe(onUsername);
   });
 });

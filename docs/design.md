@@ -59,6 +59,15 @@ Le test fait foi : si une paire échoue, on corrige le token (tokens.ts, globals
   (`font-brand`) ; taille réglable par `className` ; `compact` : l'initiale « C » (`role="img"`, `aria-label` = nom).
 - Icône d'onglet : `web/src/app/icon.svg`, « C » Unbounded blanc (contour vectorisé) sur fond accent arrondi.
 
+## Connexion et inscription
+
+Blocs officiels shadcn `login-04` / `signup-04` (`AuthScreen` + `AuthForm`, composant `ui/field.tsx` aux tokens) :
+carte en deux colonnes dès 768 px (formulaire ; `AuthVisual`, dégradé accent, mot-logo et vignette 9:16 en CSS,
+décoratif), une seule colonne en dessous (mot-logo en tête du formulaire), mentions en petit sous la carte. Pas de
+sélecteur de langue. Le formulaire est en `method="post"` sans `action` et son bouton reste désactivé jusqu'à
+l'hydratation : jamais d'identifiants dans l'adresse. Pseudo : `UsernameField` (préfixe @, minuscules, disponibilité
+vérifiée 400 ms après la frappe), règles dans `lib/username.ts` (miroir de `clipfactory/usernames.py`).
+
 ## Cadre du backoffice
 
 Composant officiel shadcn/ui `sidebar` (`components/ui/sidebar.tsx`, adapté : tokens, textes traduits fournis par
