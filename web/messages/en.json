@@ -36,7 +36,65 @@
     "account": "Account",
     "logout": "Sign out"
   },
-  "landing": {},
+  "landing": {
+    "login": "Log in",
+    "myClips": "My clips",
+    "navLabel": "Main navigation",
+    "heroTitle": "Turn your long videos into ready-to-post clips, <em>almost unlimited</em>.",
+    "heroText": "TikTok, Shorts, Reels: {name} finds the best moments, frames, subtitles and lets you fine-tune.",
+    "ctaSignup": "Create an account",
+    "ctaOpen": "Open my clips",
+    "ctaDemo": "Watch the demo",
+    "demoLabel": "Example clips",
+    "demo": {
+      "unmute": "Turn sound on",
+      "mute": "Turn sound off",
+      "play": "Play"
+    },
+    "stepsTitle": "How it works",
+    "steps": {
+      "link": {
+        "title": "Paste a link",
+        "text": "YouTube, Twitch replay, or upload your own file."
+      },
+      "cut": {
+        "title": "AI cuts it",
+        "text": "It picks the best moments, frames the speaker and animates the subtitles."
+      },
+      "edit": {
+        "title": "Tweak and post",
+        "text": "Adjust in the editor if you like, download, publish."
+      }
+    },
+    "featuresTitle": "What makes the difference",
+    "features": {
+      "framing": {
+        "title": "Speaker framing",
+        "text": "The face stays centered in the 9:16 frame, B-roll is shown in full."
+      },
+      "subtitles": {
+        "title": "Animated subtitles",
+        "text": "Word by word, cascading hook, ready-made styles."
+      },
+      "editor": {
+        "title": "Editor with timeline",
+        "text": "Bounds, framing, font, music, B-roll: everything can be edited by hand."
+      },
+      "campaign": {
+        "title": "Campaign rules",
+        "text": "Length, format and required mentions are respected automatically."
+      }
+    },
+    "soon": "Soon",
+    "pricingTitle": "Pricing",
+    "beta": "beta",
+    "pricingNote": "1 credit = 1 minute of source video. Edits in the editor are free.",
+    "perMonth": "/month",
+    "credits": "{count} credits",
+    "start": "Get started",
+    "footer": "{name} · {year}",
+    "description": "Turn long videos into ready-to-post vertical clips"
+  },
   "auth": {
     "loginTitle": "Sign in",
     "loginSubtitle": "Good to see you again. Sign in to get back to your clips.",
@@ -114,8 +172,79 @@
     "player": "Clip playback"
   },
   "editor": {},
-  "settings": {},
-  "help": {},
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage your account, security and how the site looks.",
+    "tabsLabel": "Settings sections",
+    "tabs": {
+      "profile": "Profile",
+      "security": "Security",
+      "appearance": "Appearance"
+    },
+    "profile": {
+      "title": "Profile",
+      "text": "Your account details.",
+      "email": "Email",
+      "emailHint": "The email address can't be changed for now.",
+      "locale": "Preferred language",
+      "localeHint": "Used for the site and, soon, for our emails.",
+      "fr": "Français",
+      "en": "English"
+    },
+    "security": {
+      "title": "Password",
+      "text": "Changing your password signs you out of your other sessions.",
+      "current": "Current password",
+      "new": "New password",
+      "newHint": "8 to 128 characters",
+      "confirm": "Confirm new password",
+      "submit": "Change password",
+      "done": "Password changed. Your other sessions were signed out."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "text": "Choose the site theme. Your choice is kept on this device."
+    }
+  },
+  "help": {
+    "title": "Help",
+    "subtitle": "Frequently asked questions, and a way to tell us what's wrong.",
+    "faqTitle": "Frequently asked questions",
+    "faq": {
+      "how": {
+        "q": "How are my clips made?",
+        "a": "The AI spots the best moments in your video, frames the speaker in 9:16 and adds animated subtitles. You'll find the result in My clips."
+      },
+      "edit": {
+        "q": "Can I edit a clip?",
+        "a": "Yes: the editor lets you adjust bounds, framing, font, music and B-roll. Edits are free."
+      },
+      "price": {
+        "q": "How much does it cost?",
+        "a": "Usage is unlimited during the beta. Paid plans will come later, with credits: 1 credit is 1 minute of source video."
+      },
+      "format": {
+        "q": "Which formats can I publish?",
+        "a": "Clips are vertical 9:16 MP4 files, ready for TikTok, YouTube Shorts and Instagram Reels."
+      },
+      "account": {
+        "q": "How do I change my password or language?",
+        "a": "In Settings: the Security tab for the password, the Profile tab for the language and the Appearance tab for the theme."
+      }
+    },
+    "feedback": {
+      "title": "A problem, an idea?",
+      "text": "Tell us what doesn't work or what would save you time.",
+      "kind": "Feedback type",
+      "bug": "Report a bug",
+      "idea": "Suggest an idea",
+      "message": "Your message",
+      "placeholder": "Describe what you saw or what you'd like.",
+      "counter": "{count} / {max}",
+      "submit": "Send",
+      "sent": "Thanks, your feedback was sent."
+    }
+  },
   "errors": {
     "emailInvalid": "Invalid email",
     "emailTooLong": "Email too long (254 characters max)",
@@ -129,7 +258,12 @@
     "unavailableTitle": "Service unavailable",
     "unavailableText": "The service isn't responding right now, try again in a moment.",
     "notFoundTitle": "Page not found",
-    "notFoundText": "This page doesn't exist or is no longer available."
+    "notFoundText": "This page doesn't exist or is no longer available.",
+    "currentPasswordWrong": "Current password is incorrect",
+    "passwordMismatch": "The two passwords don't match",
+    "messageTooShort": "Message too short (10 characters minimum)",
+    "messageTooLong": "Message too long (2000 characters maximum)",
+    "currentRequired": "Enter your current password"
   },
   "status": {
     "to_review": "To review",

@@ -19,11 +19,10 @@ export function legacyRedirect(pathname: string, search: string, locale: Locale)
   return null;
 }
 
-// TRANSITION (tâches 6 et 7) : les pages pas encore migrées sous [locale] restent servies par leur ancienne route
+// TRANSITION (tâche 7) : les pages pas encore migrées sous [locale] restent servies par leur ancienne route
 // (groupe app/(legacy)). Retirer chaque ligne quand la page correspondante existe sous [locale], puis la fonction.
 const TRANSITION: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^\/(?:fr|en)\/app\/clips\/(\d+)\/edit\/?$/, (m) => `/clips/${m[1]}/edit`], // éditeur (tâche 7)
-  [/^\/(?:fr|en)\/?$/, () => "/"], // accueil (tâche 6)
 ];
 
 export function transitionRewrite(pathname: string): string | null {

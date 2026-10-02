@@ -62,14 +62,14 @@ it.each(["/fr/connexion?suite=%2Ffr%2Fapp&x=1", "/en/app/clips/3?etat=ready"])(
     expect(r.headers.get("x-middleware-request-x-pathname")).toBe(url);
   });
 
-// Transition (tâches 5 à 7) : les pages pas encore migrées sous [locale] sont servies par leur ancienne route.
+// Transition (tâche 7) : les pages pas encore migrées sous [locale] sont servies par leur ancienne route.
 it.each([
-  ["/fr", "/"],
-  ["/en/", "/"],
   ["/fr/app/clips/12/edit", "/clips/12/edit"],
 ])("transition : %s → %s", (path, expected) => expect(transitionRewrite(path)).toBe(expected));
 
 it("transition : laisse passer les pages déjà migrées", () => {
+  expect(transitionRewrite("/fr")).toBeNull();
+  expect(transitionRewrite("/en/")).toBeNull();
   expect(transitionRewrite("/fr/connexion")).toBeNull();
   expect(transitionRewrite("/en/login")).toBeNull();
   expect(transitionRewrite("/fr/application")).toBeNull();

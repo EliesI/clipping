@@ -36,7 +36,65 @@
     "account": "Compte",
     "logout": "Se déconnecter"
   },
-  "landing": {},
+  "landing": {
+    "login": "Connexion",
+    "myClips": "Mes clips",
+    "navLabel": "Navigation principale",
+    "heroTitle": "Tes vidéos longues → des clips prêts à poster, <em>en quasi illimité</em>.",
+    "heroText": "TikTok, Shorts, Reels : {name} trouve les meilleurs moments, cadre, sous-titre et te laisse retoucher.",
+    "ctaSignup": "Créer un compte",
+    "ctaOpen": "Ouvrir mes clips",
+    "ctaDemo": "Voir la démo",
+    "demoLabel": "Exemples de clips",
+    "demo": {
+      "unmute": "Activer le son",
+      "mute": "Couper le son",
+      "play": "Lire"
+    },
+    "stepsTitle": "Comment ça marche",
+    "steps": {
+      "link": {
+        "title": "Colle un lien",
+        "text": "YouTube, rediff Twitch, ou importe ton fichier."
+      },
+      "cut": {
+        "title": "L'IA découpe",
+        "text": "Elle choisit les meilleurs moments, cadre l'orateur et anime les sous-titres."
+      },
+      "edit": {
+        "title": "Retouche et poste",
+        "text": "Ajuste dans l'éditeur si tu veux, télécharge, publie."
+      }
+    },
+    "featuresTitle": "Ce qui change tout",
+    "features": {
+      "framing": {
+        "title": "Cadrage sur l'orateur",
+        "text": "Le visage reste au centre du 9:16, le B-roll est montré en entier."
+      },
+      "subtitles": {
+        "title": "Sous-titres animés",
+        "text": "Mot à mot, accroche en cascade, styles prêts à l'emploi."
+      },
+      "editor": {
+        "title": "Éditeur avec timeline",
+        "text": "Bornes, cadrage, police, musique, B-roll : tout se modifie à la main."
+      },
+      "campaign": {
+        "title": "Règles de campagne",
+        "text": "Durée, format, mentions obligatoires respectés automatiquement."
+      }
+    },
+    "soon": "Bientôt",
+    "pricingTitle": "Tarifs",
+    "beta": "bêta",
+    "pricingNote": "1 crédit = 1 minute de vidéo source. Les retouches dans l'éditeur sont gratuites.",
+    "perMonth": "/mois",
+    "credits": "{count} crédits",
+    "start": "Commencer",
+    "footer": "{name} · {year}",
+    "description": "Tes vidéos longues en clips verticaux prêts à poster"
+  },
   "auth": {
     "loginTitle": "Connexion",
     "loginSubtitle": "Content de te revoir. Connecte-toi pour retrouver tes clips.",
@@ -71,7 +129,7 @@
   },
   "clips": {
     "title": "Mes clips",
-    "subtitle": "{count, plural, =0 {Aucun clip} one {# clip} other {# clips}} tirés de tes vidéos.",
+    "subtitle": "{count, plural, =0 {Aucun clip tiré} one {# clip tiré} other {# clips tirés}} de tes vidéos.",
     "filterLabel": "Filtrer par état",
     "filters": {
       "all": "Tous",
@@ -114,8 +172,79 @@
     "player": "Lecture du clip"
   },
   "editor": {},
-  "settings": {},
-  "help": {},
+  "settings": {
+    "title": "Paramètres",
+    "subtitle": "Gère ton compte, ta sécurité et l'apparence du site.",
+    "tabsLabel": "Sections des paramètres",
+    "tabs": {
+      "profile": "Profil",
+      "security": "Sécurité",
+      "appearance": "Apparence"
+    },
+    "profile": {
+      "title": "Profil",
+      "text": "Les informations de ton compte.",
+      "email": "E-mail",
+      "emailHint": "L'e-mail ne peut pas être modifié pour l'instant.",
+      "locale": "Langue préférée",
+      "localeHint": "Utilisée pour le site et, bientôt, pour nos e-mails.",
+      "fr": "Français",
+      "en": "English"
+    },
+    "security": {
+      "title": "Mot de passe",
+      "text": "Changer ton mot de passe ferme tes autres sessions.",
+      "current": "Mot de passe actuel",
+      "new": "Nouveau mot de passe",
+      "newHint": "8 à 128 caractères",
+      "confirm": "Confirmer le nouveau mot de passe",
+      "submit": "Changer le mot de passe",
+      "done": "Mot de passe modifié. Tes autres sessions ont été fermées."
+    },
+    "appearance": {
+      "title": "Apparence",
+      "text": "Choisis le thème du site. Le choix est gardé sur cet appareil."
+    }
+  },
+  "help": {
+    "title": "Aide",
+    "subtitle": "Questions fréquentes, et un moyen de nous dire ce qui ne va pas.",
+    "faqTitle": "Questions fréquentes",
+    "faq": {
+      "how": {
+        "q": "Comment mes clips sont-ils créés ?",
+        "a": "L'IA repère les meilleurs moments de ta vidéo, cadre l'orateur en 9:16 et ajoute des sous-titres animés. Tu retrouves le résultat dans Mes clips."
+      },
+      "edit": {
+        "q": "Puis-je retoucher un clip ?",
+        "a": "Oui : l'éditeur permet d'ajuster les bornes, le cadrage, la police, la musique et le B-roll. Les retouches sont gratuites."
+      },
+      "price": {
+        "q": "Combien ça coûte ?",
+        "a": "Pendant la bêta, l'usage est illimité. Les formules payantes arriveront plus tard, avec des crédits : 1 crédit correspond à 1 minute de vidéo source."
+      },
+      "format": {
+        "q": "Quels formats puis-je publier ?",
+        "a": "Les clips sont des MP4 verticaux 9:16, prêts pour TikTok, YouTube Shorts et Instagram Reels."
+      },
+      "account": {
+        "q": "Comment changer mon mot de passe ou la langue ?",
+        "a": "Dans Paramètres : l'onglet Sécurité pour le mot de passe, l'onglet Profil pour la langue et l'onglet Apparence pour le thème."
+      }
+    },
+    "feedback": {
+      "title": "Un problème, une idée ?",
+      "text": "Dis-nous ce qui ne marche pas ou ce qui te ferait gagner du temps.",
+      "kind": "Type de retour",
+      "bug": "Signaler un bug",
+      "idea": "Suggérer une idée",
+      "message": "Ton message",
+      "placeholder": "Décris ce que tu as vu ou ce que tu aimerais.",
+      "counter": "{count} / {max}",
+      "submit": "Envoyer",
+      "sent": "Merci, ton retour a bien été envoyé."
+    }
+  },
   "errors": {
     "emailInvalid": "E-mail invalide",
     "emailTooLong": "E-mail trop long (254 caractères maximum)",
@@ -129,7 +258,12 @@
     "unavailableTitle": "Service indisponible",
     "unavailableText": "Le service ne répond pas pour le moment, réessaie dans un instant.",
     "notFoundTitle": "Page introuvable",
-    "notFoundText": "Cette page n'existe pas ou n'est plus disponible."
+    "notFoundText": "Cette page n'existe pas ou n'est plus disponible.",
+    "currentPasswordWrong": "Mot de passe actuel incorrect",
+    "passwordMismatch": "Les deux mots de passe ne correspondent pas",
+    "messageTooShort": "Message trop court (10 caractères minimum)",
+    "messageTooLong": "Message trop long (2000 caractères maximum)",
+    "currentRequired": "Saisis ton mot de passe actuel"
   },
   "status": {
     "to_review": "À revoir",
