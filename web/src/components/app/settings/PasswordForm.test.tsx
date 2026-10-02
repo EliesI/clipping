@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import fr from "../../../../messages/fr.json";
 
@@ -48,4 +49,16 @@ it("429 : trop de tentatives", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 429 })));
   fill("faux-mdp", "nouveau-mdp-1", "nouveau-mdp-1");
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Trop de tentatives, réessaie dans quelques minutes"));
+});
+
+it("sécurité : formulaire en POST, bouton désactivé avant l'hydratation (jamais de mot de passe dans l'URL)", () => {
+  const html = renderToString(<NextIntlClientProvider locale="fr" messages={fr}><PasswordForm /></NextIntlClientProvider>);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const form = doc.querySelector("form")!;
+  expect(form.getAttribute("method")).toBe("post");
+  expect(form.hasAttribute("action")).toBe(false);
+  expect(doc.querySelector('button[type="submit"]')!.hasAttribute("disabled")).toBe(true);
+  // une fois hydraté, le bouton est actif
+  render(<NextIntlClientProvider locale="fr" messages={fr}><PasswordForm /></NextIntlClientProvider>);
+  expect(screen.getByRole("button", { name: "Changer le mot de passe" }).hasAttribute("disabled")).toBe(false);
 });

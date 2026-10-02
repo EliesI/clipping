@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BACKEND } from "@/lib/api";
+import { useHydrated } from "@/lib/useHydrated";
 
 type ErrorKey = "passwordTooShort" | "passwordTooLong" | "passwordMismatch" | "currentRequired";
 
@@ -20,11 +21,14 @@ const schema = z.object({
 
 const EMPTY = { current: "", next: "", confirm: "" };
 
-/** Changement de mot de passe. L'API répond 400 (et non 401, qui renverrait à la connexion) si l'ancien est faux. */
+/** Changement de mot de passe. L'API répond 400 (et non 401, qui renverrait à la connexion) si l'ancien est faux.
+ *  Sécurité (comme AuthForm) : `method="post"` et bouton désactivé avant l'hydratation : un envoi natif ne met
+ *  jamais les mots de passe dans l'adresse. */
 export default function PasswordForm() {
   const t = useTranslations("settings.security");
   const te = useTranslations("errors");
   const [error, setError] = useState<string | null>(null);
+  const hydrated = useHydrated();
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(schema), defaultValues: EMPTY,
   });
@@ -58,7 +62,7 @@ export default function PasswordForm() {
   const currentError = fieldError(errors.current?.message);
 
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className="flex max-w-md flex-col gap-5">
+    <form method="post" onSubmit={handleSubmit(submit)} noValidate className="flex max-w-md flex-col gap-5">
       <div className="flex flex-col gap-2">
         <Label htmlFor="pw-current">{t("current")}</Label>
         <Input id="pw-current" type="password" autoComplete="current-password"
@@ -82,7 +86,7 @@ export default function PasswordForm() {
           {...register("confirm")} />
         {confirmError && <p id="pw-confirm-error" role="alert" className="text-sm text-danger-ink">{confirmError}</p>}
       </div>
-      <Button type="submit" disabled={isSubmitting} className="w-full sm:w-fit">{t("submit")}</Button>
+      <Button type="submit" disabled={!hydrated || isSubmitting} className="w-full sm:w-fit">{t("submit")}</Button>
       {error && <p role="alert" className="rounded-md bg-danger px-3 py-2 text-sm text-danger-ink">{error}</p>}
     </form>
   );
