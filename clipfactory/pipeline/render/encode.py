@@ -7,6 +7,7 @@ from pathlib import Path
 from clipfactory.config import Grade
 from clipfactory.media import iter_frames
 from clipfactory.pipeline.analyze.plan import ClipPlan
+from clipfactory.pipeline.render.audio import AudioLayer, audio_graph
 from clipfactory.pipeline.render.broll import BrollLayer
 from clipfactory.pipeline.render.debug import debug_frame, debug_size
 from clipfactory.pipeline.render.frame import compose
@@ -44,19 +45,15 @@ def grade_filter(g: Grade | None) -> str:
 def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: str, face_frac: float,
                 out_w: int = 1080, out_h: int = 1920, grade: Grade | None = None, band: int = 0,
                 debug_dst: Path | None = None, title_zone: tuple[int, int] | None = None,
-                sfx_path: Path | None = None, broll: Sequence[BrollLayer] = ()) -> int:
+                sfx_path: Path | None = None, broll: Sequence[BrollLayer] = (),
+                audio_layers: Sequence[AudioLayer] = (), voice_volume: float = 1.0) -> int:
     """Rendu du clip ; avec `debug_dst`, écrit aussi la vidéo de debug (source annotée + rendu, sans sous-titres)."""
     dur = plan.end - plan.start
-    fades = f"afade=t=in:d=0.05,afade=t=out:st={max(dur - 0.15, 0):.2f}:d=0.15"
-    if sfx_path is None:
-        audio = f"[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,{fades},aresample=48000[a]"
-    else:  # effets sonores sous la voix normalisée ; limiteur pour ne jamais saturer
-        audio = (f"[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[voice];[2:a]aresample=48000[fx];"
-                 f"[voice][fx]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.89,{fades}[a]")
+    extra_inputs, audio = audio_graph(dur, voice_volume, sfx_path is not None, audio_layers)
     cmd = ["ffmpeg", "-v", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{out_w}x{out_h}", "-r", plan.fps_str, "-i", "-",
            "-ss", f"{plan.start:.3f}", "-to", f"{plan.end:.3f}", "-i", str(src),
-           *(["-i", str(sfx_path)] if sfx_path is not None else []),
+           *(["-i", str(sfx_path)] if sfx_path is not None else []), *extra_inputs,
            "-filter_complex", f"[0:v]{grade_filter(grade)}ass={_filter_path(ass_path)}[v];{audio}", "-map", "[v]", "-map", "[a]",
            *ENCODERS[encoder], "-pix_fmt", "yuv420p", "-r", plan.fps_str,
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)]

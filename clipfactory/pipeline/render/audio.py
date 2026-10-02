@@ -1,0 +1,52 @@
+"""Graphe audio du rendu : voix normalisée, effets de l'accroche, musiques (baisse automatique sous la voix),
+son du B-roll ; limiteur final. Entrée 0 : image (pipe) ; entrée 1 : source ; puis effets et calques."""
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass
+class AudioLayer:
+    path: Path
+    start: float     # s, relatif au début du clip
+    end: float
+    offset: float    # départ dans le fichier
+    volume: float
+    duck: bool       # baisse automatique quand la voix parle (musique)
+
+
+def audio_graph(dur: float, voice_volume: float, has_sfx: bool, layers: Sequence[AudioLayer]) -> tuple[list[str], str]:
+    fades = f"afade=t=in:d=0.05,afade=t=out:st={max(dur - 0.15, 0):.2f}:d=0.15"
+    inputs: list[str] = []
+    parts: list[str] = []
+    ducked = [i for i, layer in enumerate(layers) if layer.duck]
+    voice = f"[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,volume={voice_volume:g}"
+    if ducked:
+        voice += f",asplit={len(ducked) + 1}[voice]" + "".join(f"[key{i}]" for i in ducked)
+    else:
+        voice += "[voice]"
+    parts.append(voice)
+    mix = ["[voice]"]
+    nxt = 2
+    if has_sfx:
+        parts.append(f"[{nxt}:a]aresample=48000[fx]")
+        mix.append("[fx]")
+        nxt += 1
+    for i, layer in enumerate(layers):
+        inputs += ["-i", str(layer.path)]
+        length = layer.end - layer.start
+        delay = int(round(layer.start * 1000))
+        chain = (f"[{nxt}:a]atrim=start={layer.offset:.3f}:duration={length:.3f},asetpts=PTS-STARTPTS,"
+                 f"aresample=48000,volume={layer.volume:g},adelay=delays={delay}:all=1,apad=whole_dur={dur:.3f}")
+        if layer.duck:
+            parts.append(chain + f"[raw{i}]")
+            parts.append(f"[raw{i}][key{i}]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[l{i}]")
+        else:
+            parts.append(chain + f"[l{i}]")
+        mix.append(f"[l{i}]")
+        nxt += 1
+    if len(mix) == 1:
+        parts.append(f"[voice]alimiter=limit=0.89,{fades}[a]")
+    else:
+        parts.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0,alimiter=limit=0.89,{fades}[a]")
+    return inputs, ";".join(parts)
