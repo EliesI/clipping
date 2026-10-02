@@ -9,6 +9,7 @@ vi.mock("sonner", () => ({ toast }));
 vi.mock("@/i18n/navigation", () => ({ usePathname: () => "/app/settings", useRouter: () => router }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("onglet=profile") }));
 
+import { renderToString } from "react-dom/server";
 import ProfileForm from "./ProfileForm";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
@@ -93,4 +94,38 @@ it("formats invalides : erreurs sous les champs, sans appel à l'API", async () 
   await waitFor(() => expect(screen.getByText("Nom affiché trop long (50 caractères maximum)")).toBeTruthy());
   expect(screen.getByLabelText("Pseudo").getAttribute("aria-invalid")).toBe("true");
   expect(fetchMock).not.toHaveBeenCalledWith("/backend/me", expect.anything());
+});
+
+it.each([
+  [{ detail: [{ loc: ["body", "username"], msg: "réservé" }] }, "Ce pseudo est invalide ou réservé"],
+  [{ detail: [{ loc: ["body", "display_name"], msg: "interdit" }] }, "Le nom affiché contient des caractères non autorisés"],
+])("refus 422 %j : erreur sous le bon champ", async (body, message) => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes("username-available")
+    ? json({ available: true, reason: null }) : json(body, 422)));
+  view();
+  fireEvent.change(screen.getByLabelText("Pseudo"), { target: { value: "nouveau" } });
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+  await waitFor(() => expect(screen.getByText(message)).toBeTruthy());
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it("refus 422 sans champ connu : notification générique, aucun champ en erreur", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes("username-available")
+    ? json({ available: true, reason: null }) : json({ detail: [{ msg: "?" }] }, 422)));
+  view();
+  fireEvent.change(screen.getByLabelText("Pseudo"), { target: { value: "nouveau" } });
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Erreur, réessaie dans un instant"));
+  expect(screen.getByLabelText("Pseudo").getAttribute("aria-invalid")).not.toBe("true");
+});
+
+it("Enregistrer est désactivé avant l'hydratation puis actif", () => {
+  const html = renderToString(
+    <NextIntlClientProvider locale="fr" messages={fr}>
+      <ProfileForm email="a@b.fr" username="moi" displayName={null} />
+    </NextIntlClientProvider>);
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  expect(doc.querySelector('button[type="submit"]')!.hasAttribute("disabled")).toBe(true);
+  view();
+  expect(screen.getByRole("button", { name: "Enregistrer" }).hasAttribute("disabled")).toBe(false);
 });

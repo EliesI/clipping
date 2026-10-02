@@ -9,6 +9,16 @@ export const isUsername = (s: string) => USERNAME_RE.test(s) && !s.includes("__"
 /** Saisie du pseudo : minuscules, sans le « @ » tapé par habitude ni espaces. */
 export const cleanUsernameInput = (s: string) => s.toLowerCase().replace(/^@+/, "").replace(/\s+/g, "");
 
+/** Nettoie la saisie en place en gardant le curseur à sa position (au lieu de le renvoyer en fin de champ). */
+export function applyCleanUsername(el: HTMLInputElement): void {
+  const raw = el.value;
+  const cleaned = cleanUsernameInput(raw);
+  if (cleaned === raw) return;
+  const pos = el.selectionStart;
+  el.value = cleaned;
+  if (pos !== null) el.setSelectionRange(cleanUsernameInput(raw.slice(0, pos)).length, cleanUsernameInput(raw.slice(0, pos)).length);
+}
+
 export const usernameSchema = z.string().trim().toLowerCase().refine(isUsername, "usernameInvalid");
 
 // caractères de contrôle, de format et séparateurs de ligne/paragraphe, refusés par l'API

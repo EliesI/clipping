@@ -1,6 +1,5 @@
 {
   "common": {
-    "language": "Language",
     "retry": "Try again",
     "home": "Home",
     "backHome": "Back to home",
@@ -201,7 +200,7 @@
     },
     "visualTagline": "Your long videos become clips ready for TikTok, Shorts and Reels.",
     "visualCaption": "The best moment",
-    "legal": "By continuing, you agree to the {product} terms of service and privacy policy.",
+    "legal": "By continuing, you're joining the {product} beta.",
     "loginHeading": "Welcome back"
   },
   "dashboard": {
@@ -591,6 +590,7 @@
     "usernameTaken": "This username is already taken",
     "usernameRejected": "This username is invalid or reserved",
     "displayNameTooLong": "Display name too long (50 characters max)",
+    "passwordRejected": "This password isn't accepted",
     "displayNameInvalid": "The display name contains characters that are not allowed"
   },
   "status": {

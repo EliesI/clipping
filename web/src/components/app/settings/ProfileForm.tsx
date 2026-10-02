@@ -13,8 +13,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type Locale } from "@/i18n/routing";
-import { BACKEND } from "@/lib/api";
-import { cleanUsernameInput, DISPLAY_NAME_MAX, displayNameSchema, usernameSchema } from "@/lib/username";
+import { BACKEND, invalidFields } from "@/lib/api";
+import { useHydrated } from "@/lib/useHydrated";
+import { applyCleanUsername, DISPLAY_NAME_MAX, displayNameSchema, usernameSchema } from "@/lib/username";
 
 type ErrorKey = "usernameInvalid" | "usernameTaken" | "usernameRejected" | "displayNameTooLong" | "displayNameInvalid";
 const schema = z.object({ username: usernameSchema, displayName: displayNameSchema });
@@ -30,6 +31,7 @@ export default function ProfileForm({ email, username, displayName }: {
   const router = useRouter();
   const pathname = usePathname();
   const query = Object.fromEntries(useSearchParams().entries());
+  const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(username);
   const { register, handleSubmit, watch, reset, setError, formState: { errors, isSubmitting } } = useForm({
@@ -52,8 +54,11 @@ export default function ProfileForm({ email, username, displayName }: {
       return;
     }
     if (r.status === 422) {
-      // formats vérifiés ici : l'API refuse surtout un pseudo réservé
-      setError("username", { message: "usernameRejected" });
+      // formats vérifiés ici : on n'attribue l'erreur qu'au champ réellement refusé par l'API
+      const fields = await invalidFields(r);
+      if (fields.includes("username")) setError("username", { message: "usernameRejected" });
+      else if (fields.includes("display_name")) setError("displayName", { message: "displayNameInvalid" });
+      else toast.error(te("generic"));
       return;
     }
     if (!r.ok) {
@@ -97,7 +102,7 @@ export default function ProfileForm({ email, username, displayName }: {
         <UsernameField id="profile-username" label={t("username")} hint={t("usernameHint")} value={watch("username")}
           unchanged={saved} error={usernameError} name={usernameReg.name} ref={usernameReg.ref}
           onBlur={usernameReg.onBlur}
-          onChange={(e) => { e.target.value = cleanUsernameInput(e.target.value); return usernameReg.onChange(e); }} />
+          onChange={(e) => { applyCleanUsername(e.target); return usernameReg.onChange(e); }} />
         <div className="flex flex-col gap-2">
           <Label htmlFor="profile-display-name">{t("displayName")}</Label>
           <Input id="profile-display-name" type="text" autoComplete="name" maxLength={DISPLAY_NAME_MAX}
@@ -108,7 +113,7 @@ export default function ProfileForm({ email, username, displayName }: {
             ? <p id="profile-display-name-error" className="text-sm text-danger-ink">{displayNameError}</p>
             : <p id="profile-display-name-hint" className="text-sm text-ink-muted">{t("displayNameHint")}</p>}
         </div>
-        <Button type="submit" disabled={isSubmitting} className="w-full sm:w-fit">{t("save")}</Button>
+        <Button type="submit" disabled={!hydrated || isSubmitting} className="w-full sm:w-fit">{t("save")}</Button>
       </form>
       <div className="flex flex-col gap-2">
         <Label htmlFor="profile-email">{t("email")}</Label>

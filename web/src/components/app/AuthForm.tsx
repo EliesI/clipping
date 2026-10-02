@@ -1,5 +1,5 @@
 "use client";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
@@ -10,15 +10,16 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
-import { BACKEND } from "@/lib/api";
+import { BACKEND, invalidFields } from "@/lib/api";
 import { withLocale } from "@/lib/nav";
-import { cleanUsernameInput, usernameSchema } from "@/lib/username";
+import { useHydrated } from "@/lib/useHydrated";
+import { applyCleanUsername, usernameSchema } from "@/lib/username";
 import Logo from "./Logo";
 import UsernameField from "./UsernameField";
 
 const STATUS_KEY = { 401: "badCredentials", 429: "tooManyAttempts" } as const;
 type ErrorKey = "emailInvalid" | "emailTooLong" | "passwordTooShort" | "passwordTooLong" | "usernameInvalid"
-  | "usernameTaken" | "usernameRejected";
+  | "usernameTaken" | "usernameRejected" | "passwordRejected";
 
 const base = {
   email: z.string().trim().toLowerCase().pipe(z.email("emailInvalid").max(254, "emailTooLong")),
@@ -29,9 +30,6 @@ const loginSchema = z.object({ ...base, username: z.string() });
 const signupSchema = z.object({ ...base, username: usernameSchema });
 
 const hasLocaleCookie = () => /(?:^|;\s*)NEXT_LOCALE=/.test(document.cookie);
-const noop = () => () => {};
-/** false au rendu serveur et avant l'hydratation, true ensuite. */
-const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
 
 /** Langue enregistrée sur le compte (null si inconnue). */
 async function accountLocale(): Promise<Locale | null> {
@@ -96,9 +94,21 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
         return fail(te("emailTaken"));
       }
       if (signup && r.status === 422) {
-        // format déjà vérifié ici : l'API refuse surtout un pseudo réservé
-        setFieldError("username", { message: "usernameRejected" });
-        return fail(te("usernameRejected"));
+        // formats déjà vérifiés ici : on n'attribue l'erreur qu'au champ réellement refusé par l'API
+        const fields = await invalidFields(r);
+        if (fields.includes("username")) {
+          setFieldError("username", { message: "usernameRejected" });
+          return fail(te("usernameRejected"));
+        }
+        if (fields.includes("password")) {
+          setFieldError("password", { message: "passwordRejected" });
+          return fail(te("passwordRejected"));
+        }
+        if (fields.includes("email")) {
+          setFieldError("email", { message: "emailInvalid" });
+          return fail(te("emailInvalid"));
+        }
+        return fail(te("generic"));
       }
       return fail(te(STATUS_KEY[r.status as keyof typeof STATUS_KEY] ?? "generic"));
     }
@@ -147,7 +157,7 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
         {signup && (
           <UsernameField id="auth-username" label={t("username")} hint={t("usernameHint")} value={watch("username")}
             error={usernameError} name={username.name} ref={username.ref} onBlur={username.onBlur}
-            onChange={(e) => { e.target.value = cleanUsernameInput(e.target.value); return username.onChange(e); }} />
+            onChange={(e) => { applyCleanUsername(e.target); return username.onChange(e); }} />
         )}
         <Field data-invalid={passwordError ? true : undefined}>
           <FieldLabel htmlFor="auth-password">{t("password")}</FieldLabel>
@@ -168,7 +178,7 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
         <FieldDescription className="text-center">
           {signup ? t("hasAccount") : t("noAccount")}{" "}
           <Link href={{ pathname: signup ? "/connexion" : "/inscription", query: { suite } }}
-            className="rounded-sm font-medium text-accent-ink underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-focus">
+            className="inline-flex min-h-10 items-center rounded-sm px-1 font-medium text-accent-ink underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-0">
             {signup ? t("toLogin") : t("toSignup")}
           </Link>
         </FieldDescription>

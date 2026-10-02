@@ -39,6 +39,18 @@ export class TooBigError extends Error {
   constructor(public kind: "audio" | "visual") { super(`fichier trop gros (${kind})`); }
 }
 
+/** Champs refusés par une réponse 422 de FastAPI (`detail[].loc`, dernier élément : « username », « password »…). */
+export async function invalidFields(r: Response): Promise<string[]> {
+  try {
+    const d = (await r.json())?.detail;
+    return Array.isArray(d)
+      ? d.flatMap((x) => (Array.isArray(x?.loc) && x.loc.length ? [String(x.loc[x.loc.length - 1])] : []))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 async function detail(r: Response): Promise<string[]> {
   try {
     const body = await r.json();

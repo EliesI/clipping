@@ -8,8 +8,8 @@ import en from "../../../messages/en.json";
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/i18n/navigation", () => ({
-  Link: ({ href, children }: { href: { pathname: string; query?: Record<string, string> }; children: React.ReactNode }) =>
-    <a href={`${href.pathname}?${new URLSearchParams(href.query)}`}>{children}</a>,
+  Link: ({ href, children, className }: { href: { pathname: string; query?: Record<string, string> }; children: React.ReactNode; className?: string }) =>
+    <a href={`${href.pathname}?${new URLSearchParams(href.query)}`} className={className}>{children}</a>,
 }));
 
 import AuthForm from "./AuthForm";
@@ -126,6 +126,11 @@ describe("AuthForm", () => {
       .toBe("/inscription?suite=%2Ffr%2Fapp%2Fclips%2F3");
   });
 
+  it("le lien vers l'autre écran a une cible de 40 px sous 768 px", () => {
+    renderForm();
+    expect(screen.getByRole("link", { name: "Créer un compte" }).className).toMatch(/min-h-10/);
+  });
+
   it("sécurité : formulaire en POST, bouton désactivé avant l'hydratation (jamais d'identifiants dans l'URL)", () => {
     for (const mode of ["login", "signup"] as const) {
       const html = renderToString(
@@ -204,7 +209,10 @@ describe("AuthForm", () => {
   it.each([
     [409, { detail: { code: "username_taken" } }, "Ce pseudo est déjà pris", true],
     [409, { detail: { code: "email_taken" } }, "Cet e-mail est déjà utilisé", false],
-    [422, { detail: [{ msg: "pseudo invalide ou réservé" }] }, "Ce pseudo est invalide ou réservé", true],
+    [422, { detail: [{ loc: ["body", "username"], msg: "pseudo invalide ou réservé" }] }, "Ce pseudo est invalide ou réservé", true],
+    [422, { detail: [{ loc: ["body", "password"], msg: "refusé" }] }, "Ce mot de passe n'est pas accepté", false],
+    [422, { detail: [{ loc: ["body", "email"], msg: "refusé" }] }, "E-mail invalide", false],
+    [422, { detail: [{ msg: "inconnu" }] }, "Erreur, réessaie dans un instant", false],
   ])("inscription : erreur %i %j → message traduit", async (status, body, message, onUsername) => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) =>
       url.includes("username-available") ? json({ available: true, reason: null }) : json(body, status)));

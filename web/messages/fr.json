@@ -1,6 +1,5 @@
 {
   "common": {
-    "language": "Langue",
     "retry": "Réessayer",
     "home": "Accueil",
     "backHome": "Retour à l'accueil",
@@ -201,7 +200,7 @@
     },
     "visualTagline": "Tes vidéos longues deviennent des clips prêts pour TikTok, Shorts et Reels.",
     "visualCaption": "Le moment fort",
-    "legal": "En continuant, tu acceptes les conditions d'utilisation et la politique de confidentialité de {product}.",
+    "legal": "En continuant, tu rejoins la bêta de {product}.",
     "loginHeading": "Content de te revoir"
   },
   "dashboard": {
@@ -591,6 +590,7 @@
     "usernameTaken": "Ce pseudo est déjà pris",
     "usernameRejected": "Ce pseudo est invalide ou réservé",
     "displayNameTooLong": "Nom affiché trop long (50 caractères maximum)",
+    "passwordRejected": "Ce mot de passe n'est pas accepté",
     "displayNameInvalid": "Le nom affiché contient des caractères non autorisés"
   },
   "status": {

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  cleanUsernameInput, displayNameSchema, fetchAvailability, initials, isUsername, shownName, usernameSchema,
+  applyCleanUsername, cleanUsernameInput, displayNameSchema, fetchAvailability, initials, isUsername, shownName, usernameSchema,
 } from "./username";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -55,4 +55,20 @@ it("disponibilité : API en erreur ou injoignable → null", async () => {
   expect(await fetchAvailability("moi")).toBeNull();
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("réseau")));
   expect(await fetchAvailability("moi")).toBeNull();
+});
+
+it("nettoyage en place : le curseur reste là où il était", () => {
+  const input = document.createElement("input");
+  document.body.append(input);
+  input.value = "abXcd";
+  input.setSelectionRange(3, 3); // juste après le « X » tapé
+  applyCleanUsername(input);
+  expect(input.value).toBe("abxcd");
+  expect(input.selectionStart).toBe(3);
+  input.value = "ab cd"; // espace tapé au milieu : retiré, curseur recalé
+  input.setSelectionRange(3, 3);
+  applyCleanUsername(input);
+  expect(input.value).toBe("abcd");
+  expect(input.selectionStart).toBe(2);
+  input.remove();
 });
