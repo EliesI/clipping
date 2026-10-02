@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Éditeur de montage",
-  description: "Montage des clips verticaux",
+  title: "ClipFactory",
+  description: "Tes vidéos longues en clips verticaux prêts à poster",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

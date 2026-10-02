@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConflictError, ValidationError, previewAss, saveMontage, uploadAsset } from "./api";
+import { ConflictError, ValidationError, apiFetch, navigation, previewAss, saveMontage, uploadAsset } from "./api";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -45,5 +45,17 @@ describe("api", () => {
     await expect(uploadAsset(7, big("b.mp4", 201 * 1024 * 1024))).rejects.toThrow("200 Mo");
     expect(spy).not.toHaveBeenCalled();
     await expect(uploadAsset(7, big("m.wav", 49 * 1024 * 1024))).resolves.toMatchObject({ kind: "audio" });
+  });
+});
+
+describe("apiFetch", () => {
+  it("renvoie vers la connexion sur 401", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+    window.history.pushState({}, "", "/clips/3/edit");
+    const go = vi.spyOn(navigation, "go").mockImplementation(() => {});
+    await expect(apiFetch("/backend/clips/3/editor")).rejects.toThrow("session expirée");
+    expect(go).toHaveBeenCalledWith("/connexion?suite=%2Fclips%2F3%2Fedit");
+    go.mockRestore();
+    vi.unstubAllGlobals();
   });
 });
