@@ -150,3 +150,16 @@ def test_source_ranges(client, clip_id, sf):
         vid = s.get(Clip, clip_id).video_id
     r = client.get(f"/videos/{vid}/source", headers={"Range": "bytes=0-99"})
     assert r.status_code == 206 and len(r.content) == 100
+
+
+def test_unknown_source_duration_is_read_from_the_file(client, clip_id, sf):
+    from clipfactory.db.models import Video
+    with sf() as s:
+        s.get(Video, s.get(Clip, clip_id).video_id).duration_s = None
+        s.commit()
+    assert client.get(f"/clips/{clip_id}/editor").json()["video"]["duration"] == pytest.approx(8.0, abs=0.1)
+    r = client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
+    assert r.status_code == 200
+    out = {**MONTAGE, "trim": {"start": 0.0, "end": 9.0}}   # au-delà des 8 s du fichier source
+    r = client.put(f"/clips/{clip_id}/montage", json={"version": 1, "montage": out})
+    assert r.status_code == 422 and "sortent de la vidéo source" in json.dumps(r.json(), ensure_ascii=False)

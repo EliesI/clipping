@@ -51,6 +51,12 @@ def make_router(get_session) -> APIRouter:
     def source(clip: Clip) -> Path:
         return video_dir(clip.video_id) / "source.mp4"
 
+    def source_duration(clip: Clip) -> float | None:
+        """Durée de la vidéo source : celle enregistrée, sinon lue dans le fichier (None s'il n'existe plus)."""
+        if clip.video.duration_s:
+            return clip.video.duration_s
+        return probe(source(clip)).duration if source(clip).exists() else None
+
     def font_specs(templates: dict[str, dict]) -> set[str]:
         specs = {f"{ass}:b" if bold else ass for _, ass, bold in EDITOR_FONTS}
         for cfg in templates.values():
@@ -73,7 +79,7 @@ def make_router(get_session) -> APIRouter:
         return {
             "clip": {"id": clip.id, "start": clip.start_s, "end": clip.end_s, "title": clip.moment.title_idea,
                      "hook_keyword": clip.hook_keyword, "template": v.profile.template.name, "state": clip.state},
-            "video": {"id": v.id, "width": v.width, "height": v.height, "fps": v.fps, "duration": v.duration_s,
+            "video": {"id": v.id, "width": v.width, "height": v.height, "fps": v.fps, "duration": source_duration(clip),
                       "title": v.title},
             "plan": plan.model_dump() if plan else None,
             "stack_spans": stack_spans(plan) if plan else [],
@@ -102,7 +108,8 @@ def make_router(get_session) -> APIRouter:
         plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8")) if clip.plan_path else None
         folder = assets_dir(clip.video_id, clip.id)
         errors = check_montage(
-            m, clip_start=clip.start_s, clip_end=clip.end_s, source_duration=clip.video.duration_s or 0.0,
+            # durée inconnue (fichier source supprimé) : la règle « sort de la source » ne s'applique pas
+            m, clip_start=clip.start_s, clip_end=clip.end_s, source_duration=source_duration(clip) or float("inf"),
             stack_spans=stack_spans(plan) if plan else [],
             templates={t.name: t.config for t in s.scalars(select(Template))},
             assets={p.name for p in folder.glob("*")} if folder.exists() else set())
