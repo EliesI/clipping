@@ -1,0 +1,74 @@
+import pytest
+from pydantic import ValidationError
+
+from clipfactory.montage.model import Montage, check_montage, deep_merge
+
+TEMPLATES = {"classic": {}, "minimal": {"uppercase": False}}
+
+
+def base(**over):
+    data = {"trim": {"start": 100.0, "end": 140.0}, "style": {"template": "classic"}}
+    data.update(over)
+    return Montage.model_validate(data)
+
+
+def check(m, **kw):
+    args = dict(clip_start=100.0, clip_end=140.0, source_duration=600.0, stack_spans=[(100.0, 110.0)],
+                templates=TEMPLATES, assets={"musique.mp3", "plan.mp4"})
+    args.update(kw)
+    return check_montage(m, **args)
+
+
+def test_minimal_montage_is_valid():
+    assert check(base()) == []
+
+
+def test_json_word_keys_become_ints():
+    m = Montage.model_validate({"trim": {"start": 100, "end": 140}, "style": {"template": "classic"},
+                                "words": {"12": {"text": "bonjour"}}})
+    assert list(m.words) == [12]
+
+
+@pytest.mark.parametrize("trim,needle", [
+    ({"start": 60.0, "end": 140.0}, "30 s"),        # 40 s avant le début d'origine
+    ({"start": 100.0, "end": 103.0}, "5 et 180"),    # trop court
+    ({"start": -5.0, "end": 20.0}, "source"),        # avant le début de la vidéo
+    ({"start": 590.0, "end": 610.0}, "source"),      # après la fin de la vidéo
+])
+def test_trim_rules(trim, needle):
+    errors = check(base(trim=trim), clip_start=0.0 if trim["start"] < 0 else 100.0,
+                   clip_end=20.0 if trim["start"] < 0 else (600.0 if trim["start"] > 500 else 140.0))
+    assert any(needle in e for e in errors), errors
+
+
+def test_items_must_have_positive_duration():
+    with pytest.raises(ValidationError):
+        base(bands=[{"text": "x", "start": 110, "end": 110, "y": 100}])
+
+
+def test_overlapping_framing_segments_and_items_outside_trim():
+    m = base(framing=[{"start": 100, "end": 120, "layout": "FIT"}, {"start": 115, "end": 130, "x": 0.4}],
+             bands=[{"text": "titre", "start": 135, "end": 150, "y": 200}])
+    errors = check(m)
+    assert any("chevauchent" in e for e in errors) and any("bande 1" in e for e in errors)
+
+
+def test_stack_only_where_two_people_were_detected():
+    ok = base(framing=[{"start": 101, "end": 109, "layout": "STACK"}])
+    bad = base(framing=[{"start": 112, "end": 118, "layout": "STACK"}])
+    assert check(ok) == [] and any("écran partagé" in e for e in check(bad))
+
+
+def test_unknown_template_override_and_asset():
+    m = base(style={"template": "nope"})
+    assert any("nope" in e for e in check(m))
+    m = base(style={"template": "classic", "overrides": {"taille": 3}})
+    assert any("taille" in e for e in check(m))
+    m = base(style={"template": "classic", "overrides": {"size": "énorme"}})
+    assert any("size" in e for e in check(m))
+    m = base(music=[{"asset": "absent.mp3", "start": 100, "end": 130}])
+    assert any("absent.mp3" in e for e in check(m))
+
+
+def test_deep_merge_keeps_untouched_nested_fields():
+    assert deep_merge({"a": 1, "t": {"x": 1, "y": 2}}, {"t": {"y": 3}}) == {"a": 1, "t": {"x": 1, "y": 3}}
