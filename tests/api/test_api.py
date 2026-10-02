@@ -212,3 +212,19 @@ def test_retry_clip_task_keeps_clip_rejected_by_qa(client, sf, data_dir):
     assert client.post(f"/tasks/{tid}/retry").status_code == 200
     with sf() as s:
         assert s.get(Clip, cid).state == "auto_rejected"
+
+
+def test_rerender_other_template_of_a_edited_clip_is_conflict(client, sf, data_dir):
+    from clipfactory.db.models import ClipEdit, Template
+
+    vid, cid = seed_clip(sf, data_dir)
+    make_test_video(video_dir(vid) / "source.mp4")
+    with sf() as s:
+        s.add(Template(name="minimal", config={}))
+        s.add(ClipEdit(clip_id=cid, version=1, data={"trim": {"start": 0, "end": 10}, "style": {"template": "classic"}}))
+        s.commit()
+    r = client.post(f"/clips/{cid}/rerender", json={"template": "minimal"})
+    assert r.status_code == 409 and r.json()["detail"] == "ce clip a un montage : change le modèle dans l'éditeur"
+    with sf() as s:
+        assert s.query(Task).count() == 0
+    assert client.post(f"/clips/{cid}/rerender", json={"template": "classic"}).status_code == 202

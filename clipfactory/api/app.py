@@ -15,6 +15,7 @@ from clipfactory.api.schemas import (
 from clipfactory.db.models import (
     Clip, ClipMetadata, ClipState, Profile, Render, Task, TaskKind, TaskState, Template, Video, VideoState,
 )
+from clipfactory.montage.store import get_montage
 from clipfactory.pipeline.graph import update_video_state
 from clipfactory.queue import enqueue
 from clipfactory.settings import get_settings
@@ -182,6 +183,10 @@ def rerender(clip_id: int, body: RerenderIn, s: SessionDep) -> TaskOut:
         raise HTTPException(404, f"modèle de style inconnu : {body.template}")
     if not (video_dir(c.video_id) / "source.mp4").exists():
         raise HTTPException(409, "vidéo source supprimée : rerender impossible")
+    montage, _ = get_montage(s, c.id)
+    if montage is not None and montage.style.template != body.template:
+        # le rendu d'un clip monté suit le modèle du montage : l'autre modèle ne serait jamais rendu
+        raise HTTPException(409, "ce clip a un montage : change le modèle dans l'éditeur")
     task = enqueue(s, TaskKind.RENDER, clip_id=c.id, payload={"template": body.template, "chain": False})
     s.commit()
     return _task_out(task)
