@@ -87,14 +87,16 @@ def assign_owner(email: str, video: list[int] = typer.Option(None, help="vidéos
 
 @app.command()
 def cam(video_id: int, box: list[int] = typer.Argument(None, help="x y largeur hauteur, en pixels de la source"),
-        clear: bool = typer.Option(False, "--clear", help="efface la webcam (nouvelle détection à la prochaine "
+        none: bool = typer.Option(False, "--none", help="pas de webcam : mise en page automatique"),
+        clear: bool = typer.Option(False, "--clear", help="oublie la webcam (nouvelle détection à la prochaine "
                                                          "analyse)")) -> None:
-    """Corrige la position de la webcam d'une vidéo (mise en page camsplit), puis relancer le rendu."""
-    if clear == bool(box) or (box and len(box) != 4):
-        typer.echo("indiquer x y largeur hauteur, ou --clear", err=True)
+    """Corrige la webcam d'une vidéo (mise en page camsplit), puis relancer le rendu."""
+    if (bool(box) + none + clear) != 1 or (box and len(box) != 4):
+        typer.echo("indiquer x y largeur hauteur, ou --none, ou --clear", err=True)
         raise typer.Exit(2)
-    res = _call("PUT", f"/admin/videos/{video_id}/cam", json={"box": None if clear else box})
-    shown = ", ".join(map(str, res["cam_box"])) if res["cam_box"] else "effacée"
+    res = _call("PUT", f"/admin/videos/{video_id}/cam", json={"box": [] if none else None if clear else box})
+    cam_box = res["cam_box"]
+    shown = ", ".join(map(str, cam_box)) if cam_box else "aucune (forcé)" if cam_box == [] else "à détecter"
     typer.echo(f"vidéo {video_id} : webcam {shown}")
 
 

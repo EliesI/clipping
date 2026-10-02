@@ -94,3 +94,11 @@ def test_prepare_auto_template_ignores_the_webcam(session, video, data_dir):
     video.cam_box = [16, 266, 304, 168]
     session.flush()
     assert prepare(session, clip, None, None).cam is None
+
+
+def test_prepare_camsplit_forced_without_webcam(session, video, data_dir):
+    clip = setup(session, video)
+    session.add(Template(name="gaming", config={"layout": "camsplit"}))
+    video.cam_box = []
+    session.flush()
+    assert prepare(session, clip, "gaming", None).cam is None

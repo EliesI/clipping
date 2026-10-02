@@ -140,7 +140,8 @@ class Video(Base):
     error: Mapped[str | None] = mapped_column(Text)
     duplicate_of: Mapped[int | None] = mapped_column(ForeignKey("video.id"))
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
-    # webcam incrustée [x, y, w, h] en pixels source (mise en page camsplit) : détectée à l'analyse ou corrigée
+    # webcam incrustée (mise en page camsplit) : None = pas encore cherchée, [x, y, w, h] en pixels source =
+    # détectée à l'analyse ou corrigée à la main, [] = pas de webcam (détection sans résultat ou forcé)
     cam_box: Mapped[list[int] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()

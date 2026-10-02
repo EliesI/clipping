@@ -196,3 +196,19 @@ def test_subtitles_off_keeps_only_the_title():
     dialogues = [line for line in ass.splitlines() if line.startswith("Dialogue:")]
     assert len(dialogues) == 1 and ",Title," in dialogues[0] and "TITRE" in dialogues[0]
 
+
+
+def test_title_drops_characters_missing_from_the_title_font():
+    from clipfactory.pipeline.render.subtitles import title_text
+    tpl = TemplateConfig(uppercase=False)
+    assert title_text("Quand l'adversaire joue pas fairplay 😤", tpl) == "Quand l'adversaire joue pas fairplay"
+    assert title_text("😤 Le\nretour 🔥 du roi", tpl) == "Le\\Nretour du roi"
+    assert title_text("Déjà « vu » — 100 % !", tpl) == "Déjà « vu » — 100 % !"      # couvert : inchangé
+    ass = build_ass([w(" salut", 0, 0.5)], 0, 1, "Pari gagné 😤", TPL, [])
+    title = next(line for line in ass.splitlines() if ",Title,," in line)
+    assert title.endswith(",PARI GAGNÉ") and "😤" not in ass
+
+
+def test_title_made_only_of_emoji_is_not_drawn():
+    ass = build_ass([w(" salut", 0, 0.5)], 0, 1, "😤🔥", TPL, [])
+    assert ",Title," not in "\n".join(line for line in ass.splitlines() if line.startswith("Dialogue:"))

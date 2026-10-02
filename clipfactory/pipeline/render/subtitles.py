@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 
 from clipfactory.config import TemplateConfig, TitleBar
-from clipfactory.pipeline.render.fonts import text_width
+from clipfactory.pipeline.render.fonts import drop_missing_glyphs, text_width
 from clipfactory.pipeline.render.hook import (
     font_query, font_sequence, glitch_switches, hook_span, keyword_index, layout, parse_font,
 )
@@ -34,6 +34,11 @@ def clean_title(text: str, uppercase: bool) -> str:
     t = text.replace("\\", "").replace("{", "(").replace("}", ")")  # jamais de balise ASS venant du titre
     t = re.sub(r"\r?\n", r"\\N", t).strip()  # saut de ligne ASS ajouté après retrait des antislashs
     return t.upper() if uppercase else t
+
+
+def title_text(title: str | None, tpl: TemplateConfig) -> str:
+    """Titre tel qu'il sera écrit : nettoyé, sans les caractères que la police du titre n'a pas (émojis)."""
+    return drop_missing_glyphs(clean_title(title, tpl.uppercase), tpl.title_bar.font) if title else ""
 
 
 def group_words(words: list[Word], per_group: int, max_chars: int) -> list[list[dict]]:
@@ -191,8 +196,8 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
               hook_keyword: str | None = None, first_cut: float | None = None, bands: list = ()) -> str:
     """`hook_keyword` : mot-clé de l'accroche (cerveau) ; `first_cut` : première coupe de plan (s, relatif au clip)."""
     tb = tpl.title_bar
-    title_text = clean_title(title, tpl.uppercase) if title else ""
-    title_layout = layout_title(title_text, tb, out_w) if tb.enabled and title_text else None
+    text_of_title = title_text(title, tpl)
+    title_layout = layout_title(text_of_title, tb, out_w) if tb.enabled and text_of_title else None
     title_bottom = band or (tb.margin_v + (title_layout[0].count("\\N") + 1) * title_layout[1] + tb.box_padding
                             if title_layout else 0)
     box_alpha = int(round((1 - tb.box_opacity) * 255))   # cadre du titre : alpha ASS (0 = opaque)

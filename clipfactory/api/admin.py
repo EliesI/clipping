@@ -1,7 +1,7 @@
 """Routes d'administration de la ligne de commande : rattacher des vidéos à un compte, supprimer un compte,
 corriger la webcam d'une vidéo."""
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -59,11 +59,14 @@ def list_feedback(s: SessionDep, limit: int = Query(100, ge=1, le=500)) -> list[
 
 
 class CamIn(BaseModel):
-    box: list[int] | None = Field(..., min_length=4, max_length=4)   # [x, y, w, h] en pixels source, ou null
+    # [x, y, w, h] en pixels source ; [] : pas de webcam (forcé) ; null : pas encore cherchée (nouvelle détection)
+    box: list[int] | None
 
     @model_validator(mode="after")
-    def _positive(self) -> "CamIn":
-        if self.box is not None:
+    def _valid(self) -> "CamIn":
+        if self.box is not None and self.box != []:
+            if len(self.box) != 4:
+                raise ValueError("[x, y, w, h], [] ou null attendu")
             x, y, w, h = self.box
             if x < 0 or y < 0 or w <= 0 or h <= 0:
                 raise ValueError("x, y ≥ 0 et w, h > 0 attendus")
@@ -72,12 +75,12 @@ class CamIn(BaseModel):
 
 @router.put("/videos/{video_id}/cam")
 def set_cam(video_id: int, body: CamIn, s: SessionDep) -> dict:
-    """Webcam de la mise en page camsplit, corrigée à la main ; null l'efface (nouvelle détection à la prochaine
-    analyse). Prise en compte au prochain rendu."""
+    """Webcam de la mise en page camsplit corrigée à la main : rectangle, [] (pas de webcam : mise en page auto)
+    ou null (oubliée : nouvelle détection à la prochaine analyse). Prise en compte au prochain rendu."""
     video = s.get(Video, video_id)
     if video is None:
         raise HTTPException(404, "vidéo inconnue")
-    if body.box is not None and video.width and video.height:
+    if body.box and video.width and video.height:
         x, y, w, h = body.box
         if x + w > video.width or y + h > video.height:
             raise HTTPException(422, f"rectangle hors de l'image ({video.width}×{video.height})")

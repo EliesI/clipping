@@ -92,7 +92,7 @@ def game_path(dets: list[FrameDets], a: int, b: int, fps: float, cam: tuple[floa
     """Centre horizontal de la zone jeu (mise en page camsplit), par image : le corps le plus présent hors de la
     webcam (`cam` normalisée x, y, w, h), lissé comme le cadrage ; centre de l'image sans personne."""
     n = b - a
-    game: list[FrameDets] = [{"persons": [], "faces": []}] * a
+    game: list[FrameDets] = [{"persons": [], "faces": []} for _ in range(a)]
     for d in dets[a:b]:
         game.append({"persons": [q for q in d["persons"] if not _inside((q[0] + q[2]) / 2, (q[1] + q[3]) / 2, cam)],
                      "faces": [f for f in d["faces"] if not _inside(f[0], f[1], cam)]})

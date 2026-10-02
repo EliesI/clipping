@@ -64,14 +64,45 @@ def test_find_cam_box_in_source_pixels():
     assert np.abs(np.array(box) - np.array(CAM) * 1.5).max() <= 5
 
 
-def test_no_inlay_edge_falls_back_to_16_9_box_around_face():
+def test_face_in_a_moving_area_without_inlay_is_not_a_webcam():
     frames, _ = stream_frames()
-    still = [f.copy() for f in frames]
+    face = (600, 300, 30, 36)                           # au milieu du jeu qui bouge : portrait d'interface, etc.
+    assert find_cam_box(frames, lambda f: [face], W, H) is None
+
+
+def test_still_soft_edged_area_falls_back_to_16_9_box_around_face():
+    frames, _ = stream_frames()
     face = (600, 300, 30, 36)
-    box = find_cam_box(still, lambda f: [face], W, H)   # pas de rectangle net autour de ce visage
+    x, y, w, h = face_box_16_9(face, W, H)
+    still = cv2.GaussianBlur(np.full((H, W, 3), 150, np.uint8), (0, 0), 1)
+    mask = np.zeros((H, W), np.float32)
+    mask[y - 20:y + h + 20, x - 20:x + w + 20] = 1
+    mask = cv2.GaussianBlur(mask, (0, 0), 25)[..., None]   # bord flou : pas de rectangle net
+    soft = [(f * (1 - mask) + still * mask).astype(np.uint8) for f in frames]
+    box = find_cam_box(soft, lambda f: [face], W, H)
     assert box == list(face_box_16_9(face, W, H))
-    x, y, w, h = box
-    assert abs(w / h - 16 / 9) < 0.02 and x <= 600 and x + w >= 630
+    assert abs(box[2] / box[3] - 16 / 9) < 0.02 and box[0] <= 600 and box[0] + box[2] >= 630
+
+
+def test_still_scene_with_small_face_is_not_a_webcam():
+    # podcast en plan fixe, scène filmée de loin : un petit visage immobile, mais rien ne bouge autour
+    frames, _ = stream_frames(1)
+    still = [frames[0].copy() for _ in range(20)]
+    assert find_cam_box(still, lambda f: [(600, 300, 30, 36)], W, H) is None
+    x, y, w, h = CAM
+    assert find_cam_box(still, lambda f: [(x + 60, y + 20, 19, 24)], W, H) is None   # même avec un cadre net
+
+
+def test_big_or_moving_face_is_not_a_webcam():
+    frames, faces = stream_frames()
+    assert find_cam_box(frames, lambda f: [(300, 100, 400, 480)], W, H) is None      # visage plein écran
+    moves = iter([(100 + 25 * i, 300 + 7 * i, 30, 36) for i in range(len(frames))])
+    assert find_cam_box(frames, lambda f: [next(moves)], W, H) is None              # petit visage qui se déplace
+
+
+def test_stability_threshold_rejects_a_face_that_drifts():
+    drift = [[(100 + 8 * (i % 5), 200, 30, 36)] for i in range(20)]   # ±16 px pour un visage de 30 px
+    assert stable_face(drift, 1280) is None
 
 
 def test_fallback_box_is_clamped_to_the_image():

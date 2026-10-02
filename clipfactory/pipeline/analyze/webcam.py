@@ -11,12 +11,15 @@ FaceFn = Callable[[np.ndarray], list[Box]]
 
 SAMPLE_W = 1280          # largeur des images échantillonnées (visage de webcam assez grand pour YuNet)
 SAMPLES = 48             # images échantillonnées sur la plage du clip
+MIN_MOTION = 6.0         # mouvement médian de l'image (écart type temporel, niveaux de gris) : le jeu doit bouger
+STILL_RATIO = 0.35       # sans incrustation nette : la zone du visage doit bouger nettement moins que l'image
 
 
 def stable_face(faces: Sequence[Sequence[Box]], img_w: int, max_w_frac: float = 0.15, min_share: float = 0.6,
-                max_jitter: float = 0.6) -> Box | None:
+                max_jitter: float = 0.25) -> Box | None:
     """Visage de webcam : plus étroit que `max_w_frac` de l'image, présent au même endroit sur au moins
-    `min_share` des échantillons, centre qui bouge peu (écart type < `max_jitter` largeur de visage).
+    `min_share` des échantillons, centre qui bouge peu (écart type < `max_jitter` largeur de visage ; un streamer
+    devant sa webcam reste vers 0,05–0,08 sur la vidéo 4).
     Renvoie sa boîte médiane, ou None."""
     n = len(faces)
     small = [[f for f in fr if f[2] < max_w_frac * img_w] for fr in faces]
@@ -50,7 +53,8 @@ def _peaks(profile: np.ndarray, k: int = 8, gap: int = 4) -> list[int]:
     return out
 
 
-def overlay_rect(grays: np.ndarray, face: Box, min_aspect: float = 1.0, max_aspect: float = 2.4) -> Box | None:
+def overlay_rect(grays: np.ndarray, face: Box, min_aspect: float = 1.0, max_aspect: float = 2.4,
+                 motion_ref: float | None = None) -> Box | None:
     """Rectangle de l'incrustation autour du visage. Chaque côté doit être un bord persistant (médiane temporelle
     du gradient) sur toute sa longueur, avec du mouvement juste à l'extérieur (le jeu) : une arête immobile de la
     pièce filmée, dans la webcam, n'a que la pièce immobile de l'autre côté. Un côté posé sur le bord de l'image
@@ -80,7 +84,8 @@ def overlay_rect(grays: np.ndarray, face: Box, min_aspect: float = 1.0, max_aspe
     tops += [0] if y0 == 0 else []
     bottoms += [wh] if y1 == h else []
     noise = float(np.median(np.concatenate([ev.ravel(), eh.ravel()])))
-    out_ref = float(np.median(motion)) + 1.0
+    # mouvement de référence : celui de l'image entière (le jeu), sinon celui de la fenêtre
+    out_ref = (motion_ref if motion_ref is not None else float(np.median(motion))) + 1.0
 
     def side(edge: np.ndarray, outside: np.ndarray) -> float:
         """Force d'un côté : bord persistant × mouvement à l'extérieur (borné à celui de la fenêtre)."""
@@ -134,8 +139,19 @@ def face_box_16_9(face: Box, img_w: int, img_h: int, scale: float = 3.0) -> Box:
     return x, y, bw, bh
 
 
+def motion_map(grays: np.ndarray, scale: int = 4) -> np.ndarray:
+    """Écart type temporel par pixel, sur des images réduites `scale` fois (mémoire et vitesse)."""
+    n, h, w = grays.shape
+    small = np.stack([cv2.resize(g, (max(1, w // scale), max(1, h // scale)), interpolation=cv2.INTER_AREA)
+                      for g in grays]).astype(np.float32)
+    return small.std(axis=0)
+
+
 def find_cam_box(frames: Sequence[np.ndarray], face_fn: FaceFn, src_w: int, src_h: int) -> list[int] | None:
-    """Rectangle [x, y, w, h] de la webcam en pixels source, ou None (pas de visage petit et immobile)."""
+    """Rectangle [x, y, w, h] de la webcam en pixels source, ou None. Il faut un visage petit et immobile, une
+    image qui bouge (le jeu), et soit un rectangle d'incrustation net autour du visage, soit une zone autour du
+    visage nettement plus immobile que l'image (alors boîte 16:9 centrée sur le visage). Une scène fixe filmée de
+    loin, un podcast en plan fixe ou un portrait dans une image qui bouge partout ne sont pas des webcams."""
     if not len(frames):
         return None
     h, w = frames[0].shape[:2]
@@ -143,7 +159,16 @@ def find_cam_box(frames: Sequence[np.ndarray], face_fn: FaceFn, src_w: int, src_
     if face is None:
         return None
     grays = np.stack([cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in frames])
-    box = overlay_rect(grays, face) or face_box_16_9(face, w, h)
+    motion, scale = motion_map(grays), 4
+    overall = float(np.median(motion))
+    if overall < MIN_MOTION:
+        return None
+    box = overlay_rect(grays, face, motion_ref=overall)
+    if box is None:
+        x, y, bw, bh = (v // scale for v in face_box_16_9(face, w, h))
+        if float(np.median(motion[y:y + max(1, bh), x:x + max(1, bw)])) > STILL_RATIO * overall:
+            return None
+        box = face_box_16_9(face, w, h)
     sx, sy = src_w / w, src_h / h
     x, y = int(round(box[0] * sx)), int(round(box[1] * sy))
     bw, bh = min(src_w - x, int(round(box[2] * sx))), min(src_h - y, int(round(box[3] * sy)))

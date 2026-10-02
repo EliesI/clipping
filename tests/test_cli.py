@@ -175,10 +175,15 @@ def test_cam_sets_and_clears_the_webcam_box(api):
     assert api[-1] == ("PUT", "/admin/videos/4/cam", {"box": [16, 266, 304, 168]})
     result = runner.invoke(cli.app, ["cam", "4", "--clear"])
     assert result.exit_code == 0 and api[-1] == ("PUT", "/admin/videos/4/cam", {"box": None})
+    assert "à détecter" in result.output
+    result = runner.invoke(cli.app, ["cam", "4", "--none"])
+    assert result.exit_code == 0 and api[-1] == ("PUT", "/admin/videos/4/cam", {"box": []})
+    assert "aucune" in result.output
 
 
 def test_cam_needs_four_values_or_clear(api):
     assert runner.invoke(cli.app, ["cam", "4", "16", "266"]).exit_code != 0
     assert runner.invoke(cli.app, ["cam", "4"]).exit_code != 0
     assert runner.invoke(cli.app, ["cam", "4", "1", "2", "3", "4", "--clear"]).exit_code != 0
+    assert runner.invoke(cli.app, ["cam", "4", "--none", "--clear"]).exit_code != 0
     assert api == []

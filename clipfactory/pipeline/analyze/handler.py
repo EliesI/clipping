@@ -48,13 +48,16 @@ def video_speakers(vdir: Path, detector, aw: int, ah: int, p: FramingParams) -> 
 
 
 def video_cam_box(video: Video, start: float, end: float, models_dir: Path) -> list[int] | None:
-    """Webcam de la vidéo pour la mise en page camsplit : celle déjà connue (détectée ou corrigée à la main),
-    sinon cherchée sur la plage du clip si le modèle du profil est camsplit. Pas trouvée : None (le rendu
-    reprend la mise en page automatique et le contrôle qualité le signale)."""
+    """Webcam de la vidéo pour la mise en page camsplit. `video.cam_box` : None = pas encore cherchée,
+    [x, y, w, h] = webcam (détectée ou corrigée à la main), [] = pas de webcam (détection sans résultat ou forcé
+    à la main). Cherchée une seule fois, sur la plage du premier clip analysé, si le modèle du profil est
+    camsplit : le résultat, même négatif, vaut pour tous les clips de la vidéo. Renvoie la webcam ou None (le
+    rendu reprend alors la mise en page automatique et le contrôle qualité le signale)."""
     if video.cam_box is None and video.profile.template.config.get("layout") == "camsplit":
-        video.cam_box = detect_cam_box(video_dir(video.id) / "source.mp4", start, end, video.width, video.height,
-                                       models_dir)
-    return video.cam_box
+        found = detect_cam_box(video_dir(video.id) / "source.mp4", start, end, video.width, video.height,
+                               models_dir)
+        video.cam_box = found or []
+    return video.cam_box or None
 
 
 def analyze(s: Session, task: Task) -> None:

@@ -1,4 +1,5 @@
 """Mesure du texte telle que libass le rendra : partagée par le rendu (bandeau titre) et le contrôle qualité."""
+import re
 import struct
 import subprocess
 from functools import lru_cache
@@ -32,6 +33,28 @@ def ass_em_scale(path: str) -> float:
     upem = struct.unpack(">H", data[tables[b"head"] + 18:tables[b"head"] + 20])[0]
     win = sum(struct.unpack(">HH", data[tables[b"OS/2"] + 74:tables[b"OS/2"] + 78]))
     return upem / win if win else 1.0
+
+
+@lru_cache(maxsize=16)
+def font_charset(path: str) -> tuple[tuple[int, int], ...]:
+    """Plages de caractères couvertes par un fichier de police (fontconfig, comme libass)."""
+    out = subprocess.run(["fc-query", "--index", "0", "--format", "%{charset}", path], capture_output=True,
+                         text=True, check=True).stdout
+    ranges = []
+    for part in out.split():
+        lo, _, hi = part.partition("-")
+        ranges.append((int(lo, 16), int(hi or lo, 16)))
+    return tuple(ranges)
+
+
+def drop_missing_glyphs(text: str, font_name: str) -> str:
+    """Retire les caractères que la police ne sait pas afficher (émojis : carré vide au rendu), puis les espaces
+    en trop laissés par ce retrait. Un texte entièrement couvert est renvoyé tel quel."""
+    ranges = font_charset(font_file(font_name))
+    kept = "".join(c for c in text if c in "\n\r" or any(lo <= ord(c) <= hi for lo, hi in ranges))
+    if kept == text:
+        return text
+    return re.sub(r" {2,}", " ", re.sub(r" +(?=\\N)|(?<=\\N) +", "", kept)).strip()
 
 
 @lru_cache(maxsize=4096)

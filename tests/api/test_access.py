@@ -172,6 +172,10 @@ def test_set_and_clear_webcam_box(client, sf, profile):
     assert client.put(f"/admin/videos/{vid}/cam", json={"box": None}, headers=h).json()["cam_box"] is None
     with sf() as s:
         assert s.get(Video, vid).cam_box is None
+    r = client.put(f"/admin/videos/{vid}/cam", json={"box": []}, headers=h)     # « pas de webcam » forcé
+    assert r.status_code == 200 and r.json()["cam_box"] == []
+    with sf() as s:
+        assert s.get(Video, vid).cam_box == []
     for bad in ([16, 266, 304], [16, 266, 0, 168], [-1, 266, 304, 168], [1800, 266, 304, 168]):
         assert client.put(f"/admin/videos/{vid}/cam", json={"box": bad}, headers=h).status_code == 422, bad
     assert client.put("/admin/videos/999/cam", json={"box": None}, headers=h).status_code == 404
