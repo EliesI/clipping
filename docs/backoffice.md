@@ -7,20 +7,22 @@ pour ajouter une page. Le système de design (tokens, contraste, règles) est da
 
 ```
 web/src/app/[locale]/app/
-  layout.tsx            garde d'accès + cadre (AppShell) ; l'adresse demandée vient de l'en-tête x-pathname (proxy.ts)
+  layout.tsx            garde d'accès au chargement + cadre (AppShell) ; adresse demandée : en-tête x-pathname (proxy.ts)
   page.tsx              tableau de bord
   clips/                liste, page d'un clip, éditeur (clips/[id]/edit)
   settings/  help/      paramètres (profil, sécurité, apparence), aide
 web/src/components/app/ blocs du backoffice : AppShell, AppSidebar, AppTopbar, NavUser, PageHeader, EmptyState,
-                        DataTable, StatCard, StatusBadge, ClipCard, ConfirmDialog, CopyButton, EditorLink…
+                        DataTable, StatCard, StatusBadge, ClipCard, CopyButton, EditorLink…
 web/src/components/ui/  composants shadcn/ui (adaptés aux tokens : jamais de couleur en dur)
 web/src/lib/navigation.ts   NAV_ITEMS (source unique de la navigation)
 web/src/i18n/routing.ts     adresses localisées (pathnames) ; web/src/i18n/navigation.ts : Link, redirect, useRouter…
 ```
 
-- **Garde d'accès** : `[locale]/app/layout.tsx` appelle `requireUser(path, locale)` ; sans session, redirection vers la
-  connexion puis retour à la page demandée. **Les pages n'appellent pas `requireUser`** (un test le vérifie) ; elles
-  lisent la session avec `getUser()` si elles en ont besoin (mémorisé pour le rendu en cours).
+- **Garde d'accès** : `[locale]/app/layout.tsx` appelle `requireUser(path, locale)` au chargement ; sans session,
+  redirection vers la connexion puis retour à la page demandée (`x-pathname` filtré par `guardPath`). En navigation
+  client, Next ne réexécute pas cette mise en page : **chaque page lit donc l'API par `apiGet` (redirection sur 401) ou
+  appelle `sessionUser()`** (utilisateur connecté, mémorisé pour le rendu en cours) ; un test le vérifie. Les pages
+  n'appellent pas `requireUser` ; `getUser()` (sans redirection) est réservé aux pages publiques.
 - **Cadre** : `AppShell` = `SidebarProvider` → `AppSidebar` + `SidebarInset` (en-tête `AppTopbar` : repli, fil
   d'Ariane, thème ; puis `<main>`). `AppSidebar` est généré depuis `NAV_ITEMS` (groupes `main` / `account`, entrées
   `soon` affichées grisées avec « Bientôt »), `NavUser` en pied (compte, déconnexion). Repli : Ctrl/Cmd+B, cookie
@@ -43,7 +45,7 @@ Exemple : une page « Rapports » (`/app/reports`).
    `{product}` (`BRAND.name`).
 4. **Page** : `web/src/app/[locale]/app/reports/page.tsx` (exemple ci-dessous), avec `generateMetadata` pour le titre.
 5. **Briques** : `PageHeader` (titre, description, actions), `EmptyState` (aucune donnée), `DataTable` (tableau triable ;
-   cartes sous 768 px via `renderCard`), `StatCard`, `StatusBadge`, `ConfirmDialog` pour toute action destructrice,
+   cartes sous 768 px via `renderCard`), `StatCard`, `StatusBadge`, `Dialog` (`components/ui/dialog`, `role="alertdialog"`) pour confirmer une action destructrice,
    `Skeleton` pendant les chargements. Couleurs : uniquement les tokens (`bg-surface`, `text-ink-muted`…).
    Un conteneur qui défile en horizontal porte `data-scroll-x` et `overflow-x-auto` ; jamais `overflow-x-hidden`.
 6. **Liens** : `Link`, `redirect`, `useRouter`, `usePathname` de `@/i18n/navigation` (jamais `next/link`) ; l'API
@@ -70,6 +72,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import EmptyState from "@/components/app/EmptyState";
 import PageHeader from "@/components/app/PageHeader";
 import type { Locale } from "@/i18n/routing";
+import { sessionUser } from "@/lib/session";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -78,10 +81,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("title") };
 }
 
-// accès garanti par app/layout.tsx : pas de requireUser ici
+// session vérifiée à chaque navigation : apiGet(...) pour lire des données, sinon sessionUser()
 export default async function Reports({ params }: Props) {
   setRequestLocale((await params).locale as Locale);
-  const t = await getTranslations("reports");
+  const [t] = await Promise.all([getTranslations("reports"), sessionUser()]);
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title={t("title")} description={t("subtitle")} />
