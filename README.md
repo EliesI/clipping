@@ -30,13 +30,26 @@ Un fichier local doit être visible dans le conteneur `api` (le dossier du proje
 
 Les clips sont dans `data/videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4` ; l'API est sur http://localhost:8000/docs.
 
-## Éditeur de montage
-
-Retouche d'un clip dans le navigateur (aperçu en direct, timeline, inspecteur, rendu).
+## Site (page d'accueil, comptes, backoffice)
 
 ```bash
-docker compose up -d web      # puis ouvrir http://localhost:3010/clips/<id>/edit
+docker compose up -d web      # puis ouvrir http://localhost:3010
 ```
+
+1. Renseigner `CF_ADMIN_TOKEN` dans `.env` (longue chaîne aléatoire, ex. `openssl rand -hex 32`) : la commande
+   `clip` s'en sert pour parler à l'API.
+2. Créer son compte sur http://localhost:3010/inscription.
+3. Récupérer les clips existants : `clip assign-owner <email>` (toutes les vidéos sans propriétaire ;
+   `--video ID` pour une vidéo précise).
+4. Le backoffice (http://localhost:3010/app) liste tes clips par vidéo ; chaque clip a sa page (lecture,
+   téléchargement, textes à copier) et un bouton vers l'éditeur (`/clips/<id>/edit`).
+
+La page d'accueil se règle dans `config/landing.yaml` (nom du produit, clips de démo, formules indicatives).
+
+## Éditeur de montage
+
+Retouche d'un clip dans le navigateur (aperçu en direct, timeline, inspecteur, rendu), réservée au propriétaire du
+clip : depuis le backoffice, bouton « Modifier dans l'éditeur ».
 
 On peut y retoucher le découpage (début et fin), les mots des sous-titres (texte, minutage, masquage), le style, les
 plans de cadrage et les éléments ajoutés (textes, images, vidéos, musique baissée automatiquement sous la voix).
@@ -53,7 +66,7 @@ Tests :
 
 ```bash
 docker compose run --rm web npm test                            # tests unitaires web
-E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout (pile démarrée, clip déjà analysé)
+E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout : comptes + éditeur (pile démarrée, clip déjà analysé, CF_ADMIN_TOKEN requis)
 ```
 
 Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu

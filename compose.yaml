@@ -73,7 +73,8 @@ services:
       E2E_BASE_URL: http://web:3000
       E2E_API_URL: http://api:8000
       E2E_CLIP_ID: ${E2E_CLIP_ID:-13}
-    command: sh -c "pip install -q --break-system-packages playwright==1.49.0 pytest && pytest -q test_editor.py"
+      E2E_ADMIN_TOKEN: ${CF_ADMIN_TOKEN:-}
+    command: sh -c "pip install -q --break-system-packages playwright==1.49.0 pytest && pytest -q"
     depends_on: [web]
 
   test:
