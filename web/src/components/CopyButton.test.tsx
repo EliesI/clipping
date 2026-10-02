@@ -15,3 +15,16 @@ it("copie le texte et affiche « Copié » un moment", async () => {
   act(() => { vi.advanceTimersByTime(1600); });
   expect(screen.getByRole("button").textContent).toBe("Copier");
 });
+
+it.each([
+  ["le presse-papiers refuse", () => ({ writeText: vi.fn().mockRejectedValue(new Error("refusé")) })],
+  ["le presse-papiers est absent", () => undefined],
+])("affiche « Échec » un moment quand %s", async (_, clipboard) => {
+  vi.useFakeTimers();
+  Object.defineProperty(navigator, "clipboard", { value: clipboard(), configurable: true });
+  render(<CopyButton text="x" />);
+  await act(async () => { fireEvent.click(screen.getByRole("button")); });
+  expect(screen.getByRole("button").textContent).toBe("Échec");
+  act(() => { vi.advanceTimersByTime(1600); });
+  expect(screen.getByRole("button").textContent).toBe("Copier");
+});
