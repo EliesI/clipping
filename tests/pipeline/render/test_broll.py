@@ -48,3 +48,26 @@ def test_render_clip_replaces_frames_with_broll(tmp_path):
     frames = list(iter_frames(tmp_path / "out.mp4", None, None, 108, 192))
     assert frames[37][96, 54, 2] > 200 and frames[37][96, 54, 0] < 60      # rouge pendant le B-roll
     assert not (frames[5][96, 54, 2] > 200 and frames[5][96, 54, 0] < 60)  # pas avant
+
+
+def test_unreadable_image_is_a_permanent_error(tmp_path):
+    # un fichier illisible ne se réparera pas : pas de nouvelle tentative
+    import pytest
+
+    from clipfactory.errors import PermanentError
+
+    bad = tmp_path / "casse.png"
+    bad.write_bytes(b"pas une image")
+    with pytest.raises(PermanentError, match="image illisible"):
+        BrollLayer(bad, 0.0, 1.0, "cover", 0.0, "25/1")
+
+
+def test_unreadable_video_is_a_permanent_error(tmp_path):
+    import pytest
+
+    from clipfactory.errors import PermanentError
+
+    bad = tmp_path / "casse.mp4"
+    bad.write_bytes(b"pas une video")
+    with pytest.raises(PermanentError, match="vidéo illisible"):
+        BrollLayer(bad, 0.0, 1.0, "cover", 0.0, "25/1")

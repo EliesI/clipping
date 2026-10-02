@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from clipfactory.errors import PermanentError
 from clipfactory.media import iter_frames, probe
 from clipfactory.pipeline.render.frame import fit_box
 
@@ -29,10 +30,13 @@ class BrollLayer:
         if path.suffix.lower() in IMAGE_EXT:
             img = cv2.imread(str(path), cv2.IMREAD_COLOR)
             if img is None:
-                raise ValueError(f"image illisible : {path.name}")
+                raise PermanentError(f"image illisible : {path.name}")
             self._still = self._fit(img)
         else:
-            info = probe(path)
+            try:
+                info = probe(path)
+            except Exception as e:   # fichier abîmé ou sans piste vidéo : une nouvelle tentative n'y changerait rien
+                raise PermanentError(f"vidéo illisible : {path.name}") from e
             self._gen = iter_frames(path, offset, offset + (end - start) + 1.0, info.width, info.height, fps_str)
             self._last: np.ndarray | None = None
             self._index = -1
