@@ -26,9 +26,13 @@ export function buildItems(data: EditorData, m: Montage): TrackItem[] {
   });
   m.framing.forEach((s, i) => items.push({ track: "framing", id: `seg-${i}`, start: s.start, end: s.end,
     label: `${s.layout ? LAYOUT_LABEL[s.layout] : "automatique"} ✎`, resizable: true, edited: true }));
+  // les mots sont chargés avec une marge autour de la vue : ceux qui en dépassent ne seraient pas atteignables
+  const view = viewRange(data, m);
   data.words.forEach((w, i) => {
     const index = data.word_offset + i, e = m.words[String(index)] ?? {};
-    items.push({ track: "words", id: String(index), start: e.start ?? w.s, end: e.end ?? w.e, label: (e.text ?? w.w).trim(),
+    const start = e.start ?? w.s, end = e.end ?? w.e;
+    if (start < view[0] || end > view[1]) return;
+    items.push({ track: "words", id: String(index), start, end, label: (e.text ?? w.w).trim(),
       resizable: true, kind: e.hidden ? "hidden" : undefined, edited: Object.keys(e).length > 0 || undefined });
   });
   for (const key of ["bands", "broll", "music"] as const)

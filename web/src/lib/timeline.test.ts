@@ -23,6 +23,11 @@ describe("timeline", () => {
     expect(items.filter((i) => i.track === "framing").map((i) => i.edited ?? false)).toEqual([false, true]);
     expect(items.filter((i) => i.track === "words").map((i) => [i.id, i.kind ?? null])).toEqual([["40", null], ["41", "hidden"]]);
   });
+  it("mots hors de la vue (marge du chargement) : absents de la piste, donc jamais inaccessibles", () => {
+    const d = { ...data, words: [{ w: " x", s: 69, e: 69.6, p: 1 }, ...data.words, { w: " y", s: 120.2, e: 120.5, p: 1 }],
+      word_offset: 39 } as EditorData;
+    expect(buildItems(d, m).filter((i) => i.track === "words").map((i) => i.id)).toEqual(["40", "41"]);
+  });
   it("glisser ne sort pas de la vue et garde une durée minimale", () => {
     const item = { track: "bands", id: "0", start: 105, end: 107, label: "", resizable: true } as const;
     expect(dragResult(item, "move", -100, [70, 120])).toEqual({ start: 70, end: 72 });
