@@ -30,6 +30,33 @@ Un fichier local doit être visible dans le conteneur `api` (le dossier du proje
 
 Les clips sont dans `data/videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4` ; l'API est sur http://localhost:8000/docs.
 
+## Éditeur de montage
+
+Retouche d'un clip dans le navigateur (aperçu en direct, timeline, inspecteur, rendu).
+
+```bash
+docker compose up -d web      # puis ouvrir http://localhost:3010/clips/<id>/edit
+```
+
+On peut y retoucher le découpage (début et fin), les mots des sous-titres (texte, minutage, masquage), le style, les
+plans de cadrage et les éléments ajoutés (textes, images, vidéos). Les modifications sont enregistrées
+automatiquement ; « Rendre » produit la vidéo à partir du montage enregistré, puis propose le téléchargement.
+Un clip sans retouche reste à l'automatique.
+
+Raccourcis : Espace (lecture/pause), ←/→ (image précédente/suivante), C (couper à la tête de lecture), Ctrl+Z / Ctrl+Y
+(annuler / rétablir).
+
+Les fichiers importés dans l'éditeur sont rangés dans `data/videos/<vidéo>/clips/<clip>/assets/`.
+
+Tests :
+
+```bash
+docker compose run --rm web npm test                            # tests unitaires web
+E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout (pile démarrée, clip déjà analysé)
+```
+
+Le test de bout en bout modifie un mot, recharge, lance un rendu puis remet le clip à l'automatique.
+
 ## Configuration
 
 - `config/profiles/*.yaml` : un profil par compte ou campagne (modèle de style, plateformes, règles de sélection,

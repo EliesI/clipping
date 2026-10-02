@@ -23,14 +23,6 @@ from clipfactory.storage import clip_dir, video_dir
 app = FastAPI(title="Usine à clips")
 
 
-def _mount_editor() -> None:  # prototype d'éditeur de montage (jetable), sur /editor/<clip>
-    from clipfactory.editor.routes import router
-    app.include_router(router)
-
-
-_mount_editor()
-
-
 def get_session() -> Iterator[Session]:
     from clipfactory.db.session import session_factory
     with session_factory()() as s:

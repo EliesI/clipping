@@ -64,6 +64,18 @@ services:
     depends_on: [api]
     restart: unless-stopped
 
+  e2e:
+    image: mcr.microsoft.com/playwright/python:v1.49.0-noble
+    profiles: ["tools"]
+    working_dir: /e2e
+    volumes: ["./web/e2e:/e2e"]
+    environment:
+      E2E_BASE_URL: http://web:3000
+      E2E_API_URL: http://api:8000
+      E2E_CLIP_ID: ${E2E_CLIP_ID:-13}
+    command: sh -c "pip install -q --break-system-packages playwright==1.49.0 pytest && pytest -q test_editor.py"
+    depends_on: [web]
+
   test:
     <<: *app
     profiles: ["tools"]
