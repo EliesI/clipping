@@ -1,11 +1,13 @@
 """Décodage de la source → composition image par image en Python → encodage ffmpeg avec sous-titres et audio."""
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from clipfactory.config import Grade
 from clipfactory.media import iter_frames
 from clipfactory.pipeline.analyze.plan import ClipPlan
+from clipfactory.pipeline.render.broll import BrollLayer
 from clipfactory.pipeline.render.debug import debug_frame, debug_size
 from clipfactory.pipeline.render.frame import compose
 
@@ -42,7 +44,7 @@ def grade_filter(g: Grade | None) -> str:
 def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: str, face_frac: float,
                 out_w: int = 1080, out_h: int = 1920, grade: Grade | None = None, band: int = 0,
                 debug_dst: Path | None = None, title_zone: tuple[int, int] | None = None,
-                sfx_path: Path | None = None) -> int:
+                sfx_path: Path | None = None, broll: Sequence[BrollLayer] = ()) -> int:
     """Rendu du clip ; avec `debug_dst`, écrit aussi la vidéo de debug (source annotée + rendu, sans sous-titres)."""
     dur = plan.end - plan.start
     fades = f"afade=t=in:d=0.05,afade=t=out:st={max(dur - 0.15, 0):.2f}:d=0.15"
@@ -73,6 +75,11 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
             for i, frame in enumerate(gen):
                 shot, k = plan.locate(i)
                 out = compose(frame, shot, k, face_frac, out_w, out_h, band)
+                t = i / plan.fps
+                for layer in broll:
+                    over = layer.frame_at(t)
+                    if over is not None:
+                        out = over
                 enc.stdin.write(out.tobytes())
                 if dbg is not None:
                     dbg.stdin.write(debug_frame(frame, out, shot, k, i / plan.fps, face_frac, band,
@@ -86,6 +93,8 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
             raise
         finally:
             gen.close()
+            for layer in broll:
+                layer.close()
             if dbg is not None:
                 try:
                     dbg.stdin.close()
