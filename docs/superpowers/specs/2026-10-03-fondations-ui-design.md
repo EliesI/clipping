@@ -219,7 +219,7 @@ la page à la liste).
 
 | Route | Accès | Rôle |
 |---|---|---|
-| `POST /auth/password` `{current_password, new_password}` | session | 204 ; 401 si l'ancien est faux ; 422 si le nouveau est invalide (8–128) ; ferme les autres sessions du compte |
+| `POST /auth/password` `{current_password, new_password}` | session | 204 ; 400 si l'ancien est faux (pas 401 : réservé à la session absente) ; 429 après 10 échecs en 15 min ; 422 si le nouveau est invalide (8–128) ; ferme les autres sessions du compte |
 | `GET /me` | session | `{id, email, locale}` (remplace l'usage de `/auth/me`, qui reste) |
 | `PATCH /me` `{locale}` | session | met à jour la langue (`fr|en`) |
 | `POST /feedback` `{kind: "bug"|"idea", message, page}` | session | 201 ; enregistré en table `feedback` (`id, user_id, kind, message, page, created_at`) |
