@@ -1,17 +1,19 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 
-const LABEL = { idle: "Copier", copied: "Copié", failed: "Échec" } as const;
+type State = "idle" | "copied" | "failed";
 
-export default function CopyButton({ text }: { text: string }) {
-  const [state, setState] = useState<keyof typeof LABEL>("idle");
+export default function CopyButton({ text, labels }: { text: string; labels: { copy: string; copied: string; failed: string } }) {
+  const [state, setState] = useState<State>("idle");
   useEffect(() => {
     if (state === "idle") return;
     const t = setTimeout(() => setState("idle"), 1500);
     return () => clearTimeout(t);
   }, [state]);
+  const label = { idle: labels.copy, copied: labels.copied, failed: labels.failed }[state];
   return (
-    <button type="button" className="copy-btn" onClick={async () => {
+    <Button type="button" variant="outline" size="sm" onClick={async () => {
       try {
         // presse-papiers absent (page non sécurisée) ou refusé par le navigateur : on le signale
         await navigator.clipboard.writeText(text);
@@ -19,6 +21,6 @@ export default function CopyButton({ text }: { text: string }) {
       } catch {
         setState("failed");
       }
-    }}>{LABEL[state]}</button>
+    }}>{label}</Button>
   );
 }

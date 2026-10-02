@@ -1,6 +1,6 @@
-import ClipCard from "@/components/ClipCard";
+import ClipCard from "@/components/app/ClipCard";
 import { apiGet, requireUser } from "@/lib/session";
-import { type MeVideo, formatDuration } from "@/lib/backoffice";
+import { type MeVideo, STATUS_LABEL, formatDuration } from "@/lib/backoffice";
 
 export default async function MyClips() {
   await requireUser("/app");
@@ -17,7 +17,7 @@ export default async function MyClips() {
             <p>{[v.channel, formatDuration(v.duration_s), `${v.clips.length} clip${v.clips.length > 1 ? "s" : ""}`]
                 .filter(Boolean).join(" · ")}</p>
           </header>
-          <div className="clip-grid">{v.clips.map((c) => <ClipCard key={c.id} clip={c} />)}</div>
+          <div className="clip-grid">{v.clips.map((c) => <ClipCard key={c.id} clip={c} href={`/app/clips/${c.id}`} labels={{ edited: "retouché", status: STATUS_LABEL[c.status] }} />)}</div>
         </section>
       ))}
     </>

@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import CopyButton from "@/components/CopyButton";
+import CopyButton from "@/components/app/CopyButton";
 import { BACKEND } from "@/lib/api";
 import { apiGet, requireUser } from "@/lib/session";
 import { type MeClip, PLATFORM_LABEL, STATUS_LABEL, formatDuration } from "@/lib/backoffice";
+
+// Textes FR en attendant l'i18n (tâche 4)
+const COPY_LABELS = { copy: "Copier", copied: "Copié", failed: "Échec" };
 
 export default async function ClipPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -32,10 +35,10 @@ export default async function ClipPage({ params }: { params: Promise<{ id: strin
           {Object.entries(clip.metadata).map(([platform, m]) => (
             <section key={platform} className="meta">
               <h2>{PLATFORM_LABEL[platform] ?? platform}</h2>
-              {m.title && <div className="meta-row"><p>{m.title}</p><CopyButton text={m.title} /></div>}
-              <div className="meta-row"><p>{m.description}</p><CopyButton text={m.description} /></div>
+              {m.title && <div className="meta-row"><p>{m.title}</p><CopyButton text={m.title} labels={COPY_LABELS} /></div>}
+              <div className="meta-row"><p>{m.description}</p><CopyButton text={m.description} labels={COPY_LABELS} /></div>
               {m.hashtags.length > 0 && (
-                <div className="meta-row"><p>{m.hashtags.join(" ")}</p><CopyButton text={m.hashtags.join(" ")} /></div>
+                <div className="meta-row"><p>{m.hashtags.join(" ")}</p><CopyButton text={m.hashtags.join(" ")} labels={COPY_LABELS} /></div>
               )}
             </section>
           ))}
