@@ -177,7 +177,8 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
           <div />
           {TRACKS.map((track) => <div key={track} title={t(`trackHints.${track}`)}>{t(`tracks.${track}`)}</div>)}
         </div>
-        <div className="tl-scroll" ref={scrollRef} data-scroll-x>
+        {/* zone défilante atteignable au clavier (axe : scrollable-region-focusable) */}
+        <div className="tl-scroll" ref={scrollRef} data-scroll-x tabIndex={0} role="group" aria-label={t("timeline.label")}>
           <div className="tl-content" ref={contentRef} style={vars({ width, "--tracks": TRACKS.length })}
                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
             <div className="ruler" style={{ width }} title={t("timeline.ruler")}>
