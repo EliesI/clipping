@@ -39,3 +39,8 @@ def test_reserved_gets_suffix():
 def test_always_valid():
     for base in ("éàü", "___", "a_b", "名前", "9", "me", "x" * 30):
         assert username_problem(suggest_username(base, free)) is None
+
+
+def test_strict_format():
+    for bad in ("abc\n", "\u212aelvin", "café", "abc "):
+        assert username_problem(bad) == "invalid", repr(bad)

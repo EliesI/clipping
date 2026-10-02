@@ -14,12 +14,13 @@ RESERVED = frozenset({
 
 
 def normalize_username(username: str) -> str:
-    return username.lower()
+    # non ASCII laissé tel quel (donc refusé) : `.lower()` transformerait par ex. le « K » Kelvin en `k`
+    return username.lower() if username.isascii() else username
 
 
 def username_problem(username: str) -> str | None:
     """None si le pseudo (déjà en minuscules) est utilisable, sinon "invalid" ou "reserved"."""
-    if not (USERNAME_MIN <= len(username) <= USERNAME_MAX) or not FORMAT.match(username) or "__" in username:
+    if not (USERNAME_MIN <= len(username) <= USERNAME_MAX) or not FORMAT.fullmatch(username) or "__" in username:
         return "invalid"
     if username in RESERVED:
         return "reserved"

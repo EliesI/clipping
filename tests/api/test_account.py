@@ -95,7 +95,7 @@ def test_patch_me_username_and_display_name(client, sf):
     r = client.patch("/me", json={"username": "Autre"})
     assert r.status_code == 409 and r.json()["detail"] == {"code": "username_taken"}
     assert client.get("/me").json()["username"] == "nouveau_1"
-    for bad in ("ab", "admin", "a__b", "_x_y", None, ""):
+    for bad in ("ab", "admin", "a__b", "_x_y", None, "", "abc\n", "\u212aelvin", "café"):
         assert client.patch("/me", json={"username": bad}).status_code == 422, bad
     assert client.patch("/me", json={"locale": None}).status_code == 422
     assert client.patch("/me", json={"display_name": "x" * 51}).status_code == 422

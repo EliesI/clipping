@@ -115,7 +115,7 @@ def test_signup_username_conflicts_and_case(client, sf):
         assert s.query(AppUser).count() == 1
 
 
-@pytest.mark.parametrize("bad", ["ab", "a" * 25, "_abc", "abc_", "a__b", "a-b", "é" * 4, "a b", "admin", "ROOT", ""])
+@pytest.mark.parametrize("bad", ["ab", "a" * 25, "_abc", "abc_", "a__b", "a-b", "é" * 4, "a b", "abc\n", "alice\n", "\u212aelvin", "caf\u00e9", "ab\u0441", "admin", "ROOT", ""])
 def test_signup_invalid_or_reserved_username(client, sf, bad):
     assert _signup(client, "x@ex.fr", bad).status_code == 422
     assert client.post("/auth/signup", json={"email": "x@ex.fr", "password": "motdepasse"}).status_code == 422
@@ -130,4 +130,6 @@ def test_username_available(client, sf):
     assert check("Alice") == {"available": False, "reason": "taken"}
     assert check("a-b") == {"available": False, "reason": "invalid"}
     assert check("ab") == {"available": False, "reason": "invalid"}
+    for bad in ("abc\n", "\u212aelvin", "café"):
+        assert check(bad) == {"available": False, "reason": "invalid"}, repr(bad)
     assert check("Admin") == {"available": False, "reason": "reserved"}
