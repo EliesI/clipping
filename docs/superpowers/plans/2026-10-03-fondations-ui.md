@@ -52,7 +52,7 @@ Python + axe-playwright-python ; Lighthouse ; Docker Compose.
 | border | #E2E0EC | rgb(255 255 255 / 0.08) |
 | border-strong | #8E8AA6 | #6E6A85 |
 | accent | #7C3AED | #7C3AED |
-| accent-hover | #6D28D9 | #8B5CF6 |
+| accent-hover | #6D28D9 | #8754F4 |
 | accent-ink | #6D28D9 | #A78BFA |
 | accent-soft | #EDE9FE | #2A1F47 |
 | focus | #7C3AED | #A78BFA |
@@ -411,7 +411,7 @@ describe.each(["light", "dark"] as const)("paires de contraste (%s)", (theme) =>
   --canvas: #0B0B10; --surface: #13131A; --surface-raised: #1B1B24;
   --ink: #F4F3FA; --ink-muted: #B4B1C6; --ink-faint: #9592A8;
   --border: rgb(255 255 255 / 0.08); --border-strong: #6E6A85;
-  --accent: #7C3AED; --accent-hover: #8B5CF6; --accent-ink: #A78BFA; --accent-soft: #2A1F47; --focus: #A78BFA;
+  --accent: #7C3AED; --accent-hover: #8754F4; --accent-ink: #A78BFA; --accent-soft: #2A1F47; --focus: #A78BFA;
   --danger-solid: #991B1B;
   --success: #0F2E1B; --success-ink: #4ADE80; --warning: #33260A; --warning-ink: #FBBF24;
   --danger: #3A1414; --danger-ink: #F87171; --info: #0F1F3D; --info-ink: #60A5FA;
