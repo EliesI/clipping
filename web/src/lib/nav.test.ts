@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loginUrl, safeNext, withLocale } from "./nav";
+import { guardPath, loginUrl, safeNext, withLocale } from "./nav";
 
 describe("safeNext", () => {
   it("garde un chemin interne avec langue", () => expect(safeNext("/en/app/clips/3", "fr")).toBe("/en/app/clips/3"));
@@ -22,4 +22,15 @@ it("withLocale remplace la langue d'un chemin interne", () => {
   expect(withLocale("/fr", "en")).toBe("/en");
   expect(withLocale("/app", "en")).toBe("/en/app");
   expect(withLocale("//evil.com", "en")).toBe("/en/app");
+});
+
+describe("guardPath (x-pathname lu par la garde : l'en-tête peut venir du client)", () => {
+  it.each([
+    ["/fr/app/clips/3?etat=ready", "fr", "/fr/app/clips/3?etat=ready"],
+    ["/en/app", "en", "/en/app"],
+    ["/fr/app/help", "fr", "/fr/app/help"],
+  ])("garde %j", (raw, locale, expected) => expect(guardPath(raw, locale as "fr" | "en")).toBe(expected));
+  it.each([null, "", "//evil.com", "https://evil.com/fr/app", "/fr/app\\..\\evil", "/en/app", "/fr/connexion",
+           "/fr/application", "/fr/app/\t/x", "/fr"])(
+    "refuse %j → accueil du backoffice", (raw) => expect(guardPath(raw, "fr")).toBe("/fr/app"));
 });

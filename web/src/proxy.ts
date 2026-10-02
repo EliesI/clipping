@@ -42,7 +42,9 @@ export default function proxy(req: NextRequest) {
   const legacy = legacyRedirect(pathname, search, preferredLocale(req));
   if (legacy) return NextResponse.redirect(new URL(legacy, req.url), 307);
   // chemin demandé (langue et query comprises), lu par les gardes serveur pour revenir ici après la connexion ;
-  // le middleware de next-intl recopie les en-têtes de la requête dans sa réponse
+  // le middleware de next-intl recopie les en-têtes de la requête dans sa réponse. L'en-tête éventuel du client est
+  // retiré d'abord (la garde le filtre aussi : guardPath, pour les adresses que ce proxy ne traite pas)
+  req.headers.delete("x-pathname");
   req.headers.set("x-pathname", pathname + search);
   return intl(req);
 }

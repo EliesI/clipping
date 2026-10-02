@@ -28,3 +28,12 @@ export function withLocale(path: string, locale: Locale): string {
 export function loginUrl(path: string, locale: Locale): string {
   return `/${locale}/${locale === "en" ? "login" : "connexion"}?suite=${encodeURIComponent(path)}`;
 }
+
+/** Chemin de retour lu par la garde du backoffice dans `x-pathname`. Le proxy pose cet en-tête, mais les adresses
+ *  qu'il ne traite pas (avec un point) laissent passer celui du client : on n'accepte qu'un chemin du backoffice de
+ *  la langue de la page, nettoyé par safeNext, sinon l'accueil du backoffice. */
+export function guardPath(raw: string | null | undefined, locale: Locale): string {
+  const fallback = `/${locale}/app`;
+  if (!raw || !new RegExp(`^/${locale}/app(?=[/?#]|$)`).test(raw)) return fallback;
+  return safeNext(raw, locale);
+}
