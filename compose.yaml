@@ -79,6 +79,19 @@ services:
     command: sh -c "pip install -q --break-system-packages playwright==1.49.0 pytest axe-playwright-python 'psycopg[binary]' && pytest -q"
     depends_on: [web, db]
 
+  lighthouse:
+    image: mcr.microsoft.com/playwright:v1.49.0-noble
+    profiles: ["tools"]
+    working_dir: /lh
+    volumes: ["./web/e2e/lighthouse:/lh"]
+    environment:
+      LH_BASE_URL: http://web:3000
+      LH_API_URL: http://api:8000
+      LH_CLIP_ID: ${E2E_CLIP_ID:-13}
+      LH_ADMIN_TOKEN: ${CF_ADMIN_TOKEN:-}
+    command: sh -c "npm install --no-audit --no-fund && node run.mjs"
+    depends_on: [web]
+
   test:
     <<: *app
     profiles: ["tools"]

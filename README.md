@@ -84,7 +84,20 @@ WCAG 2.1 AA, capture dans `web/e2e/artifacts/` (ignoré par git). Elle donne au 
 caractères sans espace, puis remet à l'identique en base les lignes `clip` et `clip_metadata` du clip. Si elle est
 tuée brutalement, remettre le titre à la main (clip 13, dont le titre TikTok d'origine est vide) :
 `docker compose exec db psql -U clip -d clip -c "update clip_metadata set title = null, edited = false where clip_id = 13 and platform = 'tiktok'"`.
-Lighthouse (tâche 10) sera décrit ici une fois fait.
+
+### Accessibilité
+
+```bash
+docker compose --profile tools run --rm e2e pytest -q -m matrix      # matrice : axe WCAG 2.1 AA, 5 largeurs, fr/en, clair/sombre
+docker compose --profile tools run --rm lighthouse                   # audit Lighthouse (≈ 2 min, 7 min au premier npm install)
+```
+
+Lighthouse (`web/e2e/lighthouse/run.mjs`, catégorie accessibilité, pile démarrée, CF_ADMIN_TOKEN requis) audite
+`/fr`, `/fr/connexion`, `/fr/app`, l'éditeur du clip `E2E_CLIP_ID`, `/en` et `/en/app`, en clair et en sombre
+(cookie `theme`). Il échoue si un score est < 0,95 ou si l'audit `color-contrast` n'est pas à 1. Comme les tests e2e,
+il rattache le temps de l'audit la vidéo du clip à un compte jetable (`lh-…@exemple.test`), puis la rend à son
+propriétaire et supprime le compte : ne pas le lancer en même temps que le test e2e (même vidéo).
+
 Pour ajouter une page au backoffice : `docs/backoffice.md`.
 
 Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu
