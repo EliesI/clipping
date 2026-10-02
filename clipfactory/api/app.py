@@ -39,6 +39,10 @@ def get_session() -> Iterator[Session]:
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
+from clipfactory.api.editor import make_router  # noqa: E402
+
+app.include_router(make_router(get_session))
+
 
 def normalize_url(url: str) -> str:
     """Une même vidéo YouTube a une seule forme ; ailleurs, on retire fragments et paramètres de suivi."""

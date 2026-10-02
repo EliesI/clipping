@@ -1,0 +1,135 @@
+# tests/api/test_editor_api.py
+import json
+
+import cv2
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from clipfactory.api.app import app, get_session
+from clipfactory.db.models import Clip, Moment, Task
+from clipfactory.storage import clip_dir, video_dir
+from tests.helpers import make_test_video
+from tests.pipeline.render.test_render import plan_for
+
+
+@pytest.fixture
+def client(sf, profile, data_dir):
+    def override():
+        with sf() as s:
+            yield s
+    app.dependency_overrides[get_session] = override
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def clip_id(sf, profile, data_dir):
+    from clipfactory.db.models import Video
+    with sf() as s:
+        v = Video(url="https://x.y/v", profile_id=profile.id, state="done", width=640, height=360, fps=25.0,
+                  fps_str="25/1", duration_s=8.0, title="Vidéo")
+        s.add(v)
+        s.flush()
+        make_test_video(video_dir(v.id) / "source.mp4", seconds=8, size="640x360")
+        words = [{"w": " salut", "s": 0.2, "e": 0.8, "p": 1}, {"w": " toi", "s": 1.0, "e": 1.4, "p": 1}]
+        (video_dir(v.id) / "transcript.json").write_text(json.dumps({"words": words}))
+        m = Moment(video_id=v.id, start_s=0, end_s=6, score=8, hook="", reason="", title_idea="Titre",
+                   flags=[], selected=True, prompt_version="select/v1")
+        c = Clip(video_id=v.id, moment=m, start_s=0.0, end_s=6.0, state="to_review")
+        s.add(c)
+        s.flush()
+        p = clip_dir(v.id, c.id) / "plan.json"
+        p.parent.mkdir(parents=True)
+        p.write_text(plan_for(150).model_dump_json())
+        c.plan_path = str(p)
+        s.commit()
+        return c.id
+
+
+MONTAGE = {"trim": {"start": 0.0, "end": 6.0}, "style": {"template": "classic"}}
+
+
+def test_editor_data(client, clip_id):
+    d = client.get(f"/clips/{clip_id}/editor").json()
+    assert d["clip"]["id"] == clip_id and d["version"] == 0 and d["montage"] is None
+    assert d["source_available"] is True and d["word_offset"] == 0 and len(d["words"]) == 2
+    assert d["fonts"] and all("scale" in f for f in d["fonts"]) and d["font_files"]
+
+
+def test_save_conflict_and_validation(client, clip_id):
+    r = client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
+    assert r.status_code == 200 and r.json()["version"] == 1
+    assert client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE}).status_code == 409
+    bad = {**MONTAGE, "trim": {"start": 0.0, "end": 4.0}}   # 4 s : moins de 5 s, refus
+    r = client.put(f"/clips/{clip_id}/montage", json={"version": 1, "montage": bad})
+    assert r.status_code == 422 and "5 et 180" in json.dumps(r.json(), ensure_ascii=False)
+
+
+def test_preview_ass_equals_render_ass(client, clip_id, sf):
+    from clipfactory.db.models import TaskKind
+    from clipfactory.pipeline.render.handler import render
+    from clipfactory.queue import enqueue
+    mt = {**MONTAGE, "bands": [{"text": "Bande", "start": 1.0, "end": 2.0, "y": 1500}]}
+    preview = client.post(f"/clips/{clip_id}/montage/preview.ass", json=mt).text
+    client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": mt})
+    with sf() as s:
+        clip = s.get(Clip, clip_id)
+        render(s, enqueue(s, TaskKind.RENDER, clip_id=clip_id))
+        written = (clip_dir(clip.video_id, clip_id) / "subs-classic.ass").read_text(encoding="utf-8")
+    assert preview == written
+
+
+def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
+    img = np.zeros((40, 40, 3), np.uint8)
+    ok, png = cv2.imencode(".png", img)
+    r = client.put(f"/clips/{clip_id}/assets/mon image.png", content=png.tobytes())
+    assert r.status_code == 200 and r.json() == {"name": "mon_image.png", "kind": "image", "duration": None}
+    assert client.put(f"/clips/{clip_id}/assets/faux.mp3", content=b"pas du son").status_code == 415
+    assert client.get(f"/clips/{clip_id}/assets/mon_image.png").status_code == 200
+
+
+def test_render_requires_source_and_montage(client, clip_id, sf):
+    assert client.post(f"/clips/{clip_id}/montage/render").status_code == 409        # aucun montage
+    client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
+    r = client.post(f"/clips/{clip_id}/montage/render")
+    assert r.status_code == 202
+    with sf() as s:
+        assert [t.kind for t in s.query(Task).order_by(Task.id)] == ["render"]
+        clip = s.get(Clip, clip_id)
+        (video_dir(clip.video_id) / "source.mp4").unlink()
+    assert client.get(f"/clips/{clip_id}/editor").json()["source_available"] is False
+    assert client.post(f"/clips/{clip_id}/montage/render").status_code == 409
+
+
+def test_render_with_wider_trim_chains_analysis(client, clip_id, sf):
+    with sf() as s:
+        v = s.get(Clip, clip_id).video
+        v.duration_s = 60.0
+        s.commit()
+    wide = {**MONTAGE, "trim": {"start": 0.0, "end": 12.0}}
+    client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": wide})
+    assert client.post(f"/clips/{clip_id}/montage/render").status_code == 202
+    with sf() as s:
+        t = s.query(Task).one()
+        assert t.kind == "analyze" and t.payload == {"render": {"chain": True}}
+    assert client.post(f"/clips/{clip_id}/montage/preview.ass", json=wide).status_code == 409
+
+
+def test_asset_upload_real_audio_and_video(client, clip_id, tmp_path):
+    clip = make_test_video(tmp_path / "b.mp4", seconds=2, size="320x240")
+    r = client.put(f"/clips/{clip_id}/assets/b.mp4", content=clip.read_bytes())
+    assert r.status_code == 200 and r.json()["kind"] == "video" and r.json()["duration"] == pytest.approx(2, abs=0.2)
+    wav = tmp_path / "m.wav"
+    import subprocess
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=1", str(wav)], check=True)
+    r = client.put(f"/clips/{clip_id}/assets/m.wav", content=wav.read_bytes())
+    assert r.status_code == 200 and r.json()["kind"] == "audio" and r.json()["duration"] == pytest.approx(1, abs=0.2)
+    assert client.put(f"/clips/{clip_id}/assets/x.mp4", content=b"rien").status_code == 415
+
+
+def test_source_ranges(client, clip_id, sf):
+    with sf() as s:
+        vid = s.get(Clip, clip_id).video_id
+    r = client.get(f"/videos/{vid}/source", headers={"Range": "bytes=0-99"})
+    assert r.status_code == 206 and len(r.content) == 100
