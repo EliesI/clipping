@@ -1,9 +1,10 @@
 """Test de bout en bout de l'éditeur, sur la pile de développement (clip réel déjà analysé).
 Lancement : E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e
-Le clip est remis à l'automatique à la fin, même en cas d'échec."""
+À la fin, même en cas d'échec, le montage du clip est effacé et son rendu automatique relancé (modèle du profil)."""
 import json
 import os
 import re
+import time
 import urllib.request
 
 from playwright.sync_api import expect, sync_playwright
@@ -13,15 +14,27 @@ API = os.environ.get("E2E_API_URL", "http://api:8000")
 CLIP = int(os.environ["E2E_CLIP_ID"])
 
 
+def _api(method: str, path: str, body: dict | None = None):
+    req = urllib.request.Request(f"{API}{path}", method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req) as r:
+        return json.load(r)
+
+
 def _remettre_a_l_automatique() -> None:
-    """Efface le montage du clip (PUT montage null avec la version courante)."""
-    with urllib.request.urlopen(f"{API}/clips/{CLIP}/editor") as r:
-        version = json.load(r)["version"]
-    req = urllib.request.Request(
-        f"{API}/clips/{CLIP}/montage", method="PUT",
-        data=json.dumps({"montage": None, "version": version}).encode(),
-        headers={"Content-Type": "application/json"})
-    urllib.request.urlopen(req).close()
+    """Efface le montage du clip (PUT montage null avec la version courante), puis relance le rendu automatique
+    avec le modèle du profil et attend qu'il soit terminé : le MP4 du clip redevient celui de l'automatique."""
+    data = _api("GET", f"/clips/{CLIP}/editor")
+    _api("PUT", f"/clips/{CLIP}/montage", {"montage": None, "version": data["version"]})
+    task = _api("POST", f"/clips/{CLIP}/rerender", {"template": data["clip"]["template"]})["id"]
+    deadline = time.time() + 600
+    while any(t["id"] == task for state in ("pending", "running")
+              for t in _api("GET", f"/tasks?state={state}&limit=500")):
+        assert time.time() < deadline, "rendu automatique du nettoyage toujours en cours après 10 min"
+        time.sleep(2)
+    assert not any(t["id"] == task for t in _api("GET", "/tasks?state=failed&limit=500")), \
+        "rendu automatique du nettoyage en échec"
 
 
 def test_edit_save_reload_render():

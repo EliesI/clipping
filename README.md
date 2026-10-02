@@ -39,8 +39,9 @@ docker compose up -d web      # puis ouvrir http://localhost:3010/clips/<id>/edi
 ```
 
 On peut y retoucher le découpage (début et fin), les mots des sous-titres (texte, minutage, masquage), le style, les
-plans de cadrage et les éléments ajoutés (textes, images, vidéos). Les modifications sont enregistrées
-automatiquement ; « Rendre » produit la vidéo à partir du montage enregistré, puis propose le téléchargement.
+plans de cadrage et les éléments ajoutés (textes, images, vidéos, musique baissée automatiquement sous la voix).
+Les modifications sont enregistrées automatiquement ; « Rendre » produit la vidéo à partir du montage enregistré, puis
+propose le téléchargement.
 Un clip sans retouche reste à l'automatique.
 
 Raccourcis : Espace (lecture/pause), ←/→ (image précédente/suivante), C (couper à la tête de lecture), Ctrl+Z / Ctrl+Y
@@ -55,7 +56,9 @@ docker compose run --rm web npm test                            # tests unitaire
 E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout (pile démarrée, clip déjà analysé)
 ```
 
-Le test de bout en bout modifie un mot, recharge, lance un rendu puis remet le clip à l'automatique.
+Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu
+automatique du clip (modèle du profil), dont il attend la fin. Le contrôle qualité n'est pas refait par ce
+rendu : l'état et le rapport de contrôle du clip restent ceux laissés par le rendu monté.
 
 ## Configuration
 
