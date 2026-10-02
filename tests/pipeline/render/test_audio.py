@@ -61,3 +61,30 @@ def test_short_music_leaves_silence_without_shifting(tmp_path):
     assert band_level(out, 1000, 0.2, 0.9) < band_level(out, 1000, 1.05, 1.4) / 20   # rien avant
     assert band_level(out, 1000, 1.7, 2.9) < band_level(out, 1000, 1.05, 1.4) / 20   # silence après la fin du fichier
     assert abs(len(out) / SR - 3.0) < 0.1
+
+
+def test_voice_alone_keeps_the_automatic_chain_unchanged():
+    # chemin automatique (ni effets, ni calques, voix à 1) : exactement la chaîne d'avant l'éditeur
+    inputs, graph = audio_graph(10.0, 1.0, False, [])
+    assert inputs == []
+    assert graph == ("[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,afade=t=in:d=0.05,afade=t=out:st=9.85:d=0.15,"
+                     "aresample=48000[a]")
+
+
+def test_limiter_never_raises_the_level(tmp_path):
+    # le limiteur du mixage ne doit pas remonter automatiquement le signal (alimiter level=1 : +1 dB)
+    _, graph = audio_graph(10.0, 1.0, True, [])
+    assert "alimiter=limit=0.89:level=disabled" in graph
+    _, graph = audio_graph(10.0, 0.8, False, [])
+    assert "volume=0.8" in graph and "level=disabled" in graph
+
+
+def test_automatic_render_level_is_loudnorm_alone(tmp_path):
+    # niveau du rendu automatique = la voix normalisée seule (le limiteur ne la remonte pas de 1 dB)
+    out = render_with(tmp_path, [])
+    ref = subprocess.run(["ffmpeg", "-v", "error", "-ss", "0", "-to", "3", "-i", str(tmp_path / "src.mp4"),
+                          "-af", "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000", "-ac", "1", "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    ref = np.frombuffer(ref, np.float32)
+    gain_db = 20 * np.log10(np.abs(out[SR // 2:2 * SR]).max() / np.abs(ref[SR // 2:2 * SR]).max())
+    assert abs(gain_db) < 0.3

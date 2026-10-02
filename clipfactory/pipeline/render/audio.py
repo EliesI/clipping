@@ -17,10 +17,15 @@ class AudioLayer:
 
 def audio_graph(dur: float, voice_volume: float, has_sfx: bool, layers: Sequence[AudioLayer]) -> tuple[list[str], str]:
     fades = f"afade=t=in:d=0.05,afade=t=out:st={max(dur - 0.15, 0):.2f}:d=0.15"
+    if not has_sfx and not layers and voice_volume == 1:
+        # chemin automatique : exactement la chaîne d'avant l'éditeur (loudnorm garantit déjà la crête)
+        return [], f"[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,{fades},aresample=48000[a]"
+    # limiteur sans remontée automatique du niveau (alimiter level=1 remonterait tout de 1/0,89, +1 dB)
+    limiter = "alimiter=limit=0.89:level=disabled"
     inputs: list[str] = []
     parts: list[str] = []
     ducked = [i for i, layer in enumerate(layers) if layer.duck]
-    voice = f"[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,volume={voice_volume:g}"
+    voice = "[1:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000" + (f",volume={voice_volume:g}" if voice_volume != 1 else "")
     if ducked:
         voice += f",asplit={len(ducked) + 1}[voice]" + "".join(f"[key{i}]" for i in ducked)
     else:
@@ -46,7 +51,7 @@ def audio_graph(dur: float, voice_volume: float, has_sfx: bool, layers: Sequence
         mix.append(f"[l{i}]")
         nxt += 1
     if len(mix) == 1:
-        parts.append(f"[voice]alimiter=limit=0.89,{fades}[a]")
+        parts.append(f"[voice]{limiter},{fades}[a]")
     else:
-        parts.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0,alimiter=limit=0.89,{fades}[a]")
+        parts.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0,{limiter},{fades}[a]")
     return inputs, ";".join(parts)
