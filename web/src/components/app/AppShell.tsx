@@ -3,17 +3,26 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { usePathname } from "@/i18n/navigation";
 import { SIDEBAR_COOKIE } from "@/lib/navigation";
 import type { ThemeChoice } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import AppSidebar from "./AppSidebar";
 import AppTopbar from "./AppTopbar";
 
-/** Cadre du backoffice : barre latérale fixe ≥ 1024 px (repliable), tiroir en dessous, en-tête, contenu ≤ 1280 px. */
-export default function AppShell({ children, email, productName, theme, initialCollapsed }: {
+/** Pages en plein écran (contenu sans largeur max ni marge) : l'éditeur. */
+const FULL_BLEED = /\/edit\/?$/;
+
+/** Cadre du backoffice : barre latérale fixe ≥ 1024 px (repliable), tiroir en dessous, en-tête, contenu ≤ 1280 px.
+ *  `fullBleed` (par défaut : chemin de l'éditeur, …/edit) : le contenu occupe toute la zone, sans marge. */
+export default function AppShell({ children, email, productName, theme, initialCollapsed, fullBleed }: {
   children: ReactNode; email: string; productName: string; theme: ThemeChoice; initialCollapsed: boolean;
+  fullBleed?: boolean;
 }) {
   const t = useTranslations("nav");
+  // lu côté client : la mise en page n'est pas recalculée lors d'une navigation entre pages du backoffice
+  const path = usePathname();
+  const bleed = fullBleed ?? FULL_BLEED.test(path);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [drawer, setDrawer] = useState(false);
 
@@ -44,7 +53,10 @@ export default function AppShell({ children, email, productName, theme, initialC
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <AppTopbar email={email} theme={theme} onMenu={() => setDrawer(true)} />
-          <main className="mx-auto w-full max-w-screen-xl min-w-0 px-4 py-6 md:px-6">{children}</main>
+          <main data-full-bleed={bleed || undefined}
+            className={bleed ? "flex w-full min-w-0 flex-1 flex-col" : "mx-auto w-full max-w-screen-xl min-w-0 px-4 py-6 md:px-6"}>
+            {children}
+          </main>
         </div>
       </div>
       <Sheet open={drawer} onOpenChange={setDrawer}>

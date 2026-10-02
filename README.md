@@ -42,7 +42,8 @@ docker compose up -d web      # puis ouvrir http://localhost:3010
 3. Récupérer les clips existants : `clip assign-owner <email>` (toutes les vidéos sans propriétaire ;
    `--video ID` pour une vidéo précise).
 4. Le backoffice (http://localhost:3010/app) liste tes clips par vidéo ; chaque clip a sa page (lecture,
-   téléchargement, textes à copier) et un bouton vers l'éditeur (`/clips/<id>/edit`).
+   téléchargement, textes à copier) et un bouton vers l'éditeur (`/fr/app/clips/<id>/edit` ; l'ancienne adresse
+   `/clips/<id>/edit` y redirige).
 
 La page d'accueil se règle dans `config/landing.yaml` (nom du produit, clips de démo, formules indicatives).
 

@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import fr from "../../../messages/fr.json";
 
+let pathname = "/app/clips";
 vi.mock("@/i18n/navigation", () => ({
-  usePathname: () => "/app/clips",
+  usePathname: () => pathname,
   useRouter: () => ({ replace: vi.fn() }),
   Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={String(href)} {...rest}>{children}</a>,
 }));
@@ -12,7 +13,7 @@ vi.mock("next/navigation", () => ({ useParams: () => ({ locale: "fr" }), useSear
 
 import AppShell from "./AppShell";
 
-afterEach(() => { cleanup(); document.cookie = "sidebar=; max-age=0; path=/"; });
+afterEach(() => { cleanup(); pathname = "/app/clips"; document.cookie = "sidebar=; max-age=0; path=/"; });
 
 const shell = (collapsed = false) => render(
   <NextIntlClientProvider locale="fr" messages={fr}>
@@ -39,4 +40,15 @@ it("le contenu est dans main, largeur limitée", () => {
   shell(true);
   expect(screen.getByRole("main").className).toContain("max-w-screen-xl");
   expect(screen.getByRole("button", { name: "Déplier la barre latérale" })).toBeTruthy();
+});
+
+it("éditeur : contenu en plein écran (sans largeur max ni marge), barre latérale toujours là", () => {
+  pathname = "/app/clips/13/edit";
+  shell();
+  const main = screen.getByRole("main");
+  expect(main.className).not.toContain("max-w-screen-xl");
+  expect(main.className).not.toMatch(/\bpy-6\b/);
+  expect(main.getAttribute("data-full-bleed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Replier la barre latérale" })).toBeTruthy();
 });

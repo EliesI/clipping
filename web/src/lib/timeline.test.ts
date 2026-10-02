@@ -21,6 +21,10 @@ describe("timeline", () => {
     const items = buildItems(data, m);
     expect(items.find((i) => i.track === "clip")).toMatchObject({ start: 100, end: 110 });
     expect(items.filter((i) => i.track === "framing").map((i) => i.edited ?? false)).toEqual([false, true]);
+    // libellés de l'interface en clés de traduction ; les textes du montage (mots, bandes, fichiers) tels quels
+    expect(items.find((i) => i.track === "clip")).toMatchObject({ labelKey: "editor.tracks.clip" });
+    expect(items.filter((i) => i.track === "framing").map((i) => i.labelKey)).toEqual(["editor.layouts.S0", "editor.layouts.FIT"]);
+    expect(items.find((i) => i.track === "words")).toMatchObject({ label: "a" });
     expect(items.filter((i) => i.track === "words").map((i) => [i.id, i.kind ?? null])).toEqual([["40", null], ["41", "hidden"]]);
   });
   it("mots hors de la vue (marge du chargement) : absents de la piste, donc jamais inaccessibles", () => {

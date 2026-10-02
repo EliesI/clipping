@@ -23,9 +23,20 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<Respo
   return r;
 }
 
-export class ConflictError extends Error {}
-export class ValidationError extends Error {
-  constructor(public messages: string[]) { super(messages.join(" ; ")); }
+/** Réponse en erreur de l'API : le site affiche son propre message selon le statut (`apiErrorMsg`) ; `messages`
+ *  (texte de l'API, en français) n'est montré tel quel que pour la validation du montage (422, spec §4.5). */
+export class ApiError extends Error {
+  constructor(public status: number, public messages: string[]) { super(messages.join(" ; ")); }
+}
+export class ConflictError extends ApiError {
+  constructor(messages: string[]) { super(409, messages); }
+}
+export class ValidationError extends ApiError {
+  constructor(messages: string[]) { super(422, messages); }
+}
+/** Fichier refusé avant l'envoi : au-delà de la taille permise pour son genre. */
+export class TooBigError extends Error {
+  constructor(public kind: "audio" | "visual") { super(`fichier trop gros (${kind})`); }
 }
 
 async function detail(r: Response): Promise<string[]> {
@@ -34,13 +45,20 @@ async function detail(r: Response): Promise<string[]> {
     const d = body.detail;
     return Array.isArray(d) ? d.map((x) => (typeof x === "string" ? x : x.msg ?? JSON.stringify(x))) : [String(d)];
   } catch {
-    return [`erreur ${r.status}`];
+    return [`HTTP ${r.status}`];
   }
+}
+
+async function fail(r: Response): Promise<never> {
+  const messages = await detail(r);
+  if (r.status === 409) throw new ConflictError(messages);
+  if (r.status === 422) throw new ValidationError(messages);
+  throw new ApiError(r.status, messages);
 }
 
 export async function fetchEditor(clipId: number): Promise<EditorData> {
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/editor`);
-  if (!r.ok) throw new Error((await detail(r)).join(" ; "));
+  if (!r.ok) await fail(r);
   return r.json();
 }
 
@@ -51,9 +69,7 @@ export async function saveMontage(clipId: number, version: number, montage: Mont
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version, montage }),
     keepalive,
   });
-  if (r.status === 409) throw new ConflictError((await detail(r)).join(" ; "));
-  if (r.status === 422) throw new ValidationError(await detail(r));
-  if (!r.ok) throw new Error((await detail(r)).join(" ; "));
+  if (!r.ok) await fail(r);
   return r.json();
 }
 
@@ -62,13 +78,13 @@ export interface PreviewSubs { ass: string; band: number; }
 /** Piste ASS vide : l'aperçu sans sous-titres plutôt que des sous-titres faux. */
 export const EMPTY_ASS = "[Script Info]\nScriptType: v4.00+\n";
 
-/** ASS du rendu et hauteur du bandeau titre (0 : aucun) ; erreur avec un message court s'il ne peut être calculé. */
+/** ASS du rendu et hauteur du bandeau titre (0 : aucun) ; ApiError s'il ne peut être calculé (409 : bornes pas
+ *  encore analysées). */
 export async function previewAss(clipId: number, montage: Montage): Promise<PreviewSubs> {
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/preview.ass`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(montage),
   });
-  if (r.status === 409) throw new Error("sous-titres disponibles après l'analyse des nouvelles bornes");
-  if (!r.ok) throw new Error(`sous-titres indisponibles : ${(await detail(r)).join(" ; ")}`);
+  if (!r.ok) await fail(r);
   return { ass: await r.text(), band: Number(r.headers.get("X-Title-Band") ?? 0) || 0 };
 }
 
@@ -79,22 +95,20 @@ const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 export async function uploadAsset(clipId: number, file: File): Promise<{ name: string; kind: string; duration: number | null }> {
   // refusé avant l'envoi : au-delà de la limite du relais, l'API ne recevrait qu'un corps tronqué
   const audio = AUDIO_EXT.test(file.name);
-  if (file.size > (audio ? MAX_AUDIO : MAX_VISUAL)) {
-    throw new Error(`fichier trop gros : ${audio ? "50 Mo max pour la musique" : "200 Mo max pour le B-roll"}`);
-  }
+  if (file.size > (audio ? MAX_AUDIO : MAX_VISUAL)) throw new TooBigError(audio ? "audio" : "visual");
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/assets/${encodeURIComponent(file.name)}`, { method: "PUT", body: file });
-  if (!r.ok) throw new Error((await detail(r)).join(" ; "));
+  if (!r.ok) await fail(r);
   return r.json();
 }
 
 export async function startRender(clipId: number): Promise<{ id: number }> {
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/render`, { method: "POST" });
-  if (!r.ok) throw new Error((await detail(r)).join(" ; "));
+  if (!r.ok) await fail(r);
   return r.json();
 }
 
 export async function renderStatus(clipId: number, since: number): Promise<RenderStatus> {
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/status?since=${since}`);
-  if (!r.ok) throw new Error((await detail(r)).join(" ; "));
+  if (!r.ok) await fail(r);
   return r.json();
 }

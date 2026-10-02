@@ -2,12 +2,15 @@ import type { Action } from "./montage";
 import type { EditorData, Montage } from "./types";
 
 export type Track = "clip" | "framing" | "words" | "bands" | "broll" | "music";
+/** `label` : texte du montage (mot, bande, fichier) affiché tel quel ; `labelKey` : libellé de l'interface à traduire
+ * (bornes du clip, type de cadrage). */
 export interface TrackItem { track: Track; id: string; start: number; end: number; label: string;
-  resizable: boolean; kind?: string; edited?: boolean; }
-export const TRACKS: [Track, string][] = [["clip", "Clip"], ["framing", "Cadrage"], ["words", "Sous-titres"],
-  ["bands", "Bandes"], ["broll", "B-roll"], ["music", "Musique"]];
-const LAYOUT_LABEL: Record<string, string> = { S0: "1 personne", S1: "1 personne", DUO: "2 personnes",
-  STACK: "écran partagé", FIT: "image entière" };
+  labelKey?: string; resizable: boolean; kind?: string; edited?: boolean; }
+/** Pistes dans l'ordre d'affichage (libellés : `editor.tracks.<piste>`). */
+export const TRACKS: Track[] = ["clip", "framing", "words", "bands", "broll", "music"];
+const LAYOUTS = new Set(["S0", "S1", "DUO", "STACK", "FIT"]);
+const layoutKey = (layout: string | null | undefined) =>
+  `editor.layouts.${!layout ? "auto" : LAYOUTS.has(layout) ? layout : "mixed"}`;
 
 export function viewRange(data: EditorData, m: Montage): [number, number] {
   return [Math.max(0, Math.min(data.clip.start, m.trim.start) - 30), Math.min(data.video.duration, Math.max(data.clip.end, m.trim.end) + 30)];
@@ -17,15 +20,15 @@ export const toPx = (t: number, view: [number, number], pxPerSec: number) => (t 
 export const toTime = (px: number, view: [number, number], pxPerSec: number) => view[0] + px / pxPerSec;
 
 export function buildItems(data: EditorData, m: Montage): TrackItem[] {
-  const items: TrackItem[] = [{ track: "clip", id: "clip", start: m.trim.start, end: m.trim.end, label: "Clip", resizable: true }];
+  const items: TrackItem[] = [{ track: "clip", id: "clip", start: m.trim.start, end: m.trim.end, label: "", labelKey: "editor.tracks.clip", resizable: true }];
   const plan = data.plan;
   if (plan) plan.shots.forEach((sh, i) => {
     const kinds = [...new Set(sh.layout)];
     items.push({ track: "framing", id: `auto-${i}`, start: plan.start + sh.a / plan.fps, end: plan.start + sh.b / plan.fps,
-      label: kinds.length === 1 ? LAYOUT_LABEL[kinds[0]] ?? kinds[0] : "mixte", resizable: false, kind: "auto" });
+      label: "", labelKey: layoutKey(kinds.length === 1 ? kinds[0] : "mixed"), resizable: false, kind: "auto" });
   });
   m.framing.forEach((s, i) => items.push({ track: "framing", id: `seg-${i}`, start: s.start, end: s.end,
-    label: `${s.layout ? LAYOUT_LABEL[s.layout] : "automatique"} ✎`, resizable: true, edited: true }));
+    label: "", labelKey: layoutKey(s.layout), resizable: true, edited: true }));
   // les mots sont chargés avec une marge autour de la vue : ceux qui en dépassent ne seraient pas atteignables
   const view = viewRange(data, m);
   data.words.forEach((w, i) => {

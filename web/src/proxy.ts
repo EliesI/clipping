@@ -19,20 +19,6 @@ export function legacyRedirect(pathname: string, search: string, locale: Locale)
   return null;
 }
 
-// TRANSITION (tâche 7) : les pages pas encore migrées sous [locale] restent servies par leur ancienne route
-// (groupe app/(legacy)). Retirer chaque ligne quand la page correspondante existe sous [locale], puis la fonction.
-const TRANSITION: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/^\/(?:fr|en)\/app\/clips\/(\d+)\/edit\/?$/, (m) => `/clips/${m[1]}/edit`], // éditeur (tâche 7)
-];
-
-export function transitionRewrite(pathname: string): string | null {
-  for (const [re, to] of TRANSITION) {
-    const m = pathname.match(re);
-    if (m) return to(m);
-  }
-  return null;
-}
-
 /** Langue détectée pour une adresse sans langue : cookie NEXT_LOCALE, sinon la première langue prise en charge
  *  d'Accept-Language par ordre de préférence (q compris, comme la négociation de next-intl pour « / »), sinon fr. */
 export function preferredLocale(req: NextRequest): Locale {
@@ -58,8 +44,6 @@ export default function proxy(req: NextRequest) {
   // chemin demandé (langue et query comprises), lu par les gardes serveur pour revenir ici après la connexion ;
   // le middleware de next-intl recopie les en-têtes de la requête dans sa réponse
   req.headers.set("x-pathname", pathname + search);
-  const old = transitionRewrite(pathname);
-  if (old) return NextResponse.rewrite(new URL(old + search, req.url), { request: { headers: req.headers } });
   return intl(req);
 }
 

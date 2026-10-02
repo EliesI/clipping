@@ -1,19 +1,22 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { renderStatus, startRender } from "./api";
+import { msg, type Msg } from "./msg";
 import type { RenderStatus } from "./types";
 
-const LABEL: Record<string, string> = { analyze: "Analyse des nouvelles bornes…", render: "Rendu…", qa: "Contrôle…" };
+const STEPS = new Set(["analyze", "render", "qa"]);
 
 /** Étape affichée d'un rendu : la tâche en cours, l'erreur de la tâche en échec, ou « Terminé » avec le lien.
- * Le contrôle qualité d'un clip monté n'est qu'informatif : son échec (remonté en avertissement) ne masque pas le rendu. */
-export function nextRenderStep(s: RenderStatus): { label: string; done: boolean; failed: string | null } {
+ * Le contrôle qualité d'un clip monté n'est qu'informatif : son échec (remonté en avertissement) ne masque pas le rendu.
+ * L'erreur d'une tâche (texte du moteur, en français) est reprise telle quelle, comme la validation (spec §4.5). */
+export function nextRenderStep(s: RenderStatus): { label: Msg; done: boolean; failed: Msg | null } {
   const failed = s.tasks.find((t) => t.state === "failed" && (t.kind !== "qa" || !s.render_url));
-  if (failed) return { label: "Échec", done: true, failed: failed.error ?? "erreur inconnue" };
+  if (failed) return { label: msg("editor.render.step.failed"), done: true,
+    failed: failed.error ? msg("editor.render.failedDetail", { detail: failed.error }) : msg("editor.render.failedUnknown") };
   const open = s.tasks.some((t) => t.state !== "done" && t.state !== "failed");
-  if (s.render_url && !open) return { label: "Terminé", done: true, failed: null };
+  if (s.render_url && !open) return { label: msg("editor.render.step.done"), done: true, failed: null };
   const current = s.tasks.find((t) => t.state !== "done") ?? s.tasks[s.tasks.length - 1];
-  return { label: current ? LABEL[current.kind] ?? "En attente…" : "En attente…", done: false, failed: null };
+  return { label: msg(`editor.render.step.${current && STEPS.has(current.kind) ? current.kind : "waiting"}`), done: false, failed: null };
 }
 
 /** Lance le rendu du montage enregistré et suit ses tâches toutes les 1,5 s jusqu'à la fin ou l'échec.

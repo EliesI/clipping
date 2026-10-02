@@ -3,6 +3,7 @@
 // 1080×1920, et les sous-titres ASS du rendu affichés par JASSUB (libass) sur un second canvas.
 import { useEffect, useRef } from "react";
 import JASSUB from "jassub";
+import { useTranslations } from "next-intl";
 import { BACKEND, EMPTY_ASS } from "@/lib/api";
 import { drawBlurred, drawBroll, drawFitBox, type Source } from "@/lib/draw";
 import { clipStart, composeRects, frameAt, singleRect, stackRects } from "@/lib/framing";
@@ -30,6 +31,7 @@ function follow(el: HTMLMediaElement, t: number, start: number, offset: number, 
 }
 
 export default function Preview({ data, montage, ass, band, playing, time, onTime, onEnded }: Props) {
+  const t = useTranslations("editor.preview");
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const subsBox = useRef<HTMLDivElement>(null);
@@ -126,7 +128,7 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
         // comme compose() : bandeau titre en haut, image cadrée sur la hauteur restante
         const layout = f.layout === "STACK" && !(f.sx && f.sy && f.size) ? "S0" : f.layout;
         const comp = composeRects(layout, band, OUT_W, OUT_H);
-        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, OUT_W, OUT_H);
+        ctx.fillStyle = "black"; ctx.fillRect(0, 0, OUT_W, OUT_H);
         if (comp.band) drawBlurred(ctx, v, w, h, comp.band, 32, 0.6);   // band_background
         if (layout === "FIT") {   // capture d'écran : zone utile sur fond flou (fit_box)
           drawFitBox(ctx, v, w, h, f.box, comp.panels[0]);
@@ -169,7 +171,7 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
     <div className="preview">
       <video ref={videoRef} src={`${BACKEND}/videos/${data.video.id}/source`} preload="auto" playsInline hidden
         crossOrigin="anonymous" />
-      <canvas ref={canvasRef} width={OUT_W} height={OUT_H} className="preview-frame" />
+      <canvas ref={canvasRef} width={OUT_W} height={OUT_H} className="preview-frame" role="img" aria-label={t("label")} />
       <div ref={subsBox} className="preview-subs-box" />
     </div>
   );

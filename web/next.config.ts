@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: "210mb",
     // délai du relais (30 s par défaut) : laisse le temps d'écrire et de vérifier un gros fichier importé
     proxyTimeout: 120_000,
-    // 404 des adresses sans route : plusieurs mises en page racines ([locale], (legacy)), voir global-not-found.tsx
+    // 404 des adresses sans route : la mise en page racine est un passe-plat ([locale] rend <html>), voir global-not-found.tsx
     globalNotFound: true,
   },
   async rewrites() {

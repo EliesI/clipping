@@ -2,11 +2,13 @@
 // Timeline à pistes : règle en secondes du clip, bornes, cadrage, sous-titres, bandes, B-roll et musique.
 // Cliquer sur la règle déplace la tête de lecture ; glisser un bloc (ou ses poignées) le déplace ou le redimensionne.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Dispatch, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent } from "react";
+import { useTranslations } from "next-intl";
 import type { HistoryAction } from "@/lib/montage";
 import { TRACKS, buildItems, dragAction, dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
 import type { DragLimits, Track, TrackItem } from "@/lib/timeline";
 import type { EditorData, Montage } from "@/lib/types";
+import { useMsg } from "./useMsg";
 
 export type Selection = { track: Track; id: string } | null;
 
@@ -15,13 +17,8 @@ interface Props { data: EditorData; montage: Montage; time: number; onSeek: (t: 
   /** Signale le début et la fin d'un glisser d'élément (l'éditeur ignore alors annuler / rétablir). */
   onDragChange?: (dragging: boolean) => void; }
 
-const RULER_H = 26, TRACK_H = 36;
-const HINT: Record<Track, string> = {
-  clip: "Bornes du clip : glisser pour déplacer, tirer un bord pour couper",
-  framing: "Cadrage : plans automatiques et segments retouchés",
-  words: "Sous-titres : un bloc par mot",
-  bands: "Bandes de texte", broll: "Plans de coupe (B-roll)", music: "Musique",
-};
+/** Variables CSS d'un élément (hauteurs de la règle et des pistes : editor.css, plus grandes sous 768 px). */
+const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
 type Mode = "move" | "start" | "end";
 // `last` : bornes envoyées en dernier (au départ celles de l'élément) ; `pushed` : une entrée d'historique existe déjà
@@ -29,6 +26,8 @@ type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | nu
   last: TrackItem; pushed: boolean };
 
 export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange }: Props) {
+  const t = useTranslations("editor");
+  const tm = useMsg();
   const [pxPerSec, setPxPerSec] = useState(60);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -113,36 +112,42 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   const ticks: number[] = [];
   for (let c = Math.ceil((view[0] - montage.trim.start) / step) * step; montage.trim.start + c < view[1]; c += step) ticks.push(c);
 
+  // libellé affiché d'un bloc : texte du montage tel quel, ou libellé de l'interface traduit (✎ : cadrage retouché)
+  const labelOf = (it: TrackItem) => it.labelKey
+    ? `${tm({ key: it.labelKey })}${it.edited ? " ✎" : ""}` : it.label;
+
   return (
-    <section className="timeline">
+    <section className="timeline" aria-label={t("timeline.label")}>
       <div className="tl-toolbar">
-        <label title="Zoom de la timeline (pixels par seconde)">
-          Zoom <input type="range" min={20} max={400} value={pxPerSec} onChange={(e) => setPxPerSec(Number(e.target.value))} />
+        <label title={t("timeline.zoomHint")}>
+          {t("timeline.zoom")} <input type="range" className="ed-range" min={20} max={400} value={pxPerSec}
+                                      onChange={(e) => setPxPerSec(Number(e.target.value))} />
         </label>
       </div>
       <div className="tl-body">
         <div className="tl-labels">
           <div />
-          {TRACKS.map(([track, label]) => <div key={track} title={HINT[track]}>{label}</div>)}
+          {TRACKS.map((track) => <div key={track} title={t(`trackHints.${track}`)}>{t(`tracks.${track}`)}</div>)}
         </div>
-        <div className="tl-scroll" ref={scrollRef}>
-          <div className="tl-content" ref={contentRef} style={{ width, height: RULER_H + TRACKS.length * TRACK_H }}
+        <div className="tl-scroll" ref={scrollRef} data-scroll-x>
+          <div className="tl-content" ref={contentRef} style={vars({ width, "--tracks": TRACKS.length })}
                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
-            <div className="ruler" style={{ width }} title="Cliquer ou glisser pour déplacer la tête de lecture">
-              {ticks.map((c) => <div key={c} className="tick" style={{ left: x(montage.trim.start + c) }}>{c} s</div>)}
+            <div className="ruler" style={{ width }} title={t("timeline.ruler")}>
+              {ticks.map((c) => <div key={c} className="tick" style={{ left: x(montage.trim.start + c) }}>{t("timeline.tick", { s: c })}</div>)}
             </div>
-            {TRACKS.map(([track], r) => (
-              <div key={track} className="track" data-track={track} style={{ top: RULER_H + r * TRACK_H, width }}>
+            {TRACKS.map((track, r) => (
+              <div key={track} className="track" data-track={track} style={vars({ "--r": r, width })}>
                 {items.filter((it) => it.track === track).map((it) => {
                   const cls = ["item", it.track, it.kind === "hidden" && "hidden", it.kind === "auto" && "auto",
                     it.edited && "edited", selected?.track === it.track && selected.id === it.id && "selected"];
+                  const label = labelOf(it);
                   return (
                     <div key={it.id} className={cls.filter(Boolean).join(" ")} data-track={it.track} data-id={it.id}
                          style={{ left: x(it.start), width: Math.max(4, (it.end - it.start) * pxPerSec) }}
-                         title={it.kind === "auto" ? `${it.label} (plan automatique)` : it.label}>
-                      {it.resizable && <span className="h h-start" title="Tirer pour changer le début" />}
-                      {it.label}
-                      {it.resizable && <span className="h h-end" title="Tirer pour changer la fin" />}
+                         title={it.kind === "auto" ? t("timeline.autoShot", { label }) : label}>
+                      {it.resizable && <span className="h h-start" title={t("timeline.handleStart")} />}
+                      {label}
+                      {it.resizable && <span className="h h-end" title={t("timeline.handleEnd")} />}
                     </div>
                   );
                 })}

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import proxy, { legacyRedirect, preferredLocale, transitionRewrite } from "./proxy";
+import proxy, { legacyRedirect, preferredLocale } from "./proxy";
 
 const req = (url: string, headers: Record<string, string> = {}) =>
   new NextRequest(new URL(url, "http://localhost:3000"), { headers });
@@ -62,18 +62,9 @@ it.each(["/fr/connexion?suite=%2Ffr%2Fapp&x=1", "/en/app/clips/3?etat=ready"])(
     expect(r.headers.get("x-middleware-request-x-pathname")).toBe(url);
   });
 
-// Transition (tâche 7) : les pages pas encore migrées sous [locale] sont servies par leur ancienne route.
-it.each([
-  ["/fr/app/clips/12/edit", "/clips/12/edit"],
-])("transition : %s → %s", (path, expected) => expect(transitionRewrite(path)).toBe(expected));
-
-it("transition : laisse passer les pages déjà migrées", () => {
-  expect(transitionRewrite("/fr")).toBeNull();
-  expect(transitionRewrite("/en/")).toBeNull();
-  expect(transitionRewrite("/fr/connexion")).toBeNull();
-  expect(transitionRewrite("/en/login")).toBeNull();
-  expect(transitionRewrite("/fr/application")).toBeNull();
-  expect(transitionRewrite("/fr/app")).toBeNull();
-  expect(transitionRewrite("/en/app/clips/12")).toBeNull();
-  expect(transitionRewrite("/fr/app/clips?etat=ready")).toBeNull();
+// L'éditeur est servi sous [locale] comme les autres pages : plus de réécriture vers une ancienne route.
+it("éditeur : passe par next-intl avec x-pathname, sans réécriture vers une route sans langue", () => {
+  const r = proxy(req("/en/app/clips/12/edit"));
+  expect(r.headers.get("x-middleware-request-x-pathname")).toBe("/en/app/clips/12/edit");
+  expect(r.headers.get("x-middleware-rewrite") ?? "").not.toMatch(/^https?:\/\/[^/]+\/clips\//);
 });

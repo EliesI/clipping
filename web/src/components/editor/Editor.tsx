@@ -1,39 +1,58 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { AlertTriangle, Loader2, Pause, Play, Redo2, SkipBack, Undo2 } from "lucide-react";
+import EmptyState from "@/components/app/EmptyState";
+import { Button } from "@/components/ui/button";
+import { Link } from "@/i18n/navigation";
 import { fetchEditor } from "@/lib/api";
 import { historyReducer, initialMontage, type Action, type HistoryAction } from "@/lib/montage";
-import { fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
+import type { Msg } from "@/lib/msg";
+import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
 import { shortcutFor } from "@/lib/shortcuts";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
 import AddPanel from "./AddPanel";
+import EditorLayout, { type PanelId } from "./EditorLayout";
 import Inspector from "./Inspector";
 import Preview from "./Preview";
 import RenderBar from "./RenderBar";
 import StylePanel from "./StylePanel";
 import Timeline from "./Timeline";
 import type { Selection } from "./Timeline";
+import { useMsg } from "./useMsg";
 
 export default function Editor({ clipId }: { clipId: number }) {
+  const t = useTranslations("editor");
+  const tm = useMsg();
   const [data, setData] = useState<EditorData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Msg | null>(null);
   useEffect(() => {
-    fetchEditor(clipId).then(setData).catch((e) => setError(String(e.message ?? e)));
+    fetchEditor(clipId).then(setData).catch((e) => setError(apiErrorMsg(e)));
   }, [clipId]);
   // après l'analyse de nouvelles bornes : plan et écrans partagés possibles à jour ; le corps de l'éditeur
   // reste monté, son montage et son historique sont gardés
   const reload = useCallback(() => { fetchEditor(clipId).then(setData).catch(() => {}); }, [clipId]);
-  if (error) return <main className="editor-error">Impossible d&apos;ouvrir le clip : {error}</main>;
-  if (!data) return <main className="editor-loading">Chargement du clip…</main>;
+  if (error) return (
+    <div className="p-4 md:p-6">
+      <EmptyState icon={AlertTriangle} title={t("openFailed")} description={tm(error)}
+        action={<Button asChild variant="secondary"><Link href="/app/clips">{t("backToClips")}</Link></Button>} />
+    </div>
+  );
+  if (!data) return (
+    <p className="flex items-center justify-center gap-2 p-6 text-sm text-ink-muted" role="status">
+      <Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("loading")}
+    </p>
+  );
   return <EditorBody clipId={clipId} data={data} onReload={reload} />;
 }
 
-type Tab = "select" | "style" | "add";
-const TABS: [Tab, string][] = [["select", "Sélection"], ["style", "Style"], ["add", "Ajouter"]];
-
 // Monté une fois les données chargées : l'état du montage et l'enregistrement démarrent donc sur le bon montage.
 function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorData; onReload: () => void }) {
+  const t = useTranslations("editor");
+  const tm = useMsg();
+  const locale = useLocale();
   const [history, rawDispatch] = useReducer(historyReducer, data, (d) => ({ past: [], present: initialMontage(d), future: [] }));
   const montage = history.present;
   const readOnly = !data.source_available;
@@ -44,10 +63,10 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   const pending = montage !== save.saved;
   const onEnded = useCallback(() => setPlaying(false), []);
   const [selected, setSelected] = useState<Selection>(null);
-  const [tab, setTab] = useState<Tab>("select");
+  const [tab, setTab] = useState<PanelId>("inspector");
   const [assets, setAssets] = useState(data.assets);
   const onAsset = useCallback((name: string) => setAssets((a) => (a.includes(name) ? a : [...a, name].sort())), []);
-  const onSelect = useCallback((s: Selection) => { setSelected(s); if (s) setTab("select"); }, []);
+  const onSelect = useCallback((s: Selection) => { setSelected(s); if (s) setTab("inspector"); }, []);
 
   // Toute retouche passe par `dispatch` (rien en lecture seule). `edit` regroupe les modifications successives
   // d'un même champ (frappe, curseur) en une seule annulation ; quitter le champ clôt le regroupement.
@@ -86,7 +105,8 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
 
   const onKey = useEffectEvent((ev: KeyboardEvent) => {
     const el = ev.target as HTMLElement | null;
-    const inField = !!el?.closest("input, textarea, select, [contenteditable=true]");
+    // listes et interrupteurs Radix (boutons) : Espace et flèches leur reviennent, comme aux champs natifs d'avant
+    const inField = !!el?.closest("input, textarea, select, [contenteditable=true], [role=combobox], [role=switch], [role=listbox], [role=option]");
     const action = shortcutFor(ev, { inField, dragging: dragging.current });
     if (!action) return;
     ev.preventDefault();
@@ -111,61 +131,73 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   const label = saveLabel(save.state, save.messages, pending);
   const blocked = renderBlocked({ readOnly, state: save.state, pending,
     untouched: data.montage === null && save.version === data.version });
+  const labelText = label ? tm(label) : "";
 
-  return (
-    <main className="editor">
+  const header = (
+    <>
       <header className="ed-top">
-        <div className="ed-title" title={data.clip.title}>#{data.clip.id} — {data.clip.title}</div>
+        <h1 className="ed-title" title={data.clip.title}>{t("clipTitle", { id: data.clip.id, title: data.clip.title })}</h1>
         <div className="ed-actions">
-          <span className={`save-state ${save.state}`} data-save={save.state} role="status">{label}</span>
-          <button type="button" title="Annuler (Ctrl+Z)" disabled={readOnly || history.past.length === 0}
-                  onClick={() => dispatch({ type: "undo" })}>Annuler</button>
-          <button type="button" title="Rétablir (Ctrl+Y)" disabled={readOnly || history.future.length === 0}
-                  onClick={() => dispatch({ type: "redo" })}>Rétablir</button>
+          <span className="save-state" data-save={save.state} role="status" title={labelText}>{labelText}</span>
+          <Button type="button" variant="secondary" size="sm" title={t("undoHint")} aria-label={t("undo")}
+                  disabled={readOnly || history.past.length === 0} onClick={() => dispatch({ type: "undo" })}>
+            <Undo2 aria-hidden="true" /><span className="max-sm:sr-only">{t("undo")}</span>
+          </Button>
+          <Button type="button" variant="secondary" size="sm" title={t("redoHint")} aria-label={t("redo")}
+                  disabled={readOnly || history.future.length === 0} onClick={() => dispatch({ type: "redo" })}>
+            <Redo2 aria-hidden="true" /><span className="max-sm:sr-only">{t("redo")}</span>
+          </Button>
         </div>
       </header>
-      {readOnly && <div className="banner">La vidéo source a été supprimée : ce clip est en lecture seule</div>}
+      {readOnly && <div className="ed-banner" role="status">{t("readOnly")}</div>}
       {save.state === "conflict" && (
-        <div className="banner">
-          Ce montage a été modifié ailleurs
-          <button type="button" onClick={() => window.location.reload()}>Recharger</button>
+        <div className="ed-banner" role="alert">
+          {t("conflict")}
+          <Button type="button" variant="outline" size="sm" onClick={() => window.location.reload()}>{t("reload")}</Button>
         </div>
       )}
-      <div className="ed-layout">
-        <section className="ed-stage">
-          <div className="ed-preview">
-            <Preview data={data} montage={montage} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
-                     time={time} onTime={onTime} onEnded={onEnded} />
-          </div>
-          {subs?.notice && <p className="preview-notice" role="status">{subs.notice}</p>}
-          <div className="transport">
-            <button type="button" title="Début du clip" aria-label="Début du clip" onClick={() => onSeek(montage.trim.start)}>⏮</button>
-            <button type="button" className="play" title="Lecture / pause (Espace)" aria-label={playing ? "Pause" : "Lecture"}
-                    onClick={togglePlay}>{playing ? "⏸" : "▶"}</button>
-            <span className="time">{fmtTime(Math.max(0, time - montage.trim.start))} / {fmtTime(montage.trim.end - montage.trim.start)}</span>
-          </div>
-          <p className="hint">Espace : lecture · ← → : image par image · C : couper le cadrage · Ctrl+Z / Ctrl+Y : annuler / rétablir</p>
-        </section>
-        <aside className="ed-side">
-          <nav className="tabs" role="tablist">
-            {TABS.map(([t, l]) => (
-              <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""}
-                      onClick={() => setTab(t)}>{l}</button>
-            ))}
-          </nav>
-          {/* seul l'onglet actif est rendu : ses libellés de champ restent uniques dans la page */}
-          <fieldset className="panel" disabled={readOnly} onBlur={endEdit}>
-            {tab === "select" && <Inspector data={data} montage={montage} selected={selected} assets={assets}
-                                            dispatch={dispatch} edit={edit} onSelect={onSelect} />}
-            {tab === "style" && <StylePanel data={data} montage={montage} dispatch={dispatch} edit={edit} />}
-            {tab === "add" && <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
-                                        dispatch={dispatch} onSelect={onSelect} />}
-          </fieldset>
-          <RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} />
-        </aside>
+    </>
+  );
+
+  const preview = (
+    <>
+      <div className="ed-preview">
+        <Preview data={data} montage={montage} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
+                 time={time} onTime={onTime} onEnded={onEnded} />
       </div>
-      <Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
-                onSelect={onSelect} onDragChange={onDragChange} />
-    </main>
+      {subs?.notice && <p className="preview-notice" role="status">{tm(subs.notice)}</p>}
+      <div className="transport">
+        <Button type="button" variant="ghost" size="icon" title={t("toStart")} aria-label={t("toStart")}
+                onClick={() => onSeek(montage.trim.start)}><SkipBack aria-hidden="true" /></Button>
+        <Button type="button" size="icon" title={t("playPause")} aria-label={playing ? t("pause") : t("play")}
+                onClick={togglePlay}>{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button>
+        <span className="time">
+          {fmtTime(Math.max(0, time - montage.trim.start), locale)} / {fmtTime(montage.trim.end - montage.trim.start, locale)}
+        </span>
+      </div>
+      <p className="hint">{t("hint")}</p>
+    </>
+  );
+
+  // une retouche en lecture seule est impossible : les champs sont désactivés ; quitter un champ clôt son regroupement
+  const panel = (content: React.ReactNode) => (
+    <fieldset className="ed-fieldset" disabled={readOnly} onBlur={endEdit}>{content}</fieldset>
+  );
+
+  return (
+    <EditorLayout header={header} preview={preview} tab={tab} onTab={setTab}
+      panels={[
+        { id: "inspector", label: t("tabs.inspector"), content: panel(
+          <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
+                     onSelect={onSelect} />) },
+        { id: "style", label: t("tabs.style"), content: panel(
+          <StylePanel data={data} montage={montage} dispatch={dispatch} edit={edit} />) },
+        { id: "add", label: t("tabs.add"), content: panel(
+          <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
+                    dispatch={dispatch} onSelect={onSelect} />) },
+      ]}
+      renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} />}
+      timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
+                          onSelect={onSelect} onDragChange={onDragChange} />} />
   );
 }

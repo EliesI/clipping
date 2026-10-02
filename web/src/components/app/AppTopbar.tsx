@@ -14,7 +14,7 @@ import LocaleSwitcher from "./LocaleSwitcher";
 import ThemeToggle from "./ThemeToggle";
 import UserMenu from "./UserMenu";
 
-type Href = "/app" | "/app/clips" | "/app/settings" | "/app/help";
+type Href = "/app" | "/app/clips" | "/app/settings" | "/app/help" | { pathname: "/app/clips/[id]"; params: { id: string } };
 export interface Crumb { label: string; href?: Href }
 
 /** Fil d'Ariane : accueil du backoffice → section → page (la dernière étape n'est pas un lien). */
@@ -25,7 +25,8 @@ export function useCrumbs(): Crumb[] {
   const crumbs: Crumb[] = [{ label: t("dashboard"), href: "/app" }];
   const section = activeItem(path);
   if (section?.href && section.href !== "/app") crumbs.push({ label: t(section.key as "dashboard"), href: section.href });
-  if (section?.key === "clips" && id) crumbs.push({ label: t("clipCrumb", { id }) });
+  if (section?.key === "clips" && id) crumbs.push({ label: t("clipCrumb", { id }), href: { pathname: "/app/clips/[id]", params: { id } } });
+  if (section?.key === "clips" && id && /\/edit\/?$/.test(path)) crumbs.push({ label: t("editorCrumb") });
   delete crumbs[crumbs.length - 1].href;
   return crumbs;
 }
