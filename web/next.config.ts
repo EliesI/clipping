@@ -5,6 +5,13 @@ const nextConfig: NextConfig = {
   // Docker) : sans cela, le serveur de dev bloque ses ressources
   allowedDevOrigins: ["127.0.0.1", "web"],
   // l'éditeur appelle /backend/... ; Next.js relaie vers l'API FastAPI du réseau Docker (pas de CORS)
+  experimental: {
+    // le relais /backend met le corps des requêtes en mémoire et le tronque au-delà de cette taille (10 Mo par
+    // défaut) : l'API attendrait alors la suite jusqu'au délai du relais. Au-dessus des 200 Mo permis au B-roll.
+    proxyClientMaxBodySize: "210mb",
+    // délai du relais (30 s par défaut) : laisse le temps d'écrire et de vérifier un gros fichier importé
+    proxyTimeout: 120_000,
+  },
   async rewrites() {
     return [{ source: "/backend/:path*", destination: `${process.env.API_URL ?? "http://localhost:8000"}/:path*` }];
   },

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConflictError, ValidationError, previewAss, saveMontage } from "./api";
+import { ConflictError, ValidationError, previewAss, saveMontage, uploadAsset } from "./api";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -33,5 +33,17 @@ describe("api", () => {
     await expect(previewAss(7, {} as never)).resolves.toEqual({ ass: "[Script Info]", band: 236 });
     reply(200, "[Script Info]");
     await expect(previewAss(7, {} as never)).resolves.toEqual({ ass: "[Script Info]", band: 0 });
+  });
+  it("refuse avant l'envoi un fichier trop gros (le relais de Next couperait le corps)", async () => {
+    const spy = reply(200, { name: "x", kind: "audio", duration: 1 });
+    const big = (name: string, size: number) => {
+      const f = new File(["x"], name);
+      Object.defineProperty(f, "size", { value: size });
+      return f;
+    };
+    await expect(uploadAsset(7, big("m.wav", 51 * 1024 * 1024))).rejects.toThrow("50 Mo");
+    await expect(uploadAsset(7, big("b.mp4", 201 * 1024 * 1024))).rejects.toThrow("200 Mo");
+    expect(spy).not.toHaveBeenCalled();
+    await expect(uploadAsset(7, big("m.wav", 49 * 1024 * 1024))).resolves.toMatchObject({ kind: "audio" });
   });
 });

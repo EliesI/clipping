@@ -45,7 +45,16 @@ export async function previewAss(clipId: number, montage: Montage): Promise<Prev
   return { ass: await r.text(), band: Number(r.headers.get("X-Title-Band") ?? 0) || 0 };
 }
 
+/** Tailles maximales des fichiers importés (comme l'API) ; le relais de Next.js est réglé juste au-dessus. */
+export const MAX_AUDIO = 50 * 1024 * 1024, MAX_VISUAL = 200 * 1024 * 1024;
+const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
+
 export async function uploadAsset(clipId: number, file: File): Promise<{ name: string; kind: string; duration: number | null }> {
+  // refusé avant l'envoi : au-delà de la limite du relais, l'API ne recevrait qu'un corps tronqué
+  const audio = AUDIO_EXT.test(file.name);
+  if (file.size > (audio ? MAX_AUDIO : MAX_VISUAL)) {
+    throw new Error(`fichier trop gros : ${audio ? "50 Mo max pour la musique" : "200 Mo max pour le B-roll"}`);
+  }
   const r = await fetch(`${BACKEND}/clips/${clipId}/assets/${encodeURIComponent(file.name)}`, { method: "PUT", body: file });
   if (!r.ok) throw new Error((await detail(r)).join(" ; "));
   return r.json();
