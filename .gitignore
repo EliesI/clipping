@@ -24,3 +24,7 @@ __pycache__/
 
 # Vidages de crash
 core.*
+
+# Éditeur web
+web/node_modules
+web/.next

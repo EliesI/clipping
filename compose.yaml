@@ -53,6 +53,17 @@ services:
     command: python -m clipfactory.workers.run gpu
     restart: unless-stopped
 
+  web:
+    build: { context: ., dockerfile: docker/web.Dockerfile }
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+    environment:
+      API_URL: http://api:8000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
+    restart: unless-stopped
+
   test:
     <<: *app
     profiles: ["tools"]

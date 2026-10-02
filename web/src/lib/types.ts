@@ -1,0 +1,36 @@
+export type Layout = "S0" | "S1" | "DUO" | "STACK" | "FIT";
+export interface Shot { a: number; b: number; layout: Layout[]; x: number[]; zoom: number[];
+  sx: number[][] | null; sy: number[][] | null; size: number[] | null; box: number[] | null; }
+export interface Plan { start: number; end: number; fps: number; fps_str: string; src_w: number; src_h: number;
+  frames: number; shots: Shot[]; }
+export interface Word { w: string; s: number; e: number; p: number; }
+export interface FontInfo { label: string; ass: string; bold: boolean; scale: number; }
+export interface FramingSegment { start: number; end: number; layout?: Layout | null; x?: number | null; zoom?: number | null; }
+export interface WordEdit { text?: string | null; start?: number | null; end?: number | null; hidden?: boolean; }
+export interface Band { start: number; end: number; text: string; y: number; font: string; bold: boolean; size: number;
+  color: string; background: string; padding: number; full_width: boolean; }
+export interface Broll { start: number; end: number; asset: string; fit: "cover" | "contain"; sound: boolean; offset: number; }
+export interface Music { start: number; end: number; asset: string; offset: number; volume: number; }
+export interface Montage {
+  trim: { start: number; end: number };
+  framing: FramingSegment[];
+  words: Record<string, WordEdit>;
+  style: { template: string; overrides: Record<string, unknown> };
+  title: { text?: string | null; enabled?: boolean | null };
+  hook_keyword: string | null;
+  bands: Band[]; broll: Broll[]; music: Music[];
+  voice_volume: number;
+}
+export interface EditorData {
+  clip: { id: number; start: number; end: number; title: string; hook_keyword: string | null; template: string; state: string };
+  video: { id: number; width: number; height: number; fps: number; duration: number; title: string | null };
+  plan: Plan | null; stack_spans: [number, number][];
+  words: Word[]; word_offset: number;
+  templates: Record<string, Record<string, unknown>>;
+  fonts: FontInfo[]; font_files: string[];
+  montage: Montage | null; version: number; assets: string[]; source_available: boolean;
+}
+export interface RenderStatus {
+  tasks: { id: number; kind: string; state: string; error: string | null }[];
+  render_url: string | null; warnings: string[]; qa_score: number | null;
+}
