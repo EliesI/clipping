@@ -58,8 +58,9 @@ export default function RecentClipsTable({ clips, labels }: { clips: CardClip[];
   return (
     <div className="md:rounded-lg md:border md:border-border md:bg-surface md:px-2">
       <DataTable columns={columns} rows={clips} rowKey={(c) => c.id} caption={labels.caption} renderCard={(c) => (
-        // carte compacte : toute la carte mène au clip
-        <Link href={{ pathname: "/app/clips/[id]", params: { id: c.id } }} aria-label={labels.openClip[c.id]}
+        // carte compacte : toute la carte mène au clip ; pas d'aria-label, le nom du lien est son contenu (titre, état,
+        // durée, retouché)
+        <Link href={{ pathname: "/app/clips/[id]", params: { id: c.id } }}
           className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-surface p-3 outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus">
           <Thumb clip={c} label={labels.noThumb} />
           <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">

@@ -1,5 +1,7 @@
 "use client";
 import { useLayoutEffect } from "react";
+// usePathname de next/navigation (et non @/i18n/navigation) : chemin complet avec la langue, qui change donc aussi
+// quand seule la langue change
 import { usePathname } from "next/navigation";
 import { syncTheme } from "@/lib/theme";
 

@@ -49,9 +49,9 @@ it("sans rendu : pas d'image, une icône nommée ; sous 768 px, une liste de car
   expect(list.className).toContain("md:hidden");
   const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(2);
-  // carte compacte : un seul lien vers le clip, état, durée et mention « retouché »
-  const card = within(items[0]).getByRole("link", { name: "Ouvrir le clip 13" });
+  // carte compacte : un seul lien vers le clip, nommé par son contenu (titre, état, durée, « retouché »)
+  const card = within(items[0]).getByRole("link");
   expect(card.getAttribute("href")).toBe("/app/clips/13");
-  expect(card.textContent).toContain("Prêt");
-  expect(card.textContent).toContain("1:15 · Retouché");
+  expect(card.hasAttribute("aria-label")).toBe(false);
+  expect(within(items[0]).getByRole("link", { name: /Un titre de clip.*Prêt.*1:15 · Retouché/ })).toBe(card);
 });
