@@ -25,6 +25,8 @@ def api(monkeypatch):
                            "title_idea": "Pari"}],
                 "tasks": [{"id": 1, "kind": "transcribe", "state": "done", "video_id": 7, "clip_id": None,
                            "attempts": 1, "duration_ms": 253000, "error": None, "payload": {}}]})
+        if request.url.path == "/admin/assign-owner":
+            return httpx.Response(200, json={"video_ids": [1, 2]})
         return httpx.Response(202, json={"id": 9, "kind": "render", "state": "pending", "video_id": None,
                                          "clip_id": 3, "attempts": 0, "duration_ms": None, "error": None,
                                          "payload": {}})
@@ -130,3 +132,19 @@ def test_list_regen_retry_and_status_without_id(monkeypatch):
     assert r.exit_code == 0 and "pending" in r.output and seen[-1][1] == "/tasks/5/retry"
     r = runner.invoke(cli.app, ["status"])
     assert r.exit_code == 0 and "Vegas" in r.output and seen[-1][1] == "/videos"
+
+
+def test_assign_owner(api):
+    result = runner.invoke(cli.app, ["assign-owner", "moi@ex.fr"])
+    assert result.exit_code == 0 and "2 vidéo(s) rattachée(s) à moi@ex.fr" in result.output
+    assert api[-1] == ("POST", "/admin/assign-owner", {"email": "moi@ex.fr", "video_ids": None})
+
+
+def test_client_sends_admin_token(monkeypatch):
+    from clipfactory.settings import get_settings
+    monkeypatch.setenv("CF_ADMIN_TOKEN", "secret")
+    get_settings.cache_clear()
+    try:
+        assert cli.client().headers["X-Admin-Token"] == "secret"
+    finally:
+        get_settings.cache_clear()

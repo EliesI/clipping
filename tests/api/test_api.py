@@ -8,13 +8,13 @@ from tests.helpers import make_test_video
 
 
 @pytest.fixture
-def client(sf, profile, data_dir):
+def client(sf, profile, data_dir, admin_token):
     def override():
         with sf() as s:
             yield s
 
     app.dependency_overrides[get_session] = override
-    yield TestClient(app)
+    yield TestClient(app, headers={"X-Admin-Token": admin_token})
     app.dependency_overrides.clear()
 
 

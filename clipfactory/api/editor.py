@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from clipfactory.api.deps import owned_clip, owned_video
 from clipfactory.db.models import Clip, Render, Task, TaskKind, Template
 from clipfactory.media import has_audio, probe
 from clipfactory.montage.apply import covers, stack_spans
@@ -42,12 +43,6 @@ def make_router(get_session) -> APIRouter:
     router = APIRouter()
     SessionDep = Annotated[Session, Depends(get_session)]
 
-    def clip_or_404(s: Session, clip_id: int) -> Clip:
-        clip = s.get(Clip, clip_id)
-        if clip is None:
-            raise HTTPException(404, "clip introuvable")
-        return clip
-
     def source(clip: Clip) -> Path:
         return video_dir(clip.video_id) / "source.mp4"
 
@@ -66,8 +61,8 @@ def make_router(get_session) -> APIRouter:
         return specs
 
     @router.get("/clips/{clip_id}/editor")
-    def editor_data(clip_id: int, s: SessionDep) -> dict:
-        clip = clip_or_404(s, clip_id)
+    def editor_data(clip_id: int, request: Request, s: SessionDep) -> dict:
+        clip = owned_clip(request, s, clip_id)
         v = clip.video
         templates = {t.name: t.config for t in s.scalars(select(Template))}
         montage, version = get_montage(s, clip.id)
@@ -94,7 +89,8 @@ def make_router(get_session) -> APIRouter:
         }
 
     @router.get("/videos/{video_id}/source")
-    def video_source(video_id: int) -> FileResponse:
+    def video_source(video_id: int, request: Request, s: SessionDep) -> FileResponse:
+        owned_video(request, s, video_id)
         path = video_dir(video_id) / "source.mp4"
         if not path.exists():
             raise HTTPException(404, "vidéo source supprimée")
@@ -117,8 +113,8 @@ def make_router(get_session) -> APIRouter:
             raise HTTPException(422, errors)
 
     @router.put("/clips/{clip_id}/montage")
-    def save(clip_id: int, body: SaveIn, s: SessionDep) -> dict:
-        clip = clip_or_404(s, clip_id)
+    def save(clip_id: int, request: Request, body: SaveIn, s: SessionDep) -> dict:
+        clip = owned_clip(request, s, clip_id)
         if body.montage is not None:
             check(s, clip, body.montage)
         try:
@@ -130,8 +126,8 @@ def make_router(get_session) -> APIRouter:
         return {"version": version}
 
     @router.post("/clips/{clip_id}/montage/preview.ass", response_class=PlainTextResponse)
-    def preview(clip_id: int, montage: Montage, s: SessionDep) -> PlainTextResponse:
-        clip = clip_or_404(s, clip_id)
+    def preview(clip_id: int, montage: Montage, request: Request, s: SessionDep) -> PlainTextResponse:
+        clip = owned_clip(request, s, clip_id)
         try:
             inp = prepare(s, clip, None, montage)
         except NeedsAnalysis as e:
@@ -141,7 +137,7 @@ def make_router(get_session) -> APIRouter:
 
     @router.put("/clips/{clip_id}/assets/{name}")
     async def upload(clip_id: int, name: str, request: Request, s: SessionDep) -> dict:
-        clip = clip_or_404(s, clip_id)
+        clip = owned_clip(request, s, clip_id)
         safe = SAFE.sub("_", name).strip("._")[:120]
         ext = Path(safe).suffix.lower()
         if ext not in IMAGE_EXT | VIDEO_EXT | AUDIO_EXT:
@@ -159,8 +155,8 @@ def make_router(get_session) -> APIRouter:
         return {"name": safe, "kind": kind, "duration": duration}
 
     @router.get("/clips/{clip_id}/assets/{name}")
-    def get_asset(clip_id: int, name: str, s: SessionDep) -> FileResponse:
-        clip = clip_or_404(s, clip_id)
+    def get_asset(clip_id: int, request: Request, name: str, s: SessionDep) -> FileResponse:
+        clip = owned_clip(request, s, clip_id)
         path = assets_dir(clip.video_id, clip.id) / SAFE.sub("_", name)
         if not path.is_file():
             raise HTTPException(404, "fichier importé introuvable")
@@ -174,8 +170,8 @@ def make_router(get_session) -> APIRouter:
         return FileResponse(path)
 
     @router.post("/clips/{clip_id}/montage/render", status_code=202)
-    def render_montage(clip_id: int, s: SessionDep) -> dict:
-        clip = clip_or_404(s, clip_id)
+    def render_montage(clip_id: int, request: Request, s: SessionDep) -> dict:
+        clip = owned_clip(request, s, clip_id)
         if not source(clip).exists():
             raise HTTPException(409, "vidéo source supprimée : rendu impossible")
         montage, _ = get_montage(s, clip.id)
@@ -190,8 +186,8 @@ def make_router(get_session) -> APIRouter:
         return {"id": task.id, "kind": task.kind, "state": task.state}
 
     @router.get("/clips/{clip_id}/montage/status")
-    def status(clip_id: int, since: int, s: SessionDep) -> dict:
-        clip = clip_or_404(s, clip_id)
+    def status(clip_id: int, request: Request, since: int, s: SessionDep) -> dict:
+        clip = owned_clip(request, s, clip_id)
         tasks = s.scalars(select(Task).where(Task.clip_id == clip.id, Task.id >= since).order_by(Task.id)).all()
         montage, _ = get_montage(s, clip.id)
         name = montage.style.template if montage else clip.video.profile.template.name

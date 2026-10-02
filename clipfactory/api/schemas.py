@@ -52,6 +52,7 @@ class VideoDetail(VideoOut):
     language: str | None
     duration_s: float | None
     error: str | None
+    owner_email: str | None = None
     clips: list[ClipSummary]
     tasks: list[TaskOut]
 
