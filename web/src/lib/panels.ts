@@ -77,9 +77,23 @@ export function saveLabel(state: SaveState, messages: string[], pending: boolean
   if (state === "saving") return "Enregistrement…";
   if (state === "conflict") return "Conflit de version";
   if (state === "invalid") return `Montage refusé : ${messages.join(" ; ")}`;
-  if (state === "error") return `Échec de l'enregistrement : ${messages.join(" ; ")}`;
+  if (state === "error") return `Échec de l'enregistrement : ${messages.join(" ; ")} (nouvelle tentative automatique)`;
   if (pending) return "Modifications non enregistrées";
   return state === "saved" ? "Enregistré" : "";
+}
+
+/** Raison pour laquelle le rendu n'est pas possible maintenant (null : il l'est). `untouched` : aucun
+ * montage enregistré, ni à l'ouverture ni depuis. */
+export function renderBlocked({ readOnly, state, pending, untouched }:
+  { readOnly: boolean; state: SaveState; pending: boolean; untouched: boolean }): string | null {
+  if (readOnly) return "La vidéo source a été supprimée";
+  if (state === "conflict") return "Montage modifié ailleurs : recharge la page";
+  if (state === "invalid") return "Corrige d'abord le montage";
+  // erreur passagère (réseau, serveur) : rien à corriger, l'enregistrement est retenté
+  if (state === "error") return "Enregistrement impossible pour l'instant : nouvelle tentative automatique…";
+  if (state === "saving" || pending) return "En attente de l'enregistrement…";
+  if (untouched) return "Aucune retouche à rendre pour l'instant";
+  return null;
 }
 
 /** Temps affiché « 12,34 s » (virgule décimale). */

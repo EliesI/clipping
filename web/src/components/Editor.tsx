@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { fetchEditor } from "@/lib/api";
 import { historyReducer, initialMontage, type Action, type HistoryAction } from "@/lib/montage";
-import { fmtTime, saveLabel } from "@/lib/panels";
+import { fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
 import { shortcutFor } from "@/lib/shortcuts";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
@@ -106,12 +106,8 @@ function EditorBody({ clipId, data }: { clipId: number; data: EditorData }) {
   }, []);
 
   const label = saveLabel(save.state, save.messages, pending);
-  const blocked = readOnly ? "La vidéo source a été supprimée"
-    : save.state === "conflict" ? "Montage modifié ailleurs : recharge la page"
-    : save.state === "saving" || pending ? "En attente de l'enregistrement…"
-    : save.state === "invalid" || save.state === "error" ? "Corrige d'abord le montage"
-    : data.montage === null && save.version === data.version ? "Aucune retouche à rendre pour l'instant"
-    : null;
+  const blocked = renderBlocked({ readOnly, state: save.state, pending,
+    untouched: data.montage === null && save.version === data.version });
 
   return (
     <main className="editor">

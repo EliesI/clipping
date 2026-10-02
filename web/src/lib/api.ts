@@ -23,9 +23,12 @@ export async function fetchEditor(clipId: number): Promise<EditorData> {
   return r.json();
 }
 
-export async function saveMontage(clipId: number, version: number, montage: Montage | null): Promise<{ version: number }> {
+/** `keepalive` : la requête survit à la fermeture de la page (envoi au départ). */
+export async function saveMontage(clipId: number, version: number, montage: Montage | null,
+                                  keepalive = false): Promise<{ version: number }> {
   const r = await fetch(`${BACKEND}/clips/${clipId}/montage`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version, montage }),
+    keepalive,
   });
   if (r.status === 409) throw new ConflictError((await detail(r)).join(" ; "));
   if (r.status === 422) throw new ValidationError(await detail(r));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetKind, canStack, fmtTime, freeSpan, insertedIndex, newBand, newBroll, newMusic, saveLabel, styleValue, titleBar } from "./panels";
+import { assetKind, canStack, fmtTime, freeSpan, insertedIndex, newBand, newBroll, newMusic, renderBlocked, saveLabel, styleValue, titleBar } from "./panels";
 import type { EditorData, Montage } from "./types";
 
 const data = { templates: { classic: { size: 80, highlight: "#FFD400", title_bar: { size: 72, margin_v: 220 } } } } as unknown as EditorData;
@@ -64,7 +64,18 @@ describe("libellés", () => {
     expect(saveLabel("saved", [], true)).toBe("Modifications non enregistrées");
     expect(saveLabel("saving", [], true)).toBe("Enregistrement…");
     expect(saveLabel("invalid", ["bande 1 : hors des bornes du clip"], true)).toBe("Montage refusé : bande 1 : hors des bornes du clip");
-    expect(saveLabel("error", ["erreur 500"], false)).toBe("Échec de l'enregistrement : erreur 500");
+    expect(saveLabel("error", ["erreur 500"], false)).toBe("Échec de l'enregistrement : erreur 500 (nouvelle tentative automatique)");
+  });
+  it("raison pour laquelle le rendu n'est pas possible", () => {
+    const at = { readOnly: false, state: "saved" as const, pending: false, untouched: false };
+    expect(renderBlocked(at)).toBeNull();
+    expect(renderBlocked({ ...at, readOnly: true })).toBe("La vidéo source a été supprimée");
+    expect(renderBlocked({ ...at, state: "conflict" })).toBe("Montage modifié ailleurs : recharge la page");
+    expect(renderBlocked({ ...at, pending: true })).toBe("En attente de l'enregistrement…");
+    expect(renderBlocked({ ...at, state: "invalid" })).toBe("Corrige d'abord le montage");
+    // erreur passagère (réseau, serveur) : rien à corriger, l'enregistrement est retenté
+    expect(renderBlocked({ ...at, state: "error" })).toBe("Enregistrement impossible pour l'instant : nouvelle tentative automatique…");
+    expect(renderBlocked({ ...at, untouched: true })).toBe("Aucune retouche à rendre pour l'instant");
   });
   it("temps avec virgule", () => {
     expect(fmtTime(3.5)).toBe("3,50 s");
