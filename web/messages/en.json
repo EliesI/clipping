@@ -35,63 +35,141 @@
     "plan": "Beta · unlimited credits"
   },
   "landing": {
-    "login": "Log in",
-    "myClips": "My clips",
+    "description": "Turn long videos into ready-to-post vertical clips",
     "navLabel": "Main navigation",
-    "heroTitle": "Turn your long videos into ready-to-post clips, <em>almost unlimited</em>.",
-    "heroText": "TikTok, Shorts, Reels: {product} finds the best moments, frames, subtitles and lets you fine-tune.",
-    "ctaSignup": "Create an account",
-    "ctaOpen": "Open my clips",
-    "ctaDemo": "Watch the demo",
-    "demoLabel": "Example clips",
+    "nav": {
+      "features": "Features",
+      "pricing": "Pricing",
+      "faq": "FAQ"
+    },
+    "login": "Log in",
+    "signup": "Create an account",
+    "myClips": "My clips",
+    "hero": {
+      "badge": "Open beta",
+      "title": "Your long videos become ready-to-post <em>vertical clips</em>.",
+      "text": "{product} finds the best moments, frames the speaker in 9:16 and adds animated subtitles. Fine-tune if you like, then publish to TikTok, Shorts and Reels.",
+      "primary": "Create an account",
+      "open": "Open my clips",
+      "secondary": "See how it works",
+      "note": "Nothing to install: everything runs in your browser."
+    },
+    "preview": {
+      "label": "Preview: example generated clips",
+      "placeholder": "Example clip",
+      "caption": "Clips generated automatically from a long video."
+    },
     "demo": {
       "unmute": "Turn sound on",
       "mute": "Turn sound off",
       "play": "Play"
     },
-    "stepsTitle": "How it works",
-    "steps": {
-      "link": {
-        "title": "Paste a link",
-        "text": "YouTube, Twitch replay, or upload your own file."
-      },
-      "cut": {
-        "title": "AI cuts it",
-        "text": "It picks the best moments, frames the speaker and animates the subtitles."
-      },
-      "edit": {
-        "title": "Tweak and post",
-        "text": "Adjust in the editor if you like, download, publish."
+    "how": {
+      "eyebrow": "How it works",
+      "title": "Three steps from long video to published clip",
+      "steps": {
+        "link": {
+          "title": "Paste a link",
+          "text": "YouTube, a Twitch replay or your own file: we handle the rest."
+        },
+        "cut": {
+          "title": "AI cuts it",
+          "text": "It picks the best moments, frames the speaker and animates the subtitles."
+        },
+        "edit": {
+          "title": "Tweak and publish",
+          "text": "Adjust in the editor if needed, download and post."
+        }
       }
     },
-    "featuresTitle": "What makes the difference",
     "features": {
-      "framing": {
-        "title": "Speaker framing",
-        "text": "The face stays centered in the 9:16 frame, B-roll is shown in full."
-      },
-      "subtitles": {
-        "title": "Animated subtitles",
-        "text": "Word by word, cascading hook, ready-made styles."
-      },
-      "editor": {
-        "title": "Editor with timeline",
-        "text": "Bounds, framing, font, music, B-roll: everything can be edited by hand."
-      },
-      "campaign": {
-        "title": "Campaign rules",
-        "text": "Length, format and required mentions are respected automatically."
+      "eyebrow": "Features",
+      "title": "Everything you need to publish consistently",
+      "text": "Settings designed for short-form video, no editing software required.",
+      "soon": "Soon",
+      "items": {
+        "moments": {
+          "title": "Best moments",
+          "text": "The transcript is analysed to keep the passages that hook viewers."
+        },
+        "framing": {
+          "title": "Speaker framing",
+          "text": "The face stays centered in the 9:16 frame, B-roll is shown in full."
+        },
+        "subtitles": {
+          "title": "Animated subtitles",
+          "text": "Word by word, cascading hook and ready-made styles."
+        },
+        "editor": {
+          "title": "Timeline editor",
+          "text": "Bounds, framing, font, music, B-roll: everything can be edited by hand."
+        },
+        "sources": {
+          "title": "Links or files",
+          "text": "Import from YouTube, a Twitch replay or your own drive."
+        },
+        "campaign": {
+          "title": "Campaign rules",
+          "text": "Length, format and required mentions are respected automatically."
+        }
       }
     },
-    "soon": "Soon",
-    "pricingTitle": "Pricing",
-    "beta": "beta",
-    "pricingNote": "1 credit = 1 minute of source video. Edits in the editor are free.",
-    "perMonth": "/month",
-    "credits": "{count} credits",
-    "start": "Get started",
-    "footer": "{product} · {year}",
-    "description": "Turn long videos into ready-to-post vertical clips"
+    "pricing": {
+      "eyebrow": "Pricing",
+      "title": "A plan for every publishing pace",
+      "text": "1 credit = 1 minute of source video. Edits in the editor are free.",
+      "beta": "Beta",
+      "popular": "Most popular",
+      "price": "€{price}",
+      "perMonth": "/month",
+      "credits": "{count} credits per month",
+      "minutes": "Up to {count} minutes of source video",
+      "includes": {
+        "auto": "Automatic framing and subtitles",
+        "editor": "Unlimited edits in the editor",
+        "export": "9:16 clips ready to publish"
+      },
+      "cta": "Get started",
+      "open": "Open my clips"
+    },
+    "faq": {
+      "eyebrow": "FAQ",
+      "title": "Frequently asked questions",
+      "items": {
+        "credit": {
+          "q": "What is a credit?",
+          "a": "One credit equals one minute of analysed source video. A 30-minute video uses 30 credits, however many clips you get."
+        },
+        "sources": {
+          "q": "Which videos can I import?",
+          "a": "A YouTube link, a Twitch replay or a video file from your computer."
+        },
+        "edit": {
+          "q": "Can I edit the generated clips?",
+          "a": "Yes. The editor lets you adjust bounds, framing, subtitles, font and music. Edits never use credits."
+        },
+        "platforms": {
+          "q": "Which platforms are supported?",
+          "a": "Clips are exported in vertical 9:16, the format used by TikTok, YouTube Shorts and Instagram Reels."
+        },
+        "beta": {
+          "q": "Is the pricing final?",
+          "a": "{product} is in beta: plans may still change. You will be notified before any change."
+        }
+      }
+    },
+    "cta": {
+      "title": "Ready to transform your next video?",
+      "text": "Create your account in seconds and get your first clips today.",
+      "button": "Create an account",
+      "open": "Open my clips"
+    },
+    "footer": {
+      "tagline": "Ready-to-post vertical clips from your long videos.",
+      "product": "Product",
+      "account": "Account",
+      "copyright": "© {year} {product}"
+    }
   },
   "auth": {
     "loginTitle": "Sign in",
