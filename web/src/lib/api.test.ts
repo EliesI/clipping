@@ -25,7 +25,7 @@ describe("api", () => {
   });
   it("aperçu indisponible tant que les bornes ne sont pas analysées", async () => {
     reply(409, { detail: "…" });
-    await expect(previewAss(7, {} as never)).resolves.toBeNull();
+    await expect(previewAss(7, {} as never)).rejects.toThrow("sous-titres disponibles après l'analyse des nouvelles bornes");
   });
   it("renvoie l'ASS et la hauteur du bandeau titre", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[Script Info]", { status: 200,

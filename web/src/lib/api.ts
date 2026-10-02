@@ -35,13 +35,16 @@ export async function saveMontage(clipId: number, version: number, montage: Mont
 
 export interface PreviewSubs { ass: string; band: number; }
 
-/** ASS du rendu et hauteur du bandeau titre (0 : aucun) ; null tant que les bornes ne sont pas analysées. */
-export async function previewAss(clipId: number, montage: Montage): Promise<PreviewSubs | null> {
+/** Piste ASS vide : l'aperçu sans sous-titres plutôt que des sous-titres faux. */
+export const EMPTY_ASS = "[Script Info]\nScriptType: v4.00+\n";
+
+/** ASS du rendu et hauteur du bandeau titre (0 : aucun) ; erreur avec un message court s'il ne peut être calculé. */
+export async function previewAss(clipId: number, montage: Montage): Promise<PreviewSubs> {
   const r = await fetch(`${BACKEND}/clips/${clipId}/montage/preview.ass`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(montage),
   });
-  if (r.status === 409 || r.status === 422) return null;
-  if (!r.ok) throw new Error((await detail(r)).join(" ; "));
+  if (r.status === 409) throw new Error("sous-titres disponibles après l'analyse des nouvelles bornes");
+  if (!r.ok) throw new Error(`sous-titres indisponibles : ${(await detail(r)).join(" ; ")}`);
   return { ass: await r.text(), band: Number(r.headers.get("X-Title-Band") ?? 0) || 0 };
 }
 

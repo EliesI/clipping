@@ -44,6 +44,7 @@
 .transport .play { width: 44px; }
 .time { font-variant-numeric: tabular-nums; color: var(--ed-muted); min-width: 140px; }
 .hint { margin: 0; color: var(--ed-muted); font-size: 12px; }
+.preview-notice { margin: 0; color: var(--ed-accent); font-size: 12px; }
 
 .ed-side { border-left: 1px solid var(--ed-line); background: var(--ed-panel); display: flex; flex-direction: column; min-height: 0; }
 .tabs { display: flex; border-bottom: 1px solid var(--ed-line); }

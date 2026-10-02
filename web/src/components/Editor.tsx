@@ -138,6 +138,7 @@ function EditorBody({ clipId, data }: { clipId: number; data: EditorData }) {
             <Preview data={data} montage={montage} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
                      time={time} onTime={onTime} onEnded={onEnded} />
           </div>
+          {subs?.notice && <p className="preview-notice" role="status">{subs.notice}</p>}
           <div className="transport">
             <button type="button" title="Début du clip" aria-label="Début du clip" onClick={() => onSeek(montage.trim.start)}>⏮</button>
             <button type="button" className="play" title="Lecture / pause (Espace)" aria-label={playing ? "Pause" : "Lecture"}

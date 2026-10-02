@@ -3,12 +3,11 @@
 // 1080×1920, et les sous-titres ASS du rendu affichés par JASSUB (libass) sur un second canvas.
 import { useEffect, useRef } from "react";
 import JASSUB from "jassub";
-import { BACKEND } from "@/lib/api";
+import { BACKEND, EMPTY_ASS } from "@/lib/api";
 import { clipStart, composeRects, frameAt, singleRect, stackRects } from "@/lib/framing";
 import type { EditorData, Montage } from "@/lib/types";
 
 const OUT_W = 1080, OUT_H = 1920, FACE_FRAC = 0.28;
-const EMPTY_ASS = "[Script Info]\nScriptType: v4.00+\n";
 
 type Media = HTMLImageElement | HTMLVideoElement | HTMLAudioElement;
 type Source = HTMLVideoElement | HTMLImageElement;
