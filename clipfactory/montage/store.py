@@ -1,5 +1,6 @@
 """Lecture et écriture versionnées du montage d'un clip (concurrence optimiste)."""
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from clipfactory.db.models import ClipEdit
@@ -29,8 +30,12 @@ def _write(s: Session, clip_id: int, data: dict | None, expected_version: int) -
         raise VersionConflict(f"version {expected_version} périmée (actuelle : {current})")
     row = row or ClipEdit(clip_id=clip_id, version=0)
     row.version, row.data = current + 1, data
-    s.add(row)
-    s.flush()
+    try:
+        with s.begin_nested():  # savepoint : la session reste utilisable après un conflit
+            s.add(row)
+            s.flush()
+    except IntegrityError as exc:  # première création concurrente (clip_id unique)
+        raise VersionConflict("montage créé ailleurs entre-temps : recharger") from exc
     return row.version
 
 

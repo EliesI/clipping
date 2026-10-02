@@ -39,3 +39,14 @@ def test_clear_returns_to_automatic(session, video):
     save_montage(session, c.id, M, expected_version=0)
     assert clear_montage(session, c.id, expected_version=1) == 2
     assert get_montage(session, c.id) == (None, 2)
+
+
+def test_concurrent_first_creation_is_a_conflict(session, video, monkeypatch):
+    c = make_clip(session, video)
+    save_montage(session, c.id, M, expected_version=0)
+    # Simule la course : la ligne existe déjà mais _write ne la voit pas.
+    monkeypatch.setattr("clipfactory.montage.store._row", lambda s, clip_id, lock=False: None)
+    with pytest.raises(VersionConflict):
+        save_montage(session, c.id, M, expected_version=0)
+    monkeypatch.undo()
+    assert get_montage(session, c.id)[1] == 1
