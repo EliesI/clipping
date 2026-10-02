@@ -102,6 +102,14 @@ def session_cookie(email: str) -> dict:
     return {"name": SESSION_COOKIE, "value": session_token(email), "url": BASE, "httpOnly": True, "sameSite": "Lax"}
 
 
+def end_session(token: str) -> None:
+    """Ferme la session côté API (`POST /auth/logout`) sans toucher au cookie du navigateur : session expirée."""
+    # Origin du site : l'API refuse une requête qui modifie des données venant d'ailleurs (contrôle CSRF)
+    req = urllib.request.Request(f"{API}/auth/logout", method="POST",
+                                 headers={"Cookie": f"{SESSION_COOKIE}={token}", "Origin": BASE})
+    urllib.request.urlopen(req).close()
+
+
 def fill_login(page, email: str, locale: str = "fr", password: str = PASSWORD) -> None:
     """Remplit et envoie le formulaire de connexion de la page courante (son « suite » reste celui de l'URL)."""
     labels = LOGIN[locale]

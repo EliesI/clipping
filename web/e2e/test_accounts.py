@@ -1,13 +1,15 @@
 """Parcours des comptes : inscription (pseudo compris) → tableau de bord vide ; pseudo déjà pris ; lien profond →
 connexion → éditeur → tableau de bord → fiche clip → éditeur (en-têtes COEP) ; déconnexion ; formulaire de connexion
-réellement envoyé avant hydratation (POST, aucun identifiant dans les URL) ; barre latérale (repli Ctrl+B / Cmd+B
-gardé, tiroir mobile)."""
+réellement envoyé avant hydratation (POST, aucun identifiant dans les URL), idem Paramètres > Sécurité ; session
+expirée puis navigation client → connexion ; page concernée d'un retour d'aide ; barre latérale (repli Ctrl+B /
+Cmd+B gardé, tiroir mobile)."""
 import re
 
 from playwright.sync_api import expect, sync_playwright
 
-from helpers import (BASE, CLIP, PASSWORD, account_owning_clip, delete_account, disposable_account, fill_login,
-                     new_identity, session_cookie)
+from helpers import (BASE, CLIP, PASSWORD, SESSION_COOKIE, account_owning_clip, api, delete_account,
+                     disposable_account, end_session, fill_login, new_identity, session_cookie, session_token,
+                     wait_hydrated)
 
 
 def _fill_signup(page, email: str, username: str) -> None:
@@ -107,6 +109,70 @@ def test_login_before_hydration_keeps_credentials_out_of_url():
         assert posts[0][1] == f"{BASE}/fr/connexion?suite=%2Ffr%2Fapp"
         for url in [page.url] + [u for _, u, _ in requests]:
             assert "fuite" not in url and "motdepasse" not in url and "password=" not in url and "email=" not in url, url
+
+
+def test_password_change_before_hydration_keeps_passwords_out_of_url():
+    """Paramètres > Sécurité envoyé avant hydratation (scripts bloqués, bouton réactivé de force) : POST vers la page
+    elle-même, aucun mot de passe dans l'adresse finale ni dans l'URL d'une requête."""
+    with disposable_account() as (email, _), sync_playwright() as p:
+        ctx = p.chromium.launch().new_context()
+        ctx.add_cookies([session_cookie(email)])
+        page = ctx.new_page()
+        page.route("**/_next/static/**/*.js", lambda route: route.abort())     # React ne s'hydrate jamais
+        requests = []
+        page.on("request", lambda r: requests.append((r.method, r.url, r.is_navigation_request())))
+        page.goto(f"{BASE}/fr/app/settings?onglet=security", wait_until="load")
+        form = page.locator("form", has=page.get_by_label("Mot de passe actuel"))
+        assert form.get_attribute("method") == "post" and form.get_attribute("action") is None
+        button = page.get_by_role("button", name="Changer le mot de passe")
+        expect(button).to_be_disabled()
+        page.get_by_label("Mot de passe actuel").fill("ancienfuite123")
+        page.get_by_label("Nouveau mot de passe", exact=True).fill("nouveaufuite456")
+        page.get_by_label("Confirmer le nouveau mot de passe").fill("nouveaufuite456")
+        button.evaluate("b => b.removeAttribute('disabled')")                  # envoi natif forcé
+        requests.clear()
+        with page.expect_navigation(wait_until="load"):
+            button.click()
+        posts = [(m, u) for m, u, nav in requests if nav]
+        assert posts and posts[0][0] == "POST", f"envoi attendu en POST : {posts}"
+        for url in [page.url] + [u for _, u, _ in requests]:
+            assert "fuite" not in url and "current=" not in url and "next=" not in url, url
+
+
+def test_expired_session_then_client_navigation_goes_to_login():
+    """Session fermée côté API pendant que la page est ouverte : un lien du backoffice (navigation client, la mise en
+    page commune n'est pas réexécutée) mène à la connexion, avec retour à la page visée."""
+    with disposable_account() as (email, _), sync_playwright() as p:
+        ctx = p.chromium.launch().new_context(viewport={"width": 1440, "height": 900})
+        token = session_token(email)
+        ctx.add_cookies([{"name": SESSION_COOKIE, "value": token, "url": BASE, "httpOnly": True, "sameSite": "Lax"}])
+        page = ctx.new_page()
+        page.goto(f"{BASE}/fr/app", wait_until="load")
+        wait_hydrated(page)
+        end_session(token)
+        page.get_by_role("link", name="Mes clips", exact=True).click()
+        page.wait_for_url(f"{BASE}/fr/connexion?suite=%2Ffr%2Fapp%2Fclips", timeout=20000)
+        expect(page.get_by_role("button", name="Se connecter")).to_be_visible()
+
+
+def test_feedback_records_previous_page_after_client_navigation():
+    """Retour envoyé depuis l'aide atteinte par la barre latérale : la page concernée est la page quittée (et non
+    `document.referrer`, resté sur la page de connexion)."""
+    with disposable_account() as (email, _), sync_playwright() as p:
+        ctx = p.chromium.launch().new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_cookies([session_cookie(email)])
+        page = ctx.new_page()
+        page.goto(f"{BASE}/fr/app/clips", wait_until="load")
+        wait_hydrated(page)
+        page.get_by_role("link", name="Aide", exact=True).click()
+        page.wait_for_url(f"{BASE}/fr/app/help")
+        send = page.get_by_role("button", name="Envoyer")
+        expect(send).to_be_enabled()
+        page.get_by_label("Ton message").fill("Retour e2e : page concernée")
+        send.click()
+        expect(page.get_by_text("Merci, ton retour a bien été envoyé.")).to_be_visible(timeout=10000)
+        mine = [f for f in api("GET", "/admin/feedback?limit=500") if f["email"] == email]
+        assert [f["page"] for f in mine] == ["/fr/app/clips"], mine
 
 
 def test_sidebar_collapse_shortcut_and_mobile_drawer():
