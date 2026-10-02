@@ -16,7 +16,7 @@
 - Tous les textes visibles (interface, messages d'erreur de l'API, commentaires) sont en français.
 - Commits au format `type(scope): description`, courts ; aucune mention de Claude ni lien de session.
 - Ne jamais `git push`.
-- Ports liés à 127.0.0.1 uniquement : API `127.0.0.1:8000`, éditeur `127.0.0.1:3000`.
+- Ports liés à 127.0.0.1 uniquement : API `127.0.0.1:8000`, éditeur `127.0.0.1:3010`.
 - Bornes : au plus **30 s** au-delà des bornes du clip d'origine de chaque côté ; durée d'un clip monté entre **5 et 180 s**.
 - Fichiers importés : B-roll (image ou vidéo) **≤ 200 Mo**, musique **≤ 50 Mo** ; type vérifié à l'import.
 - Rangement : fichiers importés dans `data/videos/<vidéo>/clips/<clip>/assets/` ; aucun autre dossier de sortie.
@@ -1924,7 +1924,7 @@ Dans `compose.yaml`, ajouter :
       - /app/node_modules
     environment:
       API_URL: http://api:8000
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:3010:3000"]
     depends_on: [api]
     restart: unless-stopped
 ```
@@ -2142,7 +2142,7 @@ Remplacer `web/src/app/page.tsx` par un lien simple vers un clip à saisir (text
 
 - [ ] **Étape 6 : vérifier**
 
-Lancer : `docker compose run --rm -T web npm test` → PASS. Puis `docker compose up -d web` et `curl -s http://127.0.0.1:3000/backend/clips/13/editor | head -c 200` → JSON du clip 13 (la réécriture vers l'API fonctionne). Ouvrir `http://localhost:3000/clips/13/edit` : le titre du clip s'affiche.
+Lancer : `docker compose run --rm -T web npm test` → PASS. Puis `docker compose up -d web` et `curl -s http://127.0.0.1:3010/backend/clips/13/editor | head -c 200` → JSON du clip 13 (la réécriture vers l'API fonctionne). Ouvrir `http://localhost:3010/clips/13/edit` : le titre du clip s'affiche.
 
 - [ ] **Étape 7 : commit**
 
@@ -2432,7 +2432,7 @@ Si le constructeur JASSUB ne trouve pas son worker sous Turbopack (erreur dans l
 
 - [ ] **Étape 5 : vérifier dans un navigateur**
 
-Brancher provisoirement `<Preview>` dans `Editor.tsx` avec `montage = data.montage ?? montage initial` (voir tâche 11 pour l'initialisation), `ass` obtenu par `previewAss`. Ouvrir `http://localhost:3000/clips/13/edit` : l'image recadrée et les sous-titres (cascade `minimal` comprise) s'affichent ; aucune erreur dans la console.
+Brancher provisoirement `<Preview>` dans `Editor.tsx` avec `montage = data.montage ?? montage initial` (voir tâche 11 pour l'initialisation), `ass` obtenu par `previewAss`. Ouvrir `http://localhost:3010/clips/13/edit` : l'image recadrée et les sous-titres (cascade `minimal` comprise) s'affichent ; aucune erreur dans la console.
 
 - [ ] **Étape 6 : commit**
 
@@ -2900,7 +2900,7 @@ export function useRender(clipId: number) {
 
 - [ ] **Étape 4 : vérifier**
 
-Lancer : `docker compose run --rm -T web npm test && docker compose run --rm -T web npx tsc --noEmit && docker compose run --rm -T web npm run lint` → tout passe. Puis, sur `http://localhost:3000/clips/13/edit` : modifier un mot, attendre « Enregistré », recharger la page → le mot est conservé ; ajouter une bande ; cliquer « Rendre » → les étapes défilent jusqu'à « Terminé » et le rendu se lit.
+Lancer : `docker compose run --rm -T web npm test && docker compose run --rm -T web npx tsc --noEmit && docker compose run --rm -T web npm run lint` → tout passe. Puis, sur `http://localhost:3010/clips/13/edit` : modifier un mot, attendre « Enregistré », recharger la page → le mot est conservé ; ajouter une bande ; cliquer « Rendre » → les étapes défilent jusqu'à « Terminé » et le rendu se lit.
 
 - [ ] **Étape 5 : commit**
 
@@ -2990,7 +2990,7 @@ Supprimer `clipfactory/editor/` et, dans `clipfactory/api/app.py`, la fonction `
 
 - [ ] **Étape 4 : documentation**
 
-Dans `README.md`, ajouter une section « Éditeur de montage » : lancement (`docker compose up -d web`, ouvrir `http://localhost:3000/clips/<id>/edit`), ce qu'on peut retoucher, raccourcis (Espace, ←/→, C, Ctrl+Z/Ctrl+Y), où vont les fichiers importés, comment lancer les tests web et le test de bout en bout.
+Dans `README.md`, ajouter une section « Éditeur de montage » : lancement (`docker compose up -d web`, ouvrir `http://localhost:3010/clips/<id>/edit`), ce qu'on peut retoucher, raccourcis (Espace, ←/→, C, Ctrl+Z/Ctrl+Y), où vont les fichiers importés, comment lancer les tests web et le test de bout en bout.
 
 - [ ] **Étape 5 : commit**
 

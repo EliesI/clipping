@@ -60,7 +60,7 @@ API FastAPI ── base PostgreSQL (montage, clips, tâches)
 worker GPU : analyze (plage élargie) → render (montage appliqué) → qa (informatif)
 ```
 
-- Nouveau service Docker `web` : Next.js en mode développement (rechargement à chaud), lié à 127.0.0.1:3000, qui appelle l'API sur le réseau Docker.
+- Nouveau service Docker `web` : Next.js en mode développement (rechargement à chaud), lié à 127.0.0.1:3010, qui appelle l'API sur le réseau Docker.
 - Le prototype (`clipfactory/editor/`) est retiré une fois l'éditeur réel en place.
 
 ## 5. Modèle du montage
