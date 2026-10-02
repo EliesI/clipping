@@ -7,7 +7,7 @@ export default function AuthVisual({ tagline, caption }: { tagline: string; capt
   return (
     <div aria-hidden="true" data-testid="auth-visual"
       className="relative hidden flex-col items-center justify-center gap-6 overflow-hidden bg-linear-to-br from-accent to-accent-hover p-10 text-white md:flex">
-      <span className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-white/10 blur-2xl" />
+      <span className="pointer-events-none absolute -top-24 right-0 size-72 rounded-full bg-white/10 blur-2xl" />
       <span className="pointer-events-none absolute -bottom-28 -left-24 size-80 rounded-full bg-white/10 blur-3xl" />
       <Logo className="relative text-4xl text-white" />
       <div className="relative flex aspect-[9/16] w-32 flex-col justify-between rounded-2xl border border-white/25 bg-white/10 p-2.5 shadow-overlay lg:w-36">
