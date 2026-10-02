@@ -82,3 +82,18 @@ def test_transparent_image_areas_are_black(tmp_path):
     cv2.imwrite(str(path), img)
     out = BrollLayer(path, 0.0, 1.0, "cover", 0.0, "25/1").frame_at(0.5)
     assert out[960, 100].tolist() == [0, 0, 255] and out[960, 1000].tolist() == [0, 0, 0]
+
+
+def test_jpeg_exif_orientation_is_applied(tmp_path):
+    # photo de téléphone : pixels en paysage, balise d'orientation 6 → affichée en portrait, comme dans le navigateur
+    from PIL import Image
+    img = Image.new("RGB", (400, 200), (0, 0, 255))
+    img.paste((255, 0, 0), (0, 0, 200, 200))  # moitié gauche rouge
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    path = tmp_path / "phone.jpg"
+    img.save(path, exif=exif, quality=95)
+    out = BrollLayer(path, 0.0, 1.0, "cover", 0.0, "25/1").frame_at(0.5)
+    # rotation de 90° horaire : la moitié gauche (rouge) passe en haut
+    top, bottom = out[400, 540].tolist(), out[1500, 540].tolist()
+    assert top[2] > 200 and top[0] < 50 and bottom[0] > 200 and bottom[2] < 50

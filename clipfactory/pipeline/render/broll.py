@@ -43,6 +43,9 @@ class BrollLayer:
             img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
             if img is None:
                 raise PermanentError(f"image illisible : {path.name}")
+            if img.ndim == 2 or img.shape[2] == 3:
+                # sans alpha : IMREAD_COLOR applique l'orientation EXIF (photos de téléphone), comme le navigateur
+                img = cv2.imread(str(path), cv2.IMREAD_COLOR)
             self._still = self._fit(_on_black(img))
         else:
             try:
