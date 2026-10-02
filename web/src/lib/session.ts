@@ -1,0 +1,53 @@
+// Côté serveur seulement : lit la session en appelant l'API avec le cookie de la requête.
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { loginUrl } from "./nav";
+
+const API = process.env.API_URL ?? "http://localhost:8000";
+
+export interface User { id: number; email: string; }
+export interface Landing {
+  product_name: string;
+  plans: { name: string; price_eur: number; credits: number }[];
+  demo: { id: number; title: string; duration: number }[];
+}
+export class ServiceUnavailable extends Error {}
+
+const DEFAULT_LANDING: Landing = {
+  product_name: "ClipFactory", demo: [],
+  plans: [{ name: "Découverte", price_eur: 9, credits: 120 }, { name: "Clippeur", price_eur: 29, credits: 600 },
+          { name: "Pro", price_eur: 79, credits: 2000 }],
+};
+
+export async function apiGet<T>(path: string): Promise<{ status: number; data: T | null }> {
+  const cookie = (await cookies()).toString();
+  let r: Response;
+  try {
+    r = await fetch(`${API}${path}`, { headers: { cookie }, cache: "no-store" });
+  } catch {
+    throw new ServiceUnavailable("API injoignable");
+  }
+  if (r.status >= 500) throw new ServiceUnavailable(`API en erreur (${r.status})`);
+  return { status: r.status, data: r.ok ? ((await r.json()) as T) : null };
+}
+
+export async function getUser(): Promise<User | null> {
+  const { status, data } = await apiGet<User>("/auth/me");
+  return status === 200 ? data : null;
+}
+
+export async function requireUser(path: string): Promise<User> {
+  const user = await getUser();
+  if (!user) redirect(loginUrl(path));
+  return user;
+}
+
+/** Contenu de la page d'accueil ; valeurs par défaut si l'API ne répond pas (la vitrine reste affichée). */
+export async function getLanding(): Promise<Landing> {
+  try {
+    const { data } = await apiGet<Landing>("/landing");
+    return data ?? DEFAULT_LANDING;
+  } catch {
+    return DEFAULT_LANDING;
+  }
+}

@@ -12,7 +12,8 @@ app = typer.Typer(help="Usine à clips", no_args_is_help=True)
 
 
 def client() -> httpx.Client:
-    return httpx.Client(base_url=get_settings().api_url, timeout=30)
+    settings = get_settings()
+    return httpx.Client(base_url=settings.api_url, timeout=30, headers={"X-Admin-Token": settings.admin_token})
 
 
 def _call(method: str, path: str, **kwargs) -> dict | list:
@@ -24,6 +25,9 @@ def _call(method: str, path: str, **kwargs) -> dict | list:
         raise typer.Exit(1)
     if r.status_code >= 400:
         typer.echo(f"erreur {r.status_code} : {r.text}", err=True)
+        if r.status_code == 403 and "jeton d'administration" in r.text:
+            typer.echo("indice : renseigne CF_ADMIN_TOKEN dans .env puis redémarre l'API (docker compose up -d api)",
+                       err=True)
         raise typer.Exit(1)
     return r.json()
 
@@ -71,6 +75,14 @@ def status(video_id: int | None = typer.Argument(None)) -> None:
     for c in v["clips"]:
         typer.echo(f"  #{c['id']:<5} {c['state']:<14} {c['qa_score'] if c['qa_score'] is not None else '-':>4}  "
                    f"{c['start_s']:.1f}-{c['end_s']:.1f}s  {c['title_idea']}")
+
+
+@app.command("assign-owner")
+def assign_owner(email: str, video: list[int] = typer.Option(None, help="vidéos précises (sinon toutes celles "
+                                                                          "sans propriétaire)")) -> None:
+    """Rattache des vidéos (et leurs clips) au compte du site EMAIL."""
+    res = _call("POST", "/admin/assign-owner", json={"email": email, "video_ids": video or None})
+    typer.echo(f"{len(res['video_ids'])} vidéo(s) rattachée(s) à {email}")
 
 
 @app.command("list")

@@ -1,0 +1,7 @@
+# Page d'accueil : nom affiché, clips montrés en démo (ids, avec rendu), formules indicatives (bêta, sans paiement)
+product_name: ClipFactory
+demo_clips: [12, 13, 16]
+plans:
+  - {name: Découverte, price_eur: 9, credits: 120}
+  - {name: Clippeur, price_eur: 29, credits: 600}
+  - {name: Pro, price_eur: 79, credits: 2000}

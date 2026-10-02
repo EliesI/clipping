@@ -1,6 +1,20 @@
+import { loginUrl } from "./nav";
 import type { EditorData, Montage, RenderStatus } from "./types";
 
 export const BACKEND = "/backend";
+
+/** Navigation hors de la page (objet séparé : remplaçable dans les tests, jsdom ne permet pas de changer location). */
+export const navigation = { go: (url: string) => location.assign(url) };
+
+/** fetch vers l'API ; session expirée (401) : retour à la connexion, puis à cette page. */
+export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  const r = await fetch(input, init);
+  if (r.status === 401) {
+    navigation.go(loginUrl(location.pathname));
+    throw new Error("session expirée");
+  }
+  return r;
+}
 
 export class ConflictError extends Error {}
 export class ValidationError extends Error {
@@ -18,7 +32,7 @@ async function detail(r: Response): Promise<string[]> {
 }
 
 export async function fetchEditor(clipId: number): Promise<EditorData> {
-  const r = await fetch(`${BACKEND}/clips/${clipId}/editor`);
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/editor`);
   if (!r.ok) throw new Error((await detail(r)).join(" ; "));
   return r.json();
 }
@@ -26,7 +40,7 @@ export async function fetchEditor(clipId: number): Promise<EditorData> {
 /** `keepalive` : la requête survit à la fermeture de la page (envoi au départ). */
 export async function saveMontage(clipId: number, version: number, montage: Montage | null,
                                   keepalive = false): Promise<{ version: number }> {
-  const r = await fetch(`${BACKEND}/clips/${clipId}/montage`, {
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version, montage }),
     keepalive,
   });
@@ -43,7 +57,7 @@ export const EMPTY_ASS = "[Script Info]\nScriptType: v4.00+\n";
 
 /** ASS du rendu et hauteur du bandeau titre (0 : aucun) ; erreur avec un message court s'il ne peut être calculé. */
 export async function previewAss(clipId: number, montage: Montage): Promise<PreviewSubs> {
-  const r = await fetch(`${BACKEND}/clips/${clipId}/montage/preview.ass`, {
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/preview.ass`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(montage),
   });
   if (r.status === 409) throw new Error("sous-titres disponibles après l'analyse des nouvelles bornes");
@@ -61,19 +75,19 @@ export async function uploadAsset(clipId: number, file: File): Promise<{ name: s
   if (file.size > (audio ? MAX_AUDIO : MAX_VISUAL)) {
     throw new Error(`fichier trop gros : ${audio ? "50 Mo max pour la musique" : "200 Mo max pour le B-roll"}`);
   }
-  const r = await fetch(`${BACKEND}/clips/${clipId}/assets/${encodeURIComponent(file.name)}`, { method: "PUT", body: file });
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/assets/${encodeURIComponent(file.name)}`, { method: "PUT", body: file });
   if (!r.ok) throw new Error((await detail(r)).join(" ; "));
   return r.json();
 }
 
 export async function startRender(clipId: number): Promise<{ id: number }> {
-  const r = await fetch(`${BACKEND}/clips/${clipId}/montage/render`, { method: "POST" });
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/render`, { method: "POST" });
   if (!r.ok) throw new Error((await detail(r)).join(" ; "));
   return r.json();
 }
 
 export async function renderStatus(clipId: number, since: number): Promise<RenderStatus> {
-  const r = await fetch(`${BACKEND}/clips/${clipId}/montage/status?since=${since}`);
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/status?since=${since}`);
   if (!r.ok) throw new Error((await detail(r)).join(" ; "));
   return r.json();
 }

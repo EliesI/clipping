@@ -1,14 +1,14 @@
 """API de l'usine : soumettre des vidéos, suivre le traitement, consulter et modifier les clips."""
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from clipfactory.api.deps import SessionDep, get_session, owned_clip, require_admin
 from clipfactory.api.schemas import (
     ClipDetail, ClipPatch, ClipSummary, RerenderIn, TaskOut, VideoDetail, VideoIn, VideoOut,
 )
@@ -24,17 +24,15 @@ from clipfactory.storage import clip_dir, video_dir
 app = FastAPI(title="Usine à clips")
 
 
-def get_session() -> Iterator[Session]:
-    from clipfactory.db.session import session_factory
-    with session_factory()() as s:
-        yield s
-
-
-SessionDep = Annotated[Session, Depends(get_session)]
-
+from clipfactory.api.admin import router as admin_router  # noqa: E402
+from clipfactory.api.auth import router as auth_router  # noqa: E402
 from clipfactory.api.editor import make_router  # noqa: E402
+from clipfactory.api.me import router as me_router  # noqa: E402
 
 app.include_router(make_router(get_session))
+app.include_router(auth_router)
+app.include_router(admin_router)
+app.include_router(me_router)
 
 
 def normalize_url(url: str) -> str:
@@ -76,7 +74,7 @@ def _get(s: Session, model, id_: int):
     return row
 
 
-@app.post("/videos", response_model=VideoOut, status_code=201)
+@app.post("/videos", response_model=VideoOut, status_code=201, dependencies=[Depends(require_admin)])
 def submit_video(body: VideoIn, s: SessionDep, response: Response) -> VideoOut:
     profile = s.scalar(select(Profile).where(Profile.name == body.profile))
     if profile is None:
@@ -103,21 +101,22 @@ def submit_video(body: VideoIn, s: SessionDep, response: Response) -> VideoOut:
     return _video_out(video)
 
 
-@app.get("/videos", response_model=list[VideoOut])
+@app.get("/videos", response_model=list[VideoOut], dependencies=[Depends(require_admin)])
 def list_videos(s: SessionDep, limit: Annotated[int, Query(ge=1, le=500)] = 20) -> list[VideoOut]:
     return [_video_out(v) for v in s.scalars(select(Video).order_by(Video.id.desc()).limit(limit))]
 
 
-@app.get("/videos/{video_id}", response_model=VideoDetail)
+@app.get("/videos/{video_id}", response_model=VideoDetail, dependencies=[Depends(require_admin)])
 def video_detail(video_id: int, s: SessionDep) -> VideoDetail:
     v = _get(s, Video, video_id)
     clip_ids = [c.id for c in v.clips]
     tasks = s.scalars(select(Task).where((Task.video_id == v.id) | Task.clip_id.in_(clip_ids)).order_by(Task.id))
     return VideoDetail(**_video_out(v).model_dump(), language=v.language, duration_s=v.duration_s, error=v.error,
+                       owner_email=v.owner.email if v.owner else None,
                        clips=[_clip_summary(c) for c in v.clips], tasks=[_task_out(t) for t in tasks])
 
 
-@app.get("/clips", response_model=list[ClipSummary])
+@app.get("/clips", response_model=list[ClipSummary], dependencies=[Depends(require_admin)])
 def list_clips(s: SessionDep, state: str | None = None) -> list[ClipSummary]:
     q = select(Clip).order_by(Clip.id)
     if state:
@@ -134,12 +133,12 @@ def _clip_detail(s: Session, c: Clip) -> ClipDetail:
                       metadata=meta, renders=list(names))
 
 
-@app.get("/clips/{clip_id}", response_model=ClipDetail)
+@app.get("/clips/{clip_id}", response_model=ClipDetail, dependencies=[Depends(require_admin)])
 def clip_detail(clip_id: int, s: SessionDep) -> ClipDetail:
     return _clip_detail(s, _get(s, Clip, clip_id))
 
 
-@app.patch("/clips/{clip_id}", response_model=ClipDetail)
+@app.patch("/clips/{clip_id}", response_model=ClipDetail, dependencies=[Depends(require_admin)])
 def patch_clip(clip_id: int, body: ClipPatch, s: SessionDep) -> ClipDetail:
     c = _get(s, Clip, clip_id)
     if body.state:
@@ -157,8 +156,8 @@ def patch_clip(clip_id: int, body: ClipPatch, s: SessionDep) -> ClipDetail:
 
 
 @app.get("/clips/{clip_id}/render")
-def clip_render(clip_id: int, s: SessionDep, template: str | None = None) -> FileResponse:
-    c = _get(s, Clip, clip_id)
+def clip_render(clip_id: int, request: Request, s: SessionDep, template: str | None = None) -> FileResponse:
+    c = owned_clip(request, s, clip_id)
     name = template or c.video.profile.template.name
     row = s.scalar(select(Render).join(Template, Render.template_id == Template.id)
                    .where(Render.clip_id == c.id, Template.name == name))
@@ -168,15 +167,15 @@ def clip_render(clip_id: int, s: SessionDep, template: str | None = None) -> Fil
 
 
 @app.get("/clips/{clip_id}/qa.png")
-def clip_qa_sheet(clip_id: int, s: SessionDep) -> FileResponse:
-    c = _get(s, Clip, clip_id)
+def clip_qa_sheet(clip_id: int, request: Request, s: SessionDep) -> FileResponse:
+    c = owned_clip(request, s, clip_id)
     path = clip_dir(c.video_id, c.id) / "qa.png"
     if not path.exists():
         raise HTTPException(404, "planche de contrôle introuvable")
     return FileResponse(path, media_type="image/png")
 
 
-@app.post("/clips/{clip_id}/rerender", status_code=202, response_model=TaskOut)
+@app.post("/clips/{clip_id}/rerender", status_code=202, response_model=TaskOut, dependencies=[Depends(require_admin)])
 def rerender(clip_id: int, body: RerenderIn, s: SessionDep) -> TaskOut:
     c = _get(s, Clip, clip_id)
     if s.scalar(select(Template).where(Template.name == body.template)) is None:
@@ -192,7 +191,7 @@ def rerender(clip_id: int, body: RerenderIn, s: SessionDep) -> TaskOut:
     return _task_out(task)
 
 
-@app.post("/clips/{clip_id}/regen-meta", status_code=202, response_model=TaskOut)
+@app.post("/clips/{clip_id}/regen-meta", status_code=202, response_model=TaskOut, dependencies=[Depends(require_admin)])
 def regen_meta(clip_id: int, s: SessionDep) -> TaskOut:
     c = _get(s, Clip, clip_id)
     task = enqueue(s, TaskKind.METADATA, video_id=c.video_id, payload={"clip_ids": [c.id]})
@@ -200,7 +199,7 @@ def regen_meta(clip_id: int, s: SessionDep) -> TaskOut:
     return _task_out(task)
 
 
-@app.get("/tasks", response_model=list[TaskOut])
+@app.get("/tasks", response_model=list[TaskOut], dependencies=[Depends(require_admin)])
 def list_tasks(s: SessionDep, state: str | None = None, limit: Annotated[int, Query(ge=1, le=500)] = 100) -> list[TaskOut]:
     q = select(Task).order_by(Task.id).limit(limit)
     if state:
@@ -208,7 +207,7 @@ def list_tasks(s: SessionDep, state: str | None = None, limit: Annotated[int, Qu
     return [_task_out(t) for t in s.scalars(q)]
 
 
-@app.post("/tasks/{task_id}/retry", response_model=TaskOut)
+@app.post("/tasks/{task_id}/retry", response_model=TaskOut, dependencies=[Depends(require_admin)])
 def retry_task(task_id: int, s: SessionDep) -> TaskOut:
     t = _get(s, Task, task_id)
     if t.state != TaskState.FAILED:

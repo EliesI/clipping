@@ -30,13 +30,30 @@ Un fichier local doit être visible dans le conteneur `api` (le dossier du proje
 
 Les clips sont dans `data/videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4` ; l'API est sur http://localhost:8000/docs.
 
-## Éditeur de montage
-
-Retouche d'un clip dans le navigateur (aperçu en direct, timeline, inspecteur, rendu).
+## Site (page d'accueil, comptes, backoffice)
 
 ```bash
-docker compose up -d web      # puis ouvrir http://localhost:3010/clips/<id>/edit
+docker compose up -d web      # puis ouvrir http://localhost:3010
 ```
+
+1. Renseigner `CF_ADMIN_TOKEN` dans `.env` (longue chaîne aléatoire, ex. `openssl rand -hex 32`) : la commande
+   `clip` s'en sert pour parler à l'API.
+2. Créer son compte sur http://localhost:3010/inscription.
+3. Récupérer les clips existants : `clip assign-owner <email>` (toutes les vidéos sans propriétaire ;
+   `--video ID` pour une vidéo précise).
+4. Le backoffice (http://localhost:3010/app) liste tes clips par vidéo ; chaque clip a sa page (lecture,
+   téléchargement, textes à copier) et un bouton vers l'éditeur (`/clips/<id>/edit`).
+
+La page d'accueil se règle dans `config/landing.yaml` (nom du produit, clips de démo, formules indicatives).
+
+Le site n'écrit dans l'API que depuis les adresses de `CF_ALLOWED_ORIGINS` (par défaut localhost:3010 et
+127.0.0.1:3010) : l'ouvrir par une autre adresse donne 403 « origine non autorisée », il faut alors l'ajouter dans
+`.env`. En production derrière HTTPS, mettre `CF_COOKIE_SECURE=true`.
+
+## Éditeur de montage
+
+Retouche d'un clip dans le navigateur (aperçu en direct, timeline, inspecteur, rendu), réservée au propriétaire du
+clip : depuis le backoffice, bouton « Modifier dans l'éditeur ».
 
 On peut y retoucher le découpage (début et fin), les mots des sous-titres (texte, minutage, masquage), le style, les
 plans de cadrage et les éléments ajoutés (textes, images, vidéos, musique baissée automatiquement sous la voix).
@@ -53,12 +70,16 @@ Tests :
 
 ```bash
 docker compose run --rm web npm test                            # tests unitaires web
-E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout (pile démarrée, clip déjà analysé)
+E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout : comptes + éditeur (pile démarrée, clip déjà analysé, CF_ADMIN_TOKEN requis)
 ```
 
 Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu
 automatique du clip (modèle du profil), dont il attend la fin. Le contrôle qualité n'est pas refait par ce
 rendu : l'état et le rapport de contrôle du clip restent ceux laissés par le rendu monté.
+
+Il rattache le temps du test la vidéo du clip à un compte jetable (`e2e-…@exemple.test`), puis la rend à son
+propriétaire et supprime ce compte. S'il est tué brutalement (Ctrl+C répété, conteneur arrêté), rendre la vidéo à
+la main : `clip assign-owner <ton email> --video <N>` (N : vidéo du clip testé, `clip status`).
 
 ## Configuration
 

@@ -15,12 +15,12 @@ from tests.pipeline.render.test_render import plan_for
 
 
 @pytest.fixture
-def client(sf, profile, data_dir):
+def client(sf, profile, data_dir, admin_token):
     def override():
         with sf() as s:
             yield s
     app.dependency_overrides[get_session] = override
-    yield TestClient(app)
+    yield TestClient(app, headers={"X-Admin-Token": admin_token})
     app.dependency_overrides.clear()
 
 
