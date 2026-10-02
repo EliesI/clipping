@@ -44,3 +44,9 @@ def test_always_valid():
 def test_strict_format():
     for bad in ("abc\n", "\u212aelvin", "café", "abc "):
         assert username_problem(bad) == "invalid", repr(bad)
+
+
+def test_brand_name_is_reserved():
+    # nom du produit (web/src/config/brand.ts) : personne ne peut se faire passer pour le compte officiel
+    assert username_problem("clipy") == "reserved"
+    assert suggest_username("Clipy", free) == "clipy2"

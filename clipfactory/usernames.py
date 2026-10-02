@@ -9,7 +9,7 @@ DISPLAY_NAME_MAX = 50
 FORMAT = re.compile(r"^[a-z0-9](?:[a-z0-9_]*[a-z0-9])?$")
 RESERVED = frozenset({
     "admin", "administrator", "root", "support", "help", "api", "app", "www", "mail", "staff", "moderator", "mod",
-    "system", "null", "undefined", "me", "settings", "login", "signup", "connexion", "inscription", "clipfactory",
+    "system", "null", "undefined", "me", "settings", "login", "signup", "connexion", "inscription", "clipfactory", "clipy",
 })
 
 
