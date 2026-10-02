@@ -7,15 +7,14 @@ export type SaveState = "idle" | "saving" | "saved" | "conflict" | "invalid" | "
 
 /**
  * Enregistre le montage 2 s après la dernière retouche. Rien n'est envoyé tant que le montage est celui
- * d'ouverture (robuste à StrictMode), un seul PUT est en vol à la fois, et un conflit (409) est définitif.
+ * du dernier envoi ou d'ouverture (robuste à StrictMode ; un retour par « annuler » à l'ouverture est bien enregistré), un seul PUT est en vol à la fois, et un conflit (409) est définitif.
  */
 export function useAutosave(clipId: number, montage: Montage, initialVersion: number) {
   const [state, setState] = useState<SaveState>("idle");
   const [messages, setMessages] = useState<string[]>([]);
   const [shown, setShown] = useState(initialVersion);
-  const initial = useRef(montage);        // montage d'ouverture : ne jamais l'enregistrer tel quel
   const latest = useRef(montage);         // dernier montage connu
-  const sent = useRef(montage);           // dernier montage envoyé (ou d'ouverture)
+  const sent = useRef(montage);           // dernier montage envoyé (au départ : celui d'ouverture, jamais renvoyé tel quel)
   const version = useRef(initialVersion);
   const inFlight = useRef(false);
   const conflict = useRef(false);
@@ -48,7 +47,7 @@ export function useAutosave(clipId: number, montage: Montage, initialVersion: nu
 
   useEffect(() => {
     latest.current = montage;
-    if (montage === initial.current || conflict.current) return;
+    if (conflict.current) return;
     const timer = setTimeout(() => { void flush.current(); }, 2000);
     return () => clearTimeout(timer);
   }, [montage]);
