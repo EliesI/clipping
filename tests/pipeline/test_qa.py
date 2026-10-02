@@ -226,3 +226,39 @@ def test_qa_montage_cut_start_is_a_warning_only(session, video, data_dir):
         {"trim": {"start": clip.start_s, "end": clip.end_s}, "style": {"template": "classic"}}), expected_version=0)
     _run_qa(session, clip)
     assert clip.state == "to_review" and clip.qa_report["blocking"] == [] and "cut_start" in clip.qa_report["warnings"]
+
+
+def _camsplit_profile(session, video):
+    tpl = Template(name="gaming", config={"layout": "camsplit", "subtitles": False})
+    session.add(tpl)
+    session.flush()
+    video.profile.template_id = tpl.id
+    session.flush()
+    session.refresh(video.profile)
+
+
+def test_qa_warns_when_the_webcam_was_not_found(session, video, data_dir):
+    _camsplit_profile(session, video)
+    clip, cdir = _prepare_clip(session, video)
+    render_row = session.query(Render).one()
+    render_row.template_id = session.query(Template).filter_by(name="gaming").one().id
+    session.flush()
+    report = _run_qa(session, clip)
+    assert "no_webcam" in report["warnings"] and report["blocking"] == []
+    assert report["details"]["layout"] == "auto"
+
+
+def test_qa_camsplit_with_webcam_has_no_warning(session, video, data_dir):
+    _camsplit_profile(session, video)
+    clip, cdir = _prepare_clip(session, video)
+    session.query(Render).one().template_id = session.query(Template).filter_by(name="gaming").one().id
+    video.cam_box = [5, 89, 101, 56]
+    session.flush()
+    report = _run_qa(session, clip)
+    assert "no_webcam" not in report.get("warnings", []) and report["details"]["layout"] == "camsplit"
+
+
+def test_overflow_ignores_subtitles_when_they_are_off():
+    words = [{"w": " anticonstitutionnellement", "s": 0, "e": 1, "p": 1}]
+    assert overflowing_groups(words, TemplateConfig(size=200, max_chars=60, subtitles=False)) == []
+    assert overflowing_groups(words, TemplateConfig(size=200, max_chars=60)) != []

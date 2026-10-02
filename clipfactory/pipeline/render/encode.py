@@ -10,7 +10,7 @@ from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.audio import AudioLayer, audio_graph
 from clipfactory.pipeline.render.broll import BrollLayer
 from clipfactory.pipeline.render.debug import debug_frame, debug_size
-from clipfactory.pipeline.render.frame import compose
+from clipfactory.pipeline.render.frame import CamLayout, compose
 
 ENCODERS = {
     "x264": ["-c:v", "libx264", "-preset", "slow", "-crf", "18"],
@@ -46,7 +46,8 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
                 out_w: int = 1080, out_h: int = 1920, grade: Grade | None = None, band: int = 0,
                 debug_dst: Path | None = None, title_zone: tuple[int, int] | None = None,
                 sfx_path: Path | None = None, broll: Sequence[BrollLayer] = (),
-                audio_layers: Sequence[AudioLayer] = (), voice_volume: float = 1.0) -> int:
+                audio_layers: Sequence[AudioLayer] = (), voice_volume: float = 1.0,
+                cam: CamLayout | None = None) -> int:
     """Rendu du clip ; avec `debug_dst`, écrit aussi la vidéo de debug (source annotée + rendu, sans sous-titres)."""
     dur = plan.end - plan.start
     extra_inputs, audio = audio_graph(dur, voice_volume, sfx_path is not None, audio_layers)
@@ -71,7 +72,7 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
         try:
             for i, frame in enumerate(gen):
                 shot, k = plan.locate(i)
-                out = compose(frame, shot, k, face_frac, out_w, out_h, band)
+                out = compose(frame, shot, k, face_frac, out_w, out_h, band, cam)
                 t = i / plan.fps
                 for layer in broll:
                     over = layer.frame_at(t)

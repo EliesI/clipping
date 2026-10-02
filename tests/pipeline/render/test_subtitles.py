@@ -170,3 +170,29 @@ def test_minimal_style_one_word_no_highlight_soft_shadow():
     assert len(soft) == 2 and all("\\blur8" in d and "\\pos(540,963)" in d for d in soft)
     style = next(l for l in ass.splitlines() if l.startswith("Style: Sub"))
     assert style.split(",")[7] == "-1" and ",-4,0,1,0,0,5," in style                                  # espacement -4, sans contour ni ombre nette
+
+
+def _style(ass, name):
+    return next(line for line in ass.splitlines() if line.startswith(f"Style: {name},"))
+
+
+def test_default_title_style_is_unchanged():
+    ass = build_ass([w(" salut", 0, 0.5)], 0, 1, "Titre", TPL, [])
+    assert _style(ass, "Title") == ("Style: Title,Montserrat ExtraBold,72,&H00000000,&H00000000,&H00FFFFFF,"
+                                    "&H00FFFFFF,0,0,0,0,100,100,0,0,3,16,0,8,80,80,220,1")
+
+
+def test_title_box_and_text_colors():
+    tpl = TemplateConfig(title_bar=TitleBar(box_color="#000000", text_color="#FFFFFF", box_opacity=0.88))
+    style = _style(build_ass([w(" salut", 0, 0.5)], 0, 1, "Titre", tpl, []), "Title").split(",")
+    # texte blanc opaque ; cadre (contour en BorderStyle 3) noir à 88 % d'opacité : alpha ASS 0x1F
+    assert style[3:7] == ["&H00FFFFFF", "&H00FFFFFF", "&H1F000000", "&H1F000000"]
+
+
+def test_subtitles_off_keeps_only_the_title():
+    tpl = TemplateConfig(subtitles=False, hook={"enabled": True, "min_words": 1})
+    words = [w(" Salut.", 0, 0.5), w(" toi", 0.6, 1.0), w(" encore", 1.1, 1.5)]
+    ass = build_ass(words, 0, 2, "Titre", tpl, [], hook_keyword="salut")
+    dialogues = [line for line in ass.splitlines() if line.startswith("Dialogue:")]
+    assert len(dialogues) == 1 and ",Title," in dialogues[0] and "TITRE" in dialogues[0]
+

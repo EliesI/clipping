@@ -15,6 +15,7 @@ from clipfactory.montage.apply import (
 from clipfactory.montage.model import Montage
 from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.band import title_band
+from clipfactory.pipeline.render.frame import CamLayout
 from clipfactory.pipeline.render.subtitles import HookTiming, build_ass, plan_hook
 from clipfactory.pipeline.words import Word, load_transcript
 from clipfactory.settings import get_settings
@@ -39,6 +40,7 @@ class RenderInputs:
     hook: HookTiming | None
     montage: Montage | None
     face_frac: float
+    cam: CamLayout | None = None       # mise en page camsplit (modèle camsplit et webcam connue), sinon None
 
 
 def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage | None) -> RenderInputs:
@@ -62,9 +64,16 @@ def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage 
     title = effective_title(clip.moment.title_idea, montage)
     keyword = effective_keyword(clip.hook_keyword, montage)
     face_frac = load_framing(get_settings().config_dir).stack_face_frac
+    cam = None
+    if tpl.layout == "camsplit" and clip.video.cam_box:
+        cs = tpl.camsplit
+        cam = CamLayout(tuple(clip.video.cam_box), cs.cam_h, cs.sharpen)
+        # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé)
+        tpl = tpl.model_copy(update={"title_bar": tpl.title_bar.model_copy(
+            update={"margin_v": cs.cam_h + cs.title_gap, "avoid_faces": False})})
     band = title_band(plan, title, tpl, face_frac)
     first_cut = plan.shots[1].a / plan.fps if len(plan.shots) > 1 else None
     ass = build_ass(words, plan.start, plan.end - plan.start, title, tpl, plan.seams(), band=band,
                     hook_keyword=keyword, first_cut=first_cut, bands=montage.bands if montage else ())
     hook = plan_hook(words, plan.start, tpl, keyword, first_cut)
-    return RenderInputs(plan, words, tpl, name, title, keyword, band, first_cut, ass, hook, montage, face_frac)
+    return RenderInputs(plan, words, tpl, name, title, keyword, band, first_cut, ass, hook, montage, face_frac, cam)

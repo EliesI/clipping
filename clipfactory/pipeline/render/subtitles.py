@@ -107,7 +107,7 @@ def plan_hook(words: list[Word], t0: float, tpl: TemplateConfig, keyword: str | 
               first_cut: float | None) -> HookTiming | None:
     """Calendrier de l'accroche, partagé par les sous-titres et les effets sonores."""
     hk = tpl.hook
-    n = hook_span(words, t0, hk, first_cut) if hk.enabled else 0
+    n = hook_span(words, t0, hk, first_cut) if hk.enabled and tpl.subtitles else 0
     if not n:
         return None
     items = [(w["s"] - t0, clean_word(w["w"], tpl.uppercase)) for w in words[:n]]
@@ -195,10 +195,11 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
     title_layout = layout_title(title_text, tb, out_w) if tb.enabled and title_text else None
     title_bottom = band or (tb.margin_v + (title_layout[0].count("\\N") + 1) * title_layout[1] + tb.box_padding
                             if title_layout else 0)
+    box_alpha = int(round((1 - tb.box_opacity) * 255))   # cadre du titre : alpha ASS (0 = opaque)
     hook = plan_hook(words, t0, tpl, hook_keyword, first_cut)
     events = _hook_events(hook, tpl, title_bottom, out_w) if hook else []
     words = words[hook.n:] if hook else words
-    groups = group_words(words, tpl.words_per_group, tpl.max_chars)
+    groups = group_words(words, tpl.words_per_group, tpl.max_chars) if tpl.subtitles else []
     if not tpl.uppercase:
         for g in groups:
             for x in g:
@@ -243,7 +244,8 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         f"Style: Sub,{tpl.font},{tpl.size},{ass_color(tpl.color)},{ass_color(tpl.color)},&H00000000,&H80000000,"
         f"{-1 if tpl.bold else 0},0,0,0,100,100,{tpl.spacing:g},0,1,{tpl.outline},{0 if tpl.shadow_blur else tpl.shadow},5,"
         f"{tpl.margin_x},{tpl.margin_x},0,1",
-        f"Style: Title,{tb.font},{tb.size},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,"
+        f"Style: Title,{tb.font},{tb.size},{ass_color(tb.text_color)},{ass_color(tb.text_color)},"
+        f"{ass_color(tb.box_color, box_alpha)},{ass_color(tb.box_color, box_alpha)},"
         f"0,0,0,0,100,100,0,0,3,{tb.box_padding},0,8,{tb.margin_x},{tb.margin_x},{tb.margin_v},1",
         *band_styles,
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",

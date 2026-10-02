@@ -76,7 +76,7 @@ def overflowing_groups(words, tpl: TemplateConfig, out_w: int = 1080, title: str
     """Groupes de sous-titres (et bandeau titre) qui dépasseraient de l'écran une fois rendus."""
     limit = out_w - 2 * tpl.margin_x
     out = []
-    for g in group_words(words, tpl.words_per_group, tpl.max_chars):
+    for g in group_words(words, tpl.words_per_group, tpl.max_chars) if tpl.subtitles else []:
         text = " ".join(x["t"] for x in g)
         if text_width(text, tpl.font_query, group_font_size(g, tpl)) * 1.08 + 2 * tpl.outline > limit:  # 1.08 : mot surligné agrandi
             out.append(text)
@@ -192,5 +192,10 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     contact_sheet(out, clip_dir(video.id, clip.id) / "qa.png")
     if montage is not None:  # clip monté : l'utilisateur a choisi ses bornes, on signale sans rejeter
         report["warnings"], report["blocking"] = report["blocking"], []
+    if inp.tpl.layout == "camsplit":
+        # webcam introuvable : rendu avec la mise en page automatique, signalé sans rejeter le clip
+        report["details"]["layout"] = "camsplit" if inp.cam is not None else "auto"
+        if inp.cam is None:
+            report.setdefault("warnings", []).append("no_webcam")
     clip.qa_score, clip.qa_report = score, report
     clip.state = ClipState.AUTO_REJECTED if report["blocking"] else ClipState.TO_REVIEW

@@ -6,7 +6,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from clipfactory.config import FramingParams, load_framing
-from clipfactory.db.models import Clip, Task
+from clipfactory.db.models import Clip, Task, Video
 from clipfactory.errors import PermanentError
 from clipfactory.media import iter_frames, read_frames
 from clipfactory.montage.apply import plan_range
@@ -15,6 +15,7 @@ from clipfactory.pipeline.analyze.cuts import detect_shots
 from clipfactory.pipeline.analyze.plan import PLAN_VERSION, analysis_size, build_plan
 from clipfactory.pipeline.analyze.speakers import speaker_refs
 from clipfactory.pipeline.analyze.textzones import OcrFn
+from clipfactory.pipeline.analyze.webcam import detect_cam_box
 from clipfactory.settings import get_settings
 from clipfactory.storage import atomic_path, atomic_write_text, clip_dir, video_dir
 
@@ -46,6 +47,16 @@ def video_speakers(vdir: Path, detector, aw: int, ah: int, p: FramingParams) -> 
     return refs
 
 
+def video_cam_box(video: Video, start: float, end: float, models_dir: Path) -> list[int] | None:
+    """Webcam de la vidéo pour la mise en page camsplit : celle déjà connue (détectée ou corrigée à la main),
+    sinon cherchée sur la plage du clip si le modèle du profil est camsplit. Pas trouvée : None (le rendu
+    reprend la mise en page automatique et le contrôle qualité le signale)."""
+    if video.cam_box is None and video.profile.template.config.get("layout") == "camsplit":
+        video.cam_box = detect_cam_box(video_dir(video.id) / "source.mp4", start, end, video.width, video.height,
+                                       models_dir)
+    return video.cam_box
+
+
 def analyze(s: Session, task: Task) -> None:
     clip = s.get(Clip, task.clip_id)
     video = clip.video
@@ -62,8 +73,10 @@ def analyze(s: Session, task: Task) -> None:
     detector = _detector(settings.data_dir / "models")
     dets = detector.detect(frames)
     speakers = video_speakers(video_dir(video.id), detector, aw, ah, p)
+    cam_box = video_cam_box(video, start, end, settings.data_dir / "models")
     plan = build_plan(frames, dets, detect_shots(frames), _ocr(), p, src_w=video.width, src_h=video.height,
-                      fps=video.fps, fps_str=video.fps_str, start=start, end=end, speakers=speakers)
+                      fps=video.fps, fps_str=video.fps_str, start=start, end=end, speakers=speakers,
+                      cam_box=cam_box)
     path = clip_dir(video.id, clip.id) / "plan.json"
     atomic_write_text(path, plan.model_dump_json())
     clip.plan_path, clip.plan_version = str(path), PLAN_VERSION

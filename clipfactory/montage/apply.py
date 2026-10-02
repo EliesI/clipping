@@ -30,7 +30,7 @@ def slice_plan(plan: ClipPlan, start: float, end: float) -> ClipPlan:
             a=lo - a0, b=hi - a0, layout=sh.layout[i:j], x=sh.x[i:j], zoom=sh.zoom[i:j],
             sx=[v[i:j] for v in sh.sx] if sh.sx else None, sy=[v[i:j] for v in sh.sy] if sh.sy else None,
             size=sh.size, box=sh.box, fallback=sh.fallback,
-            tops=[v[i:j] for v in sh.tops] if sh.tops else None))
+            tops=[v[i:j] for v in sh.tops] if sh.tops else None, gx=sh.gx[i:j] if sh.gx else None))
     return plan.model_copy(update={"start": plan.start + a0 / plan.fps, "end": plan.start + a1 / plan.fps,
                                    "frames": a1 - a0, "shots": shots})
 

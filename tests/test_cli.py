@@ -27,6 +27,9 @@ def api(monkeypatch):
                            "attempts": 1, "duration_ms": 253000, "error": None, "payload": {}}]})
         if request.url.path == "/admin/assign-owner":
             return httpx.Response(200, json={"video_ids": [1, 2]})
+        if request.url.path == "/admin/videos/4/cam":
+            box = json.loads(request.content)["box"]
+            return httpx.Response(200, json={"video_id": 4, "cam_box": box})
         if request.url.path == "/admin/feedback":
             return httpx.Response(200, json=[{"id": 1, "email": "a@b.fr", "kind": "idea", "message": "Super\x1b[2J",
                                               "page": "/fr/app", "created_at": "2026-10-03T10:00:00+00:00"}])
@@ -164,3 +167,18 @@ def test_feedback(api):
     result = runner.invoke(cli.app, ["feedback"])
     assert result.exit_code == 0 and "a@b.fr" in result.output and "Super" in result.output
     assert "\x1b" not in result.output
+
+
+def test_cam_sets_and_clears_the_webcam_box(api):
+    result = runner.invoke(cli.app, ["cam", "4", "16", "266", "304", "168"])
+    assert result.exit_code == 0 and "16, 266, 304, 168" in result.output
+    assert api[-1] == ("PUT", "/admin/videos/4/cam", {"box": [16, 266, 304, 168]})
+    result = runner.invoke(cli.app, ["cam", "4", "--clear"])
+    assert result.exit_code == 0 and api[-1] == ("PUT", "/admin/videos/4/cam", {"box": None})
+
+
+def test_cam_needs_four_values_or_clear(api):
+    assert runner.invoke(cli.app, ["cam", "4", "16", "266"]).exit_code != 0
+    assert runner.invoke(cli.app, ["cam", "4"]).exit_code != 0
+    assert runner.invoke(cli.app, ["cam", "4", "1", "2", "3", "4", "--clear"]).exit_code != 0
+    assert api == []

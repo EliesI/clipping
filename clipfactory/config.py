@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, StringConstraints, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ PLATFORMS: tuple[str, ...] = ("tiktok", "youtube", "instagram")
 
 # Nom de police : écrit tel quel dans la ligne « Style: » de l'ASS, où une virgule ou un saut de ligne la casserait
 FontName = Annotated[str, StringConstraints(pattern=r"^[^,\r\n]+$")]
+HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 
 
 class ConfigError(Exception):
@@ -43,6 +44,9 @@ class TitleBar(BaseModel):
     avoid_faces_s: float = 0.3   # tolérance (s cumulées) avant de passer en bandeau
     face_gap: int = 30           # marge (px) entre le bas du titre et le haut du visage
     band_padding: int = 16       # marge du bandeau autour du cadre blanc du titre
+    box_color: HexColor = "#FFFFFF"   # couleur du cadre derrière le titre
+    text_color: HexColor = "#000000"
+    box_opacity: float = Field(1.0, ge=0, le=1)   # 1 : cadre opaque
 
 
 class Grade(BaseModel):
@@ -82,6 +86,13 @@ class Hook(BaseModel):
     impact_hit_s: float = 0.5     # instant du coup dans le fichier d'impact (aligné sur la fin de l'accroche)
 
 
+class CamSplit(BaseModel):
+    """Mise en page « webcam en haut, jeu en bas » (streams de jeu)."""
+    cam_h: int = Field(608, ge=200, le=1200)   # hauteur de la zone webcam en sortie ; le jeu occupe le reste
+    sharpen: float = Field(0.8, ge=0, le=3)    # netteté de la webcam agrandie (masque flou, 0 : aucune)
+    title_gap: int = 52                        # du haut de la zone jeu au haut du texte du titre
+
+
 class TemplateConfig(BaseModel):
     font: FontName = "Montserrat Black"
     size: int = 80
@@ -106,6 +117,9 @@ class TemplateConfig(BaseModel):
     title_bar: TitleBar = TitleBar()
     hook: Hook = Hook()
     grade: Grade | None = None       # dans le YAML : nom d'un preset de config/grades/
+    subtitles: bool = True           # faux : ni sous-titres mot à mot ni accroche (le titre reste)
+    layout: Literal["auto", "camsplit"] = "auto"   # camsplit : webcam en haut, jeu en bas, tout le clip
+    camsplit: CamSplit = CamSplit()
 
 
 class ProfileRules(BaseModel):

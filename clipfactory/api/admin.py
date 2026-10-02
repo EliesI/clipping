@@ -1,6 +1,7 @@
-"""Routes d'administration de la ligne de commande : rattacher des vidéos à un compte, supprimer un compte."""
+"""Routes d'administration de la ligne de commande : rattacher des vidéos à un compte, supprimer un compte,
+corriger la webcam d'une vidéo."""
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -55,3 +56,31 @@ def list_feedback(s: SessionDep, limit: int = Query(100, ge=1, le=500)) -> list[
                      .order_by(Feedback.created_at.desc(), Feedback.id.desc()).limit(limit))
     return [{"id": f.id, "email": f.user.email, "kind": f.kind, "message": f.message, "page": f.page,
              "created_at": f.created_at.isoformat()} for f in rows]
+
+
+class CamIn(BaseModel):
+    box: list[int] | None = Field(..., min_length=4, max_length=4)   # [x, y, w, h] en pixels source, ou null
+
+    @model_validator(mode="after")
+    def _positive(self) -> "CamIn":
+        if self.box is not None:
+            x, y, w, h = self.box
+            if x < 0 or y < 0 or w <= 0 or h <= 0:
+                raise ValueError("x, y ≥ 0 et w, h > 0 attendus")
+        return self
+
+
+@router.put("/videos/{video_id}/cam")
+def set_cam(video_id: int, body: CamIn, s: SessionDep) -> dict:
+    """Webcam de la mise en page camsplit, corrigée à la main ; null l'efface (nouvelle détection à la prochaine
+    analyse). Prise en compte au prochain rendu."""
+    video = s.get(Video, video_id)
+    if video is None:
+        raise HTTPException(404, "vidéo inconnue")
+    if body.box is not None and video.width and video.height:
+        x, y, w, h = body.box
+        if x + w > video.width or y + h > video.height:
+            raise HTTPException(422, f"rectangle hors de l'image ({video.width}×{video.height})")
+    video.cam_box = body.box
+    s.commit()
+    return {"video_id": video.id, "cam_box": video.cam_box}
