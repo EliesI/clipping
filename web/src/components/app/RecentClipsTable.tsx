@@ -37,7 +37,7 @@ export default function RecentClipsTable({ clips, labels }: { clips: CardClip[];
       cell: (c) => (
         <span className="flex min-w-0 items-center gap-3">
           <Thumb clip={c} label={labels.noThumb} />
-          <span className="line-clamp-2 max-w-[28rem] min-w-0 font-medium break-words text-ink" title={c.title}>{c.title}</span>
+          <span className="line-clamp-2 max-w-[28rem] min-w-0 font-medium wrap-anywhere text-ink" title={c.title}>{c.title}</span>
         </span>
       ),
     },
@@ -64,7 +64,7 @@ export default function RecentClipsTable({ clips, labels }: { clips: CardClip[];
           className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-surface p-3 outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus">
           <Thumb clip={c} label={labels.noThumb} />
           <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-            <span className="line-clamp-2 text-sm font-medium break-words text-ink" title={c.title}>{c.title}</span>
+            <span className="line-clamp-2 text-sm font-medium wrap-anywhere text-ink" title={c.title}>{c.title}</span>
             <StatusBadge status={c.status} label={labels.statuses[c.status]} />
             <span className="text-xs text-ink-muted tabular-nums">
               {formatDuration(c.duration)}{c.edited && ` · ${labels.edited}`}
