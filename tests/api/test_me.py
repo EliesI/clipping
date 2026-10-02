@@ -136,3 +136,23 @@ def test_landing_public_and_restricted(client, sf, profile, tmp_path):
     assert data["demo"] == [{"id": shown, "title": "Titre TikTok", "duration": 30.0}]   # 9999 absent : ignoré
     assert client.get(f"/landing/clips/{shown}/video").status_code == 200
     assert client.get(f"/landing/clips/{hidden}/video").status_code == 404
+
+
+def test_thumbnail_of_corrupt_render_is_404(client, sf, profile):
+    me = make_user(sf, "moi@ex.fr")
+    vid, cid = seed(sf, profile, me.id)
+    (clip_dir(vid, cid) / "renders" / "classic.mp4").write_bytes(b"pas une video")
+    login(client, "moi@ex.fr")
+    r = client.get(f"/clips/{cid}/thumb.jpg")
+    assert r.status_code == 404 and r.json()["detail"] == "miniature indisponible"
+    folder = clip_dir(vid, cid)
+    assert sorted(p.name for p in folder.iterdir()) == ["renders"]   # ni miniature ni fichier temporaire
+
+
+def test_thumbnail_of_short_render_uses_first_frame(client, sf, profile):
+    me = make_user(sf, "moi@ex.fr")
+    vid, cid = seed(sf, profile, me.id)
+    make_test_video(clip_dir(vid, cid) / "renders" / "classic.mp4", seconds=0.5)
+    login(client, "moi@ex.fr")
+    assert client.get(f"/clips/{cid}/thumb.jpg").status_code == 200
+    assert sorted(p.name for p in clip_dir(vid, cid).iterdir()) == ["renders", "thumb.jpg"]

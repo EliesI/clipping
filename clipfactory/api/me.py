@@ -1,5 +1,7 @@
 """Données du backoffice (clips du compte connecté), miniatures et page d'accueil publique."""
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -80,13 +82,22 @@ def thumbnail(clip_id: int, request: Request, s: SessionDep) -> FileResponse:
         raise HTTPException(404, "pas encore de rendu")
     thumb = clip_dir(clip.video_id, clip.id) / "thumb.jpg"
     if not thumb.exists() or thumb.stat().st_mtime_ns < Path(row.path).stat().st_mtime_ns:
-        tmp = thumb.with_suffix(".tmp.jpg")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1", "-i", row.path, "-frames:v", "1",
-                        "-vf", "scale=480:-2", str(tmp)], check=True, capture_output=True)
-        if not tmp.exists():   # rendu de moins d'une seconde : première image
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", row.path, "-frames:v", "1",
-                            "-vf", "scale=480:-2", str(tmp)], check=True, capture_output=True)
-        tmp.replace(thumb)
+        # nom temporaire unique : deux requêtes simultanées ne se marchent pas dessus
+        fd, name = tempfile.mkstemp(suffix=".jpg", prefix=".thumb-", dir=thumb.parent)
+        os.close(fd)
+        tmp = Path(name)
+        try:
+            # image à 1 s ; rendu plus court (ffmpeg échoue ou n'écrit rien) : première image
+            for seek in (["-ss", "1"], []):
+                done = subprocess.run(["ffmpeg", "-v", "error", "-y", *seek, "-i", row.path, "-frames:v", "1",
+                                       "-vf", "scale=480:-2", str(tmp)], capture_output=True)
+                if done.returncode == 0 and tmp.exists() and tmp.stat().st_size:
+                    tmp.replace(thumb)
+                    break
+            else:
+                raise HTTPException(404, "miniature indisponible")
+        finally:
+            tmp.unlink(missing_ok=True)
     return FileResponse(thumb, media_type="image/jpeg")
 
 
