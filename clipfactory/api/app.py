@@ -1,14 +1,14 @@
 """API de l'usine : soumettre des vidéos, suivre le traitement, consulter et modifier les clips."""
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from clipfactory.api.deps import SessionDep, get_session
 from clipfactory.api.schemas import (
     ClipDetail, ClipPatch, ClipSummary, RerenderIn, TaskOut, VideoDetail, VideoIn, VideoOut,
 )
@@ -24,17 +24,11 @@ from clipfactory.storage import clip_dir, video_dir
 app = FastAPI(title="Usine à clips")
 
 
-def get_session() -> Iterator[Session]:
-    from clipfactory.db.session import session_factory
-    with session_factory()() as s:
-        yield s
-
-
-SessionDep = Annotated[Session, Depends(get_session)]
-
+from clipfactory.api.auth import router as auth_router  # noqa: E402
 from clipfactory.api.editor import make_router  # noqa: E402
 
 app.include_router(make_router(get_session))
+app.include_router(auth_router)
 
 
 def normalize_url(url: str) -> str:
