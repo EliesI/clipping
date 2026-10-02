@@ -173,7 +173,7 @@ def _band_lines(band, i: int, t0: float, out_w: int) -> tuple[str, list[str]]:
     lines.append(cur)
     fg, bg = ass_color(band.color), ass_color(band.background)
     border = 1 if band.full_width else 3
-    style = (f"Style: Band{i},{band.font},{band.size},{fg},{fg},&H00000000,{bg},{-1 if band.bold else 0},0,0,0,"
+    style = (f"Style: Band{i},{band.font},{band.size},{fg},{fg},{bg},{bg},{-1 if band.bold else 0},0,0,0,"
              f"100,100,0,0,{border},{0 if band.full_width else band.padding},0,8,60,60,0,1")
     start, end = ass_time(band.start - t0), ass_time(band.end - t0)
     events = []
