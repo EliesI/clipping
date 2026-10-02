@@ -33,3 +33,17 @@ def test_env_file_is_configurable(monkeypatch, tmp_path):
     assert Settings().brain_max_calls_per_hour == 30
     monkeypatch.setenv("CF_ENV_FILE", str(tmp_path / ".env"))
     assert Settings().brain_max_calls_per_hour == 0
+
+
+def test_account_settings_defaults(monkeypatch):
+    from clipfactory.settings import Settings
+    monkeypatch.delenv("CF_ADMIN_TOKEN", raising=False)
+    s = Settings(_env_file=None)
+    assert s.admin_token == "" and s.cookie_secure is False
+    assert s.origins == {"http://localhost:3010", "http://127.0.0.1:3010", "http://web:3000"}
+
+
+def test_origins_parsing(monkeypatch):
+    from clipfactory.settings import Settings
+    monkeypatch.setenv("CF_ALLOWED_ORIGINS", " https://a.fr , https://b.fr ,")
+    assert Settings(_env_file=None).origins == {"https://a.fr", "https://b.fr"}

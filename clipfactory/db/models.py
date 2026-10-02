@@ -79,6 +79,35 @@ class Profile(Base):
     template: Mapped[Template] = relationship()
 
 
+class AppUser(Base):
+    """Compte du site (e-mail normalisé en minuscules)."""
+    __tablename__ = "app_user"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(Text, unique=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col()
+
+
+class UserSession(Base):
+    """Session ouverte : seul le SHA-256 du jeton du cookie est conservé."""
+    __tablename__ = "user_session"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = _now_col()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    user: Mapped[AppUser] = relationship()
+
+
+class LoginAttempt(Base):
+    """Échec de connexion, pour limiter les essais de mots de passe par e-mail."""
+    __tablename__ = "login_attempt"
+    __table_args__ = (Index("ix_login_attempt_email_at", "email", "at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = _now_col()
+
+
 class Video(Base):
     __tablename__ = "video"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -97,8 +126,10 @@ class Video(Base):
     state: Mapped[str] = mapped_column(String(20), default=VideoState.QUEUED)
     error: Mapped[str | None] = mapped_column(Text)
     duplicate_of: Mapped[int | None] = mapped_column(ForeignKey("video.id"))
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()
+    owner: Mapped[AppUser | None] = relationship()
     clips: Mapped[list["Clip"]] = relationship(back_populates="video", order_by="Clip.id")
 
 
