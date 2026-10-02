@@ -111,3 +111,10 @@ def retry(task_id: int) -> None:
     """Relance une tâche en échec."""
     t = _call("POST", f"/tasks/{task_id}/retry")
     typer.echo(f"tâche {t['id']} : {t['state']}")
+
+
+@app.command()
+def feedback(limit: int = typer.Option(20, help="nombre de retours affichés")) -> None:
+    """Derniers retours envoyés depuis la page d'aide du site."""
+    for f in _call("GET", "/admin/feedback", params={"limit": limit}):
+        typer.echo(f"{f['created_at'][:16]}  {f['kind']:<4}  {f['email']}  {f['page']}\n    {f['message']}")

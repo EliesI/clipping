@@ -27,6 +27,9 @@ def api(monkeypatch):
                            "attempts": 1, "duration_ms": 253000, "error": None, "payload": {}}]})
         if request.url.path == "/admin/assign-owner":
             return httpx.Response(200, json={"video_ids": [1, 2]})
+        if request.url.path == "/admin/feedback":
+            return httpx.Response(200, json=[{"id": 1, "email": "a@b.fr", "kind": "idea", "message": "Super",
+                                              "page": "/fr/app", "created_at": "2026-10-03T10:00:00+00:00"}])
         return httpx.Response(202, json={"id": 9, "kind": "render", "state": "pending", "video_id": None,
                                          "clip_id": 3, "attempts": 0, "duration_ms": None, "error": None,
                                          "payload": {}})
@@ -155,3 +158,8 @@ def test_client_sends_admin_token(monkeypatch):
         assert cli.client().headers["X-Admin-Token"] == "secret"
     finally:
         get_settings.cache_clear()
+
+
+def test_feedback(api):
+    result = runner.invoke(cli.app, ["feedback"])
+    assert result.exit_code == 0 and "a@b.fr" in result.output and "Super" in result.output

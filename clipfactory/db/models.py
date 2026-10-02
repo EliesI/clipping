@@ -85,6 +85,7 @@ class AppUser(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
+    locale: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")
     created_at: Mapped[datetime] = _now_col()
 
 
@@ -106,6 +107,18 @@ class LoginAttempt(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(Text)
     at: Mapped[datetime] = _now_col()
+
+
+class Feedback(Base):
+    """Retour d'un utilisateur (bug ou idée) envoyé depuis la page d'aide."""
+    __tablename__ = "feedback"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(10))
+    message: Mapped[str] = mapped_column(Text)
+    page: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col()
+    user: Mapped[AppUser] = relationship()
 
 
 class Video(Base):

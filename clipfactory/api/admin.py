@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from clipfactory.accounts import normalize_email
 from clipfactory.api.deps import SessionDep, require_admin
-from clipfactory.db.models import AppUser, Video
+from clipfactory.db.models import AppUser, Feedback, Video
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
@@ -46,3 +46,10 @@ def delete_user(email: str, s: SessionDep) -> Response:
     s.delete(user)
     s.commit()
     return Response(status_code=204)
+
+
+@router.get("/feedback")
+def list_feedback(s: SessionDep, limit: int = 100) -> list[dict]:
+    rows = s.scalars(select(Feedback).order_by(Feedback.created_at.desc(), Feedback.id.desc()).limit(min(limit, 500)))
+    return [{"id": f.id, "email": f.user.email, "kind": f.kind, "message": f.message, "page": f.page,
+             "created_at": f.created_at.isoformat()} for f in rows]
