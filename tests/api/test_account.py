@@ -33,7 +33,7 @@ def test_change_password_closes_other_sessions(client, sf):
     login(other, "moi@ex.fr")                       # autre appareil
     login(client, "moi@ex.fr")
     bad = client.post("/auth/password", json={"current_password": "mauvais!!", "new_password": "nouveaumdp"})
-    assert bad.status_code == 401
+    assert bad.status_code == 400
     assert client.post("/auth/password", json={"current_password": "motdepasse", "new_password": "court"}).status_code == 422
     ok = client.post("/auth/password", json={"current_password": "motdepasse", "new_password": "nouveaumdp"})
     assert ok.status_code == 204
@@ -53,7 +53,7 @@ def test_password_requires_origin(client, sf):
     assert r.status_code == 403
 
 
-def test_feedback(client, sf):
+def test_feedback(client, sf, admin_token):
     make_user(sf, "moi@ex.fr")
     body = {"kind": "bug", "message": "Le bouton ne marche pas", "page": "/fr/app/clips"}
     assert client.post("/feedback", json=body).status_code == 401
@@ -66,9 +66,16 @@ def test_feedback(client, sf):
     with sf() as s:
         assert s.query(Feedback).one().page == "/fr/app/clips"
     assert client.get("/admin/feedback").status_code == 403          # une session ne suffit pas
-    rows = client.get("/admin/feedback", headers={"X-Admin-Token": admin_token_value()}).json()
+    rows = client.get("/admin/feedback", headers={"X-Admin-Token": admin_token}).json()
+    assert client.get("/admin/feedback?limit=0", headers={"X-Admin-Token": admin_token}).status_code == 422
     assert rows[0]["email"] == "moi@ex.fr" and rows[0]["kind"] == "bug"
 
 
-def admin_token_value() -> str:
-    return "test-admin"
+def test_password_attempts_are_limited(client, sf):
+    make_user(sf, "moi@ex.fr")
+    login(client, "moi@ex.fr")
+    for _ in range(10):
+        r = client.post("/auth/password", json={"current_password": "mauvais!!", "new_password": "nouveaumdp"})
+        assert r.status_code == 400
+    r = client.post("/auth/password", json={"current_password": "motdepasse", "new_password": "nouveaumdp"})
+    assert r.status_code == 429

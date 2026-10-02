@@ -4,7 +4,9 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from clipfactory.accounts import COOKIE, close_other_sessions, hash_password, verify_password
+from clipfactory.accounts import (
+    COOKIE, clear_failures, close_other_sessions, hash_password, record_failure, too_many_attempts, verify_password,
+)
 from clipfactory.api.deps import SessionDep, current_user
 from clipfactory.db.models import AppUser, Feedback
 
@@ -46,8 +48,14 @@ def patch_me(body: MePatch, request: Request, s: SessionDep) -> dict:
 @router.post("/auth/password", status_code=204)
 def change_password(body: PasswordIn, request: Request, s: SessionDep) -> None:
     user = current_user(request, s)
+    if too_many_attempts(s, user.email):
+        raise HTTPException(429, "Trop de tentatives, réessaie dans quelques minutes")
     if not verify_password(user.password_hash, body.current_password):
-        raise HTTPException(401, "Mot de passe actuel incorrect")
+        record_failure(s, user.email)
+        s.commit()
+        # 400 et non 401 : le site renvoie vers la connexion sur tout 401
+        raise HTTPException(400, "Mot de passe actuel incorrect")
+    clear_failures(s, user.email)
     user.password_hash = hash_password(body.new_password)
     close_other_sessions(s, user, request.cookies.get(COOKIE))
     s.commit()

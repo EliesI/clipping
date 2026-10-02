@@ -1,7 +1,8 @@
 """Routes d'administration de la ligne de commande : rattacher des vidéos à un compte, supprimer un compte."""
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from clipfactory.accounts import normalize_email
 from clipfactory.api.deps import SessionDep, require_admin
@@ -49,7 +50,8 @@ def delete_user(email: str, s: SessionDep) -> Response:
 
 
 @router.get("/feedback")
-def list_feedback(s: SessionDep, limit: int = 100) -> list[dict]:
-    rows = s.scalars(select(Feedback).order_by(Feedback.created_at.desc(), Feedback.id.desc()).limit(min(limit, 500)))
+def list_feedback(s: SessionDep, limit: int = Query(100, ge=1, le=500)) -> list[dict]:
+    rows = s.scalars(select(Feedback).options(selectinload(Feedback.user))
+                     .order_by(Feedback.created_at.desc(), Feedback.id.desc()).limit(limit))
     return [{"id": f.id, "email": f.user.email, "kind": f.kind, "message": f.message, "page": f.page,
              "created_at": f.created_at.isoformat()} for f in rows]

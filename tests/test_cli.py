@@ -28,7 +28,7 @@ def api(monkeypatch):
         if request.url.path == "/admin/assign-owner":
             return httpx.Response(200, json={"video_ids": [1, 2]})
         if request.url.path == "/admin/feedback":
-            return httpx.Response(200, json=[{"id": 1, "email": "a@b.fr", "kind": "idea", "message": "Super",
+            return httpx.Response(200, json=[{"id": 1, "email": "a@b.fr", "kind": "idea", "message": "Super\x1b[2J",
                                               "page": "/fr/app", "created_at": "2026-10-03T10:00:00+00:00"}])
         return httpx.Response(202, json={"id": 9, "kind": "render", "state": "pending", "video_id": None,
                                          "clip_id": 3, "attempts": 0, "duration_ms": None, "error": None,
@@ -163,3 +163,4 @@ def test_client_sends_admin_token(monkeypatch):
 def test_feedback(api):
     result = runner.invoke(cli.app, ["feedback"])
     assert result.exit_code == 0 and "a@b.fr" in result.output and "Super" in result.output
+    assert "\x1b" not in result.output

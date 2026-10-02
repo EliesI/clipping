@@ -113,8 +113,14 @@ def retry(task_id: int) -> None:
     typer.echo(f"tâche {t['id']} : {t['state']}")
 
 
+def _sans_controle(text: str) -> str:
+    """Retire les caractères de contrôle (codes ANSI/OSC) d'un texte saisi par un utilisateur ; garde les sauts de ligne."""
+    return "".join(c for c in text if c == "\n" or c.isprintable())
+
+
 @app.command()
 def feedback(limit: int = typer.Option(20, help="nombre de retours affichés")) -> None:
     """Derniers retours envoyés depuis la page d'aide du site."""
     for f in _call("GET", "/admin/feedback", params={"limit": limit}):
-        typer.echo(f"{f['created_at'][:16]}  {f['kind']:<4}  {f['email']}  {f['page']}\n    {f['message']}")
+        page, message = (_sans_controle(f[k]) for k in ("page", "message"))
+        typer.echo(f"{f['created_at'][:16]}  {f['kind']:<4}  {f['email']}  {page}\n    {message}")
