@@ -67,7 +67,7 @@ def test_title_text_and_switch():
 
 
 def test_words_hidden_mask_independently():
-    """Cas « masqué » séparé : le mot 2 est masqué et reste dans le résultat interne."""
+    """Cas « masqué » séparé : le mot index 1 (bonjour) est exclu du résultat."""
     words = [{"w": " a", "s": 101.0, "e": 101.5, "p": 1}, {"w": " bonjour", "s": 103.0, "e": 103.4, "p": 1},
              {"w": " toi", "s": 104.0, "e": 104.3, "p": 1}]
     mt = m(words={1: {"hidden": True}})
@@ -129,13 +129,13 @@ def test_apply_framing_does_not_modify_original():
     assert original_lay[40:50] == ["S0"] * 10 and modified_lay[40:50] == ["FIT"] * 10
 
 
-def test_effective_keyword_none_without_montage():
+def test_effective_keyword_returns_auto_without_montage():
     """effective_keyword retourne l'auto_keyword si pas de montage."""
     assert effective_keyword("my-keyword", None) == "my-keyword"
     assert effective_keyword(None, None) is None
 
 
-def test_effective_keyword_none_without_hook():
+def test_effective_keyword_returns_auto_without_hook():
     """effective_keyword retourne l'auto_keyword si montage n'a pas de hook_keyword."""
     assert effective_keyword("auto", m(hook_keyword=None)) == "auto"
 
