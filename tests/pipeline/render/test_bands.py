@@ -1,3 +1,6 @@
+import pytest
+
+from clipfactory.api.editor import EDITOR_FONTS
 from clipfactory.config import TemplateConfig
 from clipfactory.montage.model import Band
 from clipfactory.pipeline.render.subtitles import build_ass
@@ -39,3 +42,29 @@ def test_non_full_width_band_box_is_filled_with_background_color(tmp_path):
     line = raw[row * 1080 * 3:(row + 1) * 1080 * 3]
     pixels = [tuple(line[i:i + 3]) for i in range(0, len(line), 3)]
     assert any(r > 200 and g < 60 and bl < 60 for r, g, bl in pixels), "aucun pixel rouge : boîte non colorée"
+
+
+@pytest.mark.parametrize("font,bold", [(ass, bold) for _, ass, bold in EDITOR_FONTS])
+def test_multiline_full_width_band_text_stays_inside_its_background(tmp_path, font, bold):
+    """Vrai rendu libass : le fond d'une bande pleine largeur de 2 lignes contient tout le texte (interligne réel)."""
+    import subprocess
+
+    import numpy as np
+
+    from clipfactory.pipeline.render.encode import _filter_path
+    b = Band(text="Gigantesque jongleur py " * 4, start=0.0, end=1.0, y=600, size=90, font=font, bold=bold, color="#FFFFFF",
+             background="#0000FF", padding=10, full_width=True)
+    ass = build_ass([], 0.0, 1.0, None, TemplateConfig(), [], bands=[b])
+    assert [l for l in ass.splitlines() if l.startswith("Dialogue: 4")][0].count("\\N") >= 1   # au moins 2 lignes
+    ass_path = tmp_path / "band.ass"
+    ass_path.write_text(ass, encoding="utf-8")
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=0x00FF00:s=1080x1920:d=1", "-vf",
+         f"ass={_filter_path(ass_path)}", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        check=True, capture_output=True).stdout
+    img = np.frombuffer(raw, np.uint8).reshape(1920, 1080, 3).astype(int)
+    blue = np.where(((img[..., 2] > 200) & (img[..., 1] < 60)).any(axis=1))[0]
+    white = np.where(((img > 200).all(axis=2)).any(axis=1))[0]
+    top, bottom = blue.min(), blue.max()
+    assert white.min() >= top and white.max() <= bottom, (top, bottom, white.min(), white.max())
+    assert bottom - white.max() >= b.padding / 2    # la marge du bas reste visible
