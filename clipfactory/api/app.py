@@ -27,10 +27,12 @@ app = FastAPI(title="Usine à clips")
 from clipfactory.api.admin import router as admin_router  # noqa: E402
 from clipfactory.api.auth import router as auth_router  # noqa: E402
 from clipfactory.api.editor import make_router  # noqa: E402
+from clipfactory.api.me import router as me_router  # noqa: E402
 
 app.include_router(make_router(get_session))
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(me_router)
 
 
 def normalize_url(url: str) -> str:

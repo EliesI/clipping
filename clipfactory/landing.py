@@ -1,0 +1,33 @@
+"""Contenu réglable de la page d'accueil (config/landing.yaml) : nom du produit, clips de démo, formules."""
+import logging
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ValidationError
+
+log = logging.getLogger(__name__)
+
+
+class Plan(BaseModel):
+    name: str
+    price_eur: float
+    credits: int
+
+
+class Landing(BaseModel):
+    product_name: str = "ClipFactory"
+    demo_clips: list[int] = []
+    plans: list[Plan] = [Plan(name="Découverte", price_eur=9, credits=120),
+                         Plan(name="Clippeur", price_eur=29, credits=600),
+                         Plan(name="Pro", price_eur=79, credits=2000)]
+
+
+def load_landing(config_dir: Path) -> Landing:
+    path = config_dir / "landing.yaml"
+    if not path.exists():
+        return Landing()
+    try:
+        return Landing.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    except (yaml.YAMLError, ValidationError) as e:
+        log.warning("landing.yaml invalide, valeurs par défaut : %s", e)
+        return Landing()
