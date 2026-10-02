@@ -33,19 +33,20 @@ Les clips sont dans `data/videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4` ; 
 ## Site (page d'accueil, comptes, backoffice)
 
 ```bash
-docker compose up -d web      # puis ouvrir http://localhost:3010
+docker compose up -d web      # puis ouvrir http://localhost:3010/fr (ou /en)
 ```
 
 1. Renseigner `CF_ADMIN_TOKEN` dans `.env` (longue chaîne aléatoire, ex. `openssl rand -hex 32`) : la commande
    `clip` s'en sert pour parler à l'API.
-2. Créer son compte sur http://localhost:3010/inscription.
+2. Créer son compte sur http://localhost:3010/fr/inscription (`/en/signup` en anglais) : e-mail, pseudo (@), mot de passe.
+   La langue se détecte toute seule (navigateur) puis se change dans Paramètres > Profil ; pas de sélecteur de langue.
 3. Récupérer les clips existants : `clip assign-owner <email>` (toutes les vidéos sans propriétaire ;
    `--video ID` pour une vidéo précise).
-4. Le backoffice (http://localhost:3010/app) liste tes clips par vidéo ; chaque clip a sa page (lecture,
+4. Le backoffice (http://localhost:3010/fr/app) liste tes clips par vidéo ; chaque clip a sa page (lecture,
    téléchargement, textes à copier) et un bouton vers l'éditeur (`/fr/app/clips/<id>/edit` ; l'ancienne adresse
    `/clips/<id>/edit` y redirige).
 
-La page d'accueil se règle dans `config/landing.yaml` (nom du produit, clips de démo, formules indicatives).
+La page d'accueil se règle dans `config/landing.yaml` (clips de démo, formules indicatives ; le nom « Clipy » est dans `web/src/config/brand.ts`).
 
 Le site n'écrit dans l'API que depuis les adresses de `CF_ALLOWED_ORIGINS` (par défaut localhost:3010 et
 127.0.0.1:3010) : l'ouvrir par une autre adresse donne 403 « origine non autorisée », il faut alors l'ajouter dans
@@ -70,9 +71,14 @@ Les fichiers importés dans l'éditeur sont rangés dans `data/videos/<vidéo>/c
 Tests :
 
 ```bash
-docker compose run --rm web npm test                            # tests unitaires web
+docker compose run --rm web npm test                            # tests unitaires web, dont les règles de l'interface (src/rules.test.ts)
+docker compose run --rm web npx tsc --noEmit                    # types
+docker compose run --rm test pytest -q                          # tests de l'API
 E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout : comptes + éditeur (pile démarrée, clip déjà analysé, CF_ADMIN_TOKEN requis)
 ```
+
+La matrice e2e responsive/accessibilité (tâche 9) et Lighthouse (tâche 10) seront décrites ici une fois faites.
+Pour ajouter une page au backoffice : `docs/backoffice.md`.
 
 Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu
 automatique du clip (modèle du profil), dont il attend la fin. Le contrôle qualité n'est pas refait par ce

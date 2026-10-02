@@ -54,7 +54,7 @@ Le test fait foi : si une paire échoue, on corrige le token (tokens.ts, globals
 
 - Nom du produit : **un seul endroit**, `web/src/config/brand.ts` (`BRAND.name`, « Clipy »). Titres des pages
   (`[locale]/layout.tsx`), logo, accueil, pages d'auth, 404 ; les messages le reçoivent par la variable ICU `{product}`.
-  Le champ `product_name` de `GET /landing` n'est plus lu par le site.
+  `GET /landing` ne renvoie plus de nom de produit.
 - Logo (`components/app/Logo.tsx`) : le mot « Clipy » seul, sans pictogramme, en **Unbounded** extra-gras
   (`font-brand`) ; taille réglable par `className` ; `compact` : l'initiale « C » (`role="img"`, `aria-label` = nom).
 - Icône d'onglet : `web/src/app/icon.svg`, « C » Unbounded blanc (contour vectorisé) sur fond accent arrondi.
@@ -95,7 +95,14 @@ remonte cette mise en page et React remplace les attributs de `<html>`.
 
 ## Règles
 
-- Aucune couleur en dur dans un composant : uniquement les tokens.
+- Aucune couleur en dur dans un composant : uniquement les tokens. Exceptions (fichiers listés dans
+  `src/rules.test.ts`) : miroir et définition des tokens, couleurs par défaut des éléments du montage (`lib/panels.ts`,
+  rendues dans la vidéo), fond noir du canevas d'aperçu (`lib/draw.ts`), blanc de référence du calcul de contraste.
+- Pas de `bg-white`, `bg-black` ni fond noir/blanc en dur. `text-white` seulement sur `bg-accent`, `bg-danger-solid` ou
+  `bg-scrim` (paires testées). Exceptions : fond noir de l'aperçu vidéo (`editor.css`) et visuel décoratif d'`AuthVisual`
+  (voiles blancs translucides et texte blanc sur son dégradé accent, sans information).
+- Pas d'import de `next/link` hors `i18n/navigation.ts`. Les pages du backoffice n'importent pas `requireUser` (la garde
+  est dans `[locale]/app/layout.tsx`). Toutes ces règles sont vérifiées par `web/src/rules.test.ts`.
 - Pas de `overflow-x: hidden` sur `html`, `body` ou un conteneur de page ; un conteneur qui défile volontairement en
   horizontal porte `data-scroll-x` et `overflow-x: auto`.
 - Chaque clé de texte existe dans `messages/fr.json` ET `messages/en.json`.
