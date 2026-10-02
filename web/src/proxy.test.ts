@@ -68,3 +68,16 @@ it("éditeur : passe par next-intl avec x-pathname, sans réécriture vers une r
   expect(r.headers.get("x-middleware-request-x-pathname")).toBe("/en/app/clips/12/edit");
   expect(r.headers.get("x-middleware-rewrite") ?? "").not.toMatch(/^https?:\/\/[^/]+\/clips\//);
 });
+
+// next-intl pose NEXT_LOCALE en cookie de session par défaut : il écraserait le cookie d'un an posé à la connexion.
+it("cookie de langue conservé un an (pas un cookie de session)", () => {
+  const r = proxy(req("/en/app", { "accept-language": "fr" }));
+  const cookie = r.headers.get("set-cookie") ?? "";
+  expect(cookie).toMatch(/NEXT_LOCALE=en/);
+  expect(cookie).toMatch(/Max-Age=31536000/i);
+});
+
+it("un x-pathname envoyé par le client est remplacé par le chemin réel", () => {
+  const r = proxy(req("/fr/app/clips", { "x-pathname": "//evil.com" }));
+  expect(r.headers.get("x-middleware-request-x-pathname")).toBe("/fr/app/clips");
+});
