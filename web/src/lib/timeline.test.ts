@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildItems, dragResult, viewRange } from "./timeline";
+import { buildItems, dragAction, dragLimits, dragResult, viewRange } from "./timeline";
+import type { TrackItem } from "./timeline";
 import type { EditorData, Montage } from "./types";
 
 const data = {
@@ -27,4 +28,38 @@ describe("timeline", () => {
     expect(dragResult(item, "move", -100, [70, 120])).toEqual({ start: 70, end: 72 });
     expect(dragResult(item, "end", -5, [70, 120])).toEqual({ start: 105, end: 105.05 });
   });
+  it("bornes du clip : ± 30 s autour du clip d'origine, quel que soit le découpage courant", () => {
+    const moved = { ...m, trim: { start: 70, end: 110 } } as Montage;
+    const clip = buildItems(data, moved).find((i) => i.track === "clip")!;
+    const lim = dragLimits(clip, data, moved);
+    expect(lim).toEqual({ range: [70, 120], len: [5, 180] });
+    expect(dragResult(clip, "start", -30, lim.range, lim.len)).toEqual({ start: 70, end: 110 });
+  });
+  it("durée du clip limitée à [5 s, 180 s]", () => {
+    const clip = { track: "clip", id: "clip", start: 100, end: 110, label: "", resizable: true } as const;
+    expect(dragResult(clip, "end", -8, [70, 120], [5, 180])).toEqual({ start: 100, end: 105 });
+    expect(dragResult(clip, "start", 8, [70, 120], [5, 180])).toEqual({ start: 105, end: 110 });
+    const long = { ...clip, start: 0, end: 170 };
+    expect(dragResult(long, "end", 50, [0, 300], [5, 180])).toEqual({ start: 0, end: 180 });
+    expect(dragResult({ ...long, start: 30, end: 200 }, "start", -50, [0, 300], [5, 180])).toEqual({ start: 20, end: 200 });
+  });
+  it("un segment de cadrage reste entre ses voisins (son index ne change pas)", () => {
+    const m2 = { ...m, framing: [{ start: 101, end: 102 }, { start: 103, end: 104 }, { start: 106, end: 107 }] } as Montage;
+    const seg: TrackItem = buildItems(data, m2).find((i) => i.id === "seg-1")!;
+    const lim = dragLimits(seg, data, m2);
+    expect(lim.range).toEqual([102, 106]);
+    expect(dragResult(seg, "move", 5, lim.range, lim.len)).toEqual({ start: 105, end: 106 });
+    expect(dragResult(seg, "start", -5, lim.range, lim.len)).toEqual({ start: 102, end: 104 });
+    const word = buildItems(data, m2).find((i) => i.track === "words")!;
+    expect(dragLimits(word, data, m2).range).toEqual([70, 120]);
+  });
+  it("action du glisser : aucune si les bornes n'ont pas bougé, sinon celle de la piste", () => {
+    const items = buildItems(data, m);
+    const clip = items.find((i) => i.track === "clip")!, word = items.find((i) => i.id === "41")!;
+    expect(dragAction(clip, m, 100, 110)).toBeNull();
+    expect(dragAction(clip, m, 99, 110)).toEqual({ type: "setTrim", start: 99, end: 110 });
+    expect(dragAction(word, m, 102.5, 102.9)).toEqual({ type: "setWord", index: 41, edit: { hidden: true, start: 102.5, end: 102.9 } });
+    expect(dragAction(items.find((i) => i.id === "auto-0")!, m, 101, 102)).toBeNull();
+  });
 });
+

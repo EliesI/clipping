@@ -79,7 +79,8 @@ export function reduce(m: Montage, a: Action): Montage {
 }
 
 export interface History { past: Montage[]; present: Montage; future: Montage[] }
-export type HistoryAction = Action | { type: "undo" } | { type: "redo" } | { type: "reset"; montage: Montage };
+/** `merge: true` remplace l'état courant sans nouvelle entrée d'historique (mouvements suivants d'un même glisser). */
+export type HistoryAction = (Action & { merge?: boolean }) | { type: "undo" } | { type: "redo" } | { type: "reset"; montage: Montage };
 const LIMIT = 200;
 
 export function historyReducer(h: History, a: HistoryAction): History {
@@ -87,5 +88,7 @@ export function historyReducer(h: History, a: HistoryAction): History {
   if (a.type === "redo") return h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1) } : h;
   if (a.type === "reset") return { past: [], present: a.montage, future: [] };
   const next = reduce(h.present, a);
-  return next === h.present ? h : { past: [...h.past, h.present].slice(-LIMIT), present: next, future: [] };
+  if (next === h.present) return h;
+  if ("merge" in a && a.merge) return { ...h, present: next };
+  return { past: [...h.past, h.present].slice(-LIMIT), present: next, future: [] };
 }

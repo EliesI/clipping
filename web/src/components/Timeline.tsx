@@ -4,8 +4,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, PointerEvent as ReactPointerEvent } from "react";
 import type { HistoryAction } from "@/lib/montage";
-import { TRACKS, buildItems, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
-import type { Track, TrackItem } from "@/lib/timeline";
+import { TRACKS, buildItems, dragAction, dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
+import type { DragLimits, Track, TrackItem } from "@/lib/timeline";
 import type { EditorData, Montage } from "@/lib/types";
 
 export type Selection = { track: Track; id: string } | null;
@@ -22,21 +22,9 @@ const HINT: Record<Track, string> = {
 };
 
 type Mode = "move" | "start" | "end";
-type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | null; x0: number; view: [number, number] };
-
-/** Action du montage qui donne à `item` les bornes [start, end]. */
-function moveAction(item: TrackItem, m: Montage, start: number, end: number): HistoryAction | null {
-  switch (item.track) {
-    case "clip": return { type: "setTrim", start, end };
-    case "framing": {
-      if (!item.id.startsWith("seg-")) return null;   // les plans automatiques ne se déplacent pas
-      const index = Number(item.id.slice(4));
-      return { type: "upsertSegment", index, seg: { ...m.framing[index], start, end } };
-    }
-    case "words": return { type: "setWord", index: Number(item.id), edit: { ...(m.words[item.id] ?? {}), start, end } };
-    default: return { type: "updateItem", key: item.track, index: Number(item.id), patch: { start, end } };
-  }
-}
+// `last` : bornes envoyées en dernier (au départ celles de l'élément) ; `pushed` : une entrée d'historique existe déjà
+type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | null; x0: number; limits: DragLimits;
+  last: TrackItem; pushed: boolean };
 
 export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect }: Props) {
   const [pxPerSec, setPxPerSec] = useState(60);
@@ -92,7 +80,8 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     onSelect({ track: item.track, id: item.id });
     const fixed = item.track === "framing" && item.kind === "auto";
     const mode: Mode = target.classList.contains("h-start") ? "start" : target.classList.contains("h-end") ? "end" : "move";
-    drag.current = { kind: "item", item, mode: fixed ? null : mode, x0: ev.clientX, view };
+    drag.current = { kind: "item", item, mode: fixed ? null : mode, x0: ev.clientX,
+      limits: dragLimits(item, data, montage), last: item, pushed: false };
     ev.currentTarget.setPointerCapture(ev.pointerId);
     if (item.track !== "clip") onSeek(Math.max(item.start, montage.trim.start));
   };
@@ -102,9 +91,14 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     if (!d) return;
     if (d.kind === "scrub") { onSeek(timeAt(ev.clientX)); return; }
     if (!d.mode) return;
-    const { start, end } = dragResult(d.item, d.mode, (ev.clientX - d.x0) / pxPerSec, d.view);
-    const action = moveAction(d.item, montage, start, end);
-    if (action) dispatch(action);
+    const { start, end } = dragResult(d.item, d.mode, (ev.clientX - d.x0) / pxPerSec, d.limits.range, d.limits.len);
+    // comparé aux dernières bornes envoyées : rien si elles n'ont pas bougé
+    const action = dragAction(d.last, montage, start, end);
+    if (!action) return;
+    // le premier mouvement crée l'entrée d'historique, les suivants la remplacent : un glisser = une annulation
+    dispatch({ ...action, merge: d.pushed });
+    d.last = { ...d.last, start, end };
+    d.pushed = true;
   };
 
   const onPointerUp = () => { drag.current = null; };

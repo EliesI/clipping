@@ -35,4 +35,15 @@ describe("montage", () => {
     h = historyReducer(h, { type: "redo" });
     expect(h.present.hook_keyword).toBe("amour");
   });
+  it("un glisser de plusieurs mouvements = une seule entrée annulable", () => {
+    let h: History = { past: [], present: initialMontage(data), future: [] };
+    h = historyReducer(h, { type: "setTrim", start: 101, end: 110 });
+    h = historyReducer(h, { type: "setTrim", start: 102, end: 110, merge: true });
+    h = historyReducer(h, { type: "setTrim", start: 103, end: 110, merge: true });
+    expect(h.past).toHaveLength(1);
+    expect(h.present.trim).toEqual({ start: 103, end: 110 });
+    h = historyReducer(h, { type: "undo" });
+    expect(h.present.trim).toEqual({ start: 100, end: 110 });
+    expect(h.past).toHaveLength(0);
+  });
 });

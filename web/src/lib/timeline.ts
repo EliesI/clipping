@@ -1,3 +1,4 @@
+import type { Action } from "./montage";
 import type { EditorData, Montage } from "./types";
 
 export type Track = "clip" | "framing" | "words" | "bands" | "broll" | "music";
@@ -21,7 +22,7 @@ export function buildItems(data: EditorData, m: Montage): TrackItem[] {
   if (plan) plan.shots.forEach((sh, i) => {
     const kinds = [...new Set(sh.layout)];
     items.push({ track: "framing", id: `auto-${i}`, start: plan.start + sh.a / plan.fps, end: plan.start + sh.b / plan.fps,
-      label: kinds.length === 1 ? LAYOUT_LABEL[kinds[0]] : "mixte", resizable: false, kind: "auto" });
+      label: kinds.length === 1 ? LAYOUT_LABEL[kinds[0]] ?? kinds[0] : "mixte", resizable: false, kind: "auto" });
   });
   m.framing.forEach((s, i) => items.push({ track: "framing", id: `seg-${i}`, start: s.start, end: s.end,
     label: `${s.layout ? LAYOUT_LABEL[s.layout] : "automatique"} ✎`, resizable: true, edited: true }));
@@ -36,13 +37,48 @@ export function buildItems(data: EditorData, m: Montage): TrackItem[] {
   return items;
 }
 
-export function dragResult(item: Pick<TrackItem, "start" | "end">, mode: "move" | "start" | "end", dt: number,
-                           view: [number, number]): { start: number; end: number } {
-  const len = item.end - item.start;
-  if (mode === "move") {
-    const start = Math.min(Math.max(item.start + dt, view[0]), view[1] - len);
-    return { start: +start.toFixed(3), end: +(start + len).toFixed(3) };
+/** Plage permise et durée [min, max] d'un élément glissé. */
+export interface DragLimits { range: [number, number]; len: [number, number] }
+
+const CLIP_PAD = 30, CLIP_LEN: [number, number] = [5, 180], MIN_LEN = 0.05;
+
+/** Bornes d'un glisser, mêmes règles que le serveur : le clip reste à ± 30 s du clip d'origine et dure
+ *  de 5 à 180 s ; un segment de cadrage reste entre ses voisins (pas de chevauchement, index stable). */
+export function dragLimits(item: TrackItem, data: EditorData, m: Montage): DragLimits {
+  const view = viewRange(data, m);
+  if (item.track === "clip")
+    return { range: [Math.max(0, data.clip.start - CLIP_PAD), Math.min(data.video.duration, data.clip.end + CLIP_PAD)], len: CLIP_LEN };
+  if (item.track === "framing" && item.id.startsWith("seg-")) {
+    const i = Number(item.id.slice(4));
+    return { range: [m.framing[i - 1]?.end ?? view[0], m.framing[i + 1]?.start ?? view[1]], len: [MIN_LEN, Infinity] };
   }
-  if (mode === "start") return { start: +Math.min(Math.max(item.start + dt, view[0]), item.end - 0.05).toFixed(3), end: item.end };
-  return { start: item.start, end: +Math.max(Math.min(item.end + dt, view[1]), item.start + 0.05).toFixed(3) };
+  return { range: view, len: [MIN_LEN, Infinity] };
+}
+
+export function dragResult(item: Pick<TrackItem, "start" | "end">, mode: "move" | "start" | "end", dt: number,
+                           view: [number, number], len: [number, number] = [MIN_LEN, Infinity]): { start: number; end: number } {
+  const size = item.end - item.start;
+  if (mode === "move") {
+    const start = Math.min(Math.max(item.start + dt, view[0]), view[1] - size);
+    return { start: +start.toFixed(3), end: +(start + size).toFixed(3) };
+  }
+  if (mode === "start")
+    return { start: +Math.min(Math.max(item.start + dt, view[0], item.end - len[1]), item.end - len[0]).toFixed(3), end: item.end };
+  return { start: item.start, end: +Math.max(Math.min(item.end + dt, view[1], item.start + len[1]), item.start + len[0]).toFixed(3) };
+}
+
+/** Action du montage qui donne à `item` les bornes [start, end] ; aucune si elles n'ont pas changé
+ *  ou si l'élément ne se déplace pas (plan automatique). */
+export function dragAction(item: TrackItem, m: Montage, start: number, end: number): Action | null {
+  if (start === item.start && end === item.end) return null;
+  switch (item.track) {
+    case "clip": return { type: "setTrim", start, end };
+    case "framing": {
+      if (!item.id.startsWith("seg-")) return null;
+      const index = Number(item.id.slice(4));
+      return { type: "upsertSegment", index, seg: { ...m.framing[index], start, end } };
+    }
+    case "words": return { type: "setWord", index: Number(item.id), edit: { ...(m.words[item.id] ?? {}), start, end } };
+    default: return { type: "updateItem", key: item.track, index: Number(item.id), patch: { start, end } };
+  }
 }
