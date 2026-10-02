@@ -20,8 +20,8 @@ Ce que l'utilisateur a choisi :
   « bientôt » montrant la feuille de route ;
 - éditeur de montage intégré complètement (nouvelle adresse, textes FR/EN, identité, responsive).
 
-Nom du produit : **non décidé**. Il reste un réglage unique (`product_name` de `config/landing.yaml`, défaut
-« ClipFactory ») ; le logo est un mot-symbole généré à partir de ce nom (§3.5). Changer le nom = une ligne.
+Nom du produit : « Clipy ». Réglage unique : `BRAND.name` dans `web/src/config/brand.ts` ; le logo est un mot-symbole
+généré à partir de ce nom (§3.5). Changer le nom = une ligne.
 
 Critères de réussite :
 1. `/` redirige vers `/fr` ou `/en` ; toutes les pages existent dans les deux langues, sans clé manquante.

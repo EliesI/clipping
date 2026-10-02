@@ -23,12 +23,71 @@ const HEX_ALLOWED: Record<string, string> = {
   "lib/panels.ts": "couleurs par défaut des éléments du montage (rendues dans la vidéo)",
   "lib/draw.ts": "fond noir du canevas d'aperçu vidéo",
 };
-/** `text-white` : seulement sur un fond accent, danger-solid ou scrim (paires testées dans contrast.test.ts). */
-const WHITE_TEXT_OK = /(?:^|[\s"'`:\]])(?:[a-z-]+:)*(?:bg-accent|bg-danger-solid|bg-scrim|selection:bg-accent|data-\[state=checked\]:bg-accent)\b|from-accent/;
+/** Fond autorisé sous un `text-white` (frontière stricte : pas `bg-accent-soft`, `bg-accent-hover`, `bg-accent/10`). */
+const WHITE_TEXT_OK = /(?<![\w-])(?:bg-accent|bg-danger-solid|bg-scrim)(?![\w/-])|(?<![\w-])from-accent(?![\w-])/;
+const WHITE_TEXT = /(?<![\w-])text-white(?![\w-])/;
 /** Fond blanc/noir : jamais, sauf le visuel décoratif d'AuthVisual (voiles blancs sur le dégradé accent) et l'aperçu vidéo. */
 const WHITE_BLACK_BG_ALLOWED = ["components/app/AuthVisual.tsx", "components/editor/editor.css"];
 
-const classNameStrings = (text: string) => [...text.matchAll(/(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/g)].map((m) => m[2]);
+/** Retire les commentaires (`//`, `/* *\/`, y compris JSX `{/* *\/}`) en respectant les chaînes : une apostrophe de
+ *  commentaire ne doit pas ouvrir une fausse chaîne. `css` : seuls les `/* *\/` sont des commentaires. */
+export function stripComments(text: string, css = false): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i], n = text[i + 1];
+    if (c === "/" && n === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end < 0 ? text.length : end + 2;
+    } else if (!css && c === "/" && n === "/" && text[i - 1] !== ":") {
+      while (i < text.length && text[i] !== "\n") i++;
+    } else if (!css && (c === '"' || c === "'" || c === "`")) {
+      let k = i + 1;
+      while (k < text.length && text[k] !== c) k += text[k] === "\\" ? 2 : 1;
+      out += text.slice(i, k + 1);
+      i = k + 1;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** Chaînes de classes (littéraux) d'un fichier, commentaires retirés. */
+export function classStrings(text: string, css = false): string[] {
+  const code = stripComments(text, css);
+  return [...code.matchAll(/(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/g)].map((m) => m[2]);
+}
+
+/** Chaînes où `text-white` n'est pas posé sur un fond autorisé. */
+export function badWhiteText(text: string): string[] {
+  return classStrings(text).filter((c) => WHITE_TEXT.test(c) && !WHITE_TEXT_OK.test(c));
+}
+
+describe("détection du texte blanc (fixtures)", () => {
+  it.each([
+    'bg-accent text-white', 'hover:bg-accent-hover bg-accent text-white', 'bg-danger-solid text-white',
+    'bg-scrim px-2 text-white', 'bg-linear-to-br from-accent to-accent-hover text-white',
+    "x selection:bg-accent selection:text-white", "data-[state=checked]:bg-accent data-[state=checked]:text-white",
+  ])("autorisé : %s", (c) => expect(badWhiteText(`<a className="${c}" />`)).toEqual([]));
+
+  it.each([
+    'bg-accent-soft text-white', 'hover:bg-accent-hover text-white', 'bg-accent/10 text-white', 'bg-danger text-white',
+    'bg-danger-solid-x text-white', 'text-white', 'bg-scrimmed text-white', 'from-accent-soft text-white',
+  ])("refusé : %s", (c) => expect(badWhiteText(`<a className="${c}" />`)).toHaveLength(1));
+
+  it("une apostrophe de commentaire n'en masque pas un className fautif", () => {
+    const src = `// garde d'accès au backoffice\nexport const A = () => <p className="text-white">x</p>;\n/* l'écran */`;
+    expect(badWhiteText(src)).toEqual(['text-white']);
+    expect(badWhiteText(`{/* d'abord */}<p className="text-white" />`)).toEqual(['text-white']);
+  });
+
+  it("un text-white commenté n'est pas signalé ; une adresse http:// n'est pas un commentaire", () => {
+    expect(badWhiteText('// className="text-white"\nconst a = 1;')).toEqual([]);
+    expect(badWhiteText('const u = "http://x"; const c = "text-white";')).toEqual(['text-white']);
+  });
+});
 
 describe("règles de l'interface", () => {
   it("aucune couleur hexadécimale hors tokens", () => {
@@ -37,19 +96,15 @@ describe("règles de l'interface", () => {
   });
 
   it("pas de text-white hors fond accent / danger-solid / scrim", () => {
-    const bad: string[] = [];
-    for (const s of SOURCES) {
-      if (WHITE_BLACK_BG_ALLOWED.includes(s.file)) continue;
-      for (const c of classNameStrings(s.text)) {
-        if (/(^|[\s:])text-white\b/.test(c) && !WHITE_TEXT_OK.test(c)) bad.push(`${s.file}: ${c.slice(0, 80)}`);
-      }
-    }
+    const bad = SOURCES.filter((s) => !WHITE_BLACK_BG_ALLOWED.includes(s.file) && !s.file.endsWith(".css"))
+      .flatMap((s) => badWhiteText(s.text).map((c) => `${s.file}: ${c.slice(0, 80)}`));
     expect(bad).toEqual([]);
   });
 
   it("pas de bg-white, bg-black ni fond noir/blanc en dur", () => {
     const bad = SOURCES.filter((s) => !WHITE_BLACK_BG_ALLOWED.includes(s.file)
-      && (/(^|[\s"'`:])bg-(white|black)\b/.test(s.text) || /background(-color)?:\s*(black|white)\b/.test(s.text))).map((s) => s.file);
+      && (/(?<![\w-])bg-(white|black)(?![\w-])/.test(stripComments(s.text, s.file.endsWith(".css")))
+        || /background(-color)?:\s*(black|white)\b/.test(stripComments(s.text, true)))).map((s) => s.file);
     expect(bad).toEqual([]);
   });
 
