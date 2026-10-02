@@ -30,6 +30,17 @@ export function stackRects(w: number, h: number, xs: number[], ys: number[], siz
   });
 }
 
+export interface Composition { band: number[] | null; areaH: number; panels: number[][]; }
+
+/** Rectangles de destination [x, y, l, h] d'une image de sortie, comme compose() : le bandeau titre (s'il y en a
+ * un) en haut, puis l'image cadrée sur la hauteur restante `areaH` (deux panneaux superposés en écran partagé). */
+export function composeRects(layout: Layout, band: number, outW = 1080, outH = 1920): Composition {
+  const areaH = outH - band;
+  if (layout !== "STACK") return { band: band ? [0, 0, outW, band] : null, areaH, panels: [[0, band, outW, areaH]] };
+  const ph = Math.floor(areaH / 2);
+  return { band: band ? [0, 0, outW, band] : null, areaH, panels: [[0, band, outW, ph], [0, band + ph, outW, ph]] };
+}
+
 export function clipStart(plan: Pick<Plan, "start" | "fps">, trimStart: number): number {
   // même calcul que slice_plan : premier indice d'image = round((trim.start - plan.start) * fps), arrondi au pair
   return plan.start + Math.max(0, pyRound((trimStart - plan.start) * plan.fps)) / plan.fps;

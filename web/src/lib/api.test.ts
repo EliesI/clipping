@@ -27,4 +27,11 @@ describe("api", () => {
     reply(409, { detail: "…" });
     await expect(previewAss(7, {} as never)).resolves.toBeNull();
   });
+  it("renvoie l'ASS et la hauteur du bandeau titre", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[Script Info]", { status: 200,
+      headers: { "X-Title-Band": "236" } }));
+    await expect(previewAss(7, {} as never)).resolves.toEqual({ ass: "[Script Info]", band: 236 });
+    reply(200, "[Script Info]");
+    await expect(previewAss(7, {} as never)).resolves.toEqual({ ass: "[Script Info]", band: 0 });
+  });
 });

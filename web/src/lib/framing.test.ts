@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./__fixtures__/framing.json";
-import { clipStart, frameAt, singleRect, stackRects } from "./framing";
+import { clipStart, composeRects, frameAt, singleRect, stackRects } from "./framing";
 import type { Montage, Plan } from "./types";
 
 describe("formules du moteur", () => {
@@ -30,5 +30,16 @@ describe("frameAt", () => {
     expect(frameAt(plan, 100.5, montage).layout).toBe("S0");
     expect(frameAt(plan, 101.2, montage)).toMatchObject({ layout: "FIT", x: 0.9 });
     expect(frameAt(plan, 101.6, montage).x).toBe(0.3);
+  });
+});
+
+describe("composeRects", () => {
+  it("sans bandeau : l'image cadrée occupe toute la sortie", () => {
+    expect(composeRects("S0", 0)).toEqual({ band: null, areaH: 1920, panels: [[0, 0, 1080, 1920]] });
+    expect(composeRects("STACK", 0).panels).toEqual([[0, 0, 1080, 960], [0, 960, 1080, 960]]);
+  });
+  it("avec bandeau : bandeau en haut, image cadrée en dessous sur 1920 − bandeau (comme compose)", () => {
+    expect(composeRects("FIT", 236)).toEqual({ band: [0, 0, 1080, 236], areaH: 1684, panels: [[0, 236, 1080, 1684]] });
+    expect(composeRects("STACK", 236).panels).toEqual([[0, 236, 1080, 842], [0, 1078, 1080, 842]]);
   });
 });

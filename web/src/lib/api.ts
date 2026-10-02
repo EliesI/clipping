@@ -33,13 +33,16 @@ export async function saveMontage(clipId: number, version: number, montage: Mont
   return r.json();
 }
 
-export async function previewAss(clipId: number, montage: Montage): Promise<string | null> {
+export interface PreviewSubs { ass: string; band: number; }
+
+/** ASS du rendu et hauteur du bandeau titre (0 : aucun) ; null tant que les bornes ne sont pas analysées. */
+export async function previewAss(clipId: number, montage: Montage): Promise<PreviewSubs | null> {
   const r = await fetch(`${BACKEND}/clips/${clipId}/montage/preview.ass`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(montage),
   });
   if (r.status === 409 || r.status === 422) return null;
   if (!r.ok) throw new Error((await detail(r)).join(" ; "));
-  return r.text();
+  return { ass: await r.text(), band: Number(r.headers.get("X-Title-Band") ?? 0) || 0 };
 }
 
 export async function uploadAsset(clipId: number, file: File): Promise<{ name: string; kind: string; duration: number | null }> {

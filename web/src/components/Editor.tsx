@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchEditor, previewAss } from "@/lib/api";
+import { fetchEditor, previewAss, type PreviewSubs } from "@/lib/api";
 import type { EditorData, Montage } from "@/lib/types";
 import Preview from "./Preview";
 
@@ -14,7 +14,7 @@ function defaultMontage(d: EditorData): Montage {
 export default function Editor({ clipId }: { clipId: number }) {
   const [data, setData] = useState<EditorData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ass, setAss] = useState<string | null>(null);
+  const [subs, setSubs] = useState<PreviewSubs | null>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   useEffect(() => {
@@ -24,7 +24,7 @@ export default function Editor({ clipId }: { clipId: number }) {
   const montage = useMemo(() => (data ? data.montage ?? defaultMontage(data) : null), [data]);
   useEffect(() => {
     if (!montage) return;
-    previewAss(clipId, montage).then(setAss).catch((e) => setError(String(e.message ?? e)));
+    previewAss(clipId, montage).then(setSubs).catch((e) => setError(String(e.message ?? e)));
   }, [clipId, montage]);
   const onEnded = useCallback(() => setPlaying(false), []);
   if (error) return <main className="editor-error">Impossible d&apos;ouvrir le clip : {error}</main>;
@@ -33,7 +33,7 @@ export default function Editor({ clipId }: { clipId: number }) {
     <main>
       <h1>#{data.clip.id} — {data.clip.title}</h1>
       <div style={{ height: "70vh" }}>
-        <Preview data={data} montage={montage} ass={ass} playing={playing} time={time} onTime={setTime} onEnded={onEnded} />
+        <Preview data={data} montage={montage} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing} time={time} onTime={setTime} onEnded={onEnded} />
       </div>
       <button onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Lecture"}</button>
     </main>
