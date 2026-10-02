@@ -9,6 +9,8 @@ from clipfactory.config import FramingParams, load_framing
 from clipfactory.db.models import Clip, Task
 from clipfactory.errors import PermanentError
 from clipfactory.media import iter_frames, read_frames
+from clipfactory.montage.apply import plan_range
+from clipfactory.montage.store import get_montage
 from clipfactory.pipeline.analyze.cuts import detect_shots
 from clipfactory.pipeline.analyze.plan import PLAN_VERSION, analysis_size, build_plan
 from clipfactory.pipeline.analyze.speakers import speaker_refs
@@ -52,14 +54,16 @@ def analyze(s: Session, task: Task) -> None:
     settings = get_settings()
     p = load_framing(settings.config_dir)
     aw, ah = analysis_size(video.width, video.height, max(p.analysis_w, p.analysis_h))
-    frames = read_frames(video_dir(video.id) / "source.mp4", clip.start_s, clip.end_s, aw, ah, video.fps_str)
+    montage, _ = get_montage(s, clip.id)
+    start, end = plan_range(clip.start_s, clip.end_s, montage)
+    frames = read_frames(video_dir(video.id) / "source.mp4", start, end, aw, ah, video.fps_str)
     if len(frames) == 0:
         raise PermanentError("aucune image dans la plage du clip")
     detector = _detector(settings.data_dir / "models")
     dets = detector.detect(frames)
     speakers = video_speakers(video_dir(video.id), detector, aw, ah, p)
     plan = build_plan(frames, dets, detect_shots(frames), _ocr(), p, src_w=video.width, src_h=video.height,
-                      fps=video.fps, fps_str=video.fps_str, start=clip.start_s, end=clip.end_s, speakers=speakers)
+                      fps=video.fps, fps_str=video.fps_str, start=start, end=end, speakers=speakers)
     path = clip_dir(video.id, clip.id) / "plan.json"
     atomic_write_text(path, plan.model_dump_json())
     clip.plan_path, clip.plan_version = str(path), PLAN_VERSION

@@ -33,7 +33,7 @@ def next_tasks(s: Session, task: Task) -> None:
     elif kind is TaskKind.REFINE:
         enqueue(s, TaskKind.ANALYZE, clip_id=task.clip_id)
     elif kind is TaskKind.ANALYZE:
-        enqueue(s, TaskKind.RENDER, clip_id=task.clip_id)
+        enqueue(s, TaskKind.RENDER, clip_id=task.clip_id, payload=task.payload.get("render", {}))
     elif kind is TaskKind.RENDER and task.payload.get("chain", True):
         enqueue(s, TaskKind.QA, clip_id=task.clip_id)
     update_video_state(s, video_id_of(s, task))

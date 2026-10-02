@@ -30,6 +30,13 @@ def probe(path: Path) -> VideoInfo:
                      float(data["format"]["duration"]))
 
 
+def has_audio(path: Path) -> bool:
+    """Le fichier a-t-il une piste audio ? (une vidéo importée peut être muette)"""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index",
+                          "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout
+    return bool(out.strip())
+
+
 def _seek(start: float | None, end: float | None) -> list[str]:
     args = []
     if start is not None:

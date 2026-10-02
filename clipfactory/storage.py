@@ -16,6 +16,11 @@ def clip_dir(video_id: int, clip_id: int) -> Path:
     return video_dir(video_id) / "clips" / str(clip_id)
 
 
+def assets_dir(video_id: int, clip_id: int) -> Path:
+    """Fichiers importés dans l'éditeur (B-roll, musiques) pour ce clip."""
+    return clip_dir(video_id, clip_id) / "assets"
+
+
 @contextmanager
 def atomic_path(dest: Path) -> Iterator[Path]:
     """Donne un chemin temporaire à côté de `dest`, renommé en `dest` seulement si le bloc réussit."""

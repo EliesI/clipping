@@ -1,0 +1,72 @@
+import subprocess
+
+import cv2
+import numpy as np
+import pytest
+
+from clipfactory.db.models import TaskKind
+from clipfactory.errors import PermanentError
+from clipfactory.media import has_audio, iter_frames, probe
+from clipfactory.montage.model import Montage
+from clipfactory.montage.store import save_montage
+from clipfactory.pipeline.render.handler import render
+from clipfactory.queue import enqueue
+from clipfactory.storage import assets_dir, clip_dir
+from tests.helpers import make_test_video
+from tests.pipeline.render.test_render import setup_clip
+
+
+def save(session, clip, **data):
+    base = {"trim": {"start": 0.5, "end": 2.5}, "style": {"template": "classic"}}
+    base.update(data)
+    save_montage(session, clip.id, Montage.model_validate(base), expected_version=0)
+
+
+def test_render_applies_trim_broll_and_band(session, video, data_dir):
+    clip = setup_clip(session, video, data_dir)
+    folder = assets_dir(video.id, clip.id)
+    folder.mkdir(parents=True)
+    img = np.zeros((300, 400, 3), np.uint8)
+    img[:] = (0, 0, 255)
+    cv2.imwrite(str(folder / "rouge.png"), img)
+    save(session, clip, broll=[{"asset": "rouge.png", "start": 1.0, "end": 1.5}],
+         bands=[{"text": "Bande", "start": 0.5, "end": 2.5, "y": 1500}])
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+    out = clip_dir(video.id, clip.id) / "renders" / "classic.mp4"
+    assert abs(probe(out).duration - 2.0) < 0.1                      # bornes du montage
+    frames = list(iter_frames(out, None, None, 108, 192))
+    assert frames[18][96, 54, 2] > 200 and frames[18][96, 54, 0] < 60  # B-roll rouge à 1,25 s (0,75 s du clip)
+    assert "Bande" in (clip_dir(video.id, clip.id) / "subs-classic.ass").read_text()
+
+
+def test_missing_asset_is_a_clear_permanent_error(session, video, data_dir):
+    clip = setup_clip(session, video, data_dir)
+    save(session, clip, music=[{"asset": "parti.mp3", "start": 0.5, "end": 2.0}])
+    with pytest.raises(PermanentError, match="fichier importé introuvable"):
+        render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+
+
+def test_trim_outside_analysis_is_permanent(session, video, data_dir):
+    clip = setup_clip(session, video, data_dir)
+    save(session, clip, trim={"start": 0.0, "end": 8.0})
+    with pytest.raises(PermanentError, match="bornes non analysées"):
+        render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+
+
+def test_has_audio(tmp_path):
+    avec = make_test_video(tmp_path / "avec.mp4", seconds=1)
+    sans = tmp_path / "sans.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(avec), "-an", "-c:v", "copy", str(sans)], check=True)
+    assert has_audio(avec) and not has_audio(sans)
+
+
+def test_silent_video_broll_with_sound_renders(session, video, data_dir):
+    # B-roll vidéo sans piste audio mais « son » coché : pas de calque audio, le rendu réussit
+    clip = setup_clip(session, video, data_dir)
+    folder = assets_dir(video.id, clip.id)
+    avec = make_test_video(folder / "avec.mp4", seconds=2, size="320x240")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(avec), "-an", "-c:v", "copy",
+                    str(folder / "muet.mp4")], check=True)
+    save(session, clip, broll=[{"asset": "muet.mp4", "start": 1.0, "end": 1.5, "sound": True}])
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+    assert abs(probe(clip_dir(video.id, clip.id) / "renders" / "classic.mp4").duration - 2.0) < 0.1

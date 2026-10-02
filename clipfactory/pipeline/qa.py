@@ -11,11 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clipfactory.config import TemplateConfig
-from clipfactory.db.models import Clip, ClipState, Render, Task
+from clipfactory.db.models import Clip, ClipState, Render, Task, Template
 from clipfactory.errors import PermanentError
 from clipfactory.media import probe, read_audio
-from clipfactory.pipeline.analyze.plan import ClipPlan
+from clipfactory.montage.store import get_montage
 from clipfactory.pipeline.render.fonts import ass_em_scale, font_file, text_width  # noqa: F401 (réexportés)
+from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
 from clipfactory.pipeline.render.subtitles import clean_title, group_font_size, group_words, layout_title
 from clipfactory.pipeline.words import load_transcript, words_between
 from clipfactory.settings import get_settings
@@ -150,23 +151,30 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     hear = hear or _whisper_hear
     clip = s.get(Clip, task.clip_id)
     video = clip.video
-    tpl_row = video.profile.template
+    montage, _ = get_montage(s, clip.id)
+    start, end = (montage.trim.start, montage.trim.end) if montage else (clip.start_s, clip.end_s)
+    try:
+        # sans montage : modèle du profil ; avec : modèle, mots et titre effectifs du montage
+        inp = prepare(s, clip, None, montage)
+    except NeedsAnalysis as e:
+        raise PermanentError("bornes non analysées : relancer l'analyse") from e
+    tpl_row = s.scalar(select(Template).where(Template.name == inp.template_name))
     render_row = s.scalar(select(Render).where(Render.clip_id == clip.id, Render.template_id == tpl_row.id))
     if render_row is None:
-        raise PermanentError("aucun rendu du modèle du profil à contrôler")
+        raise PermanentError("aucun rendu du modèle du clip à contrôler")
     out = Path(render_row.path)
     info = probe(out)
     expected = words_between(load_transcript(video_dir(video.id) / "transcript.json")["words"],
-                             clip.start_s, clip.end_s)
+                             start, end)
     heard_start, heard_end, words_match = [], [], {}
     first_ok = last_ok = True  # sans mots attendus, les bornes sont sans objet (no_words bloque)
     levels = {}
     if expected:
         source = video_dir(video.id) / "source.mp4"
-        edge_start, edge_end, speech, noise = cut_levels(source, clip.start_s, clip.end_s)
+        edge_start, edge_end, speech, noise = cut_levels(source, start, end)
         # Début ou fin de la source : pas une coupe (rien avant, rien après), même si la source y est coupée en plein son.
-        first_ok = clip.start_s < WINDOW_S or cut_ok(edge_start, speech, noise)
-        last_ok = clip.end_s > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech, noise)
+        first_ok = start < WINDOW_S or cut_ok(edge_start, speech, noise)
+        last_ok = end > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech, noise)
         levels = {"edge_db_start": round(edge_start, 1), "edge_db_end": round(edge_end, 1),
                   "speech_db": round(speech, 1), "noise_floor_db": round(noise, 1)}
         # Retranscription de 3 s sans contexte : Whisper se trompe souvent (« monstre » pour « monstrueux ») ;
@@ -175,12 +183,14 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
         heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), video.language)[-3:]
         words_match = {"words_match_start": boundary_ok(expected[0]["w"], heard_start),
                        "words_match_end": boundary_ok(expected[-1]["w"], heard_end)}
-    plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8"))
     fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == video.fps_str
-    score, report = evaluate(first_ok, last_ok, plan.fallback_ratio(),
-                             overflowing_groups(expected, TemplateConfig(**tpl_row.config), title=clip.moment.title_idea), loudness(out), fmt_ok,
+    shown = inp.words if montage else expected  # sous-titres affichés (mots corrigés dans l'éditeur)
+    score, report = evaluate(first_ok, last_ok, inp.plan.fallback_ratio(),
+                             overflowing_groups(shown, inp.tpl, title=inp.title), loudness(out), fmt_ok,
                              has_words=bool(expected))
     report["details"].update(levels, heard_start=heard_start, heard_end=heard_end, **words_match)
     contact_sheet(out, clip_dir(video.id, clip.id) / "qa.png")
+    if montage is not None:  # clip monté : l'utilisateur a choisi ses bornes, on signale sans rejeter
+        report["warnings"], report["blocking"] = report["blocking"], []
     clip.qa_score, clip.qa_report = score, report
     clip.state = ClipState.AUTO_REJECTED if report["blocking"] else ClipState.TO_REVIEW

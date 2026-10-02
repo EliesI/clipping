@@ -215,3 +215,14 @@ def test_overflow_reports_a_title_that_cannot_fit():
     assert overflowing_groups([], tpl, title="Quel modèle choisir ?") == []
     long = "Un titre beaucoup trop long pour tenir sur deux lignes même en réduisant la taille du texte"
     assert overflowing_groups([], tpl, title=long)[0].startswith("TITRE : ")
+
+
+def test_qa_montage_cut_start_is_a_warning_only(session, video, data_dir):
+    # clip monté : l'utilisateur a choisi ses bornes, la coupe en plein son est signalée sans rejeter le clip
+    from clipfactory.montage.model import Montage
+    from clipfactory.montage.store import save_montage
+    clip, _ = _prepare_clip(session, video, audio_filter="volume=enable='gt(t,2.5)':volume=0", start=1.0, end=2.8)
+    save_montage(session, clip.id, Montage.model_validate(
+        {"trim": {"start": clip.start_s, "end": clip.end_s}, "style": {"template": "classic"}}), expected_version=0)
+    _run_qa(session, clip)
+    assert clip.state == "to_review" and clip.qa_report["blocking"] == [] and "cut_start" in clip.qa_report["warnings"]

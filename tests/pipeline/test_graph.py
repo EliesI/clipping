@@ -169,3 +169,11 @@ def test_failed_regen_meta_keeps_done_video(session, video):
     t.error = "boom"
     on_final_failure(session, t)
     assert video.state == VideoState.DONE and video.error is None
+
+
+def test_analyze_then_render_keeps_render_payload(session, video):
+    clip = add_clip(session, video)
+    t = enqueue(session, TaskKind.ANALYZE, clip_id=clip.id, payload={"render": {"chain": True, "montage": True}})
+    next_tasks(session, t)
+    r = session.query(Task).filter_by(kind="render").one()
+    assert r.payload == {"chain": True, "montage": True}
