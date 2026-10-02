@@ -132,4 +132,10 @@ describe("règles de l'interface", () => {
     const layout = SOURCES.find((s) => s.file === `${base}layout.tsx`);
     expect(layout?.text).toMatch(/\brequireUser\(/);
   });
+
+  it("session expirée en navigation client : chaque page du backoffice lit l'API par apiGet ou sessionUser", () => {
+    // Next ne réexécute pas la mise en page commune (et sa garde) lors d'une navigation client
+    const pages = SOURCES.filter((s) => s.file.startsWith("app/[locale]/app/") && /\/page\.tsx$/.test(s.file));
+    expect(pages.filter((s) => !/\b(apiGet|sessionUser)\s*[<(]/.test(s.text)).map((s) => s.file)).toEqual([]);
+  });
 });

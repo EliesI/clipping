@@ -3,19 +3,21 @@ import { setRequestLocale } from "next-intl/server";
 import AppShell from "@/components/app/AppShell";
 import type { Locale } from "@/i18n/routing";
 import { SIDEBAR_COOKIE } from "@/lib/navigation";
+import { guardPath } from "@/lib/nav";
 import { requireUser } from "@/lib/session";
 import { THEME_COOKIE, type ThemeChoice } from "@/lib/theme";
 
 const THEMES: ThemeChoice[] = ["light", "dark", "system"];
 
-/** Garde d'accès de tout le backoffice : sans session, connexion puis retour à l'adresse demandée (x-pathname, posé
- *  par proxy.ts avec la langue et la query). Les pages n'appellent donc plus requireUser. */
+/** Garde d'accès du backoffice au premier chargement : sans session, connexion puis retour à l'adresse demandée
+ *  (x-pathname, posé par proxy.ts avec la langue et la query, filtré par guardPath). En navigation client, Next ne
+ *  réexécute pas cette mise en page : chaque page lit donc l'API par apiGet ou sessionUser (redirection sur 401). */
 export default async function AppLayout({ children, params }: {
   children: React.ReactNode; params: Promise<{ locale: string }>;
 }) {
   const locale = (await params).locale as Locale; // validée par [locale]/layout.tsx
   setRequestLocale(locale);
-  const path = (await headers()).get("x-pathname") ?? `/${locale}/app`;
+  const path = guardPath((await headers()).get("x-pathname"), locale);
   const user = await requireUser(path, locale);
   const jar = await cookies();
   const theme = THEMES.find((x) => x === jar.get(THEME_COOKIE)?.value) ?? "system";

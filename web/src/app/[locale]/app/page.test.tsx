@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({
   apiGet: vi.fn(async () => ({ status: 200, data: [] })),
-  getUser: vi.fn(async () => null as null | { username: string; display_name: string | null }),
+  sessionUser: vi.fn(async () => null as null | { username: string; display_name: string | null }),
 }));
 vi.mock("@/lib/session", () => session);
 vi.mock("next-intl/server", () => ({
@@ -32,6 +32,6 @@ it.each([
   [{ username: "elies", display_name: "Elies H." }, "Bonjour Elies H."],
   [{ username: "elies", display_name: null }, "Bonjour @elies"],
 ])("accueil : %j → « %s »", async (user, expected) => {
-  session.getUser.mockResolvedValueOnce(user);
+  session.sessionUser.mockResolvedValueOnce(user);
   expect(title(await render())).toBe(expected);
 });

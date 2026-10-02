@@ -40,7 +40,7 @@ function TextRow({ label, text, copy }: { label: string; text: string; copy: { c
   );
 }
 
-// accès garanti par app/layout.tsx (requireUser)
+// session vérifiée à chaque navigation par apiGet / sessionUser (la garde de app/layout.tsx ne tourne qu'au chargement)
 export default async function ClipPage({ params }: Props) {
   const { locale, id } = await params;
   setRequestLocale(locale as Locale);

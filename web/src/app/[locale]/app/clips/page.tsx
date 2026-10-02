@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("title") };
 }
 
-// accès garanti par app/layout.tsx (requireUser)
+// session vérifiée à chaque navigation par apiGet / sessionUser (la garde de app/layout.tsx ne tourne qu'au chargement)
 export default async function MyClips({ params, searchParams }: Props) {
   setRequestLocale((await params).locale as Locale);
   const filter = parseFilter((await searchParams).etat);

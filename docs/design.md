@@ -102,7 +102,7 @@ remonte cette mise en page et React remplace les attributs de `<html>`.
   `bg-scrim` (paires testées). Exceptions : fond noir de l'aperçu vidéo (`editor.css`) et visuel décoratif d'`AuthVisual`
   (voiles blancs translucides et texte blanc sur son dégradé accent, sans information).
 - Pas d'import de `next/link` hors `i18n/navigation.ts`. Les pages du backoffice n'importent pas `requireUser` (la garde
-  est dans `[locale]/app/layout.tsx`). Toutes ces règles sont vérifiées par `web/src/rules.test.ts`.
+  est dans `[locale]/app/layout.tsx`) et lisent l'API par `apiGet` ou `sessionUser` (redirection sur session expirée). Toutes ces règles sont vérifiées par `web/src/rules.test.ts`.
 - Pas de `overflow-x: hidden` sur `html`, `body` ou un conteneur de page ; un conteneur qui défile volontairement en
   horizontal porte `data-scroll-x` et `overflow-x: auto`.
 - Chaque clé de texte existe dans `messages/fr.json` ET `messages/en.json`.

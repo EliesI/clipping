@@ -10,7 +10,7 @@ import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import type { MeVideo } from "@/lib/backoffice";
 import { recentClips, summary } from "@/lib/clips";
-import { apiGet, getUser } from "@/lib/session";
+import { apiGet, sessionUser } from "@/lib/session";
 import { shownName } from "@/lib/username";
 
 type Props = { params: Promise<{ locale: string }> };
@@ -20,11 +20,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("title") };
 }
 
-// accès garanti par app/layout.tsx (requireUser)
+// session vérifiée à chaque navigation par apiGet / sessionUser (la garde de app/layout.tsx ne tourne qu'au chargement)
 export default async function Dashboard({ params }: Props) {
   setRequestLocale((await params).locale as Locale);
   const [{ data }, user, t, ts] = await Promise.all([
-    apiGet<MeVideo[]>("/me/videos"), getUser(), getTranslations("dashboard"), getTranslations("status"),
+    apiGet<MeVideo[]>("/me/videos"), sessionUser(), getTranslations("dashboard"), getTranslations("status"),
   ]);
   const videos = data ?? [];
   const { total, ready } = summary(videos);

@@ -8,7 +8,7 @@ import PasswordForm from "@/components/app/settings/PasswordForm";
 import SettingsTabs from "@/components/app/settings/SettingsTabs";
 import type { Locale } from "@/i18n/routing";
 import { parseTab } from "@/lib/settings";
-import { getUser } from "@/lib/session";
+import { sessionUser } from "@/lib/session";
 import { THEME_COOKIE, type ThemeChoice } from "@/lib/theme";
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ onglet?: string | string[] }> };
@@ -19,16 +19,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("title") };
 }
 
-// accès garanti par app/layout.tsx (requireUser)
+// session vérifiée à chaque navigation par apiGet / sessionUser (la garde de app/layout.tsx ne tourne qu'au chargement)
 export default async function Settings({ params, searchParams }: Props) {
   setRequestLocale((await params).locale as Locale);
-  const [user, jar, t, { onglet }] = await Promise.all([getUser(), cookies(), getTranslations("settings"), searchParams]);
+  const [user, jar, t, { onglet }] = await Promise.all([sessionUser(), cookies(), getTranslations("settings"), searchParams]);
   const theme = THEMES.find((x) => x === jar.get(THEME_COOKIE)?.value) ?? "system";
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("title")} description={t("subtitle")} />
       <SettingsTabs tab={parseTab(onglet)} panels={{
-        profile: <ProfileForm email={user?.email ?? ""} username={user?.username ?? ""} displayName={user?.display_name ?? null} />,
+        profile: <ProfileForm email={user.email} username={user.username} displayName={user.display_name} />,
         security: <PasswordForm />,
         appearance: <AppearanceForm initial={theme} />,
       }} />
