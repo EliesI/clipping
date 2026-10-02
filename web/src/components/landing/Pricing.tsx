@@ -10,9 +10,19 @@ import SectionHeading from "./SectionHeading";
 
 const INCLUDES = ["auto", "editor", "export"] as const;
 
+/** Clé de traduction d'un nom de formule de l'API : minuscules, sans accents ni espaces (« Découverte » → decouverte). */
+export function planKey(name: string): string {
+  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
 /** Tarifs : une carte par formule (`GET /landing`), celle du milieu mise en avant. */
 export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; signedIn: boolean }) {
   const t = useTranslations("landing.pricing");
+  // nom traduit si la clé existe, sinon le nom fourni par l'API
+  const planName = (name: string) => {
+    const key = `planNames.${planKey(name)}` as "planNames.pro";
+    return t.has(key) ? t(key) : name;
+  };
   const featured = Math.floor((plans.length - 1) / 2);
   return (
     <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 border-y border-border bg-surface">
@@ -27,7 +37,7 @@ export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; 
                 <Card data-featured={top || undefined}
                   className={cn("relative h-full gap-0 p-6 shadow-none", top ? "border-accent shadow-soft ring-1 ring-accent" : "bg-canvas")}>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-heading text-lg font-semibold">{p.name}</h3>
+                    <h3 className="font-heading text-lg font-semibold">{planName(p.name)}</h3>
                     {top && <Badge>{t("popular")}</Badge>}
                   </div>
                   <p className="mt-4 flex items-baseline gap-1">

@@ -13,6 +13,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 import LandingPage from "./LandingPage";
+import { planKey } from "./Pricing";
 
 afterEach(cleanup);
 
@@ -130,4 +131,38 @@ it("composants de l'accueil : aucune couleur en dur, aucun overflow-x masqué", 
     expect(src, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
     expect(src, f).not.toMatch(/overflow-x-hidden|overflow-x:\s*hidden/);
   }
+});
+
+it("anglais : noms des formules traduits, repli sur le nom de l'API sans traduction", () => {
+  view({ locale: "en", plans: [...PLANS, { name: "Équipe XL", price_eur: 199, credits: 6000 }] });
+  const pricing = document.getElementById("pricing") as HTMLElement;
+  const names = within(pricing).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  expect(names).toEqual(["Starter", "Creator", "Pro", "Équipe XL"]);
+  expect(planKey("Découverte")).toBe("decouverte");
+  expect(planKey("Équipe XL")).toBe("equipexl");
+});
+
+it("français : noms des formules inchangés", () => {
+  view();
+  const pricing = document.getElementById("pricing") as HTMLElement;
+  expect(within(pricing).getAllByRole("heading", { level: 3 }).map((h) => h.textContent))
+    .toEqual(["Découverte", "Clippeur", "Pro"]);
+});
+
+it("un seul contrôle de thème visible à la fois : en-tête à partir de sm, pied de page en dessous", () => {
+  view();
+  const header = document.querySelector('[data-theme-slot="header"]') as HTMLElement;
+  const footer = document.querySelector('[data-theme-slot="footer"]') as HTMLElement;
+  expect(header.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "sm:inline-flex"]));
+  expect(footer.className.split(" ")).toEqual(expect.arrayContaining(["inline-flex", "sm:hidden"]));
+  expect(screen.getAllByRole("button", { name: "Thème" })).toHaveLength(2);
+  expect(document.querySelectorAll("[data-theme-slot]")).toHaveLength(2);
+});
+
+it("textes justes : pas de publication directe promise, tarifs bêta indicatifs", () => {
+  view();
+  expect(screen.getByText(/tu télécharges tes clips, prêts à publier/)).toBeTruthy();
+  expect(fr.landing.faq.items.beta.a).toContain("indicatifs");
+  expect(en.landing.faq.items.beta.a).toContain("indicative");
+  expect(JSON.stringify([fr.landing, en.landing])).not.toMatch(/prévenu|notified/);
 });

@@ -48,7 +48,7 @@
     "hero": {
       "badge": "Open beta",
       "title": "Your long videos become ready-to-post <em>vertical clips</em>.",
-      "text": "{product} finds the best moments, frames the speaker in 9:16 and adds animated subtitles. Fine-tune if you like, then publish to TikTok, Shorts and Reels.",
+      "text": "{product} finds the best moments, frames the speaker in 9:16 and adds animated subtitles. Fine-tune if you like, then download your clips, ready to publish on TikTok, Shorts and Reels.",
       "primary": "Create an account",
       "open": "Open my clips",
       "secondary": "See how it works",
@@ -127,10 +127,15 @@
       "includes": {
         "auto": "Automatic framing and subtitles",
         "editor": "Unlimited edits in the editor",
-        "export": "9:16 clips ready to publish"
+        "export": "9:16 clips to download, ready to publish"
       },
       "cta": "Get started",
-      "open": "Open my clips"
+      "open": "Open my clips",
+      "planNames": {
+        "decouverte": "Starter",
+        "clippeur": "Creator",
+        "pro": "Pro"
+      }
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -150,11 +155,11 @@
         },
         "platforms": {
           "q": "Which platforms are supported?",
-          "a": "Clips are exported in vertical 9:16, the format used by TikTok, YouTube Shorts and Instagram Reels."
+          "a": "Clips are exported in vertical 9:16, the format used by TikTok, YouTube Shorts and Instagram Reels. You download them and publish them yourself."
         },
         "beta": {
           "q": "Is the pricing final?",
-          "a": "{product} is in beta: plans may still change. You will be notified before any change."
+          "a": "{product} is in beta: beta pricing is indicative."
         }
       }
     },

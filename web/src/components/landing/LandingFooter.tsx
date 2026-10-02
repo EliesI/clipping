@@ -41,8 +41,11 @@ export default function LandingFooter({ signedIn, theme }: { signedIn: boolean; 
       </div>
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 border-t border-border px-4 py-4 text-sm text-ink-faint md:px-6">
         <span>{t("footer.copyright", { year: new Date().getFullYear(), product: BRAND.name })}</span>
-        <ThemeToggle initial={theme}
-          labels={{ trigger: tc("theme"), light: tc("themeLight"), dark: tc("themeDark"), system: tc("themeSystem") }} />
+        {/* sous 640 px seulement : au-delà, le contrôle de thème est dans l'en-tête (un seul visible à la fois) */}
+        <span data-theme-slot="footer" className="inline-flex sm:hidden">
+          <ThemeToggle initial={theme}
+            labels={{ trigger: tc("theme"), light: tc("themeLight"), dark: tc("themeDark"), system: tc("themeSystem") }} />
+        </span>
       </div>
     </footer>
   );

@@ -48,7 +48,7 @@
     "hero": {
       "badge": "Bêta ouverte",
       "title": "Tes vidéos longues deviennent des <em>clips verticaux</em> prêts à poster.",
-      "text": "{product} repère les meilleurs moments, cadre l'orateur en 9:16 et ajoute des sous-titres animés. Tu retouches si tu veux, tu publies sur TikTok, Shorts et Reels.",
+      "text": "{product} repère les meilleurs moments, cadre l'orateur en 9:16 et ajoute des sous-titres animés. Tu retouches si tu veux, puis tu télécharges tes clips, prêts à publier sur TikTok, Shorts et Reels.",
       "primary": "Créer un compte",
       "open": "Ouvrir mes clips",
       "secondary": "Voir comment ça marche",
@@ -127,10 +127,15 @@
       "includes": {
         "auto": "Cadrage et sous-titres automatiques",
         "editor": "Retouches illimitées dans l'éditeur",
-        "export": "Clips 9:16 prêts à publier"
+        "export": "Clips 9:16 à télécharger, prêts à publier"
       },
       "cta": "Commencer",
-      "open": "Ouvrir mes clips"
+      "open": "Ouvrir mes clips",
+      "planNames": {
+        "decouverte": "Découverte",
+        "clippeur": "Clippeur",
+        "pro": "Pro"
+      }
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -150,11 +155,11 @@
         },
         "platforms": {
           "q": "Pour quelles plateformes ?",
-          "a": "Les clips sont exportés en vertical 9:16, le format de TikTok, YouTube Shorts et Instagram Reels."
+          "a": "Les clips sont exportés en vertical 9:16, le format de TikTok, YouTube Shorts et Instagram Reels. Tu les télécharges puis tu les publies toi-même."
         },
         "beta": {
           "q": "Les tarifs sont-ils définitifs ?",
-          "a": "{product} est en bêta : les formules peuvent encore évoluer. Tu seras prévenu avant tout changement."
+          "a": "{product} est en bêta : les tarifs de la bêta sont indicatifs."
         }
       }
     },
