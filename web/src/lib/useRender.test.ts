@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { nextRenderStep } from "./useRender";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { nextRenderStep, useRender } from "./useRender";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const st = (tasks: [string, string, string | null][], url: string | null = null) =>
   ({ tasks: tasks.map(([kind, state, error], id) => ({ id, kind, state, error })), render_url: url, warnings: [], qa_score: null });
@@ -27,5 +30,27 @@ describe("étapes du rendu", () => {
   });
   it("le contrôle en échec sans rendu reste un échec", () => {
     expect(nextRenderStep(st([["render", "failed", "x"], ["qa", "failed", "y"]])).failed).toBe("x");
+  });
+});
+
+describe("useRender", () => {
+  it("prévient une fois quand un rendu qui a analysé de nouvelles bornes est terminé (données de l'éditeur à recharger)", async () => {
+    vi.useFakeTimers();
+    const statuses = [
+      st([["analyze", "running", null]]),
+      st([["analyze", "done", null], ["render", "done", null], ["qa", "done", null]], "/clips/1/render?template=classic"),
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(
+      url.includes("/montage/render") ? { id: 0 } : statuses.shift() ?? statuses[0]), { status: 200 })));
+    const onAnalyzed = vi.fn();
+    const { result } = renderHook(() => useRender(1, onAnalyzed));
+    await act(async () => { await result.current.start(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(onAnalyzed).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(result.current.step?.label).toBe("Terminé");
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(onAnalyzed).toHaveBeenCalledTimes(1);
+    cleanup(); vi.useRealTimers(); vi.unstubAllGlobals();
   });
 });

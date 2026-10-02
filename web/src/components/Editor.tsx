@@ -21,16 +21,19 @@ export default function Editor({ clipId }: { clipId: number }) {
   useEffect(() => {
     fetchEditor(clipId).then(setData).catch((e) => setError(String(e.message ?? e)));
   }, [clipId]);
+  // après l'analyse de nouvelles bornes : plan et écrans partagés possibles à jour ; le corps de l'éditeur
+  // reste monté, son montage et son historique sont gardés
+  const reload = useCallback(() => { fetchEditor(clipId).then(setData).catch(() => {}); }, [clipId]);
   if (error) return <main className="editor-error">Impossible d&apos;ouvrir le clip : {error}</main>;
   if (!data) return <main className="editor-loading">Chargement du clip…</main>;
-  return <EditorBody clipId={clipId} data={data} />;
+  return <EditorBody clipId={clipId} data={data} onReload={reload} />;
 }
 
 type Tab = "select" | "style" | "add";
 const TABS: [Tab, string][] = [["select", "Sélection"], ["style", "Style"], ["add", "Ajouter"]];
 
 // Monté une fois les données chargées : l'état du montage et l'enregistrement démarrent donc sur le bon montage.
-function EditorBody({ clipId, data }: { clipId: number; data: EditorData }) {
+function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorData; onReload: () => void }) {
   const [history, rawDispatch] = useReducer(historyReducer, data, (d) => ({ past: [], present: initialMontage(d), future: [] }));
   const montage = history.present;
   const readOnly = !data.source_available;
@@ -158,7 +161,7 @@ function EditorBody({ clipId, data }: { clipId: number; data: EditorData }) {
             {tab === "add" && <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
                                         dispatch={dispatch} onSelect={onSelect} />}
           </fieldset>
-          <RenderBar clipId={clipId} blocked={blocked} />
+          <RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} />
         </aside>
       </div>
       <Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}

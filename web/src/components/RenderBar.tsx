@@ -4,9 +4,11 @@ import { useState } from "react";
 import { BACKEND } from "@/lib/api";
 import { useRender } from "@/lib/useRender";
 
-/** `blocked` : raison pour laquelle le rendu n'est pas possible maintenant (null : il l'est). */
-export default function RenderBar({ clipId, blocked }: { clipId: number; blocked: string | null }) {
-  const { start, status, step } = useRender(clipId);
+/** `blocked` : raison pour laquelle le rendu n'est pas possible maintenant (null : il l'est) ;
+ * `onAnalyzed` : rendu terminé après l'analyse de nouvelles bornes (données de l'éditeur à recharger). */
+export default function RenderBar({ clipId, blocked, onAnalyzed }:
+  { clipId: number; blocked: string | null; onAnalyzed?: () => void }) {
+  const { start, status, step } = useRender(clipId, onAnalyzed);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const running = starting || (!!step && !step.done);
