@@ -21,6 +21,7 @@ Source de vérité : `web/src/app/globals.css` (variables CSS + `@theme inline` 
 | accent-soft | #EDE9FE | #2A1F47 |
 | focus | #7C3AED | #A78BFA |
 | danger-solid | #991B1B | #991B1B |
+| scrim | rgb(0 0 0 / 0.6) | rgb(0 0 0 / 0.6) |
 | success / success-ink | #DCFCE7 / #166534 | #0F2E1B / #4ADE80 |
 | warning / warning-ink | #FEF3C7 / #92400E | #33260A / #FBBF24 |
 | danger / danger-ink | #FEE2E2 / #991B1B | #3A1414 / #F87171 |
@@ -33,7 +34,7 @@ Classes : `bg-canvas`, `text-ink`, `border-border`, `bg-accent hover:bg-accent-h
 Testées dans `web/src/styles/contrast.test.ts` (clair et sombre) à partir de `CONTRAST_PAIRS` :
 
 - 4,5:1 : ink, ink-muted, ink-faint sur canvas, surface, surface-raised ; accent-ink sur canvas, surface,
-  accent-soft ; blanc sur accent, accent-hover, danger-solid ; `*-ink` sur son fond (success, warning, danger, info).
+  accent-soft ; blanc sur accent, accent-hover, danger-solid ; canvas sur ink (infobulle) ; blanc sur scrim composé sur blanc (pastille de durée) ; `*-ink` sur son fond (success, warning, danger, info).
 - 3:1 : border-strong et focus sur canvas et surface.
 
 Le test fait foi : si une paire échoue, on corrige le token (tokens.ts, globals.css, spec) dans le même commit.

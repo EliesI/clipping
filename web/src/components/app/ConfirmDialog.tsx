@@ -16,7 +16,7 @@ interface Props {
 export default function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel, destructive, onConfirm }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent role="alertdialog" showCloseButton={false}>
+      <DialogContent role="alertdialog" showCloseButton={false} closeLabel={cancelLabel}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

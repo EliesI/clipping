@@ -3,7 +3,7 @@ export type TokenName =
   | "ink" | "ink-muted" | "ink-faint"
   | "border" | "border-strong"
   | "accent" | "accent-hover" | "accent-ink" | "accent-soft" | "focus"
-  | "danger-solid"
+  | "danger-solid" | "scrim"
   | "success" | "success-ink" | "warning" | "warning-ink"
   | "danger" | "danger-ink" | "info" | "info-ink";
 
@@ -14,7 +14,7 @@ export const TOKENS: Record<"light" | "dark", Record<TokenName, string>> = {
     ink: "#14121F", "ink-muted": "#4B4860", "ink-faint": "#625E78",
     border: "#E2E0EC", "border-strong": "#8D89A5",
     accent: "#7C3AED", "accent-hover": "#6D28D9", "accent-ink": "#6D28D9", "accent-soft": "#EDE9FE", focus: "#7C3AED",
-    "danger-solid": "#991B1B",
+    "danger-solid": "#991B1B", scrim: "rgba(0,0,0,0.6)",
     success: "#DCFCE7", "success-ink": "#166534", warning: "#FEF3C7", "warning-ink": "#92400E",
     danger: "#FEE2E2", "danger-ink": "#991B1B", info: "#DBEAFE", "info-ink": "#1E40AF",
   },
@@ -23,13 +23,13 @@ export const TOKENS: Record<"light" | "dark", Record<TokenName, string>> = {
     ink: "#F4F3FA", "ink-muted": "#B4B1C6", "ink-faint": "#9592A8",
     border: "rgba(255,255,255,0.08)", "border-strong": "#6E6A85",
     accent: "#7C3AED", "accent-hover": "#8754F4", "accent-ink": "#A78BFA", "accent-soft": "#2A1F47", focus: "#A78BFA",
-    "danger-solid": "#991B1B",
+    "danger-solid": "#991B1B", scrim: "rgba(0,0,0,0.6)",
     success: "#0F2E1B", "success-ink": "#4ADE80", warning: "#33260A", "warning-ink": "#FBBF24",
     danger: "#3A1414", "danger-ink": "#F87171", info: "#0F1F3D", "info-ink": "#60A5FA",
   },
 };
 
-export const CONTRAST_PAIRS: { fg: TokenName | "white"; bg: TokenName; min: 4.5 | 3; label: string }[] = [
+export const CONTRAST_PAIRS: { fg: TokenName | "white"; bg: TokenName; min: 4.5 | 3; label: string; under?: string }[] = [
   ...(["ink", "ink-muted", "ink-faint"] as const).flatMap((fg) =>
     (["canvas", "surface", "surface-raised"] as const).map((bg) => ({ fg, bg, min: 4.5 as const, label: `${fg} sur ${bg}` })),
   ),
@@ -41,6 +41,9 @@ export const CONTRAST_PAIRS: { fg: TokenName | "white"; bg: TokenName; min: 4.5 
   { fg: "warning-ink", bg: "warning", min: 4.5, label: "warning-ink sur warning" },
   { fg: "danger-ink", bg: "danger", min: 4.5, label: "danger-ink sur danger" },
   { fg: "info-ink", bg: "info", min: 4.5, label: "info-ink sur info" },
+  { fg: "canvas", bg: "ink", min: 4.5, label: "canvas sur ink (infobulle)" },
+  // pastille sur une vidéo claire : le voile est composé sur du blanc
+  { fg: "white", bg: "scrim", min: 4.5, label: "blanc sur scrim (fond clair)", under: "#FFFFFF" },
   ...(["canvas", "surface", "surface-raised"] as const).map((bg) => ({ fg: "border-strong" as const, bg, min: 3 as const, label: `border-strong sur ${bg}` })),
   ...(["canvas", "surface", "surface-raised"] as const).map((bg) => ({ fg: "focus" as const, bg, min: 3 as const, label: `focus sur ${bg}` })),
 ];

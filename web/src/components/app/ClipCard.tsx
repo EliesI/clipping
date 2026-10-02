@@ -12,7 +12,7 @@ export default function ClipCard({ clip, href, labels }: {
     <Link href={href} className="group flex flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-soft transition-colors hover:border-border-strong">
       <div className="relative aspect-[9/16] w-full bg-surface-raised bg-cover bg-center" data-testid="thumb" style={style}>
         {clip.edited && <Badge variant="secondary" className="absolute top-2 left-2">{labels.edited}</Badge>}
-        <span className="absolute right-2 bottom-2 rounded-sm bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white">
+        <span className="absolute right-2 bottom-2 rounded-sm bg-scrim px-1.5 py-0.5 text-xs font-medium text-white">
           {formatDuration(clip.duration)}
         </span>
       </div>

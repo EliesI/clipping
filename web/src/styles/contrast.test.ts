@@ -13,6 +13,6 @@ describe.each(["light", "dark"] as const)("paires de contraste (%s)", (theme) =>
   it.each(CONTRAST_PAIRS.map((p) => [p.label, p] as const))("%s", (_label, p) => {
     const fg = p.fg === "white" ? "#FFFFFF" : TOKENS[theme][p.fg];
     const bg = TOKENS[theme][p.bg];
-    expect(contrastRatio(fg, bg, TOKENS[theme].canvas)).toBeGreaterThanOrEqual(p.min);
+    expect(contrastRatio(fg, bg, p.under ?? TOKENS[theme].canvas)).toBeGreaterThanOrEqual(p.min);
   });
 });

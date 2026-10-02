@@ -39,7 +39,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className
       )}
       {...props}
@@ -51,12 +51,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
-  closeLabel = "Fermer",
+  closeLabel,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   /** Texte du bouton de fermeture (à traduire par l'appelant). */
-  closeLabel?: string
+  closeLabel: string
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -97,7 +97,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 function DialogFooter({
   className,
   showCloseButton = false,
-  closeLabel = "Fermer",
+  closeLabel,
   children,
   ...props
 }: React.ComponentProps<"div"> & {

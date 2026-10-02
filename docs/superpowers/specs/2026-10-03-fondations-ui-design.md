@@ -74,6 +74,7 @@ langue de la vidéo), codes d'erreur traduisibles pour la validation détaillée
 | `--accent-ink` | `#6D28D9` | `#A78BFA` | liens et texte en accent (≥ 4,5:1 sur canvas/surface) |
 | `--accent-soft` | `#EDE9FE` | `#2A1F47` | fonds légers d'accent (badges, sélection) ; texte `--accent-ink` dessus ≥ 4,5:1 |
 | `--focus` | `#7C3AED` | `#A78BFA` | anneau de focus (≥ 3:1) |
+| `--scrim` | `rgb(0 0 0 / 0.6)` | `rgb(0 0 0 / 0.6)` | voile des fenêtres modales et pastilles sur image (texte blanc ≥ 4,5:1, composé sur blanc) |
 | `--success` / `--success-ink` | `#DCFCE7` / `#166534` | `#0F2E1B` / `#4ADE80` | état « prêt », confirmations |
 | `--warning` / `--warning-ink` | `#FEF3C7` / `#92400E` | `#33260A` / `#FBBF24` | « rendu en cours », alertes |
 | `--danger` / `--danger-ink` | `#FEE2E2` / `#991B1B` | `#3A1414` / `#F87171` | « échec », erreurs, actions destructrices |
