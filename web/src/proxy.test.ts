@@ -66,8 +66,6 @@ it.each(["/fr/connexion?suite=%2Ffr%2Fapp&x=1", "/en/app/clips/3?etat=ready"])(
 it.each([
   ["/fr", "/"],
   ["/en/", "/"],
-  ["/fr/app", "/app"],
-  ["/en/app/clips/12", "/app/clips/12"],
   ["/fr/app/clips/12/edit", "/clips/12/edit"],
 ])("transition : %s → %s", (path, expected) => expect(transitionRewrite(path)).toBe(expected));
 
@@ -75,4 +73,7 @@ it("transition : laisse passer les pages déjà migrées", () => {
   expect(transitionRewrite("/fr/connexion")).toBeNull();
   expect(transitionRewrite("/en/login")).toBeNull();
   expect(transitionRewrite("/fr/application")).toBeNull();
+  expect(transitionRewrite("/fr/app")).toBeNull();
+  expect(transitionRewrite("/en/app/clips/12")).toBeNull();
+  expect(transitionRewrite("/fr/app/clips?etat=ready")).toBeNull();
 });

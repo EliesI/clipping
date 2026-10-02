@@ -3,9 +3,39 @@
     "language": "Langue",
     "retry": "Réessayer",
     "home": "Accueil",
-    "backHome": "Retour à l'accueil"
+    "backHome": "Retour à l'accueil",
+    "theme": "Thème",
+    "themeLight": "Clair",
+    "themeDark": "Sombre",
+    "themeSystem": "Système"
   },
-  "nav": {},
+  "nav": {
+    "dashboard": "Tableau de bord",
+    "clips": "Mes clips",
+    "newVideo": "Nouvelle vidéo",
+    "campaigns": "Campagnes",
+    "twitch": "Rediffs Twitch",
+    "billing": "Abonnement & crédits",
+    "settings": "Paramètres",
+    "help": "Aide",
+    "groups": {
+      "main": "Principal",
+      "account": "Compte"
+    },
+    "soon": "Bientôt",
+    "soonHint": "Arrive bientôt",
+    "label": "Navigation du backoffice",
+    "menu": "Menu",
+    "closeMenu": "Fermer le menu",
+    "collapse": "Replier la barre latérale",
+    "expand": "Déplier la barre latérale",
+    "breadcrumb": "Fil d'Ariane",
+    "clipCrumb": "Clip n° {id}",
+    "credits": "Crédits",
+    "creditsBeta": "bêta : illimité",
+    "account": "Compte",
+    "logout": "Se déconnecter"
+  },
   "landing": {},
   "auth": {
     "loginTitle": "Connexion",
@@ -22,9 +52,67 @@
     "hasAccount": "Déjà un compte ?",
     "toLogin": "Se connecter"
   },
-  "dashboard": {},
-  "clips": {},
-  "clip": {},
+  "dashboard": {
+    "title": "Tableau de bord",
+    "greeting": "Bonjour {name}",
+    "subtitle": "Voici où en sont tes clips.",
+    "statClips": "Clips",
+    "statReady": "Prêts à poster",
+    "statCredits": "Crédits",
+    "creditsValue": "Illimité",
+    "creditsHint": "bêta : illimité",
+    "recent": "Derniers clips",
+    "seeAll": "Voir tous mes clips",
+    "shortcuts": "Raccourcis",
+    "shortcutClips": "Retrouver, filtrer et télécharger tes clips.",
+    "shortcutHelp": "Questions fréquentes, signaler un bug ou suggérer une idée.",
+    "emptyTitle": "Aucun clip pour l'instant",
+    "emptyText": "L'import de vidéos arrive bientôt : tes clips apparaîtront ici."
+  },
+  "clips": {
+    "title": "Mes clips",
+    "subtitle": "{count, plural, =0 {Aucun clip} one {# clip} other {# clips}} tirés de tes vidéos.",
+    "filterLabel": "Filtrer par état",
+    "filters": {
+      "all": "Tous",
+      "to_review": "À revoir",
+      "ready": "Prêts",
+      "rendering": "En cours",
+      "failed": "Échec"
+    },
+    "video": "Vidéo {id}",
+    "clipCount": "{count, plural, one {# clip} other {# clips}}",
+    "edited": "retouché",
+    "emptyTitle": "Aucun clip pour l'instant",
+    "emptyText": "L'import de vidéos arrive bientôt : tes clips apparaîtront ici.",
+    "noMatchTitle": "Aucun clip dans cet état",
+    "noMatchText": "Essaie un autre filtre pour retrouver tes clips.",
+    "showAll": "Voir tous les clips"
+  },
+  "clip": {
+    "back": "Mes clips",
+    "download": "Télécharger le MP4",
+    "noRender": "Pas encore de rendu",
+    "edit": "Modifier dans l'éditeur",
+    "copy": "Copier",
+    "copied": "Copié",
+    "copyFailed": "Échec",
+    "texts": "Textes à publier",
+    "fieldTitle": "Titre",
+    "fieldDescription": "Description",
+    "fieldHashtags": "Hashtags",
+    "platforms": {
+      "tiktok": "TikTok",
+      "youtube": "Shorts",
+      "instagram": "Reels"
+    },
+    "qa": "Contrôle qualité",
+    "qaScore": "Note : {score} / 10",
+    "qaNone": "Pas encore noté",
+    "hook": "Accroche",
+    "video": "Vidéo {id}",
+    "player": "Lecture du clip"
+  },
   "editor": {},
   "settings": {},
   "help": {},
@@ -43,5 +131,10 @@
     "notFoundTitle": "Page introuvable",
     "notFoundText": "Cette page n'existe pas ou n'est plus disponible."
   },
-  "status": {}
+  "status": {
+    "to_review": "À revoir",
+    "ready": "Prêt",
+    "rendering": "Rendu en cours",
+    "failed": "Échec"
+  }
 }

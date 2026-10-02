@@ -3,9 +3,39 @@
     "language": "Language",
     "retry": "Try again",
     "home": "Home",
-    "backHome": "Back to home"
+    "backHome": "Back to home",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System"
   },
-  "nav": {},
+  "nav": {
+    "dashboard": "Dashboard",
+    "clips": "My clips",
+    "newVideo": "New video",
+    "campaigns": "Campaigns",
+    "twitch": "Twitch VODs",
+    "billing": "Plan & credits",
+    "settings": "Settings",
+    "help": "Help",
+    "groups": {
+      "main": "Main",
+      "account": "Account"
+    },
+    "soon": "Soon",
+    "soonHint": "Coming soon",
+    "label": "Back office navigation",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "breadcrumb": "Breadcrumb",
+    "clipCrumb": "Clip #{id}",
+    "credits": "Credits",
+    "creditsBeta": "beta: unlimited",
+    "account": "Account",
+    "logout": "Sign out"
+  },
   "landing": {},
   "auth": {
     "loginTitle": "Sign in",
@@ -22,9 +52,67 @@
     "hasAccount": "Already have an account?",
     "toLogin": "Sign in"
   },
-  "dashboard": {},
-  "clips": {},
-  "clip": {},
+  "dashboard": {
+    "title": "Dashboard",
+    "greeting": "Hi {name}",
+    "subtitle": "Here is where your clips stand.",
+    "statClips": "Clips",
+    "statReady": "Ready to post",
+    "statCredits": "Credits",
+    "creditsValue": "Unlimited",
+    "creditsHint": "beta: unlimited",
+    "recent": "Latest clips",
+    "seeAll": "See all my clips",
+    "shortcuts": "Shortcuts",
+    "shortcutClips": "Find, filter and download your clips.",
+    "shortcutHelp": "FAQ, report a bug or suggest an idea.",
+    "emptyTitle": "No clips yet",
+    "emptyText": "Video import is coming soon: your clips will show up here."
+  },
+  "clips": {
+    "title": "My clips",
+    "subtitle": "{count, plural, =0 {No clips} one {# clip} other {# clips}} cut from your videos.",
+    "filterLabel": "Filter by status",
+    "filters": {
+      "all": "All",
+      "to_review": "To review",
+      "ready": "Ready",
+      "rendering": "In progress",
+      "failed": "Failed"
+    },
+    "video": "Video {id}",
+    "clipCount": "{count, plural, one {# clip} other {# clips}}",
+    "edited": "edited",
+    "emptyTitle": "No clips yet",
+    "emptyText": "Video import is coming soon: your clips will show up here.",
+    "noMatchTitle": "No clips with this status",
+    "noMatchText": "Try another filter to find your clips.",
+    "showAll": "See all clips"
+  },
+  "clip": {
+    "back": "My clips",
+    "download": "Download MP4",
+    "noRender": "Not rendered yet",
+    "edit": "Open in the editor",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Failed",
+    "texts": "Texts to post",
+    "fieldTitle": "Title",
+    "fieldDescription": "Description",
+    "fieldHashtags": "Hashtags",
+    "platforms": {
+      "tiktok": "TikTok",
+      "youtube": "Shorts",
+      "instagram": "Reels"
+    },
+    "qa": "Quality check",
+    "qaScore": "Score: {score} / 10",
+    "qaNone": "Not scored yet",
+    "hook": "Hook",
+    "video": "Video {id}",
+    "player": "Clip playback"
+  },
   "editor": {},
   "settings": {},
   "help": {},
@@ -43,5 +131,10 @@
     "notFoundTitle": "Page not found",
     "notFoundText": "This page doesn't exist or is no longer available."
   },
-  "status": {}
+  "status": {
+    "to_review": "To review",
+    "ready": "Ready",
+    "rendering": "Rendering",
+    "failed": "Failed"
+  }
 }

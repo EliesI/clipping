@@ -1,4 +1,5 @@
 // Côté serveur seulement : lit la session en appelant l'API avec le cookie de la requête.
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -32,10 +33,11 @@ export async function apiGet<T>(path: string): Promise<{ status: number; data: T
   return { status: r.status, data: r.ok ? ((await r.json()) as T) : null };
 }
 
-export async function getUser(): Promise<User | null> {
+/** Mémorisé pour le rendu en cours : la garde du backoffice et la page lisent la session une seule fois. */
+export const getUser = cache(async (): Promise<User | null> => {
   const { status, data } = await apiGet<User>("/me");
   return status === 200 ? data : null;
-}
+});
 
 /** `path` : adresse complète de la page (langue et query comprises), où revenir après la connexion. */
 export async function requireUser(path: string, locale: Locale): Promise<User> {

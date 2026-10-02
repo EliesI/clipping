@@ -3,8 +3,8 @@ import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../messages/fr.json";
 import "../globals.css";
 
-// PROVISOIRE (tâches 5 à 7) : mise en page des pages pas encore migrées sous [locale] (accueil, backoffice,
-// éditeur), servies aussi sous /fr/... et /en/... par la réécriture de transition de proxy.ts. À supprimer avec elles.
+// PROVISOIRE (tâches 6 et 7) : mise en page des pages pas encore migrées sous [locale] (accueil, éditeur),
+// servies aussi sous /fr/... et /en/... par la réécriture de transition de proxy.ts. À supprimer avec elles.
 export const metadata: Metadata = {
   title: "ClipFactory",
   description: "Tes vidéos longues en clips verticaux prêts à poster",

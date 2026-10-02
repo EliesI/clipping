@@ -1,0 +1,67 @@
+"use client";
+import { Fragment } from "react";
+import { useTranslations } from "next-intl";
+import { useParams } from "next/navigation";
+import { Menu } from "lucide-react";
+import {
+  Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { Button } from "@/components/ui/button";
+import { Link, usePathname } from "@/i18n/navigation";
+import { activeItem } from "@/lib/navigation";
+import type { ThemeChoice } from "@/lib/theme";
+import LocaleSwitcher from "./LocaleSwitcher";
+import ThemeToggle from "./ThemeToggle";
+import UserMenu from "./UserMenu";
+
+type Href = "/app" | "/app/clips" | "/app/settings" | "/app/help";
+export interface Crumb { label: string; href?: Href }
+
+/** Fil d'Ariane : accueil du backoffice → section → page (la dernière étape n'est pas un lien). */
+export function useCrumbs(): Crumb[] {
+  const t = useTranslations("nav");
+  const path = usePathname();
+  const { id } = useParams<{ id?: string }>();
+  const crumbs: Crumb[] = [{ label: t("dashboard"), href: "/app" }];
+  const section = activeItem(path);
+  if (section?.href && section.href !== "/app") crumbs.push({ label: t(section.key as "dashboard"), href: section.href });
+  if (section?.key === "clips" && id) crumbs.push({ label: t("clipCrumb", { id }) });
+  delete crumbs[crumbs.length - 1].href;
+  return crumbs;
+}
+
+export default function AppTopbar({ email, theme, onMenu }: { email: string; theme: ThemeChoice; onMenu: () => void }) {
+  const t = useTranslations("nav");
+  const tc = useTranslations("common");
+  const crumbs = useCrumbs();
+  return (
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-canvas/90 px-4 backdrop-blur md:px-6">
+      <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenu} aria-label={t("menu")}>
+        <Menu aria-hidden="true" />
+      </Button>
+      <Breadcrumb label={t("breadcrumb")} className="min-w-0 flex-1">
+        <BreadcrumbList className="flex-nowrap">
+          {crumbs.map((c, i) => {
+            const last = i === crumbs.length - 1;
+            // < 640 px : seule la page courante est affichée
+            return (
+              <Fragment key={c.label}>
+                <BreadcrumbItem className={last ? "min-w-0" : "hidden shrink-0 sm:inline-flex"}>
+                  {c.href
+                    ? <BreadcrumbLink asChild><Link href={c.href}>{c.label}</Link></BreadcrumbLink>
+                    : <BreadcrumbPage className="truncate" title={c.label}>{c.label}</BreadcrumbPage>}
+                </BreadcrumbItem>
+                {!last && <BreadcrumbSeparator className="hidden sm:inline-flex" />}
+              </Fragment>
+            );
+          })}
+        </BreadcrumbList>
+      </Breadcrumb>
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <LocaleSwitcher label={tc("language")} signedIn />
+        <ThemeToggle initial={theme} labels={{ trigger: tc("theme"), light: tc("themeLight"), dark: tc("themeDark"), system: tc("themeSystem") }} />
+        <UserMenu email={email} />
+      </div>
+    </header>
+  );
+}

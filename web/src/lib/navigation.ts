@@ -1,0 +1,28 @@
+import type { LucideIcon } from "lucide-react";
+// lucide-react n'a plus d'icônes de marques (Twitch) : MonitorPlay pour les rediffs
+import { CreditCard, Film, HelpCircle, LayoutDashboard, Megaphone, MonitorPlay, Settings, Upload } from "lucide-react";
+
+export type NavGroup = "main" | "account";
+export interface NavItem { key: string; href: "/app" | "/app/clips" | "/app/settings" | "/app/help" | null; icon: LucideIcon; group: NavGroup; soon?: true }
+
+export const NAV_ITEMS: NavItem[] = [
+  { key: "dashboard", href: "/app", icon: LayoutDashboard, group: "main" },
+  { key: "clips", href: "/app/clips", icon: Film, group: "main" },
+  { key: "newVideo", href: null, icon: Upload, group: "main", soon: true },
+  { key: "campaigns", href: null, icon: Megaphone, group: "main", soon: true },
+  { key: "twitch", href: null, icon: MonitorPlay, group: "main", soon: true },
+  { key: "billing", href: null, icon: CreditCard, group: "account", soon: true },
+  { key: "settings", href: "/app/settings", icon: Settings, group: "account" },
+  { key: "help", href: "/app/help", icon: HelpCircle, group: "account" },
+];
+
+/** Cookie de la barre latérale repliée (« collapsed ») : lu par la mise en page serveur, écrit par AppShell. */
+export const SIDEBAR_COOKIE = "sidebar";
+
+export const NAV_GROUPS: NavGroup[] = ["main", "account"];
+
+/** Entrée active pour un chemin interne sans langue (« /app/clips/12 » → clips). */
+export function activeItem(path: string): NavItem | undefined {
+  return [...NAV_ITEMS].filter((i) => i.href && (path === i.href || path.startsWith(`${i.href}/`)))
+    .sort((a, b) => (b.href?.length ?? 0) - (a.href?.length ?? 0))[0];
+}
