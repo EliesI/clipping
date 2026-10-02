@@ -5,11 +5,13 @@ import type { RenderStatus } from "./types";
 
 const LABEL: Record<string, string> = { analyze: "Analyse des nouvelles bornes…", render: "Rendu…", qa: "Contrôle…" };
 
-/** Étape affichée d'un rendu : la tâche en cours, l'erreur de la tâche en échec, ou « Terminé » avec le lien. */
+/** Étape affichée d'un rendu : la tâche en cours, l'erreur de la tâche en échec, ou « Terminé » avec le lien.
+ * Le contrôle qualité d'un clip monté n'est qu'informatif : son échec (remonté en avertissement) ne masque pas le rendu. */
 export function nextRenderStep(s: RenderStatus): { label: string; done: boolean; failed: string | null } {
-  const failed = s.tasks.find((t) => t.state === "failed");
+  const failed = s.tasks.find((t) => t.state === "failed" && (t.kind !== "qa" || !s.render_url));
   if (failed) return { label: "Échec", done: true, failed: failed.error ?? "erreur inconnue" };
-  if (s.render_url) return { label: "Terminé", done: true, failed: null };
+  const open = s.tasks.some((t) => t.state !== "done" && t.state !== "failed");
+  if (s.render_url && !open) return { label: "Terminé", done: true, failed: null };
   const current = s.tasks.find((t) => t.state !== "done") ?? s.tasks[s.tasks.length - 1];
   return { label: current ? LABEL[current.kind] ?? "En attente…" : "En attente…", done: false, failed: null };
 }

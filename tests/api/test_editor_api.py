@@ -163,3 +163,25 @@ def test_unknown_source_duration_is_read_from_the_file(client, clip_id, sf):
     out = {**MONTAGE, "trim": {"start": 0.0, "end": 9.0}}   # au-delà des 8 s du fichier source
     r = client.put(f"/clips/{clip_id}/montage", json={"version": 1, "montage": out})
     assert r.status_code == 422 and "sortent de la vidéo source" in json.dumps(r.json(), ensure_ascii=False)
+
+
+def test_status_gives_the_render_once_rendered_even_if_qa_fails(client, clip_id, sf):
+    from clipfactory.db.models import Render, Template
+    client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
+    with sf() as s:
+        tpl = s.query(Template).filter_by(name="classic").one()
+        s.add(Render(clip_id=clip_id, template_id=tpl.id, path="/tmp/x.mp4", duration_s=6.0, size_bytes=1))
+        r = Task(kind="render", clip_id=clip_id, state="done", payload={"chain": True})
+        q = Task(kind="qa", clip_id=clip_id, state="running", payload={})
+        s.add_all([r, q])
+        s.commit()
+        since, qid = r.id, q.id
+    st = client.get(f"/clips/{clip_id}/montage/status", params={"since": since}).json()
+    assert st["render_url"] == f"/clips/{clip_id}/render?template=classic" and st["warnings"] == []
+    with sf() as s:
+        q = s.get(Task, qid)
+        q.state, q.error = "failed", "planche illisible"
+        s.commit()
+    st = client.get(f"/clips/{clip_id}/montage/status", params={"since": since}).json()
+    assert st["render_url"] == f"/clips/{clip_id}/render?template=classic"
+    assert st["warnings"] == ["contrôle qualité impossible : planche illisible"]

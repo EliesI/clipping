@@ -197,11 +197,18 @@ def make_router(get_session) -> APIRouter:
         name = montage.style.template if montage else clip.video.profile.template.name
         row = s.scalar(select(Render).join(Template, Render.template_id == Template.id)
                        .where(Render.clip_id == clip.id, Template.name == name))
-        done = tasks and all(t.state == "done" for t in tasks) and tasks[-1].kind == "qa"
+        # le rendu est disponible dès que sa tâche est terminée ; pour un clip monté, le contrôle qualité
+        # n'est qu'informatif : son échec devient un avertissement, il ne masque pas le rendu
+        rendered = any(t.kind == "render" and t.state == "done" for t in tasks)
+        qa = next((t for t in reversed(tasks) if t.kind == "qa"), None)
+        checked = qa is not None and qa.state == "done"
         report = clip.qa_report or {}
+        warnings = report.get("warnings", []) if checked else []
+        if qa is not None and qa.state == "failed":
+            warnings = [f"contrôle qualité impossible : {qa.error or 'erreur inconnue'}"]
         return {"tasks": [{"id": t.id, "kind": t.kind, "state": t.state, "error": t.error} for t in tasks],
-                "render_url": f"/clips/{clip.id}/render?template={name}" if done and row else None,
-                "warnings": report.get("warnings", []) if done else [], "qa_score": clip.qa_score if done else None}
+                "render_url": f"/clips/{clip.id}/render?template={name}" if rendered and row else None,
+                "warnings": warnings, "qa_score": clip.qa_score if checked else None}
 
     return router
 
