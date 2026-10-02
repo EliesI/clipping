@@ -35,11 +35,22 @@ export function transitionRewrite(pathname: string): string | null {
   return null;
 }
 
-function preferredLocale(req: NextRequest): Locale {
+/** Langue détectée pour une adresse sans langue : cookie NEXT_LOCALE, sinon la première langue prise en charge
+ *  d'Accept-Language par ordre de préférence (q compris, comme la négociation de next-intl pour « / »), sinon fr. */
+export function preferredLocale(req: NextRequest): Locale {
   const cookie = req.cookies.get("NEXT_LOCALE")?.value;
   if (cookie === "fr" || cookie === "en") return cookie;
-  const accept = req.headers.get("accept-language") ?? "";
-  return /^\s*en\b/i.test(accept) ? "en" : "fr";
+  const ranked = (req.headers.get("accept-language") ?? "")
+    .split(",")
+    .map((part, i) => {
+      const [tag, ...params] = part.trim().split(";");
+      const q = params.map((x) => x.trim().match(/^q=([\d.]+)$/)?.[1]).find(Boolean);
+      return { lang: tag.trim().toLowerCase().split("-")[0], q: q === undefined ? 1 : Number(q), i };
+    })
+    .filter((x) => x.q > 0)
+    .sort((a, b) => b.q - a.q || a.i - b.i);
+  const found = ranked.find((x) => x.lang === "fr" || x.lang === "en");
+  return (found?.lang as Locale | undefined) ?? "fr";
 }
 
 export default function proxy(req: NextRequest) {

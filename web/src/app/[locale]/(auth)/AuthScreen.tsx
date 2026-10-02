@@ -6,7 +6,7 @@ import Logo from "@/components/app/Logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
-import { safeNext } from "@/lib/nav";
+import { safeNext, withLocale } from "@/lib/nav";
 import { getLanding, getUser } from "@/lib/session";
 
 export interface AuthPageProps {
@@ -18,7 +18,9 @@ export interface AuthPageProps {
 export default async function AuthScreen({ mode, params, searchParams }: AuthPageProps & { mode: "login" | "signup" }) {
   const locale = (await params).locale as Locale; // validée par [locale]/layout.tsx
   setRequestLocale(locale);
-  const suite = safeNext((await searchParams).suite, locale);
+  // la page de connexion est dans la langue choisie (bascule FR/EN comprise) : la suite la suit ; la langue du compte
+  // ne s'applique que sans choix explicite (pas de cookie NEXT_LOCALE, voir AuthForm)
+  const suite = withLocale(safeNext((await searchParams).suite, locale), locale);
   const [user, landing, t, tc] = await Promise.all([
     getUser(), getLanding(), getTranslations("auth"), getTranslations("common"),
   ]);
