@@ -56,8 +56,9 @@ Exemple : une page « Rapports » (`/app/reports`).
    changement Python : `docker compose restart api worker-io`. Test dans `tests/api/`.
 9. **Tests** : un test Vitest de la page ou du composant (`*.test.tsx` à côté), `npm test` (le test de règles
    `src/rules.test.ts` vérifie couleurs, overflow, imports de `next/link`, garde d'accès) et `npx tsc --noEmit`.
-10. **Matrice e2e** : ajouter la page à la liste de `web/e2e/pages.py` (tâche 9 du chantier « fondations UI ») pour
-    qu'elle soit vérifiée aux cinq largeurs (360, 390, 768, 1024, 1440 px), sans débordement horizontal, avec axe.
+10. **Matrice e2e** : ajouter la page à la liste de `web/e2e/pages.py` (nom, chemins fr/en, besoin `public`/`session`/
+    `clip`, sélecteur attendu si le contenu arrive côté client) pour qu'elle soit vérifiée en fr/en, clair/sombre, aux
+    cinq largeurs (360, 390, 768, 1024, 1440 px), sans débordement horizontal, avec axe.
 
 ### Page minimale complète
 

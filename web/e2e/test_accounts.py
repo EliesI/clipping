@@ -1,51 +1,126 @@
-"""Parcours des comptes : inscription → backoffice vide ; lien profond → connexion → éditeur → grille → détail →
-éditeur ; déconnexion."""
-import urllib.error
-import uuid
+"""Parcours des comptes : inscription (pseudo compris) → tableau de bord vide ; pseudo déjà pris ; lien profond →
+connexion → éditeur → tableau de bord → fiche clip → éditeur (en-têtes COEP) ; déconnexion ; formulaire de connexion
+envoyé avant hydratation ; barre latérale (repli Ctrl+B gardé, tiroir mobile)."""
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
-from helpers import BASE, CLIP, PASSWORD, account_owning_clip, api, fill_login
+from helpers import (BASE, CLIP, PASSWORD, account_owning_clip, delete_account, disposable_account, fill_login,
+                     new_identity, session_cookie)
 
 
-def test_signup_gives_empty_backoffice():
-    email = f"e2e-{uuid.uuid4().hex[:8]}@exemple.test"
+def _fill_signup(page, email: str, username: str) -> None:
+    expect(page.get_by_role("button", name="Créer mon compte")).to_be_enabled()    # page hydratée
+    page.get_by_label("E-mail").fill(email)
+    page.get_by_label("Pseudo").fill(username)
+    page.get_by_label("Mot de passe", exact=True).fill(PASSWORD)
+
+
+def test_signup_gives_empty_dashboard_then_username_taken():
+    email, username = new_identity()
+    other, _ = new_identity()
     try:
         with sync_playwright() as p:
-            page = p.chromium.launch().new_page()
-            page.goto(f"{BASE}/", wait_until="load")
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(f"{BASE}/fr", wait_until="load")
             page.get_by_role("link", name="Créer un compte").first.click()
-            page.get_by_label("E-mail").fill(email)
-            page.get_by_label("Mot de passe").fill(PASSWORD)
+            page.wait_for_url(re.compile(r"/fr/inscription"))
+            _fill_signup(page, email, username)
+            expect(page.get_by_text(f"@{username} est disponible")).to_be_visible(timeout=10000)
             page.get_by_role("button", name="Créer mon compte").click()
-            page.wait_for_url(f"{BASE}/app", timeout=20000)    # cookie posé à travers le relais /backend
-            expect(page.get_by_text("Aucun clip pour l'instant")).to_be_visible()
-            expect(page.get_by_text(email)).to_be_visible()
+            page.wait_for_url(f"{BASE}/fr/app", timeout=20000)    # cookie posé à travers le relais /backend
+            expect(page.get_by_text("Aucun clip pour l'instant").first).to_be_visible()
+            expect(page.get_by_role("heading", name=f"Bonjour @{username}")).to_be_visible()
+
+            # même pseudo depuis un autre navigateur : annoncé pendant la saisie, puis refusé à l'envoi
+            page2 = browser.new_context().new_page()
+            page2.goto(f"{BASE}/fr/inscription", wait_until="load")
+            _fill_signup(page2, other, username)
+            expect(page2.get_by_text("Ce pseudo est déjà pris").first).to_be_visible(timeout=10000)
+            page2.get_by_role("button", name="Créer mon compte").click()
+            expect(page2.get_by_role("main").get_by_role("alert")).to_have_text("Ce pseudo est déjà pris")
+            expect(page2).to_have_url(re.compile(r"/fr/inscription"))
+            browser.close()
     finally:
-        try:
-            api("DELETE", f"/admin/users/{email}")
-        except urllib.error.HTTPError as e:
-            if e.code != 404:    # compte jamais créé : on ne masque pas l'erreur d'origine
-                raise
+        delete_account(email)
+        delete_account(other)     # ne doit pas exister ; supprimé par sécurité
 
 
 def test_owner_flow_and_logout():
     with account_owning_clip() as email, sync_playwright() as p:
         page = p.chromium.launch().new_page(viewport={"width": 1440, "height": 900})
-        page.goto(f"{BASE}/clips/{CLIP}/edit", wait_until="load")
-        page.wait_for_url(f"{BASE}/connexion?suite=%2Fclips%2F{CLIP}%2Fedit")
+        edit = f"/fr/app/clips/{CLIP}/edit"
+        page.goto(f"{BASE}{edit}", wait_until="load")
+        page.wait_for_url(f"{BASE}/fr/connexion?suite=%2Ffr%2Fapp%2Fclips%2F{CLIP}%2Fedit")
         fill_login(page, email)                                  # formulaire de la page : retour à l'éditeur
-        page.wait_for_url(f"{BASE}/clips/{CLIP}/edit", timeout=20000)
+        page.wait_for_url(f"{BASE}{edit}", timeout=20000)
         expect(page.locator("canvas.preview-frame")).to_be_visible(timeout=20000)
-        page.goto(f"{BASE}/app", wait_until="load")
-        page.locator(f"a[href='/app/clips/{CLIP}']").click()
-        expect(page.get_by_role("link", name="Modifier dans l'éditeur")).to_be_visible(timeout=20000)
-        page.get_by_role("link", name="Modifier dans l'éditeur").click()
+
+        page.goto(f"{BASE}/fr/app", wait_until="load")
+        page.locator(f"a[href='/fr/app/clips/{CLIP}']").first.click()
+        page.wait_for_url(f"{BASE}/fr/app/clips/{CLIP}")
+        link = page.get_by_role("link", name="Modifier dans l'éditeur")
+        expect(link).to_be_visible(timeout=20000)
+        with page.expect_navigation() as nav:                    # EditorLink : chargement complet
+            link.click()
+        assert nav.value.url == f"{BASE}{edit}"
+        assert nav.value.headers.get("cross-origin-embedder-policy") == "require-corp"
+        assert nav.value.headers.get("cross-origin-opener-policy") == "same-origin"
         expect(page.locator("canvas.preview-frame")).to_be_visible(timeout=20000)
-        page.goto(f"{BASE}/app", wait_until="load")
-        page.get_by_role("button", name="Se déconnecter").click()
-        page.wait_for_url(f"{BASE}/", timeout=20000)
-        page.goto(f"{BASE}/clips/{CLIP}/edit", wait_until="load")
-        expect(page).to_have_url(f"{BASE}/connexion?suite=%2Fclips%2F{CLIP}%2Fedit")
-        page.goto(f"{BASE}/app/clips/{CLIP}", wait_until="load")   # lien profond du backoffice conservé
-        expect(page).to_have_url(f"{BASE}/connexion?suite=%2Fapp%2Fclips%2F{CLIP}")
+
+        page.goto(f"{BASE}/fr/app", wait_until="load")
+        page.locator("[data-sidebar=footer] [data-sidebar=menu-button]").click()
+        page.get_by_role("menuitem", name="Se déconnecter").click()
+        page.wait_for_url(f"{BASE}/fr", timeout=20000)
+        page.goto(f"{BASE}{edit}", wait_until="load")
+        expect(page).to_have_url(f"{BASE}/fr/connexion?suite=%2Ffr%2Fapp%2Fclips%2F{CLIP}%2Fedit")
+        page.goto(f"{BASE}/fr/app/clips/{CLIP}", wait_until="load")   # lien profond du backoffice conservé
+        expect(page).to_have_url(f"{BASE}/fr/connexion?suite=%2Ffr%2Fapp%2Fclips%2F{CLIP}")
+
+
+def test_login_before_hydration_keeps_credentials_out_of_url():
+    """Sans JavaScript (page jamais hydratée), un envoi natif du formulaire ne met ni l'e-mail ni le mot de passe
+    dans l'adresse : formulaire en POST et bouton désactivé tant que la page n'est pas hydratée."""
+    with sync_playwright() as p:
+        page = p.chromium.launch().new_page(java_script_enabled=False)
+        page.goto(f"{BASE}/fr/connexion?suite=%2Ffr%2Fapp", wait_until="load")
+        assert page.locator("form").get_attribute("method") == "post"
+        expect(page.get_by_role("button", name="Se connecter")).to_be_disabled()
+        page.get_by_label("E-mail").fill("e2e-fuite@exemple.test")
+        page.get_by_label("Mot de passe").fill(PASSWORD)
+        page.get_by_label("Mot de passe").press("Enter")
+        page.wait_for_timeout(1000)
+        assert "fuite" not in page.url and PASSWORD not in page.url and "password" not in page.url
+
+
+def test_sidebar_collapse_shortcut_and_mobile_drawer():
+    with disposable_account() as (email, username), sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_cookies([session_cookie(email)])
+        page = ctx.new_page()
+        page.goto(f"{BASE}/fr/app", wait_until="load")
+        sidebar = page.locator("[data-slot=sidebar][data-state]")
+        expect(sidebar).to_have_attribute("data-state", "expanded")
+        page.locator("body").press("Control+b")
+        expect(sidebar).to_have_attribute("data-state", "collapsed")
+        page.reload(wait_until="load")                            # état gardé (cookie lu côté serveur)
+        expect(sidebar).to_have_attribute("data-state", "collapsed")
+        page.locator("body").press("Control+b")
+        expect(sidebar).to_have_attribute("data-state", "expanded")
+
+        mobile = browser.new_context(viewport={"width": 390, "height": 844})
+        mobile.add_cookies([session_cookie(email)])
+        page = mobile.new_page()
+        page.goto(f"{BASE}/fr/app", wait_until="load")
+        nav = page.get_by_role("link", name="Mes clips", exact=True)
+        expect(nav).to_have_count(0)                              # barre latérale fermée sous 768 px
+        page.get_by_role("button", name="Afficher ou masquer la barre latérale").click()
+        drawer = page.get_by_role("dialog")
+        expect(drawer).to_be_visible()
+        expect(drawer.get_by_text(f"@{username}")).to_be_visible()
+        drawer.get_by_role("link", name="Mes clips", exact=True).click()
+        page.wait_for_url(f"{BASE}/fr/app/clips")
+        expect(page.get_by_role("dialog")).to_have_count(0)       # le tiroir se ferme après la navigation
+        browser.close()

@@ -31,11 +31,11 @@ def test_edit_save_reload_render():
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            log_in(page, email, f"/clips/{CLIP}/edit")
+            log_in(page, email, f"/fr/app/clips/{CLIP}/edit")
             expect(page.locator("canvas.preview-frame")).to_be_visible(timeout=20000)
             # corriger le premier mot visible du clip
             page.locator("[data-track=words] .item:not(.hidden)").first.click()
-            page.get_by_label("Texte").fill("Bonjour")
+            page.get_by_label("Texte", exact=True).fill("Bonjour")
             expect(page.get_by_text("Enregistré", exact=True)).to_be_visible(timeout=10000)
             page.reload(wait_until="load")
             expect(page.locator("[data-track=words] .item", has_text="Bonjour")).to_have_count(1, timeout=20000)

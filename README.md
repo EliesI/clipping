@@ -74,10 +74,14 @@ Tests :
 docker compose run --rm web npm test                            # tests unitaires web, dont les règles de l'interface (src/rules.test.ts)
 docker compose run --rm web npx tsc --noEmit                    # types
 docker compose run --rm test pytest -q                          # tests de l'API
-E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout : comptes + éditeur (pile démarrée, clip déjà analysé, CF_ADMIN_TOKEN requis)
+E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout (≈ 9 min) : parcours, éditeur et matrice (pile démarrée, clip déjà analysé, CF_ADMIN_TOKEN requis)
+docker compose --profile tools run --rm e2e pytest -q -m "not matrix"   # les parcours seuls, sans la matrice
 ```
 
-La matrice e2e responsive/accessibilité (tâche 9) et Lighthouse (tâche 10) seront décrites ici une fois faites.
+La matrice (`web/e2e/test_matrix.py`, ≈ 3 min 30) passe chaque page de `web/e2e/pages.py` en fr/en, clair/sombre, à
+360, 390, 768, 1024 et 1440 px : aucun débordement horizontal hors conteneur `data-scroll-x`, aucune violation axe
+WCAG 2.1 AA, capture dans `web/e2e/artifacts/` (ignoré par git). Elle donne au clip testé un titre TikTok de 120
+caractères sans espace, puis remet la ligne d'origine en base. Lighthouse (tâche 10) sera décrit ici une fois fait.
 Pour ajouter une page au backoffice : `docs/backoffice.md`.
 
 Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu
