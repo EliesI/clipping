@@ -1,7 +1,7 @@
 """Matrice responsive et accessibilité : chaque page × fr/en × clair/sombre × 360/390/768/1024/1440 px.
 Pour chacune : aucun débordement horizontal (hors conteneurs `data-scroll-x`), aucune violation axe WCAG 2.1 AA,
 capture dans artifacts/. Données longues : le clip testé porte un titre TikTok de 120 caractères sans espace
-(enregistré par l'API admin, rendu exact — valeur et drapeau « edited » — remis en base à la fin).
+(enregistré par l'API admin ; lignes `clip` et `clip_metadata` du clip remises à l'identique en base à la fin).
 
 Optimisation : un seul navigateur, deux pages réutilisées (sans session / avec la session d'un compte jetable
 propriétaire du clip testé) ; largeur, thème et langue changent par cookies et émulation, sans nouveau contexte."""
@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 
 import psycopg
+from psycopg import sql
+from psycopg.types.json import Jsonb
 import pytest
 from playwright.sync_api import sync_playwright
 
@@ -30,22 +32,47 @@ CASES = [pytest.param(page, l, t, w, id=f"{page[0]}-{l}-{t}-{w}")
          for w in WIDTHS for l in LOCALES for t in THEMES for page in PAGES]
 
 
+def _snapshot(db) -> dict:
+    """Lignes complètes (toutes colonnes) que `PATCH /clips/{id}` peut toucher : `clip` (state) et toutes les lignes
+    `clip_metadata` du clip (chaque plateforme, créée au besoin)."""
+    cur = db.execute("select * from clip where id = %s", (CLIP,))
+    clip = dict(zip([c.name for c in cur.description], cur.fetchone()))
+    cur = db.execute("select * from clip_metadata where clip_id = %s order by id", (CLIP,))
+    cols = [c.name for c in cur.description]
+    return {"clip": clip, "metadata": [dict(zip(cols, row)) for row in cur.fetchall()]}
+
+
+def _restore(db, snap: dict) -> None:
+    """Remet `clip` et `clip_metadata` du clip à l'identique (lignes ajoutées supprimées, lignes d'origine réécrites
+    colonne par colonne, recréées avec leur id si elles ont disparu)."""
+    with db.transaction():
+        ids = [m["id"] for m in snap["metadata"]]
+        db.execute("delete from clip_metadata where clip_id = %s and not (id = any(%s))", (CLIP, ids))
+        for row in snap["metadata"]:
+            cols = list(row)
+            db.execute(sql.SQL("insert into clip_metadata ({}) values ({}) on conflict (id) do update set {}").format(
+                sql.SQL(", ").join(map(sql.Identifier, cols)), sql.SQL(", ").join(sql.Placeholder() * len(cols)),
+                sql.SQL(", ").join(sql.SQL("{0} = excluded.{0}").format(sql.Identifier(c)) for c in cols if c != "id")),
+                list(row.values()))     # pas de colonne JSON ; hashtags : tableau, passé tel quel
+        clip = {k: v for k, v in snap["clip"].items() if k != "id"}
+        db.execute(sql.SQL("update clip set {} where id = %s").format(
+            sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(c)) for c in clip)),
+            [Jsonb(v) if c == "qa_report" and v is not None else v for c, v in clip.items()] + [CLIP])
+
+
 @pytest.fixture(scope="module")
 def long_title():
-    """Titre TikTok de 120 caractères sans espace sur le clip testé ; ligne d'origine remise telle quelle à la fin."""
-    sql = "select title, edited from clip_metadata where clip_id = %s and platform = 'tiktok'"
+    """Titre TikTok de 120 caractères sans espace sur le clip testé ; tout ce que le PATCH peut toucher est remis à
+    l'identique à la fin, et l'égalité complète est vérifiée."""
     with psycopg.connect(DB, autocommit=True) as db:
-        before = db.execute(sql, (CLIP,)).fetchone()
+        before = _snapshot(db)
         try:
             api("PATCH", f"/clips/{CLIP}", {"metadata": {"tiktok": {"title": LONG_TITLE}}})
+            assert api("GET", f"/clips/{CLIP}")["metadata"]["tiktok"]["title"] == LONG_TITLE
             yield LONG_TITLE
         finally:
-            if before is None:
-                db.execute("delete from clip_metadata where clip_id = %s and platform = 'tiktok'", (CLIP,))
-            else:
-                db.execute("update clip_metadata set title = %s, edited = %s where clip_id = %s and platform = 'tiktok'",
-                           (before[0], before[1], CLIP))
-            assert db.execute(sql, (CLIP,)).fetchone() == before
+            _restore(db, before)
+            assert _snapshot(db) == before, "clip ou textes du clip différents après la matrice"
 
 
 @pytest.fixture(scope="module")

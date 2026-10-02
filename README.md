@@ -81,7 +81,10 @@ docker compose --profile tools run --rm e2e pytest -q -m "not matrix"   # les pa
 La matrice (`web/e2e/test_matrix.py`, ≈ 3 min 30) passe chaque page de `web/e2e/pages.py` en fr/en, clair/sombre, à
 360, 390, 768, 1024 et 1440 px : aucun débordement horizontal hors conteneur `data-scroll-x`, aucune violation axe
 WCAG 2.1 AA, capture dans `web/e2e/artifacts/` (ignoré par git). Elle donne au clip testé un titre TikTok de 120
-caractères sans espace, puis remet la ligne d'origine en base. Lighthouse (tâche 10) sera décrit ici une fois fait.
+caractères sans espace, puis remet à l'identique en base les lignes `clip` et `clip_metadata` du clip. Si elle est
+tuée brutalement, remettre le titre à la main (clip 13, dont le titre TikTok d'origine est vide) :
+`docker compose exec db psql -U clip -d clip -c "update clip_metadata set title = null, edited = false where clip_id = 13 and platform = 'tiktok'"`.
+Lighthouse (tâche 10) sera décrit ici une fois fait.
 Pour ajouter une page au backoffice : `docs/backoffice.md`.
 
 Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu

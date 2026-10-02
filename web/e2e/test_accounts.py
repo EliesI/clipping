@@ -1,6 +1,7 @@
 """Parcours des comptes : inscription (pseudo compris) → tableau de bord vide ; pseudo déjà pris ; lien profond →
 connexion → éditeur → tableau de bord → fiche clip → éditeur (en-têtes COEP) ; déconnexion ; formulaire de connexion
-envoyé avant hydratation ; barre latérale (repli Ctrl+B gardé, tiroir mobile)."""
+réellement envoyé avant hydratation (POST, aucun identifiant dans les URL) ; barre latérale (repli Ctrl+B / Cmd+B
+gardé, tiroir mobile)."""
 import re
 
 from playwright.sync_api import expect, sync_playwright
@@ -80,18 +81,32 @@ def test_owner_flow_and_logout():
 
 
 def test_login_before_hydration_keeps_credentials_out_of_url():
-    """Sans JavaScript (page jamais hydratée), un envoi natif du formulaire ne met ni l'e-mail ni le mot de passe
-    dans l'adresse : formulaire en POST et bouton désactivé tant que la page n'est pas hydratée."""
+    """Formulaire de connexion réellement envoyé avant hydratation (scripts de la page bloqués, bouton réactivé de
+    force pour simuler un envoi natif) : la requête part en POST vers la page elle-même et ni l'e-mail ni le mot de
+    passe n'apparaissent dans l'adresse finale ni dans l'URL d'aucune requête émise."""
+    email = "e2e-fuite@exemple.test"
     with sync_playwright() as p:
-        page = p.chromium.launch().new_page(java_script_enabled=False)
+        page = p.chromium.launch().new_page()
+        page.route("**/_next/static/**/*.js", lambda route: route.abort())     # React ne s'hydrate jamais
+        requests = []
+        page.on("request", lambda r: requests.append((r.method, r.url, r.is_navigation_request())))
         page.goto(f"{BASE}/fr/connexion?suite=%2Ffr%2Fapp", wait_until="load")
-        assert page.locator("form").get_attribute("method") == "post"
-        expect(page.get_by_role("button", name="Se connecter")).to_be_disabled()
-        page.get_by_label("E-mail").fill("e2e-fuite@exemple.test")
-        page.get_by_label("Mot de passe").fill(PASSWORD)
-        page.get_by_label("Mot de passe").press("Enter")
-        page.wait_for_timeout(1000)
-        assert "fuite" not in page.url and PASSWORD not in page.url and "password" not in page.url
+        form = page.locator("form")
+        assert form.get_attribute("method") == "post" and form.get_attribute("action") is None
+        button = page.get_by_role("button", name="Se connecter")
+        expect(button).to_be_disabled()                                        # garde normale avant hydratation
+        assert not form.evaluate("f => Object.keys(f).some(k => k.startsWith('__react'))")
+        page.get_by_label("E-mail").fill(email)
+        page.get_by_label("Mot de passe", exact=True).fill(PASSWORD)
+        button.evaluate("b => b.removeAttribute('disabled')")                  # envoi natif forcé
+        requests.clear()
+        with page.expect_navigation(wait_until="load"):
+            button.click()
+        posts = [(m, u) for m, u, nav in requests if nav]
+        assert posts and posts[0][0] == "POST", f"envoi attendu en POST : {posts}"
+        assert posts[0][1] == f"{BASE}/fr/connexion?suite=%2Ffr%2Fapp"
+        for url in [page.url] + [u for _, u, _ in requests]:
+            assert "fuite" not in url and "motdepasse" not in url and "password=" not in url and "email=" not in url, url
 
 
 def test_sidebar_collapse_shortcut_and_mobile_drawer():
@@ -108,6 +123,10 @@ def test_sidebar_collapse_shortcut_and_mobile_drawer():
         page.reload(wait_until="load")                            # état gardé (cookie lu côté serveur)
         expect(sidebar).to_have_attribute("data-state", "collapsed")
         page.locator("body").press("Control+b")
+        expect(sidebar).to_have_attribute("data-state", "expanded")
+        page.locator("body").press("Meta+b")                                  # Cmd+B (macOS)
+        expect(sidebar).to_have_attribute("data-state", "collapsed")
+        page.locator("body").press("Meta+b")
         expect(sidebar).to_have_attribute("data-state", "expanded")
 
         mobile = browser.new_context(viewport={"width": 390, "height": 844})
