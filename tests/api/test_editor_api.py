@@ -1,5 +1,6 @@
 # tests/api/test_editor_api.py
 import json
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -78,6 +79,22 @@ def test_preview_ass_equals_render_ass(client, clip_id, sf):
         render(s, enqueue(s, TaskKind.RENDER, clip_id=clip_id))
         written = (clip_dir(clip.video_id, clip_id) / "subs-classic.ass").read_text(encoding="utf-8")
     assert preview == written
+
+
+def test_preview_reports_title_band(client, clip_id, sf):
+    r = client.post(f"/clips/{clip_id}/montage/preview.ass", json=MONTAGE)
+    assert r.status_code == 200 and r.headers["X-Title-Band"] == "0"           # aucun visage connu : pas de bandeau
+    with sf() as s:                                                            # visages tout en haut : sous le titre
+        clip = s.get(Clip, clip_id)
+        plan = plan_for(150)
+        for sh in plan.shots:
+            sh.tops = [[0.02] * (sh.b - sh.a)] * (2 if sh.sx else 1)
+        Path(clip.plan_path).write_text(plan.model_dump_json())
+    r = client.post(f"/clips/{clip_id}/montage/preview.ass", json=MONTAGE)
+    band = int(r.headers["X-Title-Band"])
+    assert band > 0 and band % 2 == 0
+    off = client.post(f"/clips/{clip_id}/montage/preview.ass", json={**MONTAGE, "title": {"enabled": False}})
+    assert off.headers["X-Title-Band"] == "0"
 
 
 def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):

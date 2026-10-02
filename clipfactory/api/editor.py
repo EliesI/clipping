@@ -123,12 +123,14 @@ def make_router(get_session) -> APIRouter:
         return {"version": version}
 
     @router.post("/clips/{clip_id}/montage/preview.ass", response_class=PlainTextResponse)
-    def preview(clip_id: int, montage: Montage, s: SessionDep) -> str:
+    def preview(clip_id: int, montage: Montage, s: SessionDep) -> PlainTextResponse:
         clip = clip_or_404(s, clip_id)
         try:
-            return prepare(s, clip, None, montage).ass
+            inp = prepare(s, clip, None, montage)
         except NeedsAnalysis as e:
             raise HTTPException(409, "l'aperçu sera disponible après l'analyse des nouvelles bornes") from e
+        # hauteur du bandeau titre (0 : aucun) : l'aperçu cadre alors l'image sous le bandeau, comme compose()
+        return PlainTextResponse(inp.ass, headers={"X-Title-Band": str(inp.band)})
 
     @router.put("/clips/{clip_id}/assets/{name}")
     async def upload(clip_id: int, name: str, request: Request, s: SessionDep) -> dict:
