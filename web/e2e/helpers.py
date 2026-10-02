@@ -1,6 +1,7 @@
 """Outils communs des tests de bout en bout : appels admin à l'API, compte jetable rattaché au clip testé."""
 import json
 import os
+import urllib.error
 import urllib.request
 import uuid
 from contextlib import contextmanager
@@ -8,7 +9,9 @@ from contextlib import contextmanager
 BASE = os.environ.get("E2E_BASE_URL", "http://web:3000")
 API = os.environ.get("E2E_API_URL", "http://api:8000")
 CLIP = int(os.environ["E2E_CLIP_ID"])
-TOKEN = os.environ["E2E_ADMIN_TOKEN"]
+TOKEN = os.environ.get("E2E_ADMIN_TOKEN", "")
+if not TOKEN:
+    raise RuntimeError("CF_ADMIN_TOKEN manquant dans .env")
 PASSWORD = "motdepasse-e2e"
 
 
@@ -31,12 +34,14 @@ def account_owning_clip():
                                     data=json.dumps({"email": email, "password": PASSWORD}).encode(),
                                     headers={"Content-Type": "application/json"})
     urllib.request.urlopen(signup).close()
-    api("POST", "/admin/assign-owner", {"email": email, "video_ids": [video_id]})
     try:
+        api("POST", "/admin/assign-owner", {"email": email, "video_ids": [video_id]})
         yield email
     finally:
-        api("POST", "/admin/assign-owner", {"email": previous, "video_ids": [video_id]})
-        api("DELETE", f"/admin/users/{email}")
+        try:
+            api("POST", "/admin/assign-owner", {"email": previous, "video_ids": [video_id]})
+        finally:
+            api("DELETE", f"/admin/users/{email}")
 
 
 def log_in(page, email: str, suite: str = "/app") -> None:

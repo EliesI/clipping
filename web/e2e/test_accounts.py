@@ -1,4 +1,5 @@
 """Parcours des comptes : inscription → backoffice vide ; connexion → grille → détail → éditeur ; déconnexion."""
+import urllib.error
 import uuid
 
 from playwright.sync_api import expect, sync_playwright
@@ -20,7 +21,11 @@ def test_signup_gives_empty_backoffice():
             expect(page.get_by_text("Aucun clip pour l'instant")).to_be_visible()
             expect(page.get_by_text(email)).to_be_visible()
     finally:
-        api("DELETE", f"/admin/users/{email}")
+        try:
+            api("DELETE", f"/admin/users/{email}")
+        except urllib.error.HTTPError as e:
+            if e.code != 404:    # compte jamais créé : on ne masque pas l'erreur d'origine
+                raise
 
 
 def test_owner_flow_and_logout():
