@@ -1,10 +1,10 @@
 """Configuration versionnée en YAML : limites des plateformes, modèles de style, profils, seuils de cadrage."""
 import sys
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, StringConstraints, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,10 @@ from clipfactory.db.models import Profile, Template
 
 Platform = Literal["tiktok", "youtube", "instagram"]
 PLATFORMS: tuple[str, ...] = ("tiktok", "youtube", "instagram")
+
+
+# Nom de police : écrit tel quel dans la ligne « Style: » de l'ASS, où une virgule ou un saut de ligne la casserait
+FontName = Annotated[str, StringConstraints(pattern=r"^[^,\r\n]+$")]
 
 
 class ConfigError(Exception):
@@ -28,7 +32,7 @@ class PlatformLimits(BaseModel):
 
 class TitleBar(BaseModel):
     enabled: bool = True
-    font: str = "Montserrat ExtraBold"
+    font: FontName = "Montserrat ExtraBold"
     size: int = 72
     min_size: int = 44       # plus petit que ça, le titre n'est plus lisible : on signale le débordement
     max_lines: int = 2
@@ -68,7 +72,7 @@ class Hook(BaseModel):
     margin_x: int = 70
     top: int = 300                # haut de la zone (descendu sous le titre si besoin)
     bottom: int = 1300
-    glitch_fonts: list[str] = ["Standard Symbols PS", "Z003"]
+    glitch_fonts: list[FontName] = ["Standard Symbols PS", "Z003"]
     glitch_min_s: float = 0.02    # intervalle entre deux changements de police du mot-clé (irrégulier)
     glitch_max_s: float = 0.14
     sfx: bool = False             # tic à chaque changement de police + impact à la fin de l'accroche
@@ -79,7 +83,7 @@ class Hook(BaseModel):
 
 
 class TemplateConfig(BaseModel):
-    font: str = "Montserrat Black"
+    font: FontName = "Montserrat Black"
     size: int = 80
     color: str = "#FFFFFF"
     highlight: str | None = "#FFD400"   # None : pas de mise en valeur du mot prononcé

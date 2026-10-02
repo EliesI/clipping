@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from clipfactory.config import TemplateConfig
+from clipfactory.config import FontName, TemplateConfig
 
 MAX_EXTEND_S = 30.0
 MIN_DURATION_S = 5.0
@@ -53,7 +53,7 @@ class TitleEdit(BaseModel):
 class Band(_Span):
     text: str = Field(min_length=1, max_length=200)
     y: int = Field(ge=0, le=1920)
-    font: str = "Montserrat ExtraBold"
+    font: FontName = "Montserrat ExtraBold"
     bold: bool = False
     size: int = Field(64, ge=12, le=300)
     color: str = Field("#FFFFFF", pattern=HEX)

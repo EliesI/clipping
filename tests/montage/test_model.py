@@ -72,3 +72,16 @@ def test_unknown_template_override_and_asset():
 
 def test_deep_merge_keeps_untouched_nested_fields():
     assert deep_merge({"a": 1, "t": {"x": 1, "y": 2}}, {"t": {"y": 3}}) == {"a": 1, "t": {"x": 1, "y": 3}}
+
+
+@pytest.mark.parametrize("font", ["Arial,Bold", "Arial\nBold", "Arial\r"])
+def test_font_names_cannot_break_the_ass_style_line(font):
+    # une virgule ou un saut de ligne dans un nom de police casserait la ligne « Style: » de l'ASS
+    with pytest.raises(ValidationError):
+        base(bands=[{"text": "x", "start": 1, "end": 2, "y": 100, "font": font}])
+    assert check(base(style={"template": "classic", "overrides": {"font": font}})) \
+        == ["réglages de style invalides : font"]
+    assert check(base(style={"template": "classic", "overrides": {"title_bar": {"font": font}}})) \
+        == ["réglages de style invalides : title_bar"]
+    assert check(base(style={"template": "classic", "overrides": {"hook": {"glitch_fonts": [font]}}})) \
+        == ["réglages de style invalides : hook"]
