@@ -136,6 +136,16 @@ class Clip(Base):
     metadata_rows: Mapped[list["ClipMetadata"]] = relationship(order_by="ClipMetadata.platform")
 
 
+class ClipEdit(Base):
+    """Montage d'un clip (retouches de l'éditeur) ; `data` vide = retour à l'automatique."""
+    __tablename__ = "clip_edit"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clip_id: Mapped[int] = mapped_column(ForeignKey("clip.id", ondelete="CASCADE"), unique=True)
+    version: Mapped[int] = mapped_column(default=0)
+    data: Mapped[dict[str, Any] | None]
+    updated_at: Mapped[datetime] = _now_col()
+
+
 class ClipMetadata(Base):
     __tablename__ = "clip_metadata"
     __table_args__ = (UniqueConstraint("clip_id", "platform"),)
