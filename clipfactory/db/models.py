@@ -143,7 +143,9 @@ class ClipEdit(Base):
     clip_id: Mapped[int] = mapped_column(ForeignKey("clip.id", ondelete="CASCADE"), unique=True)
     version: Mapped[int] = mapped_column(default=0)
     data: Mapped[dict[str, Any] | None]
-    updated_at: Mapped[datetime] = _now_col()
+    # mis à jour à chaque enregistrement (ou retour à l'automatique) du montage
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
 
 
 class ClipMetadata(Base):

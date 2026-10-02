@@ -50,3 +50,25 @@ def test_concurrent_first_creation_is_a_conflict(session, video, monkeypatch):
         save_montage(session, c.id, M, expected_version=0)
     monkeypatch.undo()
     assert get_montage(session, c.id)[1] == 1
+
+
+def test_saving_updates_the_timestamp(session, video):
+    from datetime import datetime, timezone
+
+    from clipfactory.db.models import ClipEdit
+
+    c = make_clip(session, video)
+    save_montage(session, c.id, M, expected_version=0)
+    row = session.query(ClipEdit).filter_by(clip_id=c.id).one()
+    old = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    row.updated_at = old
+    session.flush()
+    save_montage(session, c.id, M, expected_version=1)
+    session.refresh(row)
+    assert row.updated_at > old
+    clear_montage(session, c.id, expected_version=2)
+    row.updated_at = old
+    session.flush()
+    clear_montage(session, c.id, expected_version=3)
+    session.refresh(row)
+    assert row.updated_at > old
