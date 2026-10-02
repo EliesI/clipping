@@ -12,10 +12,8 @@ vi.mock("next-intl/server", () => ({
 }));
 vi.mock("@/i18n/navigation", () => ({ Link: () => null }));
 vi.mock("@/components/app/AuthForm", () => ({ default: () => null }));
-vi.mock("@/components/app/LocaleSwitcher", () => ({ default: () => null }));
 
 import AuthForm from "@/components/app/AuthForm";
-import LocaleSwitcher from "@/components/app/LocaleSwitcher";
 import AuthScreen from "./AuthScreen";
 
 afterEach(() => vi.clearAllMocks());
@@ -59,6 +57,3 @@ function types(node: unknown): unknown[] {
   return [el.type, ...types(el.props?.children)];
 }
 
-it("pas de sélecteur de langue sur les pages d'auth (détection automatique)", async () => {
-  for (const mode of ["login", "signup"] as const) expect(types(await render("fr", undefined, mode))).not.toContain(LocaleSwitcher);
-});

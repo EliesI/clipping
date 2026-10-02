@@ -9,7 +9,7 @@ const API = process.env.API_URL ?? "http://localhost:8000";
 
 /** GET /me. `username` : pseudo (@), `display_name` : nom affiché facultatif. */
 export interface User { id: number; email: string; locale: Locale; username: string; display_name: string | null; }
-/** Le nom du produit ne vient plus de l'API (`product_name` est ignoré) : voir config/brand.ts. */
+/** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API). */
 export interface Landing {
   plans: { name: string; price_eur: number; credits: number }[];
   demo: { id: number; title: string; duration: number }[];
