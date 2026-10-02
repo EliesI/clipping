@@ -4,13 +4,13 @@
 import { useEffect, useRef } from "react";
 import JASSUB from "jassub";
 import { BACKEND, EMPTY_ASS } from "@/lib/api";
+import { drawBlurred, drawBroll, drawFitBox, type Source } from "@/lib/draw";
 import { clipStart, composeRects, frameAt, singleRect, stackRects } from "@/lib/framing";
 import type { EditorData, Montage } from "@/lib/types";
 
 const OUT_W = 1080, OUT_H = 1920, FACE_FRAC = 0.28;
 
 type Media = HTMLImageElement | HTMLVideoElement | HTMLAudioElement;
-type Source = HTMLVideoElement | HTMLImageElement;
 
 interface Props { data: EditorData; montage: Montage; ass: string | null; band: number; playing: boolean;
   time: number; onTime: (srcTime: number) => void; onEnded: () => void; }
@@ -20,28 +20,6 @@ const TIME_STEP = 0.1;
 
 /** Clé stable d'une piste importée : deux pistes du même fichier ont chacune leur élément. */
 const trackKey = (kind: "broll" | "music", i: number, asset: string) => `${kind}:${i}:${asset}`;
-
-/** Image source étirée en « cover » dans [x, y, l, h], floutée et assombrie (fonds de band_background et fit_box). */
-function drawBlurred(ctx: CanvasRenderingContext2D, src: Source, sw: number, sh: number, [x, y, w, h]: number[],
-                     blur: number, light: number) {
-  const sc = Math.max(w / sw, h / sh);
-  ctx.save();
-  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  ctx.filter = `blur(${blur}px) brightness(${light})`;
-  ctx.drawImage(src, x + (w - sw * sc) / 2, y + (h - sh * sc) / 2, sw * sc, sh * sc);
-  ctx.restore();
-}
-
-/** Comme fit_box : la zone utile `box` agrandie (60 % de la hauteur au plus) sur un fond flou de l'image entière. */
-function drawFitBox(ctx: CanvasRenderingContext2D, src: Source, sw: number, sh: number, box: number[] | null,
-                    area: number[]) {
-  const [ax, ay, aw, ah] = area;
-  drawBlurred(ctx, src, sw, sh, area, 40, 0.85);
-  const [bx, by, bw, bh] = box ?? [0, 0, 1, 1];
-  const fs = Math.min(aw / (bw * sw), ah * 0.6 / (bh * sh));
-  const dw = bw * sw * fs, dh = bh * sh * fs, top = Math.max(0, (ah - dh) / 2 - 80);
-  ctx.drawImage(src, bx * sw, by * sh, bw * sw, bh * sh, ax + (aw - dw) / 2, ay + top, dw, dh);
-}
 
 /** Cale un élément média sur l'instant source `t` d'une piste qui commence à `start` (décalage `offset`). */
 function follow(el: HTMLMediaElement, t: number, start: number, offset: number, playing: boolean) {
@@ -168,10 +146,7 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
           const sw = isVideo ? el.videoWidth : el.naturalWidth, sh = isVideo ? el.videoHeight : el.naturalHeight;
           if (isVideo) { el.muted = !b.sound; follow(el, t, b.start, b.offset, playing); }
           if (!sw) return;
-          if (b.fit === "cover") {
-            const sc = Math.max(OUT_W / sw, OUT_H / sh);
-            ctx.drawImage(el, (OUT_W - sw * sc) / 2, (OUT_H - sh * sc) / 2, sw * sc, sh * sc);
-          } else drawFitBox(ctx, el, sw, sh, null, [0, 0, OUT_W, OUT_H]);
+          drawBroll(ctx, el, sw, sh, b.fit, OUT_W, OUT_H);
         });
         montage.music.forEach((m, i) => {
           const el = media.current[trackKey("music", i, m.asset)] as HTMLAudioElement | undefined;

@@ -21,6 +21,18 @@ def cover(frame: np.ndarray, out_w: int, out_h: int) -> np.ndarray:
     return big[y0:y0 + out_h, x0:x0 + out_w]
 
 
+def _on_black(img: np.ndarray) -> np.ndarray:
+    """Image BGR 8 bits ; les zones transparentes (PNG, WebP) sur fond noir, comme dans l'aperçu."""
+    if img.dtype != np.uint8:   # PNG 16 bits
+        img = (img / 257).astype(np.uint8)
+    if img.ndim == 2:
+        return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    if img.shape[2] == 4:
+        alpha = img[:, :, 3:4].astype(np.float32) / 255
+        return (img[:, :, :3].astype(np.float32) * alpha).round().astype(np.uint8)
+    return img
+
+
 class BrollLayer:
     def __init__(self, path: Path, start: float, end: float, fit: str, offset: float, fps_str: str,
                  out_w: int = 1080, out_h: int = 1920):
@@ -28,10 +40,10 @@ class BrollLayer:
         self._still: np.ndarray | None = None
         self._gen = None
         if path.suffix.lower() in IMAGE_EXT:
-            img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+            img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
             if img is None:
                 raise PermanentError(f"image illisible : {path.name}")
-            self._still = self._fit(img)
+            self._still = self._fit(_on_black(img))
         else:
             try:
                 info = probe(path)

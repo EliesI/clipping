@@ -71,3 +71,14 @@ def test_unreadable_video_is_a_permanent_error(tmp_path):
     bad.write_bytes(b"pas une video")
     with pytest.raises(PermanentError, match="vidéo illisible"):
         BrollLayer(bad, 0.0, 1.0, "cover", 0.0, "25/1")
+
+
+def test_transparent_image_areas_are_black(tmp_path):
+    # zones transparentes d'un PNG : fond noir (comme l'aperçu), quelle que soit la couleur stockée sous l'alpha
+    img = np.zeros((300, 400, 4), np.uint8)
+    img[:, :200] = (0, 0, 255, 255)           # moitié gauche : rouge opaque
+    img[:, 200:] = (255, 255, 255, 0)         # moitié droite : blanc entièrement transparent
+    path = tmp_path / "alpha.png"
+    cv2.imwrite(str(path), img)
+    out = BrollLayer(path, 0.0, 1.0, "cover", 0.0, "25/1").frame_at(0.5)
+    assert out[960, 100].tolist() == [0, 0, 255] and out[960, 1000].tolist() == [0, 0, 0]
