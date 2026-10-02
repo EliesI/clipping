@@ -52,3 +52,18 @@ def test_prepare_needs_analysis_when_trim_exceeds_plan(session, video, data_dir)
     mt = Montage.model_validate({"trim": {"start": 0.0, "end": 6.0}, "style": {"template": "classic"}})
     with pytest.raises(NeedsAnalysis):
         prepare(session, clip, None, mt)
+
+
+def test_prepare_without_montage_keeps_the_plan_when_it_matches_the_clip(session, video, data_dir):
+    clip = setup(session, video)
+    assert prepare(session, clip, None, None).plan == plan_for()   # cas courant : identique au bit près
+
+
+def test_prepare_without_montage_cuts_a_widened_plan_to_the_clip(session, video, data_dir):
+    # plan élargi par une analyse enchaînée, puis montage effacé : le rendu automatique reste aux bornes du clip
+    clip = setup(session, video)
+    clip.start_s, clip.end_s = 0.52, 2.92
+    session.flush()
+    inp = prepare(session, clip, None, None)
+    assert inp.plan.start == pytest.approx(0.52) and inp.plan.end == pytest.approx(2.92) and inp.plan.frames == 60
+    assert [w["w"] for w in inp.words] == [" toi", " encore"]

@@ -49,6 +49,9 @@ def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage 
         if not covers(plan, montage.trim.start, montage.trim.end):
             raise NeedsAnalysis("bornes du montage hors de la plage analysée")
         plan = apply_framing(slice_plan(plan, montage.trim.start, montage.trim.end), montage.framing)
+    elif plan.start < clip.start_s - 1 / plan.fps or plan.end > clip.end_s + 1 / plan.fps:
+        # plan élargi par une analyse enchaînée puis montage effacé : l'automatique reste aux bornes du clip
+        plan = slice_plan(plan, max(plan.start, clip.start_s), min(plan.end, clip.end_s))
     name = montage.style.template if montage else (template_name or clip.video.profile.template.name)
     row = s.scalar(select(Template).where(Template.name == name))
     if row is None:
