@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent } from "react";
 import { useTranslations } from "next-intl";
 import type { HistoryAction } from "@/lib/montage";
+import { focusOriginListeners } from "@/lib/shortcuts";
 import { LONG_PRESS_MS, TRACKS, buildItems, touchStep, dragAction, dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
 import type { DragLimits, Track, TrackItem } from "@/lib/timeline";
 import type { EditorData, Montage } from "@/lib/types";
@@ -177,9 +178,11 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
           <div />
           {TRACKS.map((track) => <div key={track} title={t(`trackHints.${track}`)}>{t(`tracks.${track}`)}</div>)}
         </div>
-        {/* zone défilante atteignable au clavier (axe : scrollable-region-focusable) ; les flèches la font défiler */}
+        {/* zone défilante atteignable au clavier (axe : scrollable-region-focusable) ; les flèches la font défiler
+            quand elle a le focus clavier (Tab), pas après un clic (image par image) */}
         <div className="tl-scroll" ref={scrollRef} data-scroll-x data-arrow-scroll tabIndex={0} role="group"
-             aria-label={t("timeline.label")}>
+             aria-label={t("timeline.label")} onPointerDownCapture={focusOriginListeners.pointerdown}
+             onFocus={focusOriginListeners.focus} onBlur={focusOriginListeners.blur}>
           <div className="tl-content" ref={contentRef} style={vars({ width, "--tracks": TRACKS.length })}
                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
             <div className="ruler" style={{ width }} title={t("timeline.ruler")}>

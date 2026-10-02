@@ -34,7 +34,23 @@ export function isFieldTarget(el: Element | null): boolean {
   return !!el?.closest(FIELD);
 }
 
-/** Zone défilante au clavier (attribut `data-arrow-scroll`, ex. la timeline) : les flèches y font défiler. */
+/** Zone défilante au clavier (attribut `data-arrow-scroll`, ex. la timeline) : les flèches y font défiler, sauf si
+ *  elle a reçu le focus par un clic (`data-focus-origin="pointer"`) : après un clic dans la timeline, ←/→ avancent
+ *  d'une image ; après Tab, elles la font défiler. */
 export function isScrollRegionTarget(el: Element | null): boolean {
-  return !!el?.closest("[data-arrow-scroll]");
+  return !!el?.closest('[data-arrow-scroll]:not([data-focus-origin="pointer"])');
 }
+
+type FocusEv = { target: EventTarget | null; currentTarget: EventTarget | null };
+const zone = (ev: FocusEv) => (ev.currentTarget instanceof HTMLElement ? ev.currentTarget : null);
+
+/** Écouteurs à poser sur la zone défilante : retiennent si son focus vient d'un pointeur (clic, toucher) ou du
+ *  clavier. `:focus-visible` ne suffit pas : Chromium peut le basculer à la première touche pressée. */
+export const focusOriginListeners = {
+  pointerdown: (ev: FocusEv) => { const el = zone(ev); if (el) el.dataset.focusOrigin = "pointer"; },
+  focus: (ev: FocusEv) => {
+    const el = zone(ev);
+    if (el && ev.target === el && el.dataset.focusOrigin !== "pointer") el.dataset.focusOrigin = "keyboard";
+  },
+  blur: (ev: FocusEv) => { const el = zone(ev); if (el && ev.target === el) delete el.dataset.focusOrigin; },
+};

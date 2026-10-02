@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "./shortcuts";
+import { focusOriginListeners, isFieldTarget, isScrollRegionTarget, shortcutFor } from "./shortcuts";
 
 const k = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) =>
   ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
@@ -55,5 +55,33 @@ describe("zone défilante au clavier (timeline)", () => {
     expect(isScrollRegionTarget(el('<div data-arrow-scroll><div data-t></div></div>'))).toBe(true);
     expect(isScrollRegionTarget(el('<div data-scroll-x><div data-t></div></div>'))).toBe(false);
     expect(isScrollRegionTarget(null)).toBe(false);
+  });
+});
+
+describe("timeline : clic ou clavier", () => {
+  const region = () => {
+    document.body.innerHTML = '<button id="avant">avant</button><div data-arrow-scroll tabindex="0"><div data-t></div></div>';
+    const el = document.querySelector<HTMLElement>("[data-arrow-scroll]")!;
+    for (const [type, fn] of Object.entries(focusOriginListeners)) el.addEventListener(type, fn as EventListener);
+    return el;
+  };
+  it("focus donné par un clic : les flèches restent à l'image par image", () => {
+    const el = region();
+    el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    el.focus();
+    expect(isScrollRegionTarget(el)).toBe(false);
+  });
+  it("focus donné au clavier (Tab) : les flèches font défiler", () => {
+    const el = region();
+    el.focus();
+    expect(isScrollRegionTarget(el)).toBe(true);
+  });
+  it("clic puis sortie puis retour au clavier : défilement", () => {
+    const el = region();
+    el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    el.focus();
+    document.getElementById("avant")!.focus();
+    el.focus();
+    expect(isScrollRegionTarget(el)).toBe(true);
   });
 });

@@ -33,11 +33,23 @@ def test_edit_save_reload_render():
             page.on("pageerror", lambda e: errors.append(str(e)))
             log_in(page, email, f"/fr/app/clips/{CLIP}/edit")
             expect(page.locator("canvas.preview-frame")).to_be_visible(timeout=20000)
-            # timeline focalisée : la flèche droite la fait défiler (pas d'image suivante)
-            page.locator(".tl-toolbar input[type=range]").fill("400")
+            # clic dans la timeline : la flèche droite avance d'une image (tête de lecture), sans défilement
+            zoom = page.locator(".tl-toolbar input[type=range]")
+            zoom.fill("400")
             region = page.locator(".tl-scroll")
             assert region.evaluate("el => el.scrollWidth > el.clientWidth")
-            region.focus()
+            page.locator(".ruler").click(position={"x": 200, "y": 5})
+            head = "() => parseFloat(document.querySelector('.playhead').style.left)"
+            expect(region).to_be_focused()
+            page.wait_for_timeout(300)
+            scroll, x0 = region.evaluate("el => el.scrollLeft"), page.evaluate(head)
+            page.keyboard.press("ArrowRight")
+            page.wait_for_function(f"x => ({head})() > x", arg=x0, timeout=5000)
+            assert region.evaluate("el => el.scrollLeft") == scroll
+            # même zone atteinte au clavier (Tab depuis le zoom) : la flèche droite la fait défiler
+            zoom.focus()
+            page.keyboard.press("Tab")
+            expect(region).to_be_focused()
             before = region.evaluate("el => el.scrollLeft")
             page.keyboard.press("ArrowRight")
             page.wait_for_function("b => document.querySelector('.tl-scroll').scrollLeft > b", arg=before, timeout=5000)
