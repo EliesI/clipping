@@ -114,7 +114,7 @@ let failure = null;
 const rows = [];
 
 // Nettoyage (fin normale, erreur, SIGINT/SIGTERM) : le compte n'est supprimé que si la vidéo a été rendue
-async function cleanup() {
+async function doCleanup() {
   try {
     if (chrome) await chrome.kill();
   } catch (e) {
@@ -135,13 +135,19 @@ async function cleanup() {
     return;
   }
   try {
-    await api("DELETE", `/admin/users/${encodeURIComponent(email)}`);
+    await api("DELETE", `/admin/users/${encodeURIComponent(email)}`).catch((e) => {
+      if (!String(e.message).endsWith("HTTP 404")) throw e;   // jamais créé (interruption pendant l'inscription)
+    });
     created = false;
   } catch (e) {
     console.error(`suppression du compte ${email} impossible : ${e.message}`);
     process.exitCode = 1;
   }
 }
+
+// Une seule exécution, attendue par tous les appelants (fin normale et signaux)
+let cleanupPromise = null;
+const cleanup = () => (cleanupPromise ??= doCleanup());
 
 let stopping = false;
 for (const sig of ["SIGINT", "SIGTERM"]) {
@@ -150,7 +156,7 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
     stopping = true;
     console.error(`${sig} : nettoyage…`);
     await cleanup();
-    process.exit(130);
+    process.exit(process.exitCode || 130);
   });
 }
 
@@ -158,10 +164,10 @@ try {
   videoId = (await (await api("GET", `/clips/${CLIP}`)).json()).video_id;
   previous = (await (await api("GET", `/videos/${videoId}`)).json()).owner_email ?? null;
   console.log(`clip ${CLIP}, vidéo ${videoId}, propriétaire d'avant : ${previous ?? "(aucun)"}`);
+  created = true;    // posés avant les requêtes : une interruption en cours de route déclenche le nettoyage
   await api("POST", "/auth/signup", { email, password: PASSWORD, username: `lh${tag}` }, { admin: false });
-  created = true;
-  await api("POST", "/admin/assign-owner", { email, video_ids: [videoId] });
   assigned = true;
+  await api("POST", "/admin/assign-owner", { email, video_ids: [videoId] });
   const session = await sessionCookie(email);
 
   chrome = await launch({

@@ -89,7 +89,7 @@ services:
       LH_API_URL: http://api:8000
       LH_CLIP_ID: ${E2E_CLIP_ID:-13}
       LH_ADMIN_TOKEN: ${CF_ADMIN_TOKEN:-}
-    command: sh -c "npm ci --no-audit --no-fund && node run.mjs"
+    command: sh -c "npm ci --no-audit --no-fund && exec node run.mjs"
     depends_on: [web, api]
 
   test:
