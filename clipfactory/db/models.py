@@ -159,6 +159,7 @@ class EmailOutbox(Base):
     created_at: Mapped[datetime] = _now_col()
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # recul entre deux essais
     error: Mapped[str | None] = mapped_column(Text)
 
 

@@ -91,15 +91,38 @@ def test_brevo_payload_and_secret_context_wiped(session, monkeypatch):
     get_settings.cache_clear()
 
 
-def test_failures_retry_then_give_up(session, monkeypatch):
+def test_failures_back_off_then_give_up_and_alert(session, monkeypatch):
+    from datetime import datetime, timedelta, timezone
     monkeypatch.setattr(mailer, "_use_brevo", lambda: True)
     monkeypatch.setattr(mailer, "_post", lambda url, **kw: httpx.Response(500, text="panne"))
+    monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@ex.fr")
+    get_settings.cache_clear()
     mailer.queue(session, "moi@ex.fr", "verify_email", "fr", **CTX["verify_email"])
     session.commit()
-    for _ in range(mailer.MAX_ATTEMPTS + 2):
-        assert mailer.deliver_pending(session) == 0
-    row = session.query(EmailOutbox).one()
+    row = session.query(EmailOutbox).filter_by(template="verify_email").one()
+    assert mailer.deliver_pending(session) == 0
+    assert mailer.deliver_pending(session) == 0                       # pas de nouvel essai avant l'échéance
+    session.refresh(row)
+    assert row.attempts == 1
+    wait = row.next_attempt_at - datetime.now(timezone.utc)
+    assert timedelta(seconds=50) < wait <= timedelta(minutes=1)
+    for n, delay in enumerate(mailer.RETRY_DELAYS[1:], start=2):
+        row.next_attempt_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        session.commit()
+        mailer.deliver_pending(session)
+        session.refresh(row)
+        assert row.attempts == n
+        assert abs((row.next_attempt_at - datetime.now(timezone.utc)) - delay) < timedelta(seconds=30)
+    assert [d.total_seconds() for d in mailer.RETRY_DELAYS] == [60, 300, 1800, 7200, 43200]
+    assert session.query(EmailOutbox).filter_by(template="admin_alert").count() == 0
+    row.next_attempt_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    session.commit()
+    mailer.deliver_pending(session)
+    session.refresh(row)
     assert row.attempts == mailer.MAX_ATTEMPTS and row.sent_at is None and "500" in row.error
+    alert = session.query(EmailOutbox).filter_by(template="admin_alert").one()
+    assert alert.to_email == "admin@ex.fr" and alert.context["kind"] == "mail_abandoned"
+    get_settings.cache_clear()
 
 
 def test_site_links(monkeypatch):

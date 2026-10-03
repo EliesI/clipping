@@ -23,7 +23,9 @@ log = logging.getLogger("clipfactory.mail")
 BREVO_URL = "https://api.brevo.com/v3/smtp/email"
 TEMPLATES = ("verify_email", "reset_password", "clips_ready", "low_credits", "admin_alert")
 LOCALES = ("fr", "en")
-MAX_ATTEMPTS = 5
+RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2),
+                timedelta(hours=12))                 # attente après le 1er, 2e… échec ; le suivant est le dernier
+MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
 FOOTER = {
     "fr": "Clipy · clipy.fr — tu reçois cet e-mail parce que tu as un compte Clipy.",
     "en": "Clipy · clipy.fr — you are receiving this email because you have a Clipy account.",
@@ -101,9 +103,13 @@ def send(to: str, mail: Mail) -> str:
 
 
 def deliver_pending(s: Session, limit: int = 20) -> int:
-    """Envoie les e-mails en attente (au plus MAX_ATTEMPTS essais chacun) ; renvoie le nombre envoyés."""
+    """Envoie les e-mails dus (au plus MAX_ATTEMPTS essais chacun, espacés par RETRY_DELAYS ; l'abandon alerte
+    l'administrateur) ; renvoie le nombre envoyés."""
+    from clipfactory import alerts                    # import tardif : alerts importe mailer
+    now = datetime.now(timezone.utc)
     rows = s.scalars(select(EmailOutbox)
-                     .where(EmailOutbox.sent_at.is_(None), EmailOutbox.attempts < MAX_ATTEMPTS)
+                     .where(EmailOutbox.sent_at.is_(None), EmailOutbox.attempts < MAX_ATTEMPTS,
+                            or_(EmailOutbox.next_attempt_at.is_(None), EmailOutbox.next_attempt_at <= now))
                      .order_by(EmailOutbox.id).limit(limit).with_for_update(skip_locked=True)).all()
     sent = 0
     for row in rows:
@@ -113,6 +119,14 @@ def deliver_pending(s: Session, limit: int = 20) -> int:
         except Exception as e:
             row.error = str(e)[:2000]
             log.warning("e-mail %s à %s : échec %s/%s : %s", row.id, row.to_email, row.attempts, MAX_ATTEMPTS, e)
+            if row.attempts < MAX_ATTEMPTS:
+                row.next_attempt_at = now + RETRY_DELAYS[row.attempts - 1]
+            else:
+                row.next_attempt_at = None
+                log.error("e-mail %s à %s abandonné après %s essais", row.id, row.to_email, row.attempts)
+                if row.template != "admin_alert":
+                    alerts.admin_alert(s, "mail_abandoned", f"E-mail « {row.template} » (n° {row.id}) abandonné après "
+                                       f"{row.attempts} essais. Dernière erreur : {row.error}")
             continue
         row.sent_at, row.error = datetime.now(timezone.utc), None
         if how == "brevo":
