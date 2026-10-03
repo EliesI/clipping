@@ -30,7 +30,7 @@ export default function DemoClip({ id, title, className }: { id: number; title: 
   const waiting = reduced && !started;
   return (
     <figure className={cn("relative m-0 w-[min(16rem,70vw)] shrink-0 snap-center first:ml-auto last:mr-auto", className)}>
-      <video ref={ref} aria-label={title} src={`${BACKEND}/landing/clips/${id}/video`} muted={muted}
+      <video ref={ref} aria-label={title} src={`${BACKEND}/landing/demos/${id}/video`} muted={muted}
         autoPlay={!reduced} loop playsInline preload="metadata" controls={reduced && started}
         className="block aspect-[9/16] w-full rounded-lg bg-surface-raised shadow-soft" />
       {waiting ? (

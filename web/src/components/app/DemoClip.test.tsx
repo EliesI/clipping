@@ -20,7 +20,7 @@ it("lecture muette en boucle, son au clic", () => {
   reduceMotion(false);
   view();
   const video = screen.getByLabelText("Le pari") as HTMLVideoElement;
-  expect(video.getAttribute("src")).toBe("/backend/landing/clips/12/video");
+  expect(video.getAttribute("src")).toBe("/backend/landing/demos/12/video");
   expect(video.muted).toBe(true);
   expect(video.loop && video.autoplay && video.playsInline).toBe(true);
   expect(screen.queryByRole("button", { name: "Lire" })).toBeNull();
