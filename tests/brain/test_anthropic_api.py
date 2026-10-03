@@ -14,16 +14,25 @@ class FakeMessages:
 
     def create(self, **kwargs):
         self.kwargs = kwargs
-        return SimpleNamespace(content=[SimpleNamespace(type="tool_use", input={"moments": []})],
-                               usage=SimpleNamespace(input_tokens=11, output_tokens=7))
+        return SimpleNamespace(content=[SimpleNamespace(type="thinking"), SimpleNamespace(type="text", text='{"moments": []}')],
+                               stop_reason="end_turn", usage=SimpleNamespace(input_tokens=11, output_tokens=7))
 
 
-def test_forces_tool_and_returns_input():
+def test_structured_output_without_forced_tool():
     client = SimpleNamespace(messages=FakeMessages())
-    r = AnthropicApiBrain("claude-opus-5-5", client=client).complete_json("p", {"type": "object"})
+    schema = {"type": "object", "properties": {"score": {"type": "number", "minimum": 0, "maximum": 10},
+                                               "items": {"type": "array", "items": {"$ref": "#/$defs/M"}}},
+              "$defs": {"M": {"type": "object", "properties": {"t": {"type": "string", "maxLength": 9}}}}}
+    r = AnthropicApiBrain("claude-opus-5-5", client=client).complete_json("p", schema)
     assert r.data == {"moments": []} and (r.input_tokens, r.output_tokens) == (11, 7)
-    assert client.messages.kwargs["tool_choice"] == {"type": "tool", "name": "answer"}
-    assert client.messages.kwargs["tools"][0]["input_schema"] == {"type": "object"}
+    kw = client.messages.kwargs
+    assert "tool_choice" not in kw and "tools" not in kw                 # refusé par Claude Opus 5.5
+    sent = kw["output_config"]["format"]
+    assert sent["type"] == "json_schema"
+    s = sent["schema"]
+    assert s["additionalProperties"] is False and s["required"] == ["score", "items"]
+    assert s["properties"]["score"] == {"type": "number"}               # bornes retirées (revalidées par pydantic)
+    assert s["$defs"]["M"]["additionalProperties"] is False and s["$defs"]["M"]["properties"]["t"] == {"type": "string"}
 
 
 def test_rate_limit_maps_to_quota():

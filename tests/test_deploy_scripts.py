@@ -110,3 +110,22 @@ def test_vps_setup_settings():
 def test_tunnel_override_binds_loopback_only():
     text = (ROOT / "deploy" / "compose.tunnel.yaml").read_text(encoding="utf-8")
     assert '"127.0.0.1:5432:5432"' in text
+
+
+def test_deploy_runs_to_the_end_when_piped_through_stdin(tmp_path):
+    """En vrai, deploy.sh envoie le script par ssh … bash -s : un `docker compose run` qui lit l'entrée standard ne
+    doit pas avaler la suite du script (le déploiement s'arrêtait après la sauvegarde, sans erreur)."""
+    bin_ = fake_bin(tmp_path, health_ok=True)
+    docker = bin_ / "docker"
+    docker.write_text(docker.read_text().replace('exit 0\n""")', '').replace(
+        '#!/usr/bin/env bash\n', '#!/usr/bin/env bash\ncase "$*" in *" run "*) cat >/dev/null ;; esac\n', 1))
+    srv = tmp_path / "srv"
+    srv.mkdir()
+    (srv / "DEPLOYED").write_text(f"{PREV}\n")
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "TAG": SHA, "DIR": str(srv), "DOMAIN": "clipy.fr",
+           "CLIPY_HEALTH_TRIES": "2", "CLIPY_HEALTH_DELAY": "0"}
+    script = (SCRIPTS / "deploy-remote.sh").read_text()
+    r = subprocess.run(["bash", "-s"], input=script, capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr
+    assert (srv / "DEPLOYED").read_text().split() == [SHA, PREV]          # le script est allé jusqu'au bout
+    assert "up -d --remove-orphans api web worker-io backup caddy" in (tmp_path / "calls").read_text()

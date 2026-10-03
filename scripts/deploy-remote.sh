@@ -14,7 +14,9 @@ if [ -f compose.tunnel.yaml ]; then FILES+=(-f compose.tunnel.yaml); COMPOSE_FIL
 ENVF=()
 [ -f .env ] && ENVF+=(--env-file .env)
 [ -f .env.prod ] && ENVF+=(--env-file .env.prod)       # CLIPY_DOMAIN, ACME_EMAIL, POSTGRES_* : lus pour caddy et db
-dc() { CLIPY_TAG="$TAG" docker compose "${ENVF[@]}" "${FILES[@]}" "$@"; }
+# </dev/null : le script arrive par l'entrée standard (ssh … bash -s) ; sans cela, un `docker compose run`
+# lirait la suite du script comme son entrée et l'exécution s'arrêterait là, sans erreur
+dc() { CLIPY_TAG="$TAG" docker compose "${ENVF[@]}" "${FILES[@]}" "$@" </dev/null; }
 
 echo "→ images $TAG"
 dc pull --quiet api web
