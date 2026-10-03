@@ -57,11 +57,15 @@ def make_router(get_session) -> APIRouter:
             specs.update((cfg.get("hook") or {}).get("glitch_fonts", []))
         return specs
 
-    @router.get("/clips/{clip_id}/editor")
-    def editor_data(clip_id: int, request: Request, s: SessionDep) -> dict:
+    def live_clip(request: Request, s: Session, clip_id: int) -> Clip:
         clip = owned_clip(request, s, clip_id)
         if clip.files_expired_at is not None:
             raise HTTPException(410, "Clip expiré")
+        return clip
+
+    @router.get("/clips/{clip_id}/editor")
+    def editor_data(clip_id: int, request: Request, s: SessionDep) -> dict:
+        clip = live_clip(request, s, clip_id)
         v = clip.video
         templates = {t.name: t.config for t in s.scalars(select(Template))}
         montage, version = get_montage(s, clip.id)
@@ -110,7 +114,7 @@ def make_router(get_session) -> APIRouter:
 
     @router.put("/clips/{clip_id}/montage")
     def save(clip_id: int, request: Request, body: SaveIn, s: SessionDep) -> dict:
-        clip = owned_clip(request, s, clip_id)
+        clip = live_clip(request, s, clip_id)
         if body.montage is not None:
             check(s, clip, body.montage)
         try:
@@ -123,7 +127,7 @@ def make_router(get_session) -> APIRouter:
 
     @router.post("/clips/{clip_id}/montage/preview.ass", response_class=PlainTextResponse)
     def preview(clip_id: int, montage: Montage, request: Request, s: SessionDep) -> PlainTextResponse:
-        clip = owned_clip(request, s, clip_id)
+        clip = live_clip(request, s, clip_id)
         try:
             inp = prepare(s, clip, None, montage)
         except NeedsAnalysis as e:
@@ -133,7 +137,7 @@ def make_router(get_session) -> APIRouter:
 
     @router.put("/clips/{clip_id}/assets/{name}")
     async def upload(clip_id: int, name: str, request: Request, s: SessionDep) -> dict:
-        clip = owned_clip(request, s, clip_id)
+        clip = live_clip(request, s, clip_id)
         safe = SAFE.sub("_", name).strip("._")[:120]
         ext = Path(safe).suffix.lower()
         if ext not in IMAGE_EXT | VIDEO_EXT | AUDIO_EXT:
@@ -162,7 +166,7 @@ def make_router(get_session) -> APIRouter:
 
     @router.post("/clips/{clip_id}/montage/render", status_code=202)
     def render_montage(clip_id: int, request: Request, s: SessionDep) -> dict:
-        clip = owned_clip(request, s, clip_id)
+        clip = live_clip(request, s, clip_id)
         if not source_available(clip):
             raise HTTPException(409, "vidéo source supprimée : rendu impossible")
         montage, _ = get_montage(s, clip.id)

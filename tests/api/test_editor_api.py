@@ -175,3 +175,15 @@ def test_status_gives_the_render_once_rendered_even_if_qa_fails(client, clip_id,
     st = client.get(f"/clips/{clip_id}/montage/status", params={"since": since}).json()
     assert st["render_url"] == f"/clips/{clip_id}/render?template=classic"
     assert st["warnings"] == ["contrôle qualité impossible : planche illisible"]
+
+
+def test_expired_clip_is_gone_for_every_write(client, clip_id, sf):
+    from clipfactory.queue import utcnow
+    with sf() as s:
+        s.get(Clip, clip_id).files_expired_at = utcnow()
+        s.commit()
+    for r in (client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE}),
+              client.post(f"/clips/{clip_id}/montage/preview.ass", json=MONTAGE),
+              client.put(f"/clips/{clip_id}/assets/a.png", content=b"x"),
+              client.post(f"/clips/{clip_id}/montage/render")):
+        assert r.status_code == 410 and r.json()["detail"] == "Clip expiré"

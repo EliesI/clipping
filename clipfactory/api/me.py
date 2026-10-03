@@ -96,8 +96,11 @@ def _make_thumb(render_key: str, key: str) -> None:
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d) / "thumb.jpg"
         for seek in (["-ss", "1"], []):
-            done = subprocess.run(["ffmpeg", "-v", "error", "-y", *seek, "-i", src, "-frames:v", "1",
-                                   "-vf", "scale=480:-2", str(tmp)], capture_output=True)
+            try:
+                done = subprocess.run(["ffmpeg", "-v", "error", "-y", *seek, "-i", src, "-frames:v", "1",
+                                       "-vf", "scale=480:-2", str(tmp)], capture_output=True, timeout=60)
+            except subprocess.TimeoutExpired:   # stockage bloqué : ne pas garder le fil de l'API
+                break
             if done.returncode == 0 and tmp.exists() and tmp.stat().st_size:
                 blobstore.put_file(key, tmp, "image/jpeg")
                 return

@@ -165,3 +165,20 @@ def test_thumbnail_of_short_render_uses_first_frame(client, sf, profile, store, 
     login(client, "moi@ex.fr")
     assert follow_signed(client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)).content[:2] == b"\xff\xd8"
     assert store.exists(thumb_key(vid, cid))
+
+
+def test_thumbnail_timeout_is_404(client, sf, profile, store, monkeypatch):
+    import subprocess
+
+    from clipfactory.api import me as me_mod
+    me = make_user(sf, "moi@ex.fr")
+    vid, cid = seed(sf, profile, me.id)
+
+    def slow(*a, **kw):
+        assert kw.get("timeout") == 60
+        raise subprocess.TimeoutExpired("ffmpeg", 60)
+
+    monkeypatch.setattr(me_mod.subprocess, "run", slow)
+    login(client, "moi@ex.fr")
+    r = client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)
+    assert r.status_code == 404 and r.json()["detail"] == "miniature indisponible"
