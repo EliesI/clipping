@@ -64,6 +64,12 @@ def test_find_takes_latest_of_the_day_and_labels(backup_env):
         backup.run_backup(label="pas valide !")
 
 
+def test_find_by_date_skips_prerestore_but_accepts_its_full_key(backup_env):
+    nightly = backup.run_backup(now=datetime(2026, 10, 3, 1, 0, tzinfo=timezone.utc))
+    pre = backup.run_backup(label="prerestore", now=datetime(2026, 10, 3, 18, 0, tzinfo=timezone.utc))
+    assert backup.find("2026-10-03") == nightly and backup.find(pre) == pre
+
+
 def test_restore_refuses_the_live_database_without_flag(backup_env):
     backup.run_backup()
     with pytest.raises(backup.BackupError, match="--production"):
@@ -103,3 +109,35 @@ def test_restore_script_syntax_and_help():
     assert subprocess.run(["bash", "-n", str(script)]).returncode == 0
     out = subprocess.run(["bash", str(script), "--help"], capture_output=True, text=True)
     assert out.returncode == 0 and "--production" in out.stdout and "clip_restore_check" in out.stdout
+
+
+def test_restore_script_resolves_key_before_prerestore_and_accepts_full_key(tmp_path):
+    import os
+    import stat
+    calls = tmp_path / "calls"
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "docker").write_text(f"""#!/usr/bin/env bash
+echo "docker $*" >> "{calls}"
+case "$*" in *"backup find "*) echo "${{*: -1}}" | sed 's/^2026-10-03$/db\\/clip-2026-10-03T010000Z.dump/' ;; esac
+exit 0
+""")
+    (bin_ / "docker").chmod(0o755)
+    script = ROOT / "scripts" / "restore.sh"
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"}
+
+    def run(ref):
+        calls.write_text("")
+        r = subprocess.run(["bash", str(script), ref, "--production"], input="oui\n", capture_output=True, text=True,
+                           env=env, cwd=tmp_path)
+        return r, calls.read_text()
+
+    r, log = run("2026-10-03")
+    assert r.returncode == 0, r.stderr
+    assert log.index("backup find 2026-10-03") < log.index("--label prerestore")
+    assert "restore db/clip-2026-10-03T010000Z.dump --database clip --production" in log
+    full = "db/clip-2026-10-03T020000Z-predeploy.dump"
+    r, log = run(full)
+    assert r.returncode == 0, r.stderr
+    assert f"restore {full} --database clip --production" in log
+    assert run("n'importe quoi")[0].returncode == 2

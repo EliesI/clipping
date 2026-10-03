@@ -108,7 +108,7 @@ def find(ref: str) -> str:
     if ref in keys:
         return ref
     if DATE.match(ref):
-        day = [k for k in keys if k.startswith(f"{PREFIX}clip-{ref}T")]
+        day = [k for k in keys if k.startswith(f"{PREFIX}clip-{ref}T") and not k.endswith("-prerestore.dump")]
         if day:
             return day[-1]
     raise BackupError(f"aucune sauvegarde pour {ref} (voir : python -m clipfactory.backup list)")
@@ -199,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--label")
     sub.add_parser("nightly")
     sub.add_parser("list")
+    fnd = sub.add_parser("find")
+    fnd.add_argument("ref")
     rest = sub.add_parser("restore")
     rest.add_argument("ref")
     rest.add_argument("--database", required=True)
@@ -215,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "list":
             for b in list_backups():
                 print(f"{b.key}  {b.size / 1e6:.1f} Mo  {b.last_modified:%Y-%m-%d %H:%M}")
+        elif a.cmd == "find":
+            print(find(a.ref))
         elif a.cmd == "restore":
             print(f"restaurée : {restore(a.ref, a.database, production=a.production)}")
         elif a.cmd == "lifecycle":
