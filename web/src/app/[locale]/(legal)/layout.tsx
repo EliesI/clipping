@@ -1,5 +1,6 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import Logo from "@/components/app/Logo";
+import { BRAND } from "@/config/brand";
 import LegalLinks from "@/components/legal/LegalLinks";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -14,7 +15,7 @@ export default async function LegalLayout({ children, params }: {
     <div className="flex min-h-dvh flex-col bg-canvas">
       <header className="border-b border-border">
         <div className="mx-auto flex w-full max-w-3xl items-center px-4 py-4 md:px-6">
-          <Link href="/" aria-label={tc("home")}
+          <Link href="/" aria-label={`${BRAND.name} - ${tc("home")}`}
             className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus">
             <Logo className="text-xl" />
           </Link>
