@@ -17,6 +17,7 @@ def _fill_signup(page, email: str, username: str) -> None:
     page.get_by_label("E-mail").fill(email)
     page.get_by_label("Pseudo").fill(username)
     page.get_by_label("Mot de passe", exact=True).fill(PASSWORD)
+    page.get_by_label("Confirmer le mot de passe", exact=True).fill(PASSWORD)
     page.get_by_role("checkbox").check()
 
 
