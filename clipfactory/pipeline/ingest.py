@@ -87,6 +87,8 @@ def ingest(s: Session, task: Task) -> None:
             video.state = VideoState.DUPLICATE
             video.duplicate_of = original.id
             blobstore.delete(key)         # envoyée par une tentative précédente
+            if inbox_file is not None:
+                inbox_file.unlink(missing_ok=True)
             return
         try:
             info = probe(path)

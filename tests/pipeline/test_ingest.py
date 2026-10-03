@@ -85,6 +85,7 @@ def test_duplicate_file_is_marked(session, profile, data_dir, store):
     run(session, second)
     assert second.state == VideoState.DUPLICATE and second.duplicate_of == first.id and second.sha256 is None
     assert not store.exists(source_key(second.id))
+    assert not (data_dir / "inbox" / "b.mp4").exists()               # inbox vidée aussi pour un doublon
 
 
 def test_url_download(monkeypatch, session, video, data_dir, store):
