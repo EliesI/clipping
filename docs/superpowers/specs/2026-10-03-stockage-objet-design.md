@@ -39,9 +39,9 @@ Réglages (`clipfactory/settings.py`, préfixe `CF_`) :
 | `CF_S3_ENDPOINT` | `http://minio:9000` | point d'accès S3 (MinIO en local ; `https://<compte>.r2.cloudflarestorage.com` pour R2) |
 | `CF_S3_PUBLIC_ENDPOINT` | `http://localhost:9000` | point d'accès utilisé dans les **liens signés** donnés au navigateur (MinIO : l'adresse vue depuis le navigateur ; R2 : identique à `CF_S3_ENDPOINT`) |
 | `CF_S3_BUCKET` | `clipy-dev` | bucket |
-| `CF_S3_REGION` | `auto` | région (R2 : `auto`) |
-| `CF_S3_ACCESS_KEY_ID` / `CF_S3_SECRET_ACCESS_KEY` | identifiants MinIO de dev | identifiants (jamais commités ; dans `.env` pour R2) |
-| `CF_SIGNED_URL_TTL_S` | `900` | durée de validité des liens signés |
+| `CF_S3_REGION` | `us-east-1` | région de signature (MinIO l'accepte sans réglage ; R2 : `auto`, dans `.env.staging`) |
+| `CF_S3_ACCESS_KEY_ID` / `CF_S3_SECRET_ACCESS_KEY` | identifiants MinIO de dev | identifiants (ceux de R2 jamais commités : dans `.env.staging`) |
+| `CF_SIGNED_URL_TTL_S` | `14400` | durée de validité des liens signés (4 h : après une redirection, le lecteur vidéo redemande des morceaux à l'adresse signée tant que la page reste ouverte) |
 | `CF_WORK_DIR` | `/tmp/clipfactory/work` | dossiers de travail des tâches |
 | `CF_CACHE_DIR` | `/tmp/clipfactory/cache` | cache des gros fichiers téléchargés |
 | `CF_CACHE_MAX_GB` | `20` | taille maximale du cache (éviction des plus anciens) |
@@ -49,15 +49,16 @@ Réglages (`clipfactory/settings.py`, préfixe `CF_`) :
 | `CF_SOURCE_RETENTION_DAYS` | `30` | conservation de la source et de la transcription |
 | `CF_CLIP_RETENTION_DAYS` | `90` | conservation des fichiers d'un clip après son dernier rendu |
 | `CF_DEBUG_VIDEOS` | `false` | vidéos de debug (ancien défaut `true`) |
+| `CF_PRODUCT_SLUG` | `clipy` | préfixe du nom des fichiers téléchargés |
 
 `CF_RETENTION_DAYS` (ancien) est remplacé par `CF_SOURCE_RETENTION_DAYS` ; `.env.example` et README à jour.
 
 **Environnements** : en local, **rien à mettre dans `.env`** pour le stockage — les identifiants MinIO de
 développement sont définis dans `compose.yaml` (non secrets, limités au conteneur). Les identifiants R2 ne vont
 **jamais** dans `.env` (sinon le local écrirait dans R2) mais dans **`.env.staging`** (ignoré par git, modèle
-`.env.staging.example` commité), lu seulement en mode staging : `CF_ENV_FILE=.env.staging` pour les réglages et
-`docker compose --env-file .env.staging …` ; la commande exacte est documentée dans le README.
-`CF_ALLOWED_ORIGINS` sert aussi à la règle CORS du bucket.
+`.env.staging.example` commité), lu seulement en mode staging : Compose ajoute aux conteneurs le fichier désigné
+par `CF_EXTRA_ENV_FILE` (`CF_EXTRA_ENV_FILE=.env.staging docker compose up -d …`) ; les variables du conteneur
+priment sur `.env`. La commande exacte est documentée dans le README.
 
 ## 3. Module de stockage (`clipfactory/blobstore.py`)
 
@@ -74,10 +75,13 @@ stat(key: str) -> ObjectInfo | None               # taille, etag, date
 delete(key: str) -> None
 delete_prefix(prefix: str) -> int                 # nombre d'objets supprimés
 list_keys(prefix: str) -> Iterator[str]
-signed_url(key: str, *, download_name: str | None = None, content_type: str | None = None) -> str
+signed_url(key: str, *, download_name: str | None = None, content_type: str | None = None,
+           internal: bool = False) -> str
+ensure_bucket() -> None                           # crée le bucket s'il manque (MinIO)
+set_cors() -> None / set_expiration(days: int) -> None   # règles du bucket (R2)
 ```
 
-- `signed_url` utilise `CF_S3_PUBLIC_ENDPOINT` ; avec `download_name`, force le téléchargement
+- `signed_url` utilise `CF_S3_PUBLIC_ENDPOINT` (avec `internal=True` : `CF_S3_ENDPOINT`, pour ffmpeg dans l'API) ; avec `download_name`, force le téléchargement
   (`Content-Disposition: attachment; filename="…"`).
 - Erreurs : `StorageUnavailable` (réseau, 5xx du stockage — passagère, la tâche est réessayée ; l'API répond 503)
   et `StorageNotFound` (objet absent — 404 côté API).
@@ -87,6 +91,7 @@ Clés (`clipfactory/storage.py` remplace les chemins par des fonctions de clés)
 ```
 videos/<vidéo>/source.mp4
 videos/<vidéo>/transcript.json
+videos/<vidéo>/speakers.npy                      (empreintes des orateurs, calculées une fois par vidéo)
 videos/<vidéo>/clips/<clip>/plan.json
 videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4
 videos/<vidéo>/clips/<clip>/subs-<modèle>.ass
@@ -120,25 +125,31 @@ videos/<vidéo>/clips/<clip>/debug-<modèle>.mp4   (seulement si CF_DEBUG_VIDEOS
   `data_dir` connu) ; réversible (préfixe `CF_DATA_DIR`).
 - Nouvelle colonne `clip.files_expired_at` (nullable) posée par le nettoyage quand les fichiers d'un clip sont
   supprimés ; `video.source_expired_at` (nullable) idem pour la source.
+- `render.created_at` devient la date du **dernier** rendu (mise à jour à chaque rendu) : base du délai de 90 jours.
 
 ## 6. API et site
 
 - Les routes qui renvoient aujourd'hui un fichier (`/clips/{id}/render`, `/clips/{id}/thumb.jpg`,
   `/clips/{id}/qa.png`, `/videos/{id}/source`, `/clips/{id}/assets/{name}`, `/landing/clips/{id}/video`) gardent
   **les mêmes contrôles d'accès** puis répondent **307 vers un lien signé** (`signed_url`) ; le téléchargement
-  d'un rendu force le nom `clipy-clip-<id>.mp4` (nom de produit via un réglage `CF_PRODUCT_SLUG=clipy`).
-- Miniature : générée à la demande comme aujourd'hui (ffmpeg sur une copie de travail du rendu), envoyée dans le
-  stockage puis servie par lien signé ; régénérée si le rendu est plus récent (etag/date).
+  d'un rendu (`/clips/{id}/render?download=1`, utilisé par les boutons « Télécharger ») force le nom
+  `clipy-clip-<id>.mp4` (`CF_PRODUCT_SLUG`) ; sans `download`, le lien est lu en ligne.
+- Miniature : générée à la demande comme aujourd'hui (ffmpeg lit le début du rendu par un lien signé interne, sans
+  le télécharger en entier), envoyée dans le stockage puis servie par lien signé ; régénérée si le rendu est plus
+  récent (date de l'objet).
 - Envoi d'éléments importés : passe toujours par l'API (vérification du type et de la durée sur une copie de
   travail), puis `put_file`.
 - Éditeur : la source est chargée en CORS (`<video crossorigin="anonymous">`) ; l'aperçu (canvas) dessine les
-  images sans « canvas souillé ». Règle CORS du bucket : `GET`/`HEAD` autorisés depuis `CF_ALLOWED_ORIGINS`, en-têtes
-  `Range` acceptés, `Content-Length`/`Content-Range`/`Accept-Ranges` exposés. MinIO : appliquée par le service
-  d'initialisation ; R2 : commande `clip storage cors` qui l'applique par l'API S3 (si la clé le permet) ou
-  affiche le JSON à coller dans Cloudflare.
+  images sans « canvas souillé » ; les fichiers importés affichés par l'aperçu sont aussi chargés en CORS
+  (`crossOrigin = "anonymous"`, exigé par l'isolation COEP de la page). Règle CORS du bucket : `GET`/`HEAD` depuis
+  **toute origine** (`*`) — une redirection de l'API vers le stockage fait envoyer `Origin: null` par le navigateur,
+  et la protection vient des signatures, pas de CORS —, en-tête `Range` accepté, `Content-Length`/`Content-Range`/
+  `Accept-Ranges`/`ETag` exposés. MinIO : `MINIO_API_CORS_ALLOW_ORIGIN=*` dans Compose ; R2 : commande
+  `clip storage cors` qui l'applique par l'API S3 (si la clé le permet) ou affiche le JSON à coller dans Cloudflare.
 - Fichier absent (expiré ou jamais produit) : 404 ; le site affiche « Pas encore de rendu » ou, si
   `files_expired_at`/`source_expired_at` est posé, « Clip expiré » / « Source expirée : retouche impossible »
-  (clés FR et EN) ; l'éditeur désactive alors l'aperçu et le rendu avec ce message.
+  (clés FR et EN) ; source expirée : l'éditeur passe en lecture seule avec ce message ; clip expiré : le bouton
+  « Modifier » disparaît et `/clips/{id}/editor` répond 410.
 - Stockage injoignable : 503 « Stockage indisponible, réessaie dans un instant » ; le site l'affiche par sa page
   d'erreur existante.
 
@@ -155,10 +166,12 @@ videos/<vidéo>/clips/<clip>/debug-<modèle>.mp4   (seulement si CF_DEBUG_VIDEOS
 ## 8. Docker Compose
 
 - Service `minio` (image officielle, volume `miniodata`, ports 127.0.0.1:9000 (S3) et 127.0.0.1:9001 (console)).
-- Service `minio-init` (client `mc`) : crée le bucket `clipy-dev`, applique la règle CORS, puis s'arrête ;
+- Service `minio-init` (image de l'API, commande `clip storage init`) : crée le bucket s'il manque, puis s'arrête ;
   `api`/workers en dépendent.
-- Tests : bucket `clipy-test` (créé par le service d'initialisation ou par la fixture), **vidé avant chaque test**
-  qui l'utilise ; aucune dépendance à R2.
+- Tests : bucket `clipy-test` (`clipy-test-gpu` pour les tests GPU), créé par la fixture et **vidé avant chaque
+  test** qui l'utilise ; la fixture refuse tout bucket qui ne commence pas par `clipy-test` ; aucune dépendance à R2.
+- Tests de bout en bout et Lighthouse : un relais TCP dans leur conteneur renvoie `localhost:9000` (adresse des liens
+  signés) vers le service `minio`.
 - Le volume monté `./data` reste disponible pour `data/inbox/` et la migration.
 
 ## 9. Migration de l'existant
@@ -187,5 +200,5 @@ Commande `clip storage migrate [--dry-run]` (via une route admin ou exécutée d
   aller-retour.
 - **Site / e2e** : lecture et téléchargement d'un clip par lien signé ; l'éditeur charge la source depuis MinIO en
   CORS et affiche l'aperçu ; messages « Clip expiré » / « Source expirée » ; matrice et Lighthouse inchangés.
-- **Vérification manuelle R2 staging** (après que l'utilisateur a mis sa clé dans `.env`) : ajout d'une courte
+- **Vérification manuelle R2 staging** (après que l'utilisateur a mis sa clé dans `.env.staging`) : ajout d'une courte
   vidéo, clip, lecture et téléchargement depuis R2, règle CORS appliquée.
