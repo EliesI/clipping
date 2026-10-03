@@ -283,6 +283,29 @@ def test_renewal_with_unknown_plan_raises(session, fake_stripe, caplog, reason):
     assert "formule introuvable" in caplog.text
 
 
+def test_paid_invoice_of_a_canceled_subscription_keeps_it_canceled(session, fake_stripe):
+    u = make_user(session)
+    row = subscribe(session, fake_stripe, u)
+    fake_stripe.subscriptions["sub_1"] = subscription("sub_1", row.stripe_customer_id, status="canceled")
+    billing.handle_event(session, event("invoice.paid", invoice("in_late", "manual", "sub_1",
+                                                                row.stripe_customer_id)))
+    assert row.status == "canceled"
+
+
+@pytest.mark.parametrize("key, clock", [("sk_test_x", True), ("sk_live_x", False), ("rk_live_x", False)])
+def test_test_clock_only_with_a_test_key(monkeypatch, key, clock):
+    seen = {}
+    monkeypatch.setattr(stripe.Customer, "create", lambda **p: seen.update(p) or {"id": "cus_9"})
+    monkeypatch.setenv("CF_STRIPE_SECRET_KEY", key)
+    monkeypatch.setenv("CF_STRIPE_TEST_CLOCK", "clock_1")
+    get_settings.cache_clear()
+    try:
+        assert billing.StripeApi().create_customer("a@ex.fr", 1) == "cus_9"
+    finally:
+        get_settings.cache_clear()
+    assert ("test_clock" in seen) is clock
+
+
 def test_unknown_customer_and_other_events_are_recorded_only(session, fake_stripe):
     assert billing.handle_event(session, event("invoice.paid", invoice("in_1", "subscription_create", "sub_x",
                                                                        "cus_inconnu"))) is True

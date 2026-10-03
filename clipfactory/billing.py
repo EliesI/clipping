@@ -102,7 +102,9 @@ class StripeApi:
 
     def create_customer(self, email: str, user_id: int) -> str:
         params = {"email": email, "metadata": {"user_id": str(user_id)}, "invoice_settings": {"footer": FOOTER}}
-        if get_settings().stripe_test_clock:   # essais de renouvellement : client rattaché à une horloge de test
+        # essais de renouvellement : client rattaché à une horloge de test (mode test seulement : en mode réel, le
+        # paramètre ferait échouer toute création de client)
+        if get_settings().stripe_test_clock and self._key().startswith("sk_test_"):
             params["test_clock"] = get_settings().stripe_test_clock
         return self._call(stripe.Customer.create, **params)["id"]
 
@@ -401,7 +403,8 @@ def _on_invoice_paid(s: Session, event: dict) -> None:
         log.error("facture %s payée : formule introuvable pour l'abonnement %s", inv.get("id"), info.id)
         raise BillingError(f"facture {inv.get('id')} : formule introuvable pour l'abonnement {info.id}")
     _apply(s, row, info, upgrade_ref=None if renewal else f"upgrade:{event['id']}", at=event.get("created"))
-    row.status = "active"
+    if row.status != "canceled":   # facture payée : actif, sauf abonnement déjà terminé chez Stripe
+        row.status = "active"
     if renewal:
         credits.renew(s, row.user_id, plan_credits(info.plan), inv["id"])
 

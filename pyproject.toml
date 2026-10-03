@@ -24,7 +24,7 @@ dependencies = [
   "anthropic>=0.40",
   "yt-dlp[default]>=2025.1.1",
   "boto3>=1.35",
-  "stripe>=16",
+  "stripe>=16,<17",
 ]
 
 [project.optional-dependencies]
