@@ -104,7 +104,7 @@ def test_repository_templates_and_twitch_profile():
         assert t.subtitles and t.layout == "auto" and t.title_bar.box_color == "#FFFFFF"
         assert t.title_bar.text_color == "#000000" and t.title_bar.box_opacity == 1.0
     g = templates["gaming"]
-    assert g.layout == "camsplit" and g.subtitles is False and g.camsplit.cam_h == 608
+    assert g.layout == "camsplit" and g.subtitles is True and g.camsplit.cam_h == 608
     assert (g.title_bar.box_color, g.title_bar.text_color, g.title_bar.size) == ("#000000", "#FFFFFF", 76)
     twitch = load_profiles(config_dir, templates)["twitch"]
     assert twitch.template == "gaming" and twitch.platforms == ["tiktok", "youtube", "instagram"]
