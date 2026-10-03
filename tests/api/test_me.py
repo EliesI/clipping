@@ -135,17 +135,16 @@ def test_thumbnail_created_and_cached(client, sf, profile, store, tmp_path):
     assert store.stat(key).last_modified > first.last_modified
 
 
-def test_landing_public_and_restricted(client, sf, profile, tmp_path):
+def test_landing_demos_are_public_storage_files(client, store):
     from clipfactory.settings import get_settings
-    me = make_user(sf, "moi@ex.fr")
-    _, shown = seed(sf, profile, me.id, title="A")
-    _, hidden = seed(sf, profile, me.id, title="B")
-    (get_settings().config_dir / "landing.yaml").write_text(f"demo_clips: [{shown}, 9999]\n")
+    store.put_bytes("landing/demo-1.mp4", b"x")
+    (get_settings().config_dir / "landing.yaml").write_text(
+        "demos:\n  - {key: landing/demo-1.mp4, title: A, duration: 30}\n")
     data = client.get("/landing").json()
     assert "product_name" not in data and len(data["plans"]) == 3
-    assert data["demo"] == [{"id": shown, "title": "Titre TikTok", "duration": 30.0}]   # 9999 absent : ignoré
-    assert client.get(f"/landing/clips/{shown}/video", follow_redirects=False).status_code == 307
-    assert client.get(f"/landing/clips/{hidden}/video", follow_redirects=False).status_code == 404
+    assert data["demo"] == [{"id": 1, "title": "A", "duration": 30.0}]
+    assert client.get("/landing/demos/1/video", follow_redirects=False).status_code == 307
+    assert client.get("/landing/demos/2/video", follow_redirects=False).status_code == 404
 
 
 def test_thumbnail_of_corrupt_render_is_404(client, sf, profile, store):

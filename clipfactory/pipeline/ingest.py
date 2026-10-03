@@ -74,6 +74,37 @@ def cut(src: Path, dest: Path, start: float | None, max_s: float | None) -> None
         raise PermanentError(f"fichier vidéo illisible : {done.stderr.strip()[-500:]}")
 
 
+def moov_first(path: Path) -> bool:
+    """L'index (boîte `moov`) précède-t-il les données (`mdat`) ? Sinon le navigateur doit aller le chercher en fin
+    de fichier avant de pouvoir se placer dans la vidéo (éditeur lent sur une grosse source)."""
+    with path.open("rb") as f:
+        while header := f.read(8):
+            if len(header) < 8:
+                return False
+            size, kind = int.from_bytes(header[:4], "big"), header[4:]
+            if kind == b"moov":
+                return True
+            if kind == b"mdat":
+                return False
+            if size == 1:
+                size = int.from_bytes(f.read(8), "big") - 8
+            elif size == 0:
+                return False
+            f.seek(size - 8, 1)
+    return False
+
+
+def faststart(path: Path, dest: Path) -> Path:
+    """Copie sans réencodage avec l'index au début, si besoin ; renvoie le fichier à publier."""
+    if moov_first(path):
+        return path
+    done = subprocess.run(["ffmpeg", "-v", "error", "-y", *untrusted_input(), "-i", str(path), "-map", "0",
+                           "-c", "copy", "-movflags", "+faststart", str(dest)], capture_output=True, text=True)
+    if done.returncode != 0 or not dest.exists() or dest.stat().st_size == 0:
+        raise PermanentError(f"fichier vidéo illisible : {done.stderr.strip()[-500:]}")
+    return dest
+
+
 def section_of(video: Video) -> tuple[float, float] | None:
     if video.range_start_s is None or video.range_end_s is None:
         return None
@@ -101,6 +132,7 @@ def ingest(s: Session, task: Task) -> None:
                 raise
             video.title = info.get("title") or video.title
             video.channel = info.get("channel") or info.get("uploader")
+            path = faststart(path, ws.path("source-faststart.mp4"))
         elif is_upload_key(video.source_path):
             upload = video.source_path
             if blobstore.exists(key):     # reprise : source déjà découpée et envoyée par une tentative précédente
@@ -122,7 +154,8 @@ def ingest(s: Session, task: Task) -> None:
             src = Path(video.source_path)
             inbox = (get_settings().data_dir / "inbox").resolve()
             if src.exists() and src.resolve().is_relative_to(inbox):
-                path = inbox_file = src
+                inbox_file = src
+                path = faststart(src, ws.path("source-faststart.mp4"))
             elif blobstore.exists(key):   # reprise : la source a déjà été envoyée et l'inbox vidée
                 path = ws.fetch(key)
             else:
