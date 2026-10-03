@@ -69,7 +69,7 @@ def test_secrets_never_tracked():
 
 def test_caddy_and_db_get_only_their_own_variables():
     services = compose()["services"]
-    for name, keys in (("caddy", {"CLIPY_DOMAIN", "ACME_EMAIL"}),
+    for name, keys in (("caddy", {"CLIPY_DOMAIN", "ACME_EMAIL", "CSP_STORAGE"}),
                        ("db", {"POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"})):
         assert "env_file" not in services[name] and set(services[name]["environment"]) == keys
 

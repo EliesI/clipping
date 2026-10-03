@@ -139,7 +139,8 @@ nc -zv -w 3 clipy.fr 5432                          # base fermée depuis Interne
 `config/legal.yaml` est le seul endroit où figure l'identité de l'éditeur (mentions légales, CGV, confidentialité).
 Changer `version` à chaque modification des CGU/CGV (le consentement de chaque compte en garde la trace). Un
 médiateur de la consommation est obligatoire pour vendre à des particuliers : tant qu'il n'est pas renseigné, la
-section « Médiation » reste masquée. Une relecture par un avocat est recommandée avant l'ouverture large.
+section « Médiation » reste masquée (choix assumé pour la bêta : l'obligation, art. L612-1 du Code de la consommation,
+est à régler avant l'ouverture large). Une relecture par un avocat est recommandée avant l'ouverture large.
 
 ## 13. Stripe en mode réel
 
@@ -153,3 +154,17 @@ section « Médiation » reste masquée. Une relecture par un avocat est recomma
    publiques (« Public details ») : la case de consentement (`consent_collection.terms_of_service`) l'exige, sinon
    chaque Checkout échoue.
 4. Essai réel avec sa propre carte, puis remboursement depuis Stripe et résiliation dans le portail.
+
+## 14. Politique de sécurité du contenu (CSP)
+
+La politique est posée en mode rapport (`Content-Security-Policy-Report-Only`) : rien n'est bloqué, le navigateur
+poste chaque violation sur `/backend/csp-report`, que l'API journalise au niveau WARNING (logger `clipfactory.csp` :
+directive, adresse bloquée, page). En production la pose Caddy (`deploy/Caddyfile`, bloc `securite`, adresse du
+stockage dans `CSP_STORAGE` = `CF_S3_PUBLIC_ENDPOINT`) ; en local, `web/next.config.ts`. Les deux listes doivent rester
+identiques (`tests/test_csp.py`).
+
+Passage en mode bloquant, après une semaine sans rapport (`ssh clipy 'cd /srv/clipy && docker compose logs --since
+168h api | grep "csp violation"'`, à part les extensions de navigateur) : dans `deploy/Caddyfile`, renommer
+`Content-Security-Policy-Report-Only` en `Content-Security-Policy` (garder `report-uri`), `./scripts/deploy.sh`, puis
+parcourir inscription, Abonnement, retour de Stripe, éditeur et lecture d'un clip. En cas de blocage inattendu,
+revenir au nom d'origine et redéployer.

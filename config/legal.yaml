@@ -1,6 +1,6 @@
 # Identité de l'éditeur et prestataires : pages légales du site (GET /legal), version des CGU/CGV acceptée à
 # l'inscription. Source : fiche société.com de la micro-entreprise (SIREN 102 574 902), relevée le 2026-10-03.
-# À VALIDER PAR L'EXPLOITANT (plan D4, tâche 19) avant la mise en ligne. Toute correction se fait ici, et seulement ici.
+# Identité validée par l'exploitant le 2026-10-03. Toute correction se fait ici, et seulement ici.
 version: "2026-10-03"          # changer la date à chaque modification des CGU/CGV (gardée en base à l'inscription)
 editeur:
   denomination: "Elies Hariate EI"            # fiche : « MONSIEUR ELIES HARIATE » ; mention EI obligatoire
@@ -8,22 +8,24 @@ editeur:
   siren: "102 574 902"
   siret: "102 574 902 00015"
   adresse: "45 rue Léon Gambetta, 59188 Saint-Aubert, France"
-  email_contact: "contact@clipy.fr"           # à créer (ou remplacer) à la tâche 19
+  email_contact: "elieshariate@outlook.fr"
+  telephone: "07 86 88 19 09"                 # affiché en format international pour la version anglaise
   directeur_publication: "Elies Hariate"
   tva: "TVA non applicable, art. 293 B du CGI"
 hebergeurs:
   - id: hostinger
     nom: "Hostinger International Ltd"
-    adresse: "61 Lordou Vironos Street, 6023 Larnaca, Chypre"    # à vérifier (tâche 19)
+    adresse: "61 Lordou Vironos Street, 6023 Larnaca, Chypre"
     site: "https://www.hostinger.fr"
   - id: cloudflare
     nom: "Cloudflare, Inc."
-    adresse: "101 Townsend Street, San Francisco, CA 94107, États-Unis"   # à vérifier (tâche 19)
+    adresse: "101 Townsend Street, San Francisco, CA 94107, États-Unis"
     site: "https://www.cloudflare.com"
   - id: runpod
-    nom: "RunPod"
-    adresse: null                                                 # à compléter (tâche 19)
+    nom: "Runpod, Inc."
+    adresse: "329 Bryant St #4D, San Francisco, CA 94107, États-Unis"   # conditions d'utilisation de runpod.io
     site: "https://www.runpod.io"
-mediateur:                     # médiateur de la consommation : obligatoire avant l'ouverture (tâche 19)
+mediateur:                     # choix de l'utilisateur pour la bêta : pas de médiateur (section masquée).
+                               # Obligation légale (art. L612-1 du Code de la consommation) à régler avant l'ouverture large.
   nom: null
   site: null

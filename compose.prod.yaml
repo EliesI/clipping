@@ -25,6 +25,7 @@ services:
     environment:                   # seulement ses variables (jamais les secrets de .env.prod)
       CLIPY_DOMAIN: ${CLIPY_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
+      CSP_STORAGE: ${CF_S3_PUBLIC_ENDPOINT}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

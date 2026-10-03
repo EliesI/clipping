@@ -1,5 +1,6 @@
 # Proxy HTTPS de la production (certificats Let's Encrypt automatiques, renouvelés par Caddy).
-# Variables (env_file .env.prod) : CLIPY_DOMAIN (clipy.fr), ACME_EMAIL (avis d'expiration Let's Encrypt).
+# Variables (env_file .env.prod) : CLIPY_DOMAIN (clipy.fr), ACME_EMAIL (avis d'expiration Let's Encrypt),
+# CSP_STORAGE (adresse publique du stockage R2, = CF_S3_PUBLIC_ENDPOINT, pour la CSP).
 {
 	email {$ACME_EMAIL}
 }
@@ -10,6 +11,8 @@
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		# CSP en mode rapport (docs/deploiement.md : passage en mode bloquant) ; garder la même liste que web/next.config.ts
+		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$CSP_STORAGE}; media-src 'self' blob: {$CSP_STORAGE}; font-src 'self' data:; connect-src 'self' {$CSP_STORAGE} https://api.stripe.com; frame-src https://js.stripe.com https://checkout.stripe.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; report-uri /backend/csp-report"
 		-Server
 	}
 }

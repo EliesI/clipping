@@ -2560,7 +2560,7 @@ editeur:
   siren: "102 574 902"
   siret: "102 574 902 00015"
   adresse: "45 rue Léon Gambetta, 59188 Saint-Aubert, France"
-  email_contact: "contact@clipy.fr"           # à créer (ou remplacer) à la tâche 19
+  email_contact: "elieshariate@outlook.fr"           # à créer (ou remplacer) à la tâche 19
   directeur_publication: "Elies Hariate"
   tva: "TVA non applicable, art. 293 B du CGI"
 hebergeurs:
@@ -3980,7 +3980,7 @@ const LEGAL: Legal = {
   version: "2026-10-03",
   editeur: { denomination: "Elies Hariate EI", forme: "entrepreneur individuel", siren: "102 574 902",
              siret: "102 574 902 00015", adresse: "45 rue Léon Gambetta, 59188 Saint-Aubert, France",
-             email_contact: "contact@clipy.fr", directeur_publication: "Elies Hariate",
+             email_contact: "elieshariate@outlook.fr", directeur_publication: "Elies Hariate",
              tva: "TVA non applicable, art. 293 B du CGI" },
   hebergeurs: [{ id: "hostinger", nom: "Hostinger International Ltd", adresse: null, site: "https://www.hostinger.fr" }],
   mediateur: { nom: null, site: null },
@@ -3989,7 +3989,7 @@ const LEGAL: Legal = {
 describe("pages légales", () => {
   it("valeurs : identité de l'éditeur", () => {
     expect(legalValues(LEGAL)).toMatchObject({ name: "Elies Hariate EI", siren: "102 574 902",
-      email: "contact@clipy.fr", director: "Elies Hariate", product: "Clipy", site: "clipy.fr" });
+      email: "elieshariate@outlook.fr", director: "Elies Hariate", product: "Clipy", site: "clipy.fr" });
   });
   it("médiation affichée seulement quand un médiateur est renseigné", () => {
     expect(termsKeys(LEGAL)).not.toContain("mediation");
@@ -6406,7 +6406,7 @@ Valeurs relevées sur la fiche société.com (SIREN 102 574 902) et mises dans `
   1. Dénomination affichée « Elies Hariate EI » et forme « entrepreneur individuel (micro-entreprise) » : exactes ?
   2. Adresse : l'adresse de la fiche est publiée sur le site (obligatoire pour un entrepreneur individuel, sauf
      domiciliation). La garder, ou donner l'adresse d'une domiciliation ?
-  3. E-mail de contact public : créer `contact@clipy.fr` (redirection vers sa boîte, par exemple via le
+  3. E-mail de contact public : créer `elieshariate@outlook.fr` (redirection vers sa boîte, par exemple via le
      transfert d'e-mails du registraire ou de Cloudflare), ou donner une autre adresse ?
   4. Directeur de la publication : « Elies Hariate » ?
   5. Médiateur de la consommation (obligatoire pour vendre à des particuliers) : en a-t-il choisi un parmi ceux
