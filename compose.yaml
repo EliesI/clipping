@@ -124,6 +124,22 @@ services:
     command: sh -c "npm ci --no-audit --no-fund && exec node run.mjs"
     depends_on: [web, api, minio]
 
+  # relais des webhooks Stripe du mode test vers l'API (clé sk_test_… lue dans .env par Compose).
+  # Secret de signature à copier une fois dans .env (CF_STRIPE_WEBHOOK_SECRET) :
+  #   docker compose --profile tools run --rm stripe-cli listen --print-secret
+  # puis : docker compose --profile tools up -d stripe-cli && docker compose up -d api worker-io
+  # (ne jamais lire `docker compose logs stripe-cli` : le secret y apparaît)
+  stripe-cli:
+    image: stripe/stripe-cli:v1.53.0
+    profiles: ["tools"]
+    environment:
+      STRIPE_API_KEY: ${CF_STRIPE_SECRET_KEY:-}
+    command: >-
+      listen --forward-to http://api:8000/billing/webhook
+      --events checkout.session.completed,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted
+    depends_on: [api]
+    restart: unless-stopped
+
   test:
     <<: *app
     profiles: ["tools"]
