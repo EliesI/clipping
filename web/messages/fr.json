@@ -8,6 +8,12 @@
     "themeDark": "Sombre",
     "themeSystem": "Système"
   },
+  "seo": {
+    "title": "Tes vidéos longues en clips verticaux sous-titrés",
+    "description": "Colle un lien YouTube ou une rediff Twitch : Clipy trouve les meilleurs moments et les livre en clips verticaux sous-titrés, prêts pour TikTok, Shorts et Reels.",
+    "imageAlt": "Clipy : des clips verticaux sous-titrés à partir de tes vidéos longues",
+    "slogan": "Tes vidéos longues en clips verticaux prêts à poster"
+  },
   "nav": {
     "dashboard": "Tableau de bord",
     "clips": "Mes clips",

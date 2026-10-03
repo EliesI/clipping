@@ -6,14 +6,20 @@ import { setRequestLocale } from "next-intl/server";
 import ThemeSync from "@/components/app/ThemeSync";
 import { Toaster } from "@/components/ui/sonner";
 import { BRAND } from "@/config/brand";
-import { routing } from "@/i18n/routing";
+import { type Locale, routing } from "@/i18n/routing";
 import { FONT_VARIABLES } from "@/lib/fonts";
-import { robotsFor } from "@/lib/seo";
+import { robotsFor, siteUrl, socialMeta } from "@/lib/seo";
 import { THEME_COOKIE, THEME_SCRIPT } from "@/lib/theme";
 import "../globals.css";
 
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: { template: `%s · ${BRAND.name}`, default: BRAND.name }, robots: robotsFor(process.env.CF_ENV) };
+/** Défauts de toutes les pages (dont /app : aperçu générique) ; les pages publiques les précisent avec socialMeta. */
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const locale = (await params).locale as Locale;
+  const social = hasLocale(routing.locales, locale) ? await socialMeta(locale, "/") : {};
+  return {
+    ...social, metadataBase: siteUrl(),
+    title: { template: `%s · ${BRAND.name}`, default: BRAND.name }, robots: robotsFor(process.env.CF_ENV),
+  };
 }
 
 export default async function LocaleLayout({ children, params }: {

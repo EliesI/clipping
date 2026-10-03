@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { socialMeta } from "@/lib/seo";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import LegalDocument from "@/components/legal/LegalDocument";
 import type { Locale } from "@/i18n/routing";
@@ -8,8 +9,9 @@ import { getLegal } from "@/lib/session";
 type Props = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const t = await getTranslations({ locale: (await params).locale as Locale, namespace: "legal.terms" });
-  return { title: t("title"), description: t("description") };
+  const locale = (await params).locale as Locale;
+  const t = await getTranslations({ locale, namespace: "legal.terms" });
+  return socialMeta(locale, "/cgv", { title: t("title"), description: t("description") });
 }
 
 export default async function TermsPage({ params }: Props) {
