@@ -35,7 +35,9 @@ WEB=0
 E2E=none     # none | novideo | full
 WHY_PY=""; WHY_WEB=""; WHY_E2E=""
 API=0; WHY_API=""
-API_RE='^(clipfactory/api/|clipfactory/accounts\.py$|clipfactory/usernames\.py$|clipfactory/credits\.py$|clipfactory/billing\.py$|clipfactory/urls\.py$|clipfactory/db/|clipfactory/migrations/)'
+API_RE='^(clipfactory/api/|clipfactory/(accounts|usernames|credits|billing|urls|ratelimit|mailer|site_links|legal|notifications|alerts|account_deletion)\.py$|clipfactory/db/|clipfactory/migrations/)'
+DEPLOY_RE='^(compose\.prod\.yaml$|deploy/|\.github/|docker/[a-z]+\.prod\.Dockerfile$|\.env\.prod\.example$|scripts/check-deploy\.sh$)'
+DEPLOY=0; WHY_DEPLOY=""
 VIDEO_RE='^(clipfactory/pipeline/|clipfactory/blobstore\.py$|clipfactory/workspace\.py$|clipfactory/storage\.py$|clipfactory/media\.py$|config/templates/|config/profiles/|config/grades/|config/framing\.yaml$|docker/|tests/helpers\.py$)'
 
 while IFS= read -r f; do
@@ -50,6 +52,7 @@ while IFS= read -r f; do
 done <<< "$FILES"
 
 while IFS= read -r f; do
+  if [[ "$f" =~ $DEPLOY_RE ]]; then DEPLOY=1; WHY_DEPLOY="fichier de déploiement modifié ($f)"; fi
   if [[ "$f" =~ $API_RE ]]; then API=1; WHY_API="API/comptes/base modifiés ($f) : tests d'accès toujours lancés"; fi
   case "$f" in
     ""|*.md|docs/*) ;;
@@ -63,6 +66,7 @@ done <<< "$FILES"
 if [ "$TOUT" = 1 ]; then
   PY=full; WEB=1; E2E=full
   WHY_PY="--tout"; WHY_WEB="--tout"; WHY_E2E="--tout"
+  DEPLOY=1; WHY_DEPLOY="--tout"
 fi
 [ "$PY" = full ] && API=0
 if [ "$SANS_E2E" = 1 ]; then E2E=none; fi
@@ -79,6 +83,9 @@ fi
 if [ "$WEB" = 1 ]; then
   STEPS+=("Site : tests unitaires|$WHY_WEB|docker compose run --rm web npm test")
   STEPS+=("Site : types|$WHY_WEB|docker compose run --rm web npx tsc --noEmit")
+fi
+if [ "$DEPLOY" = 1 ]; then
+  STEPS+=("Déploiement : compose.prod.yaml et Caddyfile|$WHY_DEPLOY|./scripts/check-deploy.sh")
 fi
 case "$E2E" in
   full) STEPS+=("e2e complet|$WHY_E2E|docker compose --profile tools run --rm e2e") ;;

@@ -90,3 +90,20 @@ def test_unknown_option_fails():
 @pytest.mark.parametrize("f", ["clipfactory/credits.py", "clipfactory/billing.py", "clipfactory/urls.py"])
 def test_billing_change_runs_access_tests(f):
     assert "pytest -q tests/api" in plan(f)
+
+
+@pytest.mark.parametrize("f", ["compose.prod.yaml", "deploy/Caddyfile", ".github/workflows/ci.yml",
+                               "docker/web.prod.Dockerfile", ".env.prod.example", "scripts/check-deploy.sh"])
+def test_deploy_change_checks_deploy_files(f):
+    out = plan(f)
+    assert "./scripts/check-deploy.sh" in out
+
+
+def test_account_modules_run_api_tests():
+    for f in ("clipfactory/ratelimit.py", "clipfactory/mailer.py", "clipfactory/account_deletion.py",
+              "clipfactory/legal.py"):
+        assert "pytest -q tests/api" in plan(f)
+
+
+def test_tout_checks_deploy_files():
+    assert "./scripts/check-deploy.sh" in plan("README.md", "--tout")
