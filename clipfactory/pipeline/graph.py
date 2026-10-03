@@ -56,7 +56,7 @@ def update_video_state(s: Session, video_id: int | None) -> None:
 
 def on_final_failure(s: Session, task: Task) -> None:
     """Échec définitif de la chaîne initiale : le clip passe en auto_rejected, la vidéo échoue
-    (et ses crédits sont rendus si l'échec précède la sélection).
+    (et ses crédits sont rendus si l'échec survient au plus tard à la sélection des moments).
 
     Un rerender ou une régénération de métadonnées ratés ne touchent pas un clip ou une vidéo déjà finis."""
     if task.clip_id is not None:
@@ -72,6 +72,7 @@ def on_final_failure(s: Session, task: Task) -> None:
         if not regen and video.state not in (VideoState.DONE, *_FINAL_VIDEO_STATES):
             video.state = VideoState.FAILED
             video.error = task.error
-            # échec avant la sélection des moments : crédits rendus ; arrivée à la sélection : jamais
-            if TaskKind(task.kind) in (TaskKind.INGEST, TaskKind.TRANSCRIBE):
+            # panne jusqu'à la sélection des moments incluse : crédits rendus (une sélection réussie mais pauvre,
+            # NO_CLIPS, ne l'est pas)
+            if TaskKind(task.kind) in (TaskKind.INGEST, TaskKind.TRANSCRIBE, TaskKind.SELECT):
                 credits.refund(s, video, f"échec de l'étape {task.kind}")

@@ -191,8 +191,8 @@ def charge(session, video, minutes=2):
     return u
 
 
-@pytest.mark.parametrize("kind", [TaskKind.INGEST, TaskKind.TRANSCRIBE])
-def test_final_failure_before_selection_refunds(session, video, kind):
+@pytest.mark.parametrize("kind", [TaskKind.INGEST, TaskKind.TRANSCRIBE, TaskKind.SELECT])
+def test_final_failure_up_to_selection_refunds(session, video, kind):
     u = charge(session, video)
     t = enqueue(session, kind, video_id=video.id)
     t.state, t.error = TaskState.FAILED, "boom"
@@ -200,9 +200,9 @@ def test_final_failure_before_selection_refunds(session, video, kind):
     assert video.state == VideoState.FAILED and credits.balance(session, u.id) == (0, 10)
 
 
-def test_final_failure_at_selection_does_not_refund(session, video):
+def test_failed_metadata_after_selection_does_not_refund(session, video):
     u = charge(session, video)
-    t = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    t = enqueue(session, TaskKind.METADATA, video_id=video.id)
     t.state, t.error = TaskState.FAILED, "boom"
     on_final_failure(session, t)
     assert video.state == VideoState.FAILED and credits.balance(session, u.id) == (0, 8)
