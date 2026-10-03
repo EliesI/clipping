@@ -1,4 +1,5 @@
-# Page d'accueil : clips montrés en démo (ids, avec rendu), formules indicatives (bêta, sans paiement)
+# Page d'accueil : clips montrés en démo (ids, avec rendu) ; formules affichées (les montants facturés et les crédits
+# accordés viennent des prix Stripe : garder ces valeurs identiques)
 demo_clips: [12, 13, 16]
 plans:
   - {key: decouverte, name: Découverte, price_eur: 9, credits: 120}

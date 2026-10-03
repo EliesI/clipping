@@ -47,6 +47,26 @@ Les clips sont dans le stockage objet (clés `videos/<vidéo>/clips/<clip>/rende
   `docker compose exec api clip storage cors` et `clip storage lifecycle`. Retour en local : relancer sans la variable.
 - Tests : bucket `clipy-test` (`clipy-test-gpu` pour le GPU), vidé à chaque test ; jamais R2.
 
+## Crédits et paiement
+
+- Formules : Découverte 9 € / 120 crédits, Clippeur 29 € / 600, Pro 79 € / 2 000 par mois. Packs de 100 / 500 /
+  1 500 crédits à 4,99 / 18,99 / 54,99 €, réservés aux abonnés, jamais remis à zéro. 1 crédit = 1 minute commencée de
+  la plage. Les crédits du mois sont remis à zéro au renouvellement et consommés avant ceux des packs. Prix nets, TVA non
+  applicable (art. 293 B du CGI).
+- Mise en route en mode test : clés dans `.env` (`CF_STRIPE_SECRET_KEY`, `CF_STRIPE_WEBHOOK_SECRET` obtenu par
+  `docker compose --profile tools run --rm stripe-cli listen --print-secret`), puis `docker compose up -d api worker-io`,
+  `docker compose --profile tools up -d stripe-cli` et, une seule fois, `docker compose exec api clip billing portal-setup`.
+  Les prix sont retrouvés par clé de recherche (`plan_*`, `pack_*`) ; les crédits viennent de leur métadonnée `credits`.
+- Ajout de vidéo depuis le site : lien ou fichier jusqu'à 4 Go, plage facultative, crédits réservés à l'ajout et
+  remboursés si l'ingestion ou la transcription échoue ou si la vidéo est un doublon du même compte. 3 vidéos au plus
+  en traitement. Même lien et même plage : vidéo existante, sans débit ; autre plage : nouvelle vidéo. Les envois non
+  utilisés sont supprimés après 24 h. Plus de plafond de clips.
+- Résiliation : les crédits du mois expirent, les packs sont gardés.
+- Administration : `clip credits <email> [--ajuster N --note "…"]`, `clip credits check`, `clip unlimited <email>
+  [--off]`, `clip usage <email> [--depuis AAAA-MM-JJ]`, `clip usage --tous` ; tarifs du cerveau dans `config/costs.yaml`.
+- Tests : Stripe toujours simulé (`tests/stripe_fakes.py`) ; parcours réel facultatif :
+  `E2E_STRIPE=1 E2E_PYTEST_ARGS='test_checkout.py' docker compose --profile tools run --rm e2e`.
+
 ## Site (page d'accueil, comptes, backoffice)
 
 ```bash

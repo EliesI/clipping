@@ -170,3 +170,23 @@ FR et EN, responsive, contrastes vérifiés (matrice e2e et Lighthouse) :
 - Site : tests unitaires ; e2e de l'ajout de vidéo, de la page facturation et du parcours Checkout jusqu'au webhook
   (Stripe CLI, mode test) ; matrice et Lighthouse.
 - Manuel avec l'utilisateur : vrai paiement en mode test (carte 4242), pack, portail, résiliation.
+
+## 9. Écarts assumés
+
+- Envoi de fichier en parties (`POST /me/uploads`, `PUT /me/uploads/{id}/parts/{n}`, `POST …/complete`) au lieu d'un
+  seul `PUT` : le relais `/backend` de Next.js garde chaque corps en mémoire et le tronque au-delà de 210 Mo.
+- Page « Merci » : elle interroge `GET /billing/checkout-status?session_id=…` (le webhook de cette session a-t-il
+  crédité le compte ?) plutôt que `GET /billing`.
+- `subscription` : colonne `cancel_at_period_end` en plus ; `plan` et `status` nuls tant que le client Stripe existe sans
+  abonnement.
+- Coût GPU compté pour les seules étapes du worker GPU ; les étapes io ont une ligne `usage_cost` avec `gpu_eur = 0`.
+- Administration par des routes `/admin/…` ; `DELETE /admin/videos/{id}` ajoutée.
+- Tarifs publics : montants affichés dans `config/landing.yaml`, facturation et crédits issus des prix Stripe.
+- Doublon d'un lien : même lien et même plage, vidéo existante sans débit ; autre plage, nouvelle vidéo.
+- Résiliation : à `customer.subscription.deleted`, le reliquat du mois expire (`expire_monthly`) ; les packs restent.
+- Suppression d'un compte : l'abonnement en cours est d'abord résilié chez Stripe.
+- Liens : extracteur générique de yt-dlp interdit, un site non pris en charge donne 422.
+
+## 10. Écarts constatés
+
+Aucun à ce jour : l'essai manuel en mode test (étape finale) n'a pas encore eu lieu.
