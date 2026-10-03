@@ -125,6 +125,24 @@ La configuration est relue et synchronisée en base à chaque démarrage du serv
 ## Tests
 
 ```bash
+./scripts/test.sh             # sélectif : ne lance que ce que les fichiers modifiés justifient
+./scripts/test.sh --tout      # tout (Python, site, e2e, puis Lighthouse) : à faire avant une fusion
+./scripts/test.sh --dry-run   # affiche ce qui serait lancé et pourquoi (aussi --sans-e2e)
+```
+
+Le script compare à la branche `saas` (`BASE=main ./scripts/test.sh` pour une autre base) et aux fichiers non
+commités. Code vidéo modifié (`clipfactory/pipeline/`, `clipfactory/media.py`, `config/templates|profiles|grades/`,
+`config/framing.yaml`, `docker/`, tests marqués `video`) : Python complet + e2e complet. Sinon Python modifié :
+`pytest -m "not video and not gpu"` ; `web/` modifié : `npm test`, `tsc --noEmit` et e2e sans le marqueur `video` ;
+API, comptes ou base modifiés (`clipfactory/api/`, `accounts.py`, `usernames.py`, `db/`, `migrations/`) :
+en plus, tout `tests/api/` (vidéo comprise) ; documentation seule : rien. Il s'arrête au premier échec.
+
+Le marqueur `video` signale les tests lents qui décodent, analysent, composent ou rendent de la vidéo ou de
+l'audio (ffmpeg, OpenCV) ; `-m "not video and not gpu"` les saute (côté e2e : le test de l'éditeur qui lance un vrai rendu,
+via `E2E_PYTEST_ARGS='-m "not video"'`). Les tests purs (API, base, file de tâches, config, calculs de plan)
+restent rapides.
+
+```bash
 docker compose run --rm test pytest -q                 # sans GPU
 docker compose run --rm test-gpu pytest -m gpu -q -s   # GPU, avec les fixtures locales de data/fixtures
 ```

@@ -4,6 +4,8 @@ import pytest
 from clipfactory.pipeline.analyze.plan import ShotPlan
 from clipfactory.pipeline.render.frame import compose, crop_single
 
+pytestmark = pytest.mark.video
+
 SIZES = [(1920, 1080), (1280, 720), (3840, 2160), (1080, 1920), (1080, 1080)]
 
 

@@ -1,7 +1,10 @@
 import cv2
 import numpy as np
 
+import pytest
 from clipfactory.pipeline.analyze.cuts import detect_shots
+
+pytestmark = pytest.mark.video
 
 
 def blocks(seed, h=360, w=640):

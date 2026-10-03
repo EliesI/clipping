@@ -2,10 +2,13 @@ import subprocess
 
 import numpy as np
 
+import pytest
 from clipfactory.pipeline.render.audio import AudioLayer, audio_graph
 from clipfactory.pipeline.render.encode import render_clip
 from tests.helpers import make_test_video
 from tests.pipeline.render.test_render import plan_for
+
+pytestmark = pytest.mark.video
 
 SR = 48000
 

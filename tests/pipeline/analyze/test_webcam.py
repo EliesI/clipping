@@ -6,6 +6,8 @@ import pytest
 
 from clipfactory.pipeline.analyze.webcam import face_box_16_9, find_cam_box, overlay_rect, stable_face
 
+pytestmark = pytest.mark.video
+
 W, H = 1280, 720
 CAM = (10, 177, 203, 112)        # webcam (x, y, w, h) dans l'image échantillonnée
 

@@ -7,6 +7,8 @@ from clipfactory.storage import clip_dir, video_dir
 from tests.api.conftest import ORIGIN, login, make_user
 from tests.helpers import make_test_video
 
+pytestmark = pytest.mark.video
+
 
 @pytest.fixture
 def client(sf, profile, data_dir, admin_token):

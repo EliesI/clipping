@@ -5,6 +5,8 @@ from clipfactory.config import TemplateConfig
 from clipfactory.montage.model import Band
 from clipfactory.pipeline.render.subtitles import build_ass
 
+pytestmark = pytest.mark.video
+
 
 def test_bands_become_styles_and_events():
     bands = [Band(text="LA QUESTION", start=12.0, end=14.0, y=1500, font="Montserrat ExtraBold", size=64,

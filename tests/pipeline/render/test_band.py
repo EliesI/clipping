@@ -1,10 +1,13 @@
 import numpy as np
 
+import pytest
 from clipfactory.config import TemplateConfig, TitleBar
 from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
 from clipfactory.pipeline.render.band import title_band, title_bottom
 from clipfactory.pipeline.render.subtitles import build_ass
 from clipfactory.pipeline.render.frame import compose, face_top_out
+
+pytestmark = pytest.mark.video
 
 TPL = TemplateConfig()  # titre : margin_v 220, 72 px
 

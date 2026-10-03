@@ -15,6 +15,8 @@ from clipfactory.storage import assets_dir, clip_dir
 from tests.helpers import make_test_video
 from tests.pipeline.render.test_render import setup_clip
 
+pytestmark = pytest.mark.video
+
 
 def save(session, clip, **data):
     base = {"trim": {"start": 0.5, "end": 2.5}, "style": {"template": "classic"}}

@@ -2,11 +2,14 @@
 import cv2
 import numpy as np
 
+import pytest
 from clipfactory.media import iter_frames
 from clipfactory.pipeline.render.broll import BrollLayer
 from clipfactory.pipeline.render.encode import render_clip
 from tests.helpers import make_test_video
 from tests.pipeline.render.test_render import plan_for
+
+pytestmark = pytest.mark.video
 
 
 def red_image(path, w=400, h=300):
