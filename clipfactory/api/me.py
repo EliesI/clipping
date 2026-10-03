@@ -13,6 +13,7 @@ from clipfactory.api.deps import SessionDep, current_user, owned_clip
 from clipfactory.api.files import signed_redirect
 from clipfactory.db.models import Clip, ClipEdit, OPEN_TASK_STATES, Render, Task, Template, Video
 from clipfactory.landing import load_landing
+from clipfactory.legal import load_legal
 from clipfactory.montage.store import get_montage
 from clipfactory.settings import get_settings
 from clipfactory.storage import thumb_key
@@ -124,6 +125,12 @@ def landing(s: SessionDep) -> dict:
     cfg = load_landing(get_settings().config_dir)
     return {"plans": [p.model_dump() for p in cfg.plans],
             "demo": [{"id": c.id, "title": _title(c), "duration": round(c.end_s - c.start_s, 2)} for c, _ in _demo(s)]}
+
+
+@router.get("/legal")
+def legal() -> dict:
+    """Identité de l'éditeur et prestataires, lus par les pages légales du site."""
+    return load_legal(get_settings().config_dir).model_dump()
 
 
 @router.get("/landing/clips/{clip_id}/video")

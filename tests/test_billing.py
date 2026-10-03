@@ -352,3 +352,16 @@ def test_plain_converts_decimal_from_stripe_library():
             return {"unit_amount_decimal": Decimal("2900"), "metadata": {"credits": "600"}}
 
     assert billing._plain({"data": [Obj()]}) == {"data": [{"unit_amount_decimal": "2900", "metadata": {"credits": "600"}}]}
+
+
+@pytest.mark.parametrize("locale, waiver, link", [
+    ("fr", "je renonce à mon droit de rétractation", "(http://localhost:3010/fr/cgv)"),
+    ("en", "waive my right of withdrawal", "(http://localhost:3010/en/terms)"),
+])
+def test_checkout_requires_terms_and_waiver(session, fake_stripe, locale, waiver, link):
+    u = make_user(session, locale=locale)
+    url = billing.checkout_url(session, u, plan="clippeur")
+    p = fake_stripe.sessions[url.rsplit("/", 1)[1]]
+    assert p["consent_collection"] == {"terms_of_service": "required"}
+    message = p["custom_text"]["terms_of_service_acceptance"]["message"]
+    assert waiver in message and link in message

@@ -28,6 +28,15 @@ PACKS = ("100", "500", "1500")
 LOOKUP_KEYS = tuple(f"plan_{p}" for p in PLANS) + tuple(f"pack_{p}" for p in PACKS)
 CACHE_S = 600
 FOOTER = "TVA non applicable, art. 293 B du CGI"
+
+# Case obligatoire du Checkout (texte personnalisé de Stripe, lien Markdown vers les CGV) : exécution immédiate et
+# renonciation au droit de rétractation (spec D4 §5 ; art. L221-25 et L221-28 du Code de la consommation)
+CHECKOUT_TERMS = {
+    "fr": "Je demande l'exécution immédiate du service et je renonce à mon droit de rétractation dès l'utilisation "
+          "de mes crédits. J'accepte les [CGU/CGV]({terms}).",
+    "en": "I request immediate performance of the service and waive my right of withdrawal as soon as I use my "
+          "credits. I accept the [Terms of service]({terms}).",
+}
 PORTAL_TAG = {"app": "clipy"}
 STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
           "canceled": "canceled", "incomplete_expired": "canceled"}   # incomplete : statut inchangé
@@ -212,6 +221,11 @@ def _site() -> str:
     return get_settings().site_url.rstrip("/")
 
 
+def checkout_terms(locale: str) -> str:
+    loc = locale if locale in CHECKOUT_TERMS else "fr"
+    return CHECKOUT_TERMS[loc].format(terms=f"{_site()}/{loc}/{'cgv' if loc == 'fr' else 'terms'}")
+
+
 def billing_url(user: AppUser) -> str:
     return f"{_site()}/{_locale(user)}/app/settings?onglet=billing"
 
@@ -245,6 +259,8 @@ def checkout_url(s: Session, user: AppUser, *, plan: str | None = None, pack: st
         "success_url": f"{_site()}/{loc}/app/billing/success?session_id={{CHECKOUT_SESSION_ID}}",
         "cancel_url": billing_url(user),
         "metadata": {"user_id": str(user.id), "lookup_key": price.lookup_key},
+        "consent_collection": {"terms_of_service": "required"},
+        "custom_text": {"terms_of_service_acceptance": {"message": checkout_terms(loc)}},
     }
     if plan is not None:
         params["subscription_data"] = {"metadata": {"user_id": str(user.id)}}
