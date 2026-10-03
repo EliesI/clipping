@@ -53,3 +53,13 @@ def test_read_plan(store):
     class C:
         plan_path = None
     assert storage.read_plan(C()) is None
+
+
+def test_upload_keys():
+    assert storage.upload_key(7, "a" * 32 + ".mkv") == f"uploads/7/{'a' * 32}.mkv"
+    assert storage.upload_meta_key("uploads/7/x.mp4") == "uploads/7/x.mp4.json"
+    assert storage.is_upload_key("uploads/7/x.mp4") and not storage.is_upload_key("/app/data/inbox/x.mp4")
+    assert not storage.is_upload_key(None)
+    assert storage.UPLOAD_ID_RE.match("0123456789abcdef0123456789abcdef.webm")
+    assert not storage.UPLOAD_ID_RE.match("../../videos/1/source.mp4")
+    assert not storage.UPLOAD_ID_RE.match("0123456789abcdef0123456789abcdef.exe")

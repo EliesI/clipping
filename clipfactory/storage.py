@@ -1,6 +1,7 @@
 """Clés des fichiers dans le stockage objet, lecture des petits JSON, écriture atomique locale."""
 import json
 import os
+import re
 import threading
 import uuid
 from collections import OrderedDict
@@ -76,6 +77,24 @@ def assets_prefix(video_id: int, clip_id: int) -> str:
 
 def asset_key(video_id: int, clip_id: int, name: str) -> str:
     return f"{assets_prefix(video_id, clip_id)}{name}"
+
+
+# Fichiers envoyés depuis le site (avant l'ingestion) : uploads/<compte>/<32 hex>.<ext>, plus <clé>.json (nom,
+# taille, envoi en plusieurs parties, durée). Supprimés par l'ingestion, ou par le nettoyage après 24 h sans usage.
+UPLOAD_EXTS = ("mp4", "mov", "mkv", "webm")
+UPLOAD_ID_RE = re.compile(r"^[0-9a-f]{32}\.(mp4|mov|mkv|webm)$")
+
+
+def upload_key(user_id: int, upload_id: str) -> str:
+    return f"uploads/{user_id}/{upload_id}"
+
+
+def upload_meta_key(key: str) -> str:
+    return f"{key}.json"
+
+
+def is_upload_key(value: str | None) -> bool:
+    return bool(value) and value.startswith("uploads/")
 
 
 def put_json(key: str, text: str) -> None:

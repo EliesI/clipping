@@ -2,7 +2,8 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from clipfactory.db.models import (
-    GPU_KINDS, IO_KINDS, Clip, ClipMetadata, ClipState, Moment, Task, TaskKind, TaskState, Video, VideoState,
+    GPU_KINDS, IO_KINDS, AppUser, Clip, ClipMetadata, ClipState, CreditBalance, CreditEntry, Moment, Subscription,
+    Task, TaskKind, TaskState, Video, VideoState,
 )
 
 
@@ -11,10 +12,54 @@ def test_video_defaults(video):
     assert video.created_at is not None
 
 
-def test_sha256_is_unique(session, profile):
-    session.add_all([Video(sha256="x" * 64, profile_id=profile.id), Video(sha256="x" * 64, profile_id=profile.id)])
+def _user(session, name):
+    u = AppUser(email=f"{name}@ex.fr", password_hash="x", username=name)
+    session.add(u)
+    session.flush()
+    return u
+
+
+def test_sha256_unique_per_owner(session, profile):
+    a, b = _user(session, "aaa"), _user(session, "bbb")
+    session.add_all([Video(profile_id=profile.id, owner_id=a.id, sha256="f" * 64),
+                     Video(profile_id=profile.id, owner_id=b.id, sha256="f" * 64)])
+    session.flush()                                   # même fichier, deux comptes : accepté
+    session.add(Video(profile_id=profile.id, owner_id=a.id, sha256="f" * 64))
     with pytest.raises(IntegrityError):
-        session.commit()
+        session.flush()
+
+
+def test_new_columns_defaults(session, profile):
+    u = _user(session, "ccc")
+    v = Video(profile_id=profile.id, owner_id=u.id)
+    session.add(v)
+    session.flush()
+    session.refresh(u)
+    session.refresh(v)
+    assert u.unlimited is False
+    assert (v.range_start_s, v.range_end_s, v.credits_reserved) == (None, None, 0)
+
+
+def test_stripe_ref_is_unique_when_present(session):
+    u = _user(session, "ddd")
+    session.add_all([CreditEntry(user_id=u.id, delta=1, pool="pack", kind="adjust"),
+                     CreditEntry(user_id=u.id, delta=1, pool="pack", kind="adjust")])
+    session.flush()                                   # sans référence : autant qu'on veut
+    session.add_all([CreditEntry(user_id=u.id, delta=1, pool="pack", kind="grant_pack", stripe_ref="cs_1"),
+                     CreditEntry(user_id=u.id, delta=1, pool="pack", kind="grant_pack", stripe_ref="cs_1")])
+    with pytest.raises(IntegrityError):
+        session.flush()
+
+
+def test_account_deletion_cascades_to_credits(session):
+    u = _user(session, "eee")
+    session.add_all([CreditBalance(user_id=u.id, monthly=1, pack=2),
+                     CreditEntry(user_id=u.id, delta=3, pool="pack", kind="adjust"),
+                     Subscription(user_id=u.id, stripe_customer_id="cus_x")])
+    session.flush()
+    session.delete(u)
+    session.flush()
+    assert session.query(CreditEntry).count() == 0 and session.query(Subscription).count() == 0
 
 
 def test_clip_metadata_unique_per_platform(session, video):
