@@ -133,7 +133,8 @@
         "decouverte": "Découverte",
         "clippeur": "Clippeur",
         "pro": "Pro"
-      }
+      },
+      "subscribe": "S'abonner"
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -213,7 +214,7 @@
     "recent": "Derniers clips",
     "seeAll": "Voir tous mes clips",
     "emptyTitle": "Aucun clip pour l'instant",
-    "emptyText": "L'import de vidéos arrive bientôt : tes clips apparaîtront ici.",
+    "emptyText": "Ajoute une vidéo : tes clips apparaîtront ici.",
     "statClipsBadge": "{count, plural, =0 {Aucune vidéo} one {# vidéo} other {# vidéos}}",
     "statClipsFoot": "Tirés de toutes tes vidéos",
     "statReadyBadge": "{pct} %",
@@ -230,7 +231,9 @@
     "open": "Ouvrir",
     "openClip": "Ouvrir le clip « {title} »",
     "noThumb": "Pas encore d'aperçu",
-    "greeting": "Bonjour {name}"
+    "greeting": "Bonjour {name}",
+    "creditsMonthly": "{count} du mois",
+    "creditsPacks": "dont {count} en packs, jamais remis à zéro"
   },
   "clips": {
     "title": "Mes clips",
@@ -247,7 +250,7 @@
     "clipCount": "{count, plural, one {# clip} other {# clips}}",
     "edited": "retouché",
     "emptyTitle": "Aucun clip pour l'instant",
-    "emptyText": "L'import de vidéos arrive bientôt : tes clips apparaîtront ici.",
+    "emptyText": "Ajoute une vidéo : tes clips apparaîtront ici.",
     "noMatchTitle": "Aucun clip dans cet état",
     "noMatchText": "Essaie un autre filtre pour retrouver tes clips.",
     "showAll": "Voir tous les clips"
@@ -496,7 +499,8 @@
     "tabs": {
       "profile": "Profil",
       "security": "Sécurité",
-      "appearance": "Apparence"
+      "appearance": "Apparence",
+      "billing": "Facturation"
     },
     "profile": {
       "title": "Profil",
@@ -527,6 +531,10 @@
     "appearance": {
       "title": "Apparence",
       "text": "Choisis le thème du site. Le choix est gardé sur cet appareil."
+    },
+    "billing": {
+      "title": "Facturation",
+      "text": "Ta formule, tes crédits et l'historique de leur utilisation."
     }
   },
   "help": {
@@ -599,5 +607,145 @@
     "ready": "Prêt",
     "rendering": "Rendu en cours",
     "failed": "Échec"
+  },
+  "billing": {
+    "plan": "Formule",
+    "noPlan": "Aucune formule",
+    "status": {
+      "active": "Active",
+      "past_due": "Paiement en échec",
+      "canceled": "Résiliée"
+    },
+    "renewsOn": "Renouvellement le {date}",
+    "endsOn": "Se termine le {date}",
+    "pendingPlan": "Passage à {plan} le {date}",
+    "pastDueHint": "Le dernier paiement a échoué : mets à jour ton moyen de paiement pour recevoir tes crédits du mois.",
+    "unlimited": "Compte sans limite (bêta) : rien n'est débité, mais ton utilisation est suivie.",
+    "monthly": "Crédits du mois",
+    "monthlyHint": "Remis à zéro à chaque renouvellement",
+    "pack": "Crédits des packs",
+    "packHint": "Jamais remis à zéro",
+    "total": "Total disponible",
+    "totalHint": "1 crédit = 1 minute de vidéo traitée",
+    "choosePlan": "Choisir une formule",
+    "buyCredits": "Acheter des crédits",
+    "manage": "Gérer l'abonnement",
+    "subscribe": "S'abonner",
+    "buy": "Acheter",
+    "price": "{price} €",
+    "perMonth": "/mois",
+    "planCredits": "{count} crédits par mois",
+    "packCredits": "{count} crédits",
+    "plansTitle": "Formules",
+    "plansText": "Mensuelles, sans engagement. Prix nets, TVA non applicable (art. 293 B du CGI).",
+    "packsTitle": "Acheter des crédits",
+    "packsText": "Ils s'ajoutent à ton solde et ne sont jamais remis à zéro.",
+    "packsOnlySubscribers": "L'achat de crédits est réservé aux abonnés.",
+    "history": "Historique",
+    "historyEmpty": "Aucun mouvement pour l'instant.",
+    "colDate": "Date",
+    "colLabel": "Mouvement",
+    "colDelta": "Crédits",
+    "colPool": "Origine",
+    "kinds": {
+      "grant_monthly": "Crédits du mois",
+      "expire_monthly": "Crédits du mois expirés",
+      "grant_pack": "Achat de crédits",
+      "reserve": "Vidéo ajoutée",
+      "refund": "Remboursement",
+      "adjust": "Ajustement",
+      "usage_unlimited": "Vidéo ajoutée (sans limite)"
+    },
+    "pools": {
+      "monthly": "Mois",
+      "pack": "Packs",
+      "none": "—"
+    },
+    "prev": "Précédent",
+    "next": "Suivant",
+    "pageLabel": "Pages de l'historique",
+    "planNames": {
+      "decouverte": "Découverte",
+      "clippeur": "Clippeur",
+      "pro": "Pro"
+    },
+    "errors": {
+      "already_subscribed": "Tu as déjà une formule : change-la depuis « Gérer l'abonnement ».",
+      "subscription_required": "L'achat de crédits est réservé aux abonnés.",
+      "no_customer": "Aucun abonnement à gérer pour l'instant.",
+      "billing_unavailable": "Le paiement est indisponible pour le moment. Réessaie plus tard.",
+      "generic": "Erreur, réessaie dans un instant"
+    },
+    "success": {
+      "title": "Merci !",
+      "waiting": "Nous attendons la confirmation du paiement…",
+      "done": "Paiement confirmé : tes crédits sont disponibles.",
+      "slow": "La confirmation prend plus de temps que prévu. Elle arrivera d'elle-même : tu peux revenir plus tard.",
+      "missing": "Session de paiement introuvable.",
+      "back": "Voir ma facturation"
+    },
+    "sidebar": {
+      "credits": "{count, plural, one {# crédit} other {# crédits}}",
+      "unlimited": "Sans limite",
+      "label": "Solde : {balance}, voir la facturation"
+    }
+  },
+  "addVideo": {
+    "open": "Ajouter une vidéo",
+    "title": "Ajouter une vidéo",
+    "stepOf": "Étape {n} sur 3 : {name}",
+    "steps": {
+      "source": "source",
+      "preview": "aperçu",
+      "confirm": "confirmation"
+    },
+    "link": "Lien",
+    "file": "Fichier",
+    "urlLabel": "Lien de la vidéo",
+    "urlHint": "YouTube, Twitch et la plupart des sites de vidéos.",
+    "fileLabel": "Fichier vidéo",
+    "fileHint": "MP4, MOV, MKV ou WebM, 4 Go maximum.",
+    "checking": "Vérification du lien…",
+    "uploading": "Envoi : {pct} %",
+    "uploadingLabel": "Progression de l'envoi",
+    "continue": "Continuer",
+    "back": "Retour",
+    "duration": "Durée : {duration}",
+    "start": "Début",
+    "end": "Fin",
+    "rangeHint": "Garde la vidéo entière ou choisis un passage d'au moins 10 secondes (hh:mm:ss).",
+    "profile": "Profil",
+    "profiles": {
+      "default": "Standard",
+      "twitch": "Twitch (webcam + jeu)",
+      "storytelling": "Storytelling"
+    },
+    "cost": "Coût",
+    "costValue": "{count, plural, one {# crédit} other {# crédits}}",
+    "balanceAfter": "Solde après l'ajout",
+    "unlimited": "Compte sans limite : rien ne sera débité.",
+    "insufficient": "Solde insuffisant : il te manque {count, plural, one {# crédit} other {# crédits}}.",
+    "seePlans": "Voir les formules",
+    "buyCredits": "Acheter des crédits",
+    "confirm": "Ajouter la vidéo",
+    "added": "Vidéo ajoutée : tes clips arriveront d'ici quelques minutes.",
+    "existing": "Cette vidéo est déjà dans tes clips.",
+    "errors": {
+      "bad_url": "Lien invalide : colle l'adresse complète de la vidéo (https://…).",
+      "private": "Cette vidéo est privée : rends-la publique ou envoie le fichier.",
+      "unavailable": "Vidéo introuvable ou site non pris en charge.",
+      "playlist": "C'est une playlist : colle le lien d'une seule vidéo.",
+      "no_duration": "Durée inconnue (direct en cours ?) : réessaie une fois la rediffusion disponible.",
+      "bad_format": "Format non pris en charge : MP4, MOV, MKV ou WebM.",
+      "too_big": "Fichier trop gros : 4 Go maximum.",
+      "unreadable": "Fichier illisible : vérifie qu'il s'agit bien d'une vidéo.",
+      "upload_failed": "L'envoi a été interrompu : réessaie.",
+      "missing_parts": "L'envoi a été interrompu : réessaie.",
+      "bad_time": "Format attendu : hh:mm:ss.",
+      "bad_range": "La plage doit commencer avant sa fin et durer au moins 10 secondes.",
+      "too_many": "Attends la fin d'un traitement : 3 vidéos sont déjà en cours.",
+      "insufficient_credits": "Solde insuffisant pour cette plage.",
+      "generic": "Erreur, réessaie dans un instant"
+    }
   }
 }

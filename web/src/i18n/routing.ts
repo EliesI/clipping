@@ -19,5 +19,6 @@ export const routing = defineRouting({
     "/app/clips/[id]/edit": "/app/clips/[id]/edit",
     "/app/settings": "/app/settings",
     "/app/help": "/app/help",
+    "/app/billing/success": "/app/billing/success",
   },
 });
