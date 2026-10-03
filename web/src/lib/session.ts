@@ -10,11 +10,21 @@ import { guardPath, loginUrl } from "./nav";
 const API = process.env.API_URL ?? "http://localhost:8000";
 
 /** GET /me. `username` : pseudo (@), `display_name` : nom affiché facultatif. */
-export interface User { id: number; email: string; locale: Locale; username: string; display_name: string | null; }
+export interface User { id: number; email: string; locale: Locale; username: string; display_name: string | null;
+  email_verified: boolean; notify_clips_ready: boolean; }
 /** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API). */
 export interface Landing {
   plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number }[];
   demo: { id: number; title: string; duration: number }[];
+}
+/** Contenu de `GET /legal` (config/legal.yaml). */
+export interface LegalHost { id: "hostinger" | "cloudflare" | "runpod"; nom: string; adresse: string | null; site: string; }
+export interface Legal {
+  version: string;
+  editeur: { denomination: string; forme: string; siren: string; siret: string; adresse: string;
+             email_contact: string; directeur_publication: string; tva: string; };
+  hebergeurs: LegalHost[];
+  mediateur: { nom: string | null; site: string | null };
 }
 export class ServiceUnavailable extends Error {}
 
@@ -95,4 +105,11 @@ export async function getLanding(): Promise<Landing> {
   } catch {
     return DEFAULT_LANDING;
   }
+}
+
+/** Identité de l'éditeur pour les pages légales ; ServiceUnavailable si l'API ne répond pas (page d'erreur). */
+export async function getLegal(): Promise<Legal> {
+  const { data } = await fetchApi<Legal>("/legal");
+  if (!data) throw new ServiceUnavailable("GET /legal sans contenu");
+  return data;
 }

@@ -200,7 +200,40 @@
     "visualTagline": "Tes vidéos longues deviennent des clips prêts pour TikTok, Shorts et Reels.",
     "visualCaption": "Le moment fort",
     "legal": "En continuant, tu rejoins la bêta de {product}.",
-    "loginHeading": "Content de te revoir"
+    "loginHeading": "Content de te revoir",
+    "terms": "J'accepte les <terms>CGU/CGV</terms> et la <privacy>politique de confidentialité</privacy>",
+    "forgotLink": "Mot de passe oublié ?",
+    "forgot": {
+      "title": "Mot de passe oublié",
+      "subtitle": "Indique l'e-mail de ton compte : nous t'enverrons un lien pour choisir un nouveau mot de passe.",
+      "submit": "Envoyer le lien",
+      "sent": "Si un compte existe pour cette adresse, un e-mail vient de partir. Le lien est valable 1 heure.",
+      "back": "Retour à la connexion"
+    },
+    "reset": {
+      "title": "Nouveau mot de passe",
+      "subtitle": "Choisis un nouveau mot de passe. Toutes tes sessions seront fermées.",
+      "password": "Nouveau mot de passe",
+      "passwordHint": "8 à 128 caractères",
+      "confirm": "Confirmer le mot de passe",
+      "submit": "Enregistrer le mot de passe",
+      "done": "Mot de passe modifié. Connecte-toi avec le nouveau.",
+      "toLogin": "Se connecter",
+      "missing": "Ce lien est incomplet.",
+      "requestNew": "Demander un nouveau lien"
+    },
+    "confirm": {
+      "title": "Confirmation de l'adresse e-mail",
+      "checking": "Confirmation en cours…",
+      "done": "Ton adresse e-mail est confirmée. Tu peux choisir une formule et ajouter tes vidéos.",
+      "toApp": "Aller au tableau de bord",
+      "missing": "Ce lien est incomplet."
+    },
+    "verifyBanner": {
+      "text": "Confirme ton adresse e-mail pour payer et ajouter des vidéos : un lien a été envoyé à {email}.",
+      "resend": "Renvoyer le lien",
+      "sent": "Lien envoyé. Pense à regarder dans les courriers indésirables."
+    }
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -498,7 +531,9 @@
       "profile": "Profil",
       "security": "Sécurité",
       "appearance": "Apparence",
-      "billing": "Facturation"
+      "billing": "Facturation",
+      "notifications": "Notifications",
+      "account": "Compte"
     },
     "profile": {
       "title": "Profil",
@@ -533,6 +568,22 @@
     "billing": {
       "title": "Facturation",
       "text": "Ta formule, tes crédits et l'historique de leur utilisation."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "text": "Choisis les e-mails facultatifs. Les e-mails liés à ton compte (confirmation, mot de passe, crédits bas) sont toujours envoyés.",
+      "clipsReady": "Clips prêts",
+      "clipsReadyHint": "Un e-mail quand le traitement d'une vidéo est terminé.",
+      "saved": "Préférence enregistrée"
+    },
+    "account": {
+      "title": "Compte",
+      "text": "La suppression du compte est définitive.",
+      "deleteTitle": "Supprimer mon compte",
+      "deleteText": "Ton abonnement est résilié tout de suite ; tes vidéos, tes clips et tes données personnelles sont supprimés et les crédits restants sont perdus. Seules les factures restent chez Stripe, comme la loi l'impose.",
+      "password": "Mot de passe",
+      "submit": "Supprimer définitivement mon compte",
+      "done": "Ton compte a été supprimé."
     }
   },
   "help": {
@@ -598,7 +649,13 @@
     "usernameRejected": "Ce pseudo est invalide ou réservé",
     "displayNameTooLong": "Nom affiché trop long (50 caractères maximum)",
     "passwordRejected": "Ce mot de passe n'est pas accepté",
-    "displayNameInvalid": "Le nom affiché contient des caractères non autorisés"
+    "displayNameInvalid": "Le nom affiché contient des caractères non autorisés",
+    "termsRequired": "Accepte les CGU/CGV pour créer ton compte",
+    "emailUnverified": "Confirme ton adresse e-mail",
+    "passwordWrong": "Mot de passe incorrect",
+    "invalidToken": "Ce lien n'est plus valable : il a déjà servi ou un lien plus récent l'a remplacé.",
+    "expiredToken": "Ce lien a expiré. Demandes-en un nouveau.",
+    "videosProcessing": "Attends la fin du traitement de tes vidéos avant de supprimer ton compte."
   },
   "status": {
     "to_review": "À revoir",
@@ -672,7 +729,8 @@
       "subscription_required": "L'achat de crédits est réservé aux abonnés.",
       "no_customer": "Aucun abonnement à gérer pour l'instant.",
       "billing_unavailable": "Le paiement est indisponible pour le moment. Réessaie plus tard.",
-      "generic": "Erreur, réessaie dans un instant"
+      "generic": "Erreur, réessaie dans un instant",
+      "email_unverified": "Confirme ton adresse e-mail avant de choisir une formule : un lien t'a été envoyé."
     },
     "success": {
       "title": "Merci !",
@@ -749,7 +807,165 @@
       "bad_profile": "Profil inconnu : choisis-en un dans la liste.",
       "bad_part": "L'envoi a été interrompu : réessaie.",
       "upload_complete": "Ce fichier est déjà envoyé.",
-      "generic": "Erreur, réessaie dans un instant"
+      "generic": "Erreur, réessaie dans un instant",
+      "email_unverified": "Confirme ton adresse e-mail avant d'ajouter une vidéo : un lien t'a été envoyé.",
+      "rate_limited": "Trop de tentatives, réessaie dans quelques minutes."
+    }
+  },
+  "legal": {
+    "links": {
+      "aria": "Informations légales",
+      "mentions": "Mentions légales",
+      "terms": "CGU / CGV",
+      "privacy": "Confidentialité"
+    },
+    "updated": "Version du {date}",
+    "hosts": {
+      "hostinger": "Hébergement du site, de l'API et de la base de données (serveur privé virtuel)",
+      "cloudflare": "Stockage des fichiers vidéo (Cloudflare R2)",
+      "runpod": "Calcul sur processeurs graphiques pour le traitement des vidéos"
+    },
+    "mentions": {
+      "title": "Mentions légales",
+      "description": "Éditeur, hébergeurs et contact du site Clipy.",
+      "sections": {
+        "editor": {
+          "title": "Éditeur du site",
+          "body": "Le site {site} et le service {product} sont édités par {name}, {form}.\n\nSIREN : {siren} — SIRET : {siret}\n\nAdresse : {address}\n\nE-mail : {email}\n\n{vat}."
+        },
+        "publication": {
+          "title": "Directeur de la publication",
+          "body": "Le directeur de la publication est {director}."
+        },
+        "hosting": {
+          "title": "Hébergement",
+          "body": "Le site, ses données et les fichiers des utilisateurs sont hébergés par les prestataires suivants :"
+        },
+        "contact": {
+          "title": "Contact",
+          "body": "Pour toute question sur le site ou le service, écris à {email}."
+        },
+        "ip": {
+          "title": "Propriété intellectuelle",
+          "body": "La marque {product}, le site, ses textes, son code et ses éléments graphiques sont protégés par le droit de la propriété intellectuelle. Toute reproduction sans autorisation écrite est interdite. Les vidéos et les clips des utilisateurs restent leur propriété (voir les CGU/CGV)."
+        },
+        "data": {
+          "title": "Données personnelles",
+          "body": "Le traitement des données personnelles et les cookies utilisés sont décrits dans la politique de confidentialité."
+        }
+      }
+    },
+    "terms": {
+      "title": "Conditions générales d'utilisation et de vente",
+      "description": "Conditions d'utilisation du service Clipy, formules, crédits, paiement et droit de rétractation.",
+      "sections": {
+        "purpose": {
+          "title": "Objet et acceptation",
+          "body": "Les présentes conditions générales d'utilisation et de vente (« CGU/CGV ») régissent l'utilisation du service {product}, accessible sur {site} et édité par {name} (voir les mentions légales). Créer un compte implique de les avoir lues et acceptées ; la date et la version acceptées sont conservées."
+        },
+        "service": {
+          "title": "Le service",
+          "body": "{product} transforme des vidéos longues fournies par l'utilisateur (lien vers une plateforme de vidéo ou fichier envoyé) en courts extraits verticaux sous-titrés (« clips »), prêts à publier sur TikTok, YouTube Shorts ou Instagram Reels. Les moments sont choisis automatiquement à l'aide d'outils d'analyse, dont l'intelligence artificielle ; leur choix et leur qualité peuvent varier. L'utilisateur peut revoir, retoucher et télécharger ses clips depuis son espace.\n\nLe service est réservé aux personnes majeures. Il s'adresse aux particuliers comme aux professionnels ; les dispositions propres aux consommateurs ne s'appliquent qu'aux personnes qui agissent à des fins non professionnelles."
+        },
+        "account": {
+          "title": "Compte",
+          "body": "L'utilisateur fournit une adresse e-mail valide et la confirme par le lien reçu ; le paiement et l'ajout de vidéos sont réservés aux comptes confirmés. Il garde son mot de passe confidentiel et reste responsable de l'usage de son compte. Il peut supprimer son compte à tout moment depuis ses paramètres : son abonnement est alors résilié, ses fichiers et ses données personnelles sont supprimés et ses crédits restants sont perdus."
+        },
+        "plans": {
+          "title": "Formules et prix",
+          "body": "Le service est proposé par abonnement mensuel. Les formules, leur prix et le nombre de crédits inclus sont présentés sur le site et au moment de la commande ; à la date de cette version : Découverte (9 € par mois, 120 crédits), Clippeur (29 € par mois, 600 crédits) et Pro (79 € par mois, 2 000 crédits). Les abonnés peuvent acheter des packs de crédits : 100 crédits pour 4,99 €, 500 crédits pour 18,99 €, 1 500 crédits pour 54,99 €.\n\nLes prix sont indiqués en euros, nets : {vat}. Le prix affiché au moment de la commande s'applique. Une hausse du prix d'un abonnement en cours est annoncée par e-mail au moins 30 jours avant de s'appliquer ; l'utilisateur peut résilier avant cette date."
+        },
+        "credits": {
+          "title": "Crédits",
+          "body": "Un crédit correspond à une minute, commencée, de la portion de vidéo traitée (la plage choisie, ou la vidéo entière). Le coût est affiché avant de confirmer l'ajout et les crédits sont réservés à ce moment.\n\nLes crédits de l'abonnement sont remis à zéro à chaque date anniversaire de l'abonnement : ceux qui n'ont pas servi pendant la période ne sont pas reportés. Les crédits des packs ne sont jamais remis à zéro et restent utilisables après la fin de l'abonnement ; ils ne peuvent être achetés que par un abonné. Les crédits de l'abonnement sont utilisés en premier.\n\nSi le traitement d'une vidéo échoue avant la sélection des moments, ou si la même vidéo a déjà été ajoutée par le compte, les crédits réservés sont rendus automatiquement (ceux de l'abonnement seulement si la période pendant laquelle ils ont été réservés n'est pas terminée). Une fois les moments sélectionnés, les crédits sont considérés comme utilisés, quel que soit le nombre de clips obtenus. Les retouches dans l'éditeur sont gratuites. Les crédits n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
+        },
+        "payment": {
+          "title": "Paiement et factures",
+          "body": "Le paiement se fait par carte bancaire auprès de Stripe, prestataire de paiement ; {product} n'a jamais accès aux numéros de carte. L'abonnement est payé d'avance et renouvelé automatiquement chaque mois, à sa date anniversaire, jusqu'à sa résiliation. En cas d'échec de paiement, aucun nouveau crédit d'abonnement n'est accordé tant que le paiement n'est pas régularisé. Les factures sont envoyées par e-mail par Stripe et restent consultables depuis l'espace de gestion de l'abonnement."
+        },
+        "planChanges": {
+          "title": "Changement de formule et résiliation",
+          "body": "Le passage à une formule supérieure prend effet immédiatement : la différence de prix est facturée au prorata de la période restante et la différence de crédits est accordée aussitôt. Le passage à une formule inférieure prend effet à la fin de la période en cours.\n\nL'utilisateur peut résilier son abonnement à tout moment depuis ses paramètres (espace de gestion de l'abonnement). La résiliation prend effet à la fin de la période payée, jusqu'à laquelle le service reste accessible ; la période entamée n'est pas remboursée, sauf exercice du droit de rétractation dans les conditions ci-dessous."
+        },
+        "withdrawal": {
+          "title": "Droit de rétractation",
+          "body": "L'utilisateur consommateur dispose en principe d'un délai de quatorze jours pour se rétracter d'un contrat conclu à distance (articles L221-18 et suivants du Code de la consommation).\n\nLe service étant fourni dès le paiement, l'utilisateur demande, au moment de payer, l'exécution immédiate du contrat et reconnaît perdre son droit de rétractation dès l'utilisation de ses crédits, en cochant la case prévue à cet effet (articles L221-25 et L221-28 du Code de la consommation). Tant qu'aucun crédit de l'achat concerné n'a été utilisé, il peut se rétracter dans le délai de quatorze jours en écrivant à {email} ; il est alors remboursé, par le même moyen de paiement, dans les quatorze jours qui suivent sa demande."
+        },
+        "content": {
+          "title": "Vidéos et droits",
+          "body": "L'utilisateur ne soumet que des vidéos sur lesquelles il détient les droits nécessaires (droit d'auteur, droits voisins, droit à l'image des personnes filmées, musique) ou dont l'ayant droit l'autorise à tirer des extraits, notamment dans le cadre d'un programme de rémunération de clips. Il garantit {name} contre toute réclamation d'un tiers à ce sujet.\n\n{product} ne revendique aucun droit sur les vidéos ni sur les clips : l'utilisateur concède seulement, pour la durée du traitement et de la conservation, le droit technique de les copier, de les transformer et de les stocker afin de fournir le service. Les fichiers sont gardés pour une durée limitée (vidéos sources : 30 jours ; clips : 90 jours après leur dernier rendu), puis supprimés : il appartient à l'utilisateur de télécharger ses clips."
+        },
+        "acceptableUse": {
+          "title": "Usage acceptable",
+          "body": "Il est interdit d'utiliser le service pour des contenus illicites (notamment haineux, violents, pédopornographiques ou portant atteinte à la vie privée), pour contourner les protections des plateformes de vidéo ou pour perturber le fonctionnement du service (envois automatisés, tentatives d'intrusion). En cas de manquement, {name} peut suspendre ou fermer le compte après en avoir informé l'utilisateur, sauf urgence ou obligation légale ; les crédits d'un compte fermé pour manquement ne sont pas remboursés."
+        },
+        "availability": {
+          "title": "Disponibilité",
+          "body": "Le service est fourni avec une obligation de moyens. Il peut être interrompu pour maintenance ou en cas de panne d'un prestataire ; {name} s'efforce de limiter ces interruptions. Le service est en phase de lancement et ses fonctions peuvent évoluer."
+        },
+        "liability": {
+          "title": "Responsabilité",
+          "body": "{name} n'est pas responsable de l'usage que l'utilisateur fait de ses clips, ni des décisions des plateformes de diffusion ou des programmes de rémunération (refus, retrait, absence de gains). Sauf faute lourde ou intentionnelle et sauf dommage corporel, la responsabilité de {name} envers un utilisateur professionnel est limitée aux sommes payées par lui au cours des douze derniers mois. Rien dans ces conditions ne limite les droits que le consommateur tient de la loi, notamment la garantie légale de conformité des contenus et services numériques (articles L224-25-12 et suivants du Code de la consommation)."
+        },
+        "changes": {
+          "title": "Modification des conditions",
+          "body": "Ces conditions peuvent évoluer. Toute modification est annoncée par e-mail au moins 30 jours avant son entrée en vigueur ; l'utilisateur qui la refuse peut résilier son abonnement avant cette date."
+        },
+        "law": {
+          "title": "Droit applicable et litiges",
+          "body": "Ces conditions sont soumises au droit français. En cas de litige, l'utilisateur écrit d'abord à {email} pour rechercher une solution amiable. Le consommateur peut ensuite recourir gratuitement au médiateur de la consommation indiqué ci-dessous et saisir la juridiction compétente selon les règles de droit commun. Entre professionnels, les tribunaux du ressort du domicile de l'éditeur sont seuls compétents."
+        },
+        "mediation": {
+          "title": "Médiation de la consommation",
+          "body": "Conformément aux articles L612-1 et suivants du Code de la consommation, le consommateur peut recourir gratuitement au médiateur suivant, après avoir adressé une réclamation écrite à {name} : {mediatorName} ({mediatorSite})."
+        },
+        "contact": {
+          "title": "Contact",
+          "body": "Pour toute question sur ces conditions ou sur ta commande : {email}."
+        }
+      }
+    },
+    "privacy": {
+      "title": "Politique de confidentialité",
+      "description": "Données traitées par Clipy, finalités, durées de conservation, sous-traitants et droits.",
+      "sections": {
+        "controller": {
+          "title": "Responsable du traitement",
+          "body": "{name}, {form}, {address} (SIREN {siren}), joignable à {email}, est responsable des traitements décrits ici."
+        },
+        "data": {
+          "title": "Données traitées",
+          "body": "Compte : adresse e-mail, pseudo, nom affiché (facultatif), mot de passe (conservé sous forme hachée, jamais en clair), langue, préférences de notification, date et version des conditions acceptées.\n\nUtilisation : liens et fichiers vidéo envoyés, transcriptions, moments sélectionnés, clips, titres et descriptions générés, montages, retours envoyés depuis la page d'aide, historique des crédits.\n\nPaiement : formule, état de l'abonnement et identifiants Stripe ; les données de carte sont traitées par Stripe uniquement.\n\nTechnique : adresse IP et date des tentatives d'inscription, de connexion et d'autres actions sensibles, pour limiter les abus ; journaux techniques du serveur."
+        },
+        "purposes": {
+          "title": "Finalités et bases légales",
+          "body": "Fournir le service et gérer le compte (exécution du contrat) ; encaisser les paiements et tenir la comptabilité (exécution du contrat et obligation légale) ; envoyer les e-mails liés au compte : confirmation d'adresse, mot de passe oublié, clips prêts, crédits bas (exécution du contrat ; l'e-mail « clips prêts » se désactive dans les paramètres) ; sécuriser le service et prévenir les abus (intérêt légitime). Aucune donnée n'est vendue, ni utilisée pour de la publicité ou de la mesure d'audience."
+        },
+        "retention": {
+          "title": "Durées de conservation",
+          "body": "Vidéos sources et transcriptions : 30 jours après l'ajout. Fichiers des clips : 90 jours après leur dernier rendu. Compte et données associées : jusqu'à la suppression du compte. Traces des tentatives (adresses IP) : 24 heures. Sauvegardes de la base de données : 30 jours. Factures et pièces comptables : 10 ans, comme la loi l'impose.\n\nÀ la suppression du compte, les fichiers et les données personnelles sont effacés ; ils peuvent subsister jusqu'à 30 jours dans les sauvegardes, avant leur rotation."
+        },
+        "processors": {
+          "title": "Sous-traitants",
+          "body": "Ces prestataires traitent des données pour le compte de l'éditeur, chacun pour sa mission : Hostinger (hébergement du serveur et de la base de données) ; Cloudflare (stockage des fichiers vidéo) ; RunPod (calcul pour la transcription et le rendu des vidéos) ; Anthropic (analyse du texte des transcriptions pour choisir les moments et rédiger titres et descriptions) ; Stripe (paiement et factures) ; Brevo (envoi des e-mails)."
+        },
+        "transfers": {
+          "title": "Transferts hors de l'Union européenne",
+          "body": "Certains prestataires (Cloudflare, RunPod, Anthropic, Stripe) sont établis aux États-Unis ou peuvent y traiter des données. Ces transferts sont encadrés, selon le prestataire, par les clauses contractuelles types de la Commission européenne ou par le cadre de protection des données UE–États-Unis."
+        },
+        "security": {
+          "title": "Sécurité",
+          "body": "Connexions chiffrées (HTTPS), mots de passe hachés (Argon2), accès aux fichiers par liens temporaires signés, base de données non exposée sur Internet, sauvegardes quotidiennes, limitation des tentatives."
+        },
+        "rights": {
+          "title": "Tes droits",
+          "body": "Tu disposes d'un droit d'accès, de rectification, d'effacement, de limitation, d'opposition et de portabilité de tes données, ainsi que du droit de définir des directives sur leur sort après ton décès. Tu peux supprimer ton compte à tout moment depuis les paramètres ; pour toute autre demande, écris à {email} (une preuve d'identité peut être demandée en cas de doute). Tu peux aussi adresser une réclamation à la CNIL (www.cnil.fr)."
+        },
+        "cookies": {
+          "title": "Cookies",
+          "body": "Le site n'utilise que des cookies indispensables à son fonctionnement, sans statistiques ni publicité ; ils ne demandent donc pas de consentement : cf_session (session de connexion, 30 jours), NEXT_LOCALE (langue choisie, 1 an), theme (thème clair ou sombre, 1 an) et sidebar_state (barre latérale repliée ou non). Le paiement se déroule sur les pages de Stripe, qui dépose ses propres cookies, nécessaires à la sécurité du paiement."
+        }
+      }
     }
   }
 }

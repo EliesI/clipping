@@ -200,7 +200,40 @@
     "visualTagline": "Your long videos become clips ready for TikTok, Shorts and Reels.",
     "visualCaption": "The best moment",
     "legal": "By continuing, you're joining the {product} beta.",
-    "loginHeading": "Welcome back"
+    "loginHeading": "Welcome back",
+    "terms": "I accept the <terms>Terms of service</terms> and the <privacy>Privacy policy</privacy>",
+    "forgotLink": "Forgot your password?",
+    "forgot": {
+      "title": "Forgot your password",
+      "subtitle": "Enter your account email: we will send you a link to choose a new password.",
+      "submit": "Send the link",
+      "sent": "If an account exists for this address, an email is on its way. The link is valid for 1 hour.",
+      "back": "Back to sign in"
+    },
+    "reset": {
+      "title": "New password",
+      "subtitle": "Choose a new password. All your sessions will be signed out.",
+      "password": "New password",
+      "passwordHint": "8 to 128 characters",
+      "confirm": "Confirm the password",
+      "submit": "Save the password",
+      "done": "Password changed. Sign in with the new one.",
+      "toLogin": "Sign in",
+      "missing": "This link is incomplete.",
+      "requestNew": "Ask for a new link"
+    },
+    "confirm": {
+      "title": "Email confirmation",
+      "checking": "Confirming…",
+      "done": "Your email address is confirmed. You can now choose a plan and add your videos.",
+      "toApp": "Go to the dashboard",
+      "missing": "This link is incomplete."
+    },
+    "verifyBanner": {
+      "text": "Confirm your email address to pay and add videos: a link was sent to {email}.",
+      "resend": "Resend the link",
+      "sent": "Link sent. Remember to check your spam folder."
+    }
   },
   "dashboard": {
     "title": "Dashboard",
@@ -498,7 +531,9 @@
       "profile": "Profile",
       "security": "Security",
       "appearance": "Appearance",
-      "billing": "Billing"
+      "billing": "Billing",
+      "notifications": "Notifications",
+      "account": "Account"
     },
     "profile": {
       "title": "Profile",
@@ -533,6 +568,22 @@
     "billing": {
       "title": "Billing",
       "text": "Your plan, your credits and how you used them."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "text": "Choose the optional emails. Account emails (confirmation, password, low credits) are always sent.",
+      "clipsReady": "Clips ready",
+      "clipsReadyHint": "An email when a video has been processed.",
+      "saved": "Preference saved"
+    },
+    "account": {
+      "title": "Account",
+      "text": "Deleting your account is permanent.",
+      "deleteTitle": "Delete my account",
+      "deleteText": "Your subscription is cancelled right away; your videos, clips and personal data are deleted and your remaining credits are lost. Only invoices remain at Stripe, as required by law.",
+      "password": "Password",
+      "submit": "Permanently delete my account",
+      "done": "Your account has been deleted."
     }
   },
   "help": {
@@ -598,7 +649,13 @@
     "usernameRejected": "This username is invalid or reserved",
     "displayNameTooLong": "Display name too long (50 characters max)",
     "passwordRejected": "This password isn't accepted",
-    "displayNameInvalid": "The display name contains characters that are not allowed"
+    "displayNameInvalid": "The display name contains characters that are not allowed",
+    "termsRequired": "Accept the Terms of service to create your account",
+    "emailUnverified": "Confirm your email address",
+    "passwordWrong": "Wrong password",
+    "invalidToken": "This link is no longer valid: it has already been used or a newer link replaced it.",
+    "expiredToken": "This link has expired. Ask for a new one.",
+    "videosProcessing": "Wait until your videos have finished processing before deleting your account."
   },
   "status": {
     "to_review": "To review",
@@ -672,7 +729,8 @@
       "subscription_required": "Buying credits is for subscribers only.",
       "no_customer": "No subscription to manage yet.",
       "billing_unavailable": "Payments are unavailable right now. Try again later.",
-      "generic": "Something went wrong, try again in a moment"
+      "generic": "Something went wrong, try again in a moment",
+      "email_unverified": "Confirm your email address before choosing a plan: a link was sent to you."
     },
     "success": {
       "title": "Thank you!",
@@ -749,7 +807,165 @@
       "bad_profile": "Unknown profile: pick one from the list.",
       "bad_part": "The upload was interrupted: try again.",
       "upload_complete": "This file is already uploaded.",
-      "generic": "Something went wrong, try again in a moment"
+      "generic": "Something went wrong, try again in a moment",
+      "email_unverified": "Confirm your email address before adding a video: a link was sent to you.",
+      "rate_limited": "Too many attempts, try again in a few minutes."
+    }
+  },
+  "legal": {
+    "links": {
+      "aria": "Legal information",
+      "mentions": "Legal notice",
+      "terms": "Terms",
+      "privacy": "Privacy"
+    },
+    "updated": "Version of {date}",
+    "hosts": {
+      "hostinger": "Hosting of the website, API and database (virtual private server)",
+      "cloudflare": "Storage of video files (Cloudflare R2)",
+      "runpod": "GPU computing for video processing"
+    },
+    "mentions": {
+      "title": "Legal notice",
+      "description": "Publisher, hosting providers and contact of the Clipy website.",
+      "sections": {
+        "editor": {
+          "title": "Publisher",
+          "body": "The website {site} and the {product} service are published by {name}, {form}.\n\nSIREN: {siren} — SIRET: {siret}\n\nAddress: {address}\n\nEmail: {email}\n\n{vat} (VAT not applicable)."
+        },
+        "publication": {
+          "title": "Publication director",
+          "body": "The publication director is {director}."
+        },
+        "hosting": {
+          "title": "Hosting",
+          "body": "The website, its data and users' files are hosted by the following providers:"
+        },
+        "contact": {
+          "title": "Contact",
+          "body": "For any question about the website or the service, write to {email}."
+        },
+        "ip": {
+          "title": "Intellectual property",
+          "body": "The {product} brand, the website, its texts, code and graphic elements are protected by intellectual property law. Any reproduction without written permission is forbidden. Users' videos and clips remain their property (see the Terms of service)."
+        },
+        "data": {
+          "title": "Personal data",
+          "body": "The processing of personal data and the cookies used are described in the Privacy policy."
+        }
+      }
+    },
+    "terms": {
+      "title": "Terms of service and sale",
+      "description": "Terms of use of the Clipy service, plans, credits, payment and right of withdrawal.",
+      "sections": {
+        "purpose": {
+          "title": "Purpose and acceptance",
+          "body": "These terms of service and sale (\"Terms\") govern the use of the {product} service, available at {site} and published by {name} (see the Legal notice). Creating an account means you have read and accepted them; the accepted date and version are recorded. The French version prevails in case of discrepancy."
+        },
+        "service": {
+          "title": "The service",
+          "body": "{product} turns long videos provided by the user (a link to a video platform or an uploaded file) into short vertical subtitled excerpts (\"clips\"), ready to post on TikTok, YouTube Shorts or Instagram Reels. Moments are chosen automatically with analysis tools, including artificial intelligence; their choice and quality may vary. The user can review, edit and download their clips from their space.\n\nThe service is reserved for adults. It is open to consumers and businesses; consumer provisions only apply to people acting for non-professional purposes."
+        },
+        "account": {
+          "title": "Account",
+          "body": "The user provides a valid email address and confirms it with the link received; payment and adding videos are reserved for confirmed accounts. The user keeps their password confidential and remains responsible for the use of their account. They can delete their account at any time from the settings: their subscription is then cancelled, their files and personal data are deleted and their remaining credits are lost."
+        },
+        "plans": {
+          "title": "Plans and prices",
+          "body": "The service is offered as a monthly subscription. Plans, prices and included credits are shown on the website and at checkout; at the date of this version: Découverte (€9 per month, 120 credits), Clippeur (€29 per month, 600 credits) and Pro (€79 per month, 2,000 credits). Subscribers can buy credit packs: 100 credits for €4.99, 500 credits for €18.99, 1,500 credits for €54.99.\n\nPrices are in euros, net: {vat} (VAT not applicable). The price shown at checkout applies. An increase of the price of an ongoing subscription is announced by email at least 30 days before it applies; the user can cancel before that date."
+        },
+        "credits": {
+          "title": "Credits",
+          "body": "One credit equals one started minute of the processed part of the video (the chosen range, or the whole video). The cost is shown before confirming and the credits are reserved at that moment.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf processing fails before moments are selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Once moments are selected, the credits are considered used, whatever the number of clips obtained. Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
+        },
+        "payment": {
+          "title": "Payment and invoices",
+          "body": "Payment is made by card through Stripe, a payment provider; {product} never has access to card numbers. The subscription is paid in advance and renewed automatically every month on its anniversary date until it is cancelled. If a payment fails, no new subscription credits are granted until the payment is settled. Invoices are emailed by Stripe and remain available in the subscription management space."
+        },
+        "planChanges": {
+          "title": "Plan changes and cancellation",
+          "body": "Moving to a higher plan takes effect immediately: the price difference is charged pro rata for the remaining period and the credit difference is granted at once. Moving to a lower plan takes effect at the end of the current period.\n\nThe user can cancel their subscription at any time from the settings (subscription management space). Cancellation takes effect at the end of the paid period, until which the service remains available; the started period is not refunded, except when the right of withdrawal is exercised under the conditions below."
+        },
+        "withdrawal": {
+          "title": "Right of withdrawal",
+          "body": "A consumer user normally has fourteen days to withdraw from a distance contract (articles L221-18 et seq. of the French Consumer Code).\n\nAs the service is provided as soon as payment is made, the user requests, when paying, the immediate performance of the contract and acknowledges losing the right of withdrawal as soon as credits are used, by ticking the box provided for this purpose (articles L221-25 and L221-28 of the French Consumer Code). As long as no credit from the purchase concerned has been used, the user can withdraw within fourteen days by writing to {email}; they are then refunded, with the same payment method, within fourteen days of the request."
+        },
+        "content": {
+          "title": "Videos and rights",
+          "body": "The user only submits videos for which they hold the necessary rights (copyright, neighbouring rights, image rights of people filmed, music) or whose rights holder allows them to make excerpts, in particular as part of a clip reward programme. The user indemnifies {name} against any third-party claim on this matter.\n\n{product} claims no right on the videos or the clips: the user only grants, for the duration of processing and storage, the technical right to copy, transform and store them in order to provide the service. Files are kept for a limited time (source videos: 30 days; clips: 90 days after their last render) and then deleted: the user is responsible for downloading their clips."
+        },
+        "acceptableUse": {
+          "title": "Acceptable use",
+          "body": "Using the service for unlawful content (in particular hateful, violent or child sexual abuse content, or content infringing privacy), to bypass the protections of video platforms or to disrupt the service (automated uploads, intrusion attempts) is forbidden. In case of breach, {name} may suspend or close the account after informing the user, except in an emergency or when required by law; credits of an account closed for breach are not refunded."
+        },
+        "availability": {
+          "title": "Availability",
+          "body": "The service is provided on a best-effort basis. It may be interrupted for maintenance or when a provider fails; {name} strives to limit such interruptions. The service is in its launch phase and its features may change."
+        },
+        "liability": {
+          "title": "Liability",
+          "body": "{name} is not liable for the use the user makes of their clips, nor for the decisions of publishing platforms or reward programmes (refusal, removal, lack of earnings). Except for gross or intentional misconduct and personal injury, the liability of {name} towards a business user is limited to the amounts paid by that user during the last twelve months. Nothing in these Terms limits the rights a consumer holds by law, in particular the legal guarantee of conformity of digital content and services (articles L224-25-12 et seq. of the French Consumer Code)."
+        },
+        "changes": {
+          "title": "Changes to the Terms",
+          "body": "These Terms may change. Any change is announced by email at least 30 days before it takes effect; a user who refuses it can cancel their subscription before that date."
+        },
+        "law": {
+          "title": "Governing law and disputes",
+          "body": "These Terms are governed by French law. In case of dispute, the user first writes to {email} to seek an amicable solution. A consumer may then use the consumer mediator named below free of charge and bring the matter before the competent court under ordinary rules. Between businesses, the courts of the publisher's domicile have exclusive jurisdiction."
+        },
+        "mediation": {
+          "title": "Consumer mediation",
+          "body": "Under articles L612-1 et seq. of the French Consumer Code, a consumer may use the following mediator free of charge, after sending a written complaint to {name}: {mediatorName} ({mediatorSite})."
+        },
+        "contact": {
+          "title": "Contact",
+          "body": "For any question about these Terms or your order: {email}."
+        }
+      }
+    },
+    "privacy": {
+      "title": "Privacy policy",
+      "description": "Data processed by Clipy, purposes, retention periods, processors and rights.",
+      "sections": {
+        "controller": {
+          "title": "Data controller",
+          "body": "{name}, {form}, {address} (SIREN {siren}), reachable at {email}, is the controller of the processing described here."
+        },
+        "data": {
+          "title": "Data processed",
+          "body": "Account: email address, username, display name (optional), password (stored hashed, never in clear text), language, notification preferences, date and version of the accepted terms.\n\nUse: video links and files sent, transcripts, selected moments, clips, generated titles and descriptions, edits, feedback sent from the help page, credit history.\n\nPayment: plan, subscription status and Stripe identifiers; card data is processed by Stripe only.\n\nTechnical: IP address and date of sign-up, sign-in and other sensitive attempts, to limit abuse; server technical logs."
+        },
+        "purposes": {
+          "title": "Purposes and legal bases",
+          "body": "Providing the service and managing the account (performance of the contract); collecting payments and keeping accounts (performance of the contract and legal obligation); sending account emails: address confirmation, forgotten password, clips ready, low credits (performance of the contract; the \"clips ready\" email can be turned off in the settings); securing the service and preventing abuse (legitimate interest). No data is sold or used for advertising or audience measurement."
+        },
+        "retention": {
+          "title": "Retention periods",
+          "body": "Source videos and transcripts: 30 days after they are added. Clip files: 90 days after their last render. Account and related data: until the account is deleted. Attempt records (IP addresses): 24 hours. Database backups: 30 days. Invoices and accounting records: 10 years, as required by law.\n\nWhen the account is deleted, files and personal data are erased; they may remain for up to 30 days in backups, until they rotate."
+        },
+        "processors": {
+          "title": "Processors",
+          "body": "These providers process data on behalf of the publisher, each for its own task: Hostinger (hosting of the server and database); Cloudflare (storage of video files); RunPod (computing for video transcription and rendering); Anthropic (analysis of transcript text to choose moments and write titles and descriptions); Stripe (payment and invoices); Brevo (sending emails)."
+        },
+        "transfers": {
+          "title": "Transfers outside the European Union",
+          "body": "Some providers (Cloudflare, RunPod, Anthropic, Stripe) are established in the United States or may process data there. These transfers are covered, depending on the provider, by the European Commission's standard contractual clauses or by the EU–US Data Privacy Framework."
+        },
+        "security": {
+          "title": "Security",
+          "body": "Encrypted connections (HTTPS), hashed passwords (Argon2), file access through temporary signed links, database not exposed to the Internet, daily backups, attempt limiting."
+        },
+        "rights": {
+          "title": "Your rights",
+          "body": "You have the right to access, rectify, erase, restrict, object to and port your data, and to set instructions for what happens to it after your death. You can delete your account at any time from the settings; for any other request, write to {email} (proof of identity may be requested in case of doubt). You can also lodge a complaint with the CNIL (www.cnil.fr), the French data protection authority."
+        },
+        "cookies": {
+          "title": "Cookies",
+          "body": "The website only uses cookies that are essential to its operation, with no statistics or advertising; they therefore require no consent: cf_session (sign-in session, 30 days), NEXT_LOCALE (chosen language, 1 year), theme (light or dark theme, 1 year) and sidebar_state (sidebar collapsed or not). Payment takes place on Stripe's pages, which set their own cookies needed for payment security."
+        }
+      }
     }
   }
 }
