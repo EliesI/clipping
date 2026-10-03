@@ -120,11 +120,16 @@ def renew(s: Session, user_id: int, plan_credits: int, stripe_ref: str) -> bool:
     return True
 
 
-def upgrade(s: Session, user_id: int, old_credits: int, new_credits: int, stripe_ref: str) -> bool:
-    """Passage à une formule supérieure en cours de période : la différence de quota est accordée tout de suite."""
+def upgrade(s: Session, user_id: int, old_credits: int, new_credits: int, stripe_ref: str, *,
+            remaining_s: int | None = None, period_s: int | None = None) -> bool:
+    """Passage à une formule supérieure en cours de période : la différence de quota est accordée tout de suite, au
+    prorata du temps restant de la période (comme la facture du portail), arrondie au crédit supérieur. Sans dates de
+    période valides, toute la différence."""
     diff = new_credits - old_credits
     if diff <= 0:
         return False
+    if remaining_s is not None and period_s and 0 <= remaining_s < period_s:
+        diff = -(-diff * remaining_s // period_s)
     bal = lock_balance(s, user_id)
     if _seen(s, stripe_ref):
         return False

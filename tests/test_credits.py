@@ -126,6 +126,15 @@ def test_upgrade_grants_difference_once(session):
     assert credits.balance(session, u.id) == (2000, 0)
 
 
+@pytest.mark.parametrize("remaining, period, granted", [
+    (30, 30, 1880), (29, 30, 1818), (15, 30, 940), (1, 30, 63), (-5, 30, 1880), (10, None, 1880)])
+def test_upgrade_prorates_to_remaining_time(session, remaining, period, granted):
+    u = make_user(session)
+    credits.renew(session, u.id, 120, "in_1")
+    assert credits.upgrade(session, u.id, 120, 2000, "upgrade:evt_1", remaining_s=remaining, period_s=period)
+    assert credits.balance(session, u.id) == (120 + granted, 0)
+
+
 def test_expire_on_cancellation_keeps_packs(session):
     u = make_user(session)
     credits.renew(session, u.id, 600, "in_1")

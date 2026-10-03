@@ -312,6 +312,8 @@ class SubInfo:
     period_end: datetime | None
     pending_plan: str | None
     cancel_at_period_end: bool
+    period_start_ts: int | None = None
+    period_end_ts: int | None = None
 
 
 def _ts(value) -> datetime | None:
@@ -322,6 +324,7 @@ def sub_info(sub: dict) -> SubInfo:
     item = ((sub.get("items") or {}).get("data") or [{}])[0]
     plan = plan_of(item.get("price"))
     end = item.get("current_period_end") or sub.get("current_period_end")
+    start = item.get("current_period_start") or sub.get("current_period_start")
     pending = None
     schedule = sub.get("schedule")
     if isinstance(schedule, dict) and end:
@@ -331,7 +334,8 @@ def sub_info(sub: dict) -> SubInfo:
                 pending = nxt if nxt != plan else None
                 break
     return SubInfo(id=sub["id"], plan=plan, status=STATUS.get(sub.get("status")), period_end=_ts(end),
-                   pending_plan=pending, cancel_at_period_end=bool(sub.get("cancel_at_period_end") or sub.get("cancel_at")))
+                   pending_plan=pending, cancel_at_period_end=bool(sub.get("cancel_at_period_end") or sub.get("cancel_at")),
+                   period_start_ts=start or None, period_end_ts=end or None)
 
 
 def _row_for(s: Session, customer_id: str | None) -> Subscription | None:
@@ -348,9 +352,10 @@ def _invoice_subscription(inv: dict) -> str | None:
     return details.get("subscription") or inv.get("subscription")
 
 
-def _apply(s: Session, row: Subscription, info: SubInfo, *, upgrade_ref: str | None) -> None:
-    """Met la ligne à jour ; un passage à une formule supérieure du même abonnement actif accorde la différence
-    (le premier événement qui voit le changement l'accorde, les suivants ne voient plus de changement)."""
+def _apply(s: Session, row: Subscription, info: SubInfo, *, upgrade_ref: str | None, at: int | None = None) -> None:
+    """Met la ligne à jour ; un passage à une formule supérieure du même abonnement actif accorde la différence au
+    prorata du temps restant à la date `at` de l'événement (le premier événement qui voit le changement l'accorde,
+    les suivants ne voient plus de changement)."""
     old_plan, was_active = row.plan, row.status == "active"
     same = row.stripe_subscription_id == info.id
     row.stripe_subscription_id = info.id
@@ -361,7 +366,11 @@ def _apply(s: Session, row: Subscription, info: SubInfo, *, upgrade_ref: str | N
     row.pending_plan = info.pending_plan
     row.cancel_at_period_end = info.cancel_at_period_end
     if upgrade_ref and same and was_active and old_plan and info.plan and info.plan != old_plan:
-        credits.upgrade(s, row.user_id, plan_credits(old_plan), plan_credits(info.plan), upgrade_ref)
+        remaining = period = None
+        if at and info.period_start_ts and info.period_end_ts:
+            remaining, period = info.period_end_ts - at, info.period_end_ts - info.period_start_ts
+        credits.upgrade(s, row.user_id, plan_credits(old_plan), plan_credits(info.plan), upgrade_ref,
+                        remaining_s=remaining, period_s=period)
 
 
 def _on_checkout_completed(s: Session, event: dict) -> None:
@@ -385,7 +394,7 @@ def _on_invoice_paid(s: Session, event: dict) -> None:
         log.warning("client %s : deuxième abonnement actif %s (déjà %s)", row.stripe_customer_id, info.id,
                     row.stripe_subscription_id)
     renewal = inv.get("billing_reason") in RENEWALS
-    _apply(s, row, info, upgrade_ref=None if renewal else f"upgrade:{event['id']}")
+    _apply(s, row, info, upgrade_ref=None if renewal else f"upgrade:{event['id']}", at=event.get("created"))
     row.status = "active"
     if renewal and info.plan:
         credits.renew(s, row.user_id, plan_credits(info.plan), inv["id"])
@@ -396,7 +405,8 @@ def _on_subscription_updated(s: Session, event: dict) -> None:
     row = _row_for(s, sub.get("customer"))
     if row is None or (row.stripe_subscription_id not in (None, sub["id"]) and row.status == "active"):
         return   # événement d'un ancien abonnement
-    _apply(s, row, sub_info(api.retrieve_subscription(sub["id"])), upgrade_ref=f"upgrade:{event['id']}")
+    _apply(s, row, sub_info(api.retrieve_subscription(sub["id"])), upgrade_ref=f"upgrade:{event['id']}",
+           at=event.get("created"))
 
 
 def _on_subscription_deleted(s: Session, event: dict) -> None:

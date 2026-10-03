@@ -188,6 +188,39 @@ def test_upgrade_subscription_first_grants_once(session, fake_stripe):
     assert credits.balance(session, u.id) == (2000, 0)
 
 
+END = 1_790_000_000
+PERIOD = 2_592_000
+
+
+@pytest.mark.parametrize("via", ["invoice", "subscription"])
+@pytest.mark.parametrize("at, granted", [
+    (END - PERIOD + 60, 1880),          # début de période : presque toute la différence
+    (END - PERIOD // 2, 940),           # milieu : la moitié
+    (END - 86_400, 63),                 # veille de la fin : ceil(1880 × 1/30)
+])
+def test_upgrade_grants_difference_prorated_to_remaining_time(session, fake_stripe, via, at, granted):
+    u = make_user(session)
+    row = subscribe(session, fake_stripe, u, plan="decouverte")
+    fake_stripe.subscriptions["sub_1"] = subscription("sub_1", row.stripe_customer_id, "pro", period_end=END)
+    if via == "invoice":
+        ev = event("invoice.paid", invoice("in_up", "subscription_update", "sub_1", row.stripe_customer_id),
+                   created=at)
+    else:
+        ev = event("customer.subscription.updated", fake_stripe.subscriptions["sub_1"], created=at)
+    billing.handle_event(session, ev)
+    assert credits.balance(session, u.id) == (120 + granted, 0) and row.plan == "pro"
+
+
+def test_upgrade_without_period_dates_grants_full_difference(session, fake_stripe):
+    u = make_user(session)
+    row = subscribe(session, fake_stripe, u, plan="decouverte")
+    sub = subscription("sub_1", row.stripe_customer_id, "pro", period_end=END)
+    del sub["items"]["data"][0]["current_period_start"]
+    fake_stripe.subscriptions["sub_1"] = sub
+    billing.handle_event(session, event("customer.subscription.updated", sub, created=END - 86_400))
+    assert credits.balance(session, u.id) == (2000, 0)
+
+
 def test_downgrade_is_scheduled_then_applied_at_renewal(session, fake_stripe):
     u = make_user(session)
     row = subscribe(session, fake_stripe, u, plan="pro")

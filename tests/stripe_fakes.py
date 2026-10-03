@@ -97,7 +97,8 @@ def subscription(sub_id="sub_1", customer="cus_1", plan="clippeur", status="acti
     """Abonnement tel que renvoyé par Stripe (période portée par l'élément, comme dans les versions récentes)."""
     sub = {"id": sub_id, "object": "subscription", "customer": customer, "status": status,
            "cancel_at_period_end": cancel, "schedule": None,
-           "items": {"data": [{"price": PRICE[f"plan_{plan}"], "current_period_end": period_end}]}}
+           "items": {"data": [{"price": PRICE[f"plan_{plan}"], "current_period_start": period_end - 2_592_000,
+                                "current_period_end": period_end}]}}
     if next_plan:   # formule inférieure programmée par le portail : phase suivante d'un échéancier
         sub["schedule"] = {"id": "sub_sched_1", "phases": [
             {"start_date": period_end - 2_592_000, "items": [{"price": PRICE[f"plan_{plan}"]["id"]}]},
@@ -116,9 +117,14 @@ def checkout_session(session_id, user_id, lookup_key, mode="payment", paid=True,
             "metadata": {"user_id": str(user_id), "lookup_key": lookup_key}}
 
 
-def event(type_, obj, event_id=None) -> dict:
-    return {"id": event_id or f"evt_{uuid.uuid4().hex[:16]}", "object": "event", "type": type_,
-            "data": {"object": obj}}
+def event(type_, obj, event_id=None, created=None) -> dict:
+    """Sans `created`, l'événement n'a pas de date (un passage à une formule supérieure accorde alors toute la
+    différence)."""
+    ev = {"id": event_id or f"evt_{uuid.uuid4().hex[:16]}", "object": "event", "type": type_,
+          "data": {"object": obj}}
+    if created is not None:
+        ev["created"] = created
+    return ev
 
 
 def signed(payload: dict, secret=WEBHOOK_SECRET, timestamp=None) -> tuple[bytes, str]:
