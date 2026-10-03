@@ -1,20 +1,20 @@
-"""Étape ingest : récupère la vidéo (URL via yt-dlp, ou fichier de data/inbox), la décrit, détecte les doublons."""
+"""Étape ingest : récupère la vidéo (URL via yt-dlp, ou fichier de data/inbox, supprimé après
+l'envoi de la source dans le stockage), la décrit, détecte les doublons."""
 import hashlib
-import os
-import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 import yt_dlp
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from clipfactory import blobstore
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
 from clipfactory.media import probe
 from clipfactory.settings import get_settings
-from clipfactory.storage import atomic_path, video_dir
+from clipfactory.storage import source_key
+from clipfactory.workspace import workspace
 
 _PERMANENT = ("private video", "video unavailable", "has been removed", "unsupported url",
               "account associated with this video has been terminated", "not available in your country",
@@ -53,48 +53,48 @@ def download(url: str, dest_dir: Path) -> tuple[Path, dict]:
 def ingest(s: Session, task: Task) -> None:
     video = s.get(Video, task.video_id)
     video.state = VideoState.PROCESSING
-    vdir = video_dir(video.id)
-    vdir.mkdir(parents=True, exist_ok=True)
-    dest = vdir / "source.mp4"
-    if video.url:
-        tmp = Path(tempfile.mkdtemp(dir=vdir))
-        try:
+    key = source_key(video.id)
+    inbox_file = None
+    with workspace(task) as ws:
+        if video.url:
             try:
-                path, info = download(video.url, tmp)
+                path, info = download(video.url, ws.dir)
             except yt_dlp.utils.DownloadError as e:
                 if is_permanent_download_error(str(e)):
                     raise PermanentError(str(e)) from e
                 raise
-            os.replace(path, dest)
             video.title = info.get("title") or video.title
             video.channel = info.get("channel") or info.get("uploader")
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-    else:
-        src = Path(video.source_path)
-        inbox = (get_settings().data_dir / "inbox").resolve()
-        if not src.exists() or not src.resolve().is_relative_to(inbox):
-            raise PermanentError(f"fichier introuvable dans data/inbox : {src}")
-        with atomic_path(dest) as tmp_file:
-            shutil.copyfile(src, tmp_file)
-        video.title = video.title or src.stem
+        else:
+            src = Path(video.source_path)
+            inbox = (get_settings().data_dir / "inbox").resolve()
+            if src.exists() and src.resolve().is_relative_to(inbox):
+                path = inbox_file = src
+            elif blobstore.exists(key):   # reprise : la source a déjà été envoyée et l'inbox vidée
+                path = ws.fetch(key)
+            else:
+                raise PermanentError(f"fichier introuvable dans data/inbox : {src}")
+            video.title = video.title or src.stem
 
-    digest = sha256_file(dest)
-    original = s.scalar(select(Video).where(Video.sha256 == digest, Video.id != video.id))
-    if original is not None and original.state == VideoState.FAILED:
-        # l'original a échoué : la nouvelle vidéo reprend son empreinte au lieu d'être un doublon
-        original.sha256 = None
-        s.flush()
-        original = None
-    if original is not None:
-        video.state = VideoState.DUPLICATE
-        video.duplicate_of = original.id
-        dest.unlink()
-        return
-    try:
-        info = probe(dest)
-    except subprocess.CalledProcessError as e:
-        raise PermanentError(f"fichier vidéo illisible : {e}") from e
+        digest = sha256_file(path)
+        original = s.scalar(select(Video).where(Video.sha256 == digest, Video.id != video.id))
+        if original is not None and original.state == VideoState.FAILED:
+            # l'original a échoué : la nouvelle vidéo reprend son empreinte au lieu d'être un doublon
+            original.sha256 = None
+            s.flush()
+            original = None
+        if original is not None:
+            video.state = VideoState.DUPLICATE
+            video.duplicate_of = original.id
+            blobstore.delete(key)         # envoyée par une tentative précédente
+            return
+        try:
+            info = probe(path)
+        except subprocess.CalledProcessError as e:
+            raise PermanentError(f"fichier vidéo illisible : {e}") from e
+        ws.publish(path, key, "video/mp4")
     video.sha256 = digest
     video.width, video.height = info.width, info.height
     video.fps, video.fps_str, video.duration_s = info.fps, info.fps_str, info.duration
+    if inbox_file is not None:
+        inbox_file.unlink(missing_ok=True)

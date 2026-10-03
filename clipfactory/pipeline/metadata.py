@@ -15,9 +15,9 @@ from clipfactory.brain.service import ask_validated
 from clipfactory.config import PlatformLimits, ProfileRules, load_platforms, profile_config
 from clipfactory.db.models import Clip, ClipMetadata, ClipState, Task, Video
 from clipfactory.errors import InvalidBrainResponse
-from clipfactory.pipeline.words import load_transcript, words_between
+from clipfactory.pipeline.words import words_between
 from clipfactory.settings import get_settings
-from clipfactory.storage import video_dir
+from clipfactory.storage import read_transcript
 
 log = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ def write_metadata(s: Session, task: Task, brain: Brain | None = None) -> None:
     clips = s.scalars(query.order_by(Clip.id)).all()
     if not clips:
         return
-    words = load_transcript(video_dir(video.id) / "transcript.json")["words"]
+    words = read_transcript(video.id)["words"]
     items = [{"clip_id": c.id, "duration_s": round(c.end_s - c.start_s, 1), "title_idea": c.moment.title_idea,
               "hook": c.moment.hook, "text": " ".join(w["w"].strip() for w in words_between(words, c.start_s, c.end_s))}
              for c in clips]
