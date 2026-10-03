@@ -6,7 +6,7 @@ Hi $username,
 
 Welcome to Clipy! Your account is ready. Here is how it works.
 
-1. Add a video: a YouTube link, a Twitch VOD or a file from your computer. You can keep only part of the video.
+1. Add a video: a YouTube link, a Twitch VOD or clip, or a file from your computer. You can keep only part of the video.
 
 2. Clipy finds the best moments, reframes them to vertical 9:16 and adds subtitles. You get an email as soon as your clips are ready.
 

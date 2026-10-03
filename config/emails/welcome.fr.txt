@@ -6,7 +6,7 @@ Salut $username,
 
 Bienvenue sur Clipy ! Ton compte est prêt. Voici comment ça marche.
 
-1. Ajoute une vidéo : un lien YouTube, une rediffusion Twitch ou un fichier depuis ton ordinateur. Tu peux ne garder qu'une partie de la vidéo.
+1. Ajoute une vidéo : un lien YouTube, une rediffusion ou un clip Twitch, ou un fichier depuis ton ordinateur. Tu peux ne garder qu'une partie de la vidéo.
 
 2. Clipy repère les meilleurs moments, les recadre en vertical 9:16 et ajoute les sous-titres. Tu reçois un e-mail dès que tes clips sont prêts.
 
