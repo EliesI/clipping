@@ -151,6 +151,13 @@ Les tests GPU utilisent des extraits locaux non versionnés : `data/fixtures/fr_
 textes incrustés) et `data/fixtures/vlog_pullup.mp4` (75 s, deux personnes puis tractions), en H.264.
 Ne pas lancer les deux suites en même temps : elles partagent la base `clip_test`.
 
+## Branches
+
+- `main` : version stable du produit (site Clipy, API, workers et ligne de commande `clip`). Mise à jour uniquement
+  en fusionnant `develop` quand une version est prête.
+- `develop` : branche d'intégration. Chaque chantier part d'une branche `feat/…` (ou `fix/…`) tirée de `develop` et y
+  revient par une Pull Request, après `./scripts/test.sh --tout`.
+
 ## Performances mesurées
 
 Mesures réelles du 30 septembre 2026 (RTX 5070, 8 cœurs, WSL2), **sur l'extrait de 35 s**

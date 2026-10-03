@@ -32,3 +32,9 @@ web/.next
 # Captures des tests de bout en bout
 web/e2e/artifacts/
 web/e2e/lighthouse/node_modules
+
+# Caches et artefacts locaux
+.pytest_cache/
+web/e2e/.pytest_cache/
+web/tsconfig.tsbuildinfo
+.superpowers/
