@@ -943,7 +943,7 @@
         },
         "retention": {
           "title": "Durées de conservation",
-          "body": "Vidéos sources et transcriptions : 30 jours après l'ajout. Fichiers des clips : 90 jours après leur dernier rendu. Compte et données associées : jusqu'à la suppression du compte. Traces des tentatives (adresses IP) : 24 heures. Sauvegardes de la base de données : 30 jours. Factures et pièces comptables : 10 ans, comme la loi l'impose.\n\nÀ la suppression du compte, les fichiers et les données personnelles sont effacés ; ils peuvent subsister jusqu'à 30 jours dans les sauvegardes, avant leur rotation."
+          "body": "Vidéos sources et transcriptions : 30 jours après l'ajout. Fichiers des clips : 90 jours après leur dernier rendu. Compte et données associées : jusqu'à la suppression du compte. Traces des tentatives (adresses IP) : 24 heures. Journaux d'accès du serveur (adresses IP) : 30 jours. File d'envoi des e-mails : 30 jours. Sauvegardes de la base de données : 30 jours. Factures et pièces comptables : 10 ans, comme la loi l'impose.\n\nÀ la suppression du compte, les fichiers et les données personnelles sont effacés ; ils peuvent subsister jusqu'à 30 jours dans les sauvegardes, avant leur rotation."
         },
         "processors": {
           "title": "Sous-traitants",

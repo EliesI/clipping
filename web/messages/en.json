@@ -943,7 +943,7 @@
         },
         "retention": {
           "title": "Retention periods",
-          "body": "Source videos and transcripts: 30 days after they are added. Clip files: 90 days after their last render. Account and related data: until the account is deleted. Attempt records (IP addresses): 24 hours. Database backups: 30 days. Invoices and accounting records: 10 years, as required by law.\n\nWhen the account is deleted, files and personal data are erased; they may remain for up to 30 days in backups, until they rotate."
+          "body": "Source videos and transcripts: 30 days after they are added. Clip files: 90 days after their last render. Account and related data: until the account is deleted. Attempt records (IP addresses): 24 hours. Web server access logs (IP addresses): 30 days. Email send queue: 30 days. Database backups: 30 days. Invoices and accounting records: 10 years, as required by law.\n\nWhen the account is deleted, files and personal data are erased; they may remain for up to 30 days in backups, until they rotate."
         },
         "processors": {
           "title": "Processors",

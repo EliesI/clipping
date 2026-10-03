@@ -75,9 +75,10 @@ ssh clipy cat /srv/clipy/DEPLOYED          # 2e ligne : version précédente
 ./scripts/deploy.sh <sha>
 ```
 
-Les migrations ne sont pas défaites : chaque migration doit rester compatible avec la version précédente du code. En
-dernier recours, restaurer la base : `./restore.sh <date> --production` (voir section 7 ; la sauvegarde `predeploy`
-prise avant le déploiement est disponible).
+Si la base est à une révision que l'ancienne image ne connaît pas, `deploy.sh` saute la migration (avertissement) et
+redémarre quand même. Les migrations ne sont pas défaites : chaque migration doit rester compatible avec la version précédente du code. En
+dernier recours, restaurer la base : `./restore.sh <date|clé> --production` (voir section 7 ; la sauvegarde `predeploy`
+prise avant le déploiement se restaure par sa clé complète, visible avec `./restore.sh --liste`).
 
 ## 7. Sauvegardes
 
@@ -86,6 +87,7 @@ Chaque nuit à 3 h (Paris), dans `clipy-backups/db/`, conservées 30 jours. Sur 
 ```bash
 ./restore.sh --liste                         # sauvegardes disponibles
 ./restore.sh AAAA-MM-JJ                      # vérification dans une base jetable (comptes, vidéos, clips)
+./restore.sh db/clip-AAAA-MM-JJTHHMMSSZ-predeploy.dump --production   # une clé précise (date : la dernière, hors prerestore)
 ./restore.sh AAAA-MM-JJ --production         # remplace la base de production (confirmation demandée)
 docker compose run --rm backup python -m clipfactory.backup run     # sauvegarde manuelle
 ```
@@ -147,4 +149,7 @@ section « Médiation » reste masquée. Une relecture par un avocat est recomma
 2. Remplacer `CF_STRIPE_SECRET_KEY` et `CF_STRIPE_WEBHOOK_SECRET` dans `/srv/clipy/.env.prod`, puis :
    `ssh clipy 'cd /srv/clipy && docker compose up -d --force-recreate api worker-io backup && docker compose run --rm
    api clip billing portal-setup'`.
-3. Essai réel avec sa propre carte, puis remboursement depuis Stripe et résiliation dans le portail.
+3. Renseigner l'URL des CGV (page des CGV du site, chemin `/cgv` en français) dans Stripe, Paramètres, Informations
+   publiques (« Public details ») : la case de consentement (`consent_collection.terms_of_service`) l'exige, sinon
+   chaque Checkout échoue.
+4. Essai réel avec sa propre carte, puis remboursement depuis Stripe et résiliation dans le portail.
