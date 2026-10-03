@@ -3,7 +3,7 @@ export interface CardClip { id: number; title: string; duration: number; status:
 export interface MeVideo { id: number; title: string | null; channel: string | null; duration_s: number | null; created_at: string; clips: CardClip[]; }
 export interface MeClip extends CardClip {
   video: { id: number; title: string | null };
-  render_url: string | null; qa_score: number | null; hook: string;
+  render_url: string | null; expired: boolean; qa_score: number | null; hook: string;
   metadata: Record<string, { title: string | null; description: string; hashtags: string[] }>;
 }
 export const STATUS_LABEL: Record<ClipStatus, string> = {

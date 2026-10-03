@@ -13,7 +13,8 @@ def admin_token(monkeypatch):
     get_settings.cache_clear()
 
 
-def make_user(sf, email: str, password: str = "motdepasse", username: str | None = None):
+def make_user(sf, email: str, password: str = "motdepasse", username: str | None = None, verified: bool = True):
+    from datetime import datetime, timezone
     from clipfactory.accounts import hash_password
     from clipfactory.db.models import AppUser
     from clipfactory.usernames import suggest_username
@@ -21,7 +22,8 @@ def make_user(sf, email: str, password: str = "motdepasse", username: str | None
         if username is None:
             username = suggest_username(email.split("@")[0],
                                         lambda n: s.query(AppUser).filter_by(username=n).first() is not None)
-        u = AppUser(email=email, password_hash=hash_password(password), username=username)
+        u = AppUser(email=email, password_hash=hash_password(password), username=username,
+                    email_verified_at=datetime.now(timezone.utc) if verified else None)
         s.add(u)
         s.commit()
         return u
@@ -31,3 +33,18 @@ def login(client, email: str, password: str = "motdepasse"):
     r = client.post("/auth/login", json={"email": email, "password": password})
     assert r.status_code == 200, r.text
     return r
+
+
+def follow_signed(r, content: bytes | None = None, attachment: str | None = None):
+    """Réponse 307 vers un lien signé du stockage : vérifie que le lien s'ouvre (et son contenu, son nom)."""
+    import httpx
+    assert r.status_code == 307, r.text
+    location = r.headers["location"]
+    assert location.startswith(get_settings().s3_public_endpoint)
+    got = httpx.get(location)
+    assert got.status_code == 200, got.text
+    if content is not None:
+        assert got.content == content
+    if attachment is not None:
+        assert got.headers["content-disposition"] == f'attachment; filename="{attachment}"'
+    return got

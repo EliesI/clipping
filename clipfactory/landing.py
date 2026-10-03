@@ -1,6 +1,7 @@
-"""Contenu réglable de la page d'accueil (config/landing.yaml) : clips de démo, formules."""
+"""Contenu réglable de la page d'accueil (config/landing.yaml) : clips de démo, formules, packs et lesquels sont « les plus populaires »."""
 import logging
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ValidationError
@@ -9,16 +10,24 @@ log = logging.getLogger(__name__)
 
 
 class Plan(BaseModel):
+    key: Literal["decouverte", "clippeur", "pro"] | None = None
     name: str
     price_eur: float
     credits: int
+    popular: bool = False
+
+
+class Pack(BaseModel):
+    key: Literal["100", "500", "1500"]
+    popular: bool = False
 
 
 class Landing(BaseModel):
     demo_clips: list[int] = []
-    plans: list[Plan] = [Plan(name="Découverte", price_eur=9, credits=120),
-                         Plan(name="Clippeur", price_eur=29, credits=600),
-                         Plan(name="Pro", price_eur=79, credits=2000)]
+    plans: list[Plan] = [Plan(key="decouverte", name="Découverte", price_eur=9, credits=120),
+                         Plan(key="clippeur", name="Clippeur", price_eur=29, credits=600, popular=True),
+                         Plan(key="pro", name="Pro", price_eur=79, credits=2000)]
+    packs: list[Pack] = [Pack(key="100"), Pack(key="500", popular=True), Pack(key="1500")]
 
 
 def load_landing(config_dir: Path) -> Landing:

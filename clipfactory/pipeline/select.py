@@ -13,9 +13,9 @@ from clipfactory.brain.prompts import load_prompt
 from clipfactory.brain.service import ask_validated
 from clipfactory.config import ProfileRules, profile_config
 from clipfactory.db.models import Clip, ClipState, Moment, Task, Video, VideoState
-from clipfactory.pipeline.words import Word, load_transcript
+from clipfactory.pipeline.words import Word
 from clipfactory.settings import get_settings
-from clipfactory.storage import video_dir
+from clipfactory.storage import read_transcript
 
 log = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ def overlap_ratio(a0: float, a1: float, b0: float, b1: float) -> float:
 
 
 def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
-    """Applique durée, note et drapeaux, puis garde les meilleurs sans chevauchement, dans la limite du plafond."""
+    """Applique durée, note et drapeaux, puis garde tous les meilleurs sans chevauchement."""
     for c in cands:
         if c.rejection:
             continue
@@ -115,8 +115,6 @@ def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
     for c in sorted((c for c in cands if not c.rejection), key=lambda c: -c.score):
         if any(overlap_ratio(c.start, c.end, o.start, o.end) > MAX_OVERLAP for o in selected):
             c.rejection = "overlap"
-        elif len(selected) >= rules.max_clips:
-            c.rejection = "cap"
         else:
             selected.append(c)
     return selected
@@ -125,7 +123,7 @@ def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
 def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     settings = get_settings()
     video = s.get(Video, task.video_id)
-    transcript = load_transcript(video_dir(video.id) / "transcript.json")
+    transcript = read_transcript(video.id)
     words: list[Word] = transcript["words"]
     rules = profile_config(s, video.profile_id).rules
     template, version = load_prompt("select")
@@ -134,7 +132,7 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
         brain = brain or get_brain(settings)
         prompt = Template(template).safe_substitute(
             language=transcript["language"], min_duration=int(rules.min_duration_s),
-            max_duration=int(rules.max_duration_s), max_candidates=rules.max_clips * 2,
+            max_duration=int(rules.max_duration_s),
             brief=f"Consignes de ce compte, prioritaires sur les critères ci-dessus :\n{rules.brief.strip()}\n"
             if rules.brief.strip() else "",
             transcript=format_transcript(chunk))

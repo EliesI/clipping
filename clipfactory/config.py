@@ -126,7 +126,6 @@ class ProfileRules(BaseModel):
     min_duration_s: float = 20
     max_duration_s: float = 90
     min_score: float = 7
-    max_clips: int = 8
     excluded_flags: list[str] = ["sponsor", "sensitive"]
     required_hashtags: list[str] = []
     required_mentions: list[str] = []

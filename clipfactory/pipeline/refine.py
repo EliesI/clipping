@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 from clipfactory.db.models import Clip, Task
 from clipfactory.errors import PermanentError
 from clipfactory.media import read_audio
-from clipfactory.pipeline.words import Word, load_transcript
-from clipfactory.storage import video_dir
+from clipfactory.pipeline.words import Word
+from clipfactory.storage import read_transcript, source_key
+from clipfactory.workspace import workspace
 
 SR = 16000
 HALF_WINDOW_S = 0.02  # fenêtre d'énergie de 40 ms
@@ -51,7 +52,7 @@ def cut_windows(words: list[Word], i0: int, i1: int, duration: float) -> tuple[t
 def refine(s: Session, task: Task) -> None:
     clip = s.get(Clip, task.clip_id)
     video = clip.video
-    words = load_transcript(video_dir(video.id) / "transcript.json")["words"]
+    words = read_transcript(video.id)["words"]
     if not words:
         raise PermanentError("transcription sans mot : ajustement impossible")
     if video.fps is None or video.duration_s is None:
@@ -61,10 +62,11 @@ def refine(s: Session, task: Task) -> None:
     i0 = min(range(len(words)), key=lambda i: abs(words[i]["s"] - clip.moment.start_s))
     i1 = max(i0, min(range(len(words)), key=lambda i: abs(words[i]["e"] - clip.moment.end_s)))
     (a0, a1), (b0, b1) = cut_windows(words, i0, i1, video.duration_s)
-    src = video_dir(video.id) / "source.mp4"
-    start = quietest_time(read_audio(src, a0, max(a0, a1) + 0.05, SR), SR, a0, a0, a1, fps,
-                          fallback=math.floor(words[i0]["s"] * fps) / fps)
-    end = quietest_time(read_audio(src, b0, max(b0, b1) + 0.05, SR), SR, b0, b0, b1, fps,
-                        fallback=math.ceil(words[i1]["e"] * fps) / fps)
+    with workspace(task) as ws:
+        src = ws.fetch(source_key(video.id))
+        start = quietest_time(read_audio(src, a0, max(a0, a1) + 0.05, SR), SR, a0, a0, a1, fps,
+                              fallback=math.floor(words[i0]["s"] * fps) / fps)
+        end = quietest_time(read_audio(src, b0, max(b0, b1) + 0.05, SR), SR, b0, b0, b1, fps,
+                            fallback=math.ceil(words[i1]["e"] * fps) / fps)
     if end > start:  # sinon on garde les bornes d'origine
         clip.start_s, clip.end_s = start, end

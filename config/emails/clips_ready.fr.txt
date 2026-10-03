@@ -1,0 +1,10 @@
+Subject: Tes clips sont prêts : $title
+Bonjour $username,
+
+Le traitement de « $title » est terminé : $count clip(s) t'attendent. Revois-les, retouche-les si besoin et
+télécharge-les :
+
+$link
+
+Les fichiers des clips sont gardés 90 jours après leur dernier rendu.
+Ne plus recevoir cet e-mail : $settings_link

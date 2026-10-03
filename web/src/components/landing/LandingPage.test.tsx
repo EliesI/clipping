@@ -8,8 +8,11 @@ import en from "../../../messages/en.json";
 import type { Landing } from "@/lib/session";
 
 vi.mock("@/i18n/navigation", () => ({
-  Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-    <a href={String(href)} {...rest}>{children}</a>,
+  getPathname: ({ locale }: { href: string; locale: string }) => `/${locale}${locale === "fr" ? "/app/abonnement" : "/app/subscription"}`,
+  Link: ({ href, children, ...rest }: { href: string | { pathname: string; query?: Record<string, string> };
+    children: React.ReactNode }) =>
+    <a href={typeof href === "string" ? href : `${href.pathname}${href.query ? `?${new URLSearchParams(href.query)}` : ""}`}
+      {...rest}>{children}</a>,
 }));
 
 import LandingPage from "./LandingPage";
@@ -18,8 +21,8 @@ import { planKey } from "./Pricing";
 afterEach(cleanup);
 
 const PLANS: Landing["plans"] = [
-  { name: "Découverte", price_eur: 9, credits: 120 }, { name: "Clippeur", price_eur: 29, credits: 600 },
-  { name: "Pro", price_eur: 79, credits: 2000 },
+  { key: "decouverte", name: "Découverte", price_eur: 9, credits: 120 }, { key: "clippeur", name: "Clippeur", price_eur: 29, credits: 600, popular: true },
+  { key: "pro", name: "Pro", price_eur: 79, credits: 2000 },
 ];
 const DEMO: Landing["demo"] = [
   { id: 1, title: "Le pari", duration: 30 }, { id: 2, title: "La chute", duration: 40 },
@@ -76,16 +79,19 @@ it("étapes et fonctionnalités", () => {
   expect(within(features).getByText("Bientôt")).toBeTruthy();
 });
 
-it("tarifs : trois cartes, celle du milieu mise en avant, prix et crédits", () => {
+it("tarifs : trois cartes, celle marquée populaire mise en avant, prix et crédits", () => {
   view();
   const pricing = document.getElementById("pricing") as HTMLElement;
   const cards = pricing.querySelectorAll('[data-slot="card"]');
   expect(cards).toHaveLength(3);
   expect([...cards].map((c) => c.hasAttribute("data-featured"))).toEqual([false, true, false]);
-  expect(within(cards[1] as HTMLElement).getByText("Le plus choisi")).toBeTruthy();
+  expect(within(cards[1] as HTMLElement).getByText("Le plus populaire")).toBeTruthy();
   expect(within(cards[1] as HTMLElement).getByText("29 €")).toBeTruthy();
   expect(within(cards[1] as HTMLElement).getByText("600 crédits par mois")).toBeTruthy();
-  expect(within(pricing).getAllByRole("link", { name: "Commencer" })).toHaveLength(3);
+  const subscribe = within(pricing).getAllByRole("link", { name: "S'abonner" });
+  expect(subscribe).toHaveLength(3);
+  expect(subscribe[1].getAttribute("href"))
+    .toBe("/inscription?suite=%2Ffr%2Fapp%2Fabonnement");
 });
 
 it("FAQ : accordéon, une réponse à la fois", () => {
@@ -165,4 +171,18 @@ it("textes justes : pas de publication directe promise, tarifs bêta indicatifs"
   expect(fr.landing.faq.items.beta.a).toContain("indicatifs");
   expect(en.landing.faq.items.beta.a).toContain("indicative");
   expect(JSON.stringify([fr.landing, en.landing])).not.toMatch(/prévenu|notified/);
+});
+
+it("tarifs, compte connecté : « S'abonner » ouvre Stripe Checkout", async () => {
+  const api = await import("@/lib/api");
+  const go = vi.spyOn(api.navigation, "go").mockImplementation(() => {});
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ url: "https://checkout.stripe.test/cs_1" })));
+  vi.stubGlobal("fetch", fetchMock);
+  view({ signedIn: true });
+  const pricing = document.getElementById("pricing") as HTMLElement;
+  fireEvent.click(within(pricing).getAllByRole("button", { name: "S'abonner" })[2]);
+  await vi.waitFor(() => expect(go).toHaveBeenCalledWith("https://checkout.stripe.test/cs_1"));
+  expect(fetchMock).toHaveBeenCalledWith("/backend/billing/checkout", expect.objectContaining({
+    body: JSON.stringify({ plan: "pro" }) }));
+  vi.unstubAllGlobals();
 });

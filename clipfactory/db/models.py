@@ -1,4 +1,5 @@
-"""Tables de l'usine. Les gros fichiers restent sur disque ; la base garde leurs chemins et ce qu'on interroge."""
+"""Tables de l'usine. Les fichiers sont dans le stockage objet ; la base garde leurs clés,
+les crédits et ce qu'on interroge."""
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
@@ -58,6 +59,22 @@ class ClipState(StrEnum):
     PUBLISHED = "published"
 
 
+class CreditPool(StrEnum):
+    MONTHLY = "monthly"   # crédits de la formule, remis à zéro à chaque renouvellement
+    PACK = "pack"         # crédits achetés en pack, jamais remis à zéro
+    NONE = "none"         # trace d'un compte sans limite : aucun effet sur le solde
+
+
+class CreditKind(StrEnum):
+    GRANT_MONTHLY = "grant_monthly"
+    EXPIRE_MONTHLY = "expire_monthly"
+    GRANT_PACK = "grant_pack"
+    RESERVE = "reserve"
+    REFUND = "refund"
+    ADJUST = "adjust"
+    USAGE_UNLIMITED = "usage_unlimited"
+
+
 def _now_col() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -88,6 +105,11 @@ class AppUser(Base):
     locale: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")
     username: Mapped[str] = mapped_column(String(24), unique=True)          # minuscules, voir clipfactory/usernames.py
     display_name: Mapped[str | None] = mapped_column(String(50), default=None)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # None : adresse à confirmer
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # CGU/CGV acceptées (inscription)
+    terms_version: Mapped[str | None] = mapped_column(String(20))                         # version de config/legal.yaml
+    notify_clips_ready: Mapped[bool] = mapped_column(default=True, server_default="true")  # e-mail « clips prêts »
+    unlimited: Mapped[bool] = mapped_column(default=False, server_default="false")   # bêta : aucun débit, tout est tracé
     created_at: Mapped[datetime] = _now_col()
 
 
@@ -111,6 +133,46 @@ class LoginAttempt(Base):
     at: Mapped[datetime] = _now_col()
 
 
+class EmailToken(Base):
+    """Jeton d'un lien envoyé par e-mail (confirmation d'adresse, mot de passe oublié) : seul son SHA-256 est gardé."""
+    __tablename__ = "email_token"
+    __table_args__ = (Index("ix_email_token_user_purpose", "user_id", "purpose"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(String(10))                 # verify | reset
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_col()
+    user: Mapped[AppUser] = relationship()
+
+
+class EmailOutbox(Base):
+    """E-mail à envoyer, écrit dans la transaction qui le décide ; envoyé par le worker io (clipfactory/mailer.py)."""
+    __tablename__ = "email_outbox"
+    __table_args__ = (Index("ix_email_outbox_pending", "sent_at", "id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    to_email: Mapped[str] = mapped_column(Text)
+    template: Mapped[str] = mapped_column(String(40))
+    locale: Mapped[str] = mapped_column(String(2))
+    context: Mapped[dict[str, Any]] = mapped_column(default=dict)    # vidé après un envoi réel (liens secrets)
+    created_at: Mapped[datetime] = _now_col()
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # recul entre deux essais
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class RateHit(Base):
+    """Une action comptée par une limite de débit (clipfactory/ratelimit.py) ; purgée après un jour."""
+    __tablename__ = "rate_hit"
+    __table_args__ = (Index("ix_rate_hit_bucket_key_at", "bucket", "key", "at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bucket: Mapped[str] = mapped_column(String(30))
+    key: Mapped[str] = mapped_column(Text)                           # adresse IP, « u<id> » ou e-mail
+    at: Mapped[datetime] = _now_col()
+
+
 class Feedback(Base):
     """Retour d'un utilisateur (bug ou idée) envoyé depuis la page d'aide."""
     __tablename__ = "feedback"
@@ -125,10 +187,14 @@ class Feedback(Base):
 
 class Video(Base):
     __tablename__ = "video"
+    # NULLS NOT DISTINCT est exclu : sha256 est NULL pour toutes les vidéos pas encore ingérées d'un compte (elles
+    # entreraient en conflit). Les vidéos sans propriétaire (administration) ne sont donc pas protégées par la base ;
+    # l'ingestion fait le contrôle de doublon dans le code pour tous.
+    __table_args__ = (UniqueConstraint("owner_id", "sha256", name="uq_video_owner_sha256"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     url: Mapped[str | None] = mapped_column(Text)
     source_path: Mapped[str | None] = mapped_column(Text)
-    sha256: Mapped[str | None] = mapped_column(String(64), unique=True)
+    sha256: Mapped[str | None] = mapped_column(String(64))   # unique par compte (uq_video_owner_sha256)
     title: Mapped[str | None] = mapped_column(Text)
     channel: Mapped[str | None] = mapped_column(Text)
     duration_s: Mapped[float | None]
@@ -145,6 +211,12 @@ class Video(Base):
     # webcam incrustée (mise en page camsplit) : None = pas encore cherchée, [x, y, w, h] en pixels source =
     # détectée à l'analyse ou corrigée à la main, [] = pas de webcam (détection sans résultat ou forcé)
     cam_box: Mapped[list[int] | None] = mapped_column(JSONB)
+    source_expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # source supprimée (rétention)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # « clips prêts » traité (une fois)
+    # plage demandée à l'ajout (secondes de la vidéo d'origine) ; None/None : vidéo entière
+    range_start_s: Mapped[float | None]
+    range_end_s: Mapped[float | None]
+    credits_reserved: Mapped[int] = mapped_column(default=0, server_default="0")   # minutes facturées à l'ajout
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()
     owner: Mapped[AppUser | None] = relationship()
@@ -174,12 +246,13 @@ class Clip(Base):
     moment_id: Mapped[int] = mapped_column(ForeignKey("moment.id", ondelete="CASCADE"), unique=True)
     start_s: Mapped[float]
     end_s: Mapped[float]
-    plan_path: Mapped[str | None] = mapped_column(Text)
+    plan_path: Mapped[str | None] = mapped_column(Text)  # clé du plan dans le stockage objet
     plan_version: Mapped[str | None] = mapped_column(String(40))
     qa_score: Mapped[float | None]
     qa_report: Mapped[dict[str, Any] | None]
     state: Mapped[str] = mapped_column(String(20), default=ClipState.ANALYZING)
     hook_keyword: Mapped[str | None] = mapped_column(Text)  # mot-clé de l'accroche, choisi par le cerveau
+    files_expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # fichiers supprimés (rétention)
     video: Mapped[Video] = relationship(back_populates="clips")
     moment: Mapped[Moment] = relationship()
     metadata_rows: Mapped[list["ClipMetadata"]] = relationship(order_by="ClipMetadata.platform")
@@ -216,10 +289,10 @@ class Render(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     clip_id: Mapped[int] = mapped_column(ForeignKey("clip.id", ondelete="CASCADE"))
     template_id: Mapped[int] = mapped_column(ForeignKey("template.id"))
-    path: Mapped[str] = mapped_column(Text)
+    path: Mapped[str] = mapped_column(Text)  # clé du fichier dans le stockage objet
     duration_s: Mapped[float]
     size_bytes: Mapped[int] = mapped_column(BigInteger)
-    created_at: Mapped[datetime] = _now_col()
+    created_at: Mapped[datetime] = _now_col()  # date du dernier rendu (mise à jour à chaque rendu : base de la rétention des fichiers du clip)
 
 
 class Task(Base):
@@ -254,4 +327,72 @@ class BrainCall(Base):
     output_tokens: Mapped[int | None]
     ok: Mapped[bool]
     error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col()
+
+
+class CreditEntry(Base):
+    """Registre des crédits, en ajout seul : jamais modifié ni supprimé (sauf suppression du compte)."""
+    __tablename__ = "credit_entry"
+    __table_args__ = (Index("ix_credit_entry_user", "user_id", "id"), Index("ix_credit_entry_video", "video_id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    delta: Mapped[int]
+    pool: Mapped[str] = mapped_column(String(10))
+    kind: Mapped[str] = mapped_column(String(20))
+    video_id: Mapped[int | None]   # sans clé étrangère : l'historique survit à la suppression d'une vidéo
+    stripe_ref: Mapped[str | None] = mapped_column(String(255), unique=True)   # facture, session Checkout…
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col()
+
+
+class CreditBalance(Base):
+    """Soldes d'un compte, tenus dans la même transaction que le registre (égaux à sa somme par pool)."""
+    __tablename__ = "credit_balance"
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True)
+    monthly: Mapped[int] = mapped_column(default=0, server_default="0")
+    pack: Mapped[int] = mapped_column(default=0, server_default="0")
+
+
+class Subscription(Base):
+    """Client et abonnement Stripe d'un compte. `plan`/`status` nuls : client créé, pas encore abonné."""
+    __tablename__ = "subscription"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), unique=True)
+    stripe_customer_id: Mapped[str] = mapped_column(String(255), unique=True)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    plan: Mapped[str | None] = mapped_column(String(20))            # decouverte | clippeur | pro
+    status: Mapped[str | None] = mapped_column(String(20))          # active | past_due | canceled
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pending_plan: Mapped[str | None] = mapped_column(String(20))    # formule inférieure prévue en fin de période
+    cancel_at_period_end: Mapped[bool] = mapped_column(default=False, server_default="false")
+    low_credits_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # « crédits bas » envoyé
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
+class StripeEvent(Base):
+    """Événement Stripe déjà traité (un webhook reçu deux fois n'a d'effet qu'une fois)."""
+    __tablename__ = "stripe_event"
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    type: Mapped[str] = mapped_column(String(100))
+    received_at: Mapped[datetime] = _now_col()
+
+
+class UsageCost(Base):
+    """Coût d'une tâche terminée (durée, GPU estimé, cerveau). Sans clés étrangères : historique conservé."""
+    __tablename__ = "usage_cost"
+    __table_args__ = (Index("ix_usage_cost_user", "user_id"), Index("ix_usage_cost_video", "video_id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int | None]
+    user_id: Mapped[int | None]
+    video_id: Mapped[int | None]
+    clip_id: Mapped[int | None]
+    kind: Mapped[str] = mapped_column(String(20))
+    duration_ms: Mapped[int]
+    worker: Mapped[str] = mapped_column(String(20), default="local")
+    gpu_eur: Mapped[float] = mapped_column(default=0.0)
+    brain_model: Mapped[str | None] = mapped_column(String(60))
+    brain_input_tokens: Mapped[int] = mapped_column(default=0)
+    brain_output_tokens: Mapped[int] = mapped_column(default=0)
+    brain_eur: Mapped[float] = mapped_column(default=0.0)
     created_at: Mapped[datetime] = _now_col()

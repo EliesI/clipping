@@ -1,8 +1,10 @@
+import json
 import subprocess
 
 import numpy as np
 import pytest
 
+from clipfactory import media
 from clipfactory.media import probe, read_audio, read_frames
 from tests.helpers import make_test_video, make_vfr_video
 
@@ -46,3 +48,12 @@ def test_read_frames_forces_constant_rate_on_vfr_source(tmp_path):
     # sans cadence imposée, ffmpeg sortirait ~12 im/s : l'indice d'image ne correspondrait plus au temps
     assert abs(len(read_frames(vfr, 0.0, 4.0, 32, 24, fps_str="25/1")) - 100) <= 1
     assert abs(len(read_frames(vfr, 1.0, 4.0, 32, 24, fps_str="25/1")) - 75) <= 1
+
+
+@pytest.mark.parametrize("fmt", [{}, {"duration": "N/A"}])
+def test_probe_without_duration_is_unreadable(monkeypatch, fmt):
+    # WebM de MediaRecorder, certains MKV : pas de durée dans l'en-tête
+    out = json.dumps({"streams": [{"width": 320, "height": 240, "r_frame_rate": "25/1"}], "format": fmt})
+    monkeypatch.setattr(media.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out))
+    with pytest.raises(subprocess.CalledProcessError):
+        media.probe("http://minio:9000/clipy-test/x.webm")

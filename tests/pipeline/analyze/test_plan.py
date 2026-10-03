@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 import numpy as np
 
@@ -254,11 +256,11 @@ def test_video_cam_box_detected_only_for_camsplit_and_kept(monkeypatch, tmp_path
     def video(layout, box=None):
         return SimpleNamespace(id=4, width=1920, height=1080, cam_box=box,
                                profile=SimpleNamespace(template=SimpleNamespace(config={"layout": layout})))
-    assert handler.video_cam_box(video("auto"), 0, 10, tmp_path) is None and calls == []
+    assert handler.video_cam_box(video("auto"), Path("source.mp4"), 0, 10, tmp_path) is None and calls == []
     v = video("camsplit")
-    assert handler.video_cam_box(v, 2.0, 12.0, tmp_path) == [16, 266, 304, 168] and v.cam_box == [16, 266, 304, 168]
+    assert handler.video_cam_box(v, Path("source.mp4"), 2.0, 12.0, tmp_path) == [16, 266, 304, 168] and v.cam_box == [16, 266, 304, 168]
     assert calls[0][1:5] == (2.0, 12.0, 1920, 1080)
-    assert handler.video_cam_box(video("camsplit", [1, 2, 3, 4]), 0, 10, tmp_path) == [1, 2, 3, 4]
+    assert handler.video_cam_box(video("camsplit", [1, 2, 3, 4]), Path("source.mp4"), 0, 10, tmp_path) == [1, 2, 3, 4]
     assert len(calls) == 1                     # webcam déjà connue (détectée ou corrigée) : pas de nouvelle recherche
 
 
@@ -270,7 +272,7 @@ def test_video_without_webcam_is_remembered(monkeypatch, tmp_path):
     monkeypatch.setattr(handler, "detect_cam_box", lambda *a: calls.append(a) and None)
     v = SimpleNamespace(id=4, width=1920, height=1080, cam_box=None,
                         profile=SimpleNamespace(template=SimpleNamespace(config={"layout": "camsplit"})))
-    assert handler.video_cam_box(v, 0, 10, tmp_path) is None and v.cam_box == []   # échec mémorisé
-    assert handler.video_cam_box(v, 10, 20, tmp_path) is None and len(calls) == 1  # pas de nouvelle recherche
+    assert handler.video_cam_box(v, Path("source.mp4"), 0, 10, tmp_path) is None and v.cam_box == []   # échec mémorisé
+    assert handler.video_cam_box(v, Path("source.mp4"), 10, 20, tmp_path) is None and len(calls) == 1  # pas de nouvelle recherche
     forced = SimpleNamespace(**{**vars(v), "cam_box": []})                         # « sans webcam » forcé
-    assert handler.video_cam_box(forced, 0, 10, tmp_path) is None and len(calls) == 1
+    assert handler.video_cam_box(forced, Path("source.mp4"), 0, 10, tmp_path) is None and len(calls) == 1

@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from clipfactory.db.models import Task, TaskKind, TaskState, Video, VideoState
-from clipfactory.errors import PermanentError, QuotaExceeded
+from clipfactory.errors import LowDisk, PermanentError, QuotaExceeded
 from clipfactory.queue import MAX_ATTEMPTS, enqueue, utcnow
 from clipfactory.workers.run import process_one
 
@@ -77,6 +77,18 @@ def test_quota_puts_task_on_hold(sf, video):
     assert t.state == TaskState.WAITING_QUOTA and abs((t.not_before - until).total_seconds()) < 1
 
 
+def test_low_disk_postpones_without_attempt(sf, video):
+    tid = setup_task(sf, video, TaskKind.SELECT)
+
+    def low(s, t):
+        raise LowDisk(utcnow() + timedelta(minutes=5), "espace disque insuffisant")
+
+    process_one(sf, {TaskKind.SELECT}, {TaskKind.SELECT: low}, lease_s=60)
+    t = state(sf, tid)
+    assert t.state == TaskState.WAITING_QUOTA and t.attempts == 0
+    assert 240 < (t.not_before - utcnow()).total_seconds() < 301
+
+
 def test_registry_covers_each_role():
     from clipfactory.db.models import GPU_KINDS, IO_KINDS
     from clipfactory.pipeline.registry import handlers_for
@@ -109,3 +121,82 @@ def test_abandoned_task_at_cap_fails_its_video(sf, video):
     assert state(sf, tid).state == TaskState.FAILED
     with sf() as s:
         assert s.get(Video, video.id).state == VideoState.FAILED
+
+
+def test_missing_object_is_permanent(sf, video):
+    from clipfactory.blobstore import StorageNotFound
+    tid = setup_task(sf, video)
+
+    def gone(s, t):
+        raise StorageNotFound("videos/1/source.mp4")
+
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: gone}, lease_s=60)
+    t = state(sf, tid)
+    assert t.state == TaskState.FAILED and t.attempts == 1
+
+
+def test_done_task_records_its_cost(sf, video, tmp_path, monkeypatch):
+    from clipfactory import costs
+    from clipfactory.db.models import BrainCall, UsageCost
+    from clipfactory.settings import get_settings
+    (tmp_path / "costs.yaml").write_text("usd_eur: 1\nbrain:\n  m: {input_usd_per_mtok: 1, output_usd_per_mtok: 2}\n")
+    monkeypatch.setenv("CF_CONFIG_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    costs.load_costs.cache_clear()
+    tid = setup_task(sf, video, TaskKind.SELECT)
+
+    def brain(s, t):
+        s.add(BrainCall(task_id=t.id, stage="select", backend="fake", model="m", prompt_version="v", duration_ms=1,
+                        input_tokens=1_000_000, output_tokens=1_000_000, ok=True))
+
+    process_one(sf, {TaskKind.SELECT}, {TaskKind.SELECT: brain}, lease_s=60)
+    with sf() as s:
+        row = s.query(UsageCost).one()
+        assert (row.task_id, row.kind, row.video_id) == (tid, "select", video.id)
+        assert row.brain_eur == 3.0 and row.duration_ms >= 0
+
+
+def test_failed_attempt_records_no_cost(sf, video):
+    from clipfactory.db.models import UsageCost
+    setup_task(sf, video)
+
+    def boom(s, t):
+        raise RuntimeError("x")
+
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: boom}, lease_s=60)
+    with sf() as s:
+        assert s.query(UsageCost).count() == 0          # tentative réessayée : coût compté à la fin
+
+
+def test_final_failure_records_cost(sf, video):
+    from clipfactory.db.models import BrainCall, UsageCost
+    tid = setup_task(sf, video, TaskKind.SELECT)
+
+    def refused(s, t):
+        call = BrainCall(task_id=t.id, stage="select", backend="fake", model="m", prompt_version="v",
+                         duration_ms=1, input_tokens=10, output_tokens=10, ok=True)
+        with sf() as log:                              # le journal du cerveau survit au rollback (comme _log)
+            log.add(call)
+            log.commit()
+        raise PermanentError("réponse invalide deux fois")
+
+    process_one(sf, {TaskKind.SELECT}, {TaskKind.SELECT: refused}, lease_s=60)
+    with sf() as s:
+        row = s.query(UsageCost).one()
+        assert (row.task_id, row.kind, row.brain_input_tokens) == (tid, "select", 10)
+
+
+def test_cost_error_never_fails_the_task(sf, video, monkeypatch):
+    from clipfactory.db.models import UsageCost
+    from clipfactory.workers import run as run_mod
+    tid = setup_task(sf, video)
+
+    def broken(s, task, duration_ms):
+        raise RuntimeError("costs.yaml illisible")
+
+    monkeypatch.setattr(run_mod, "record_usage", broken)
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: lambda s, t: None}, lease_s=60)
+    assert state(sf, tid).state == TaskState.DONE
+    with sf() as s:
+        assert s.query(UsageCost).count() == 0
+        assert [t.kind for t in s.query(Task).filter(Task.state == "pending")] == ["transcribe"]

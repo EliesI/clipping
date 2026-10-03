@@ -38,3 +38,9 @@ web/e2e/lighthouse/node_modules
 web/e2e/.pytest_cache/
 web/tsconfig.tsbuildinfo
 .superpowers/
+
+# Identifiants du stockage de staging (R2)
+.env.staging
+# Secrets de production (sur le VPS seulement) et du worker GPU branché sur la prod (PC, provisoire jusqu'à D2)
+.env.prod
+.env.gpu-prod

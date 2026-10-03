@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/sidebar";
 import { Link, usePathname } from "@/i18n/navigation";
 import { activeItem, NAV_GROUPS, NAV_ITEMS, type NavItem } from "@/lib/navigation";
+import type { Balance } from "@/lib/billing";
+import CreditsMeter from "./CreditsMeter";
 import type { Identity } from "@/lib/username";
 import Logo from "./Logo";
 import NavUser from "./NavUser";
@@ -46,7 +48,7 @@ function LinkItem({ item, href, label, active }: {
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={label}
         className="text-ink-muted hover:text-ink data-[active=true]:text-ink">
-        <Link href={href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}>
+        <Link href={item.query ? { pathname: href, query: item.query } : href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}>
           <Icon aria-hidden="true" />
           <span>{label}</span>
         </Link>
@@ -57,7 +59,7 @@ function LinkItem({ item, href, label, active }: {
 
 /** Barre latérale du backoffice (bloc shadcn sidebar-07) : marque, groupes générés depuis NAV_ITEMS, compte en pied.
  *  Repliable en icônes (≥ 768 px), tiroir en dessous. */
-export default function AppSidebar({ user }: { user: Identity }) {
+export default function AppSidebar({ user, balance = null }: { user: Identity; balance?: Balance | null }) {
   const t = useTranslations("nav");
   const { setOpenMobile } = useSidebar();
   const active = activeItem(usePathname());
@@ -97,6 +99,7 @@ export default function AppSidebar({ user }: { user: Identity }) {
         </nav>
       </SidebarContent>
       <SidebarFooter>
+        {balance && <CreditsMeter balance={balance} />}
         <NavUser user={user} />
       </SidebarFooter>
       <SidebarRail label={t("toggleSidebar")} />

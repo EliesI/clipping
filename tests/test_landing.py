@@ -1,4 +1,4 @@
-from clipfactory.landing import load_landing
+from clipfactory.landing import Landing, load_landing
 
 
 def test_defaults_when_missing(tmp_path):
@@ -17,3 +17,18 @@ def test_reads_file(tmp_path):
         "demo_clips: [3, 4]\nplans:\n  - {name: Solo, price_eur: 5, credits: 60}\n")
     l = load_landing(tmp_path)
     assert (l.demo_clips, l.plans[0].credits) == ([3, 4], 60)
+
+
+def test_shipped_plans_carry_their_stripe_key():
+    from pathlib import Path
+    cfg = load_landing(Path(__file__).resolve().parents[1] / "config")
+    assert [p.key for p in cfg.plans] == ["decouverte", "clippeur", "pro"]
+    assert [p.key for p in Landing().plans] == ["decouverte", "clippeur", "pro"]
+
+
+def test_popular_defined_once_in_config():
+    from pathlib import Path
+    cfg = load_landing(Path(__file__).resolve().parents[1] / "config")
+    assert [p.key for p in cfg.plans if p.popular] == ["clippeur"]
+    assert [p.key for p in cfg.packs if p.popular] == ["500"]
+    assert [p.key for p in Landing().packs if p.popular] == ["500"]

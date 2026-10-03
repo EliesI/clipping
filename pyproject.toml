@@ -23,6 +23,9 @@ dependencies = [
   "pillow>=10",
   "anthropic>=0.40",
   "yt-dlp[default]>=2025.1.1",
+  "boto3>=1.35",
+  "stripe>=16,<17",
+  "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]

@@ -5,7 +5,6 @@ rules:
   min_duration_s: 20
   max_duration_s: 75
   min_score: 7
-  max_clips: 6
   excluded_flags: [sponsor, sensitive]
   required_hashtags: []
   required_mentions: []

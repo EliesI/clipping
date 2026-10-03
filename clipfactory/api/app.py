@@ -1,14 +1,16 @@
 """API de l'usine : soumettre des vidéos, suivre le traitement, consulter et modifier les clips."""
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from clipfactory import blobstore
 from clipfactory.api.deps import SessionDep, get_session, owned_clip, require_admin
+from clipfactory.api.files import signed_redirect
 from clipfactory.api.schemas import (
     ClipDetail, ClipPatch, ClipSummary, RerenderIn, TaskOut, VideoDetail, VideoIn, VideoOut,
 )
@@ -19,40 +21,47 @@ from clipfactory.montage.store import get_montage
 from clipfactory.pipeline.graph import update_video_state
 from clipfactory.queue import enqueue
 from clipfactory.settings import get_settings
-from clipfactory.storage import clip_dir, video_dir
+from clipfactory.storage import qa_key, source_key
+from clipfactory.urls import normalize_url  # noqa: F401  (utilisée par submit_video, importée par les tests)
 
-app = FastAPI(title="Usine à clips")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    get_settings()   # en prod : refus de démarrer si un réglage requis manque (MissingProductionSettings)
+    yield
+
+
+app = FastAPI(title="Usine à clips", lifespan=lifespan)
+
+
+@app.exception_handler(blobstore.StorageUnavailable)
+async def storage_unavailable(request, exc) -> JSONResponse:
+    return JSONResponse({"detail": "Stockage indisponible, réessaie dans un instant"}, status_code=503)
+
+
+@app.exception_handler(blobstore.StorageNotFound)
+async def storage_not_found(request, exc) -> JSONResponse:
+    return JSONResponse({"detail": "fichier introuvable"}, status_code=404)
 
 
 from clipfactory.api.account import router as account_router  # noqa: E402
 from clipfactory.api.admin import router as admin_router  # noqa: E402
+from clipfactory.api.billing import router as billing_router  # noqa: E402
 from clipfactory.api.auth import router as auth_router  # noqa: E402
+from clipfactory.api.csp import router as csp_router  # noqa: E402
 from clipfactory.api.editor import make_router  # noqa: E402
+from clipfactory.api.health import router as health_router  # noqa: E402
 from clipfactory.api.me import router as me_router  # noqa: E402
+from clipfactory.api.videos import router as videos_router  # noqa: E402
 
 app.include_router(make_router(get_session))
 app.include_router(auth_router)
+app.include_router(csp_router)
 app.include_router(admin_router)
 app.include_router(me_router)
 app.include_router(account_router)
-
-
-def normalize_url(url: str) -> str:
-    """Une même vidéo YouTube a une seule forme ; ailleurs, on retire fragments et paramètres de suivi."""
-    u = urlsplit(url.strip())
-    host = u.netloc.lower().removeprefix("www.").removeprefix("m.")
-    vid = None
-    if host == "youtu.be":
-        vid = u.path.lstrip("/").split("/")[0]
-    elif host == "youtube.com":
-        if u.path == "/watch":
-            vid = parse_qs(u.query).get("v", [None])[0]
-        elif u.path.startswith(("/shorts/", "/live/", "/embed/")):
-            vid = u.path.split("/")[2]
-    if vid:
-        return f"https://www.youtube.com/watch?v={vid}"
-    query = urlencode([(k, v) for k, v in parse_qsl(u.query) if not k.startswith("utm_")])
-    return urlunsplit(((u.scheme or "https").lower(), u.netloc.lower(), u.path, query, ""))
+app.include_router(videos_router)
+app.include_router(billing_router)
+app.include_router(health_router)
 
 
 def _video_out(v: Video, existing: bool = False) -> VideoOut:
@@ -158,23 +167,25 @@ def patch_clip(clip_id: int, body: ClipPatch, s: SessionDep) -> ClipDetail:
 
 
 @app.get("/clips/{clip_id}/render")
-def clip_render(clip_id: int, request: Request, s: SessionDep, template: str | None = None) -> FileResponse:
+def clip_render(clip_id: int, request: Request, s: SessionDep, template: str | None = None,
+                download: bool = False) -> RedirectResponse:
     c = owned_clip(request, s, clip_id)
+    if c.files_expired_at is not None:
+        raise HTTPException(404, "Clip expiré")
     name = template or c.video.profile.template.name
     row = s.scalar(select(Render).join(Template, Render.template_id == Template.id)
                    .where(Render.clip_id == c.id, Template.name == name))
-    if row is None or not Path(row.path).exists():
+    if row is None:
         raise HTTPException(404, "rendu introuvable")
-    return FileResponse(row.path, media_type="video/mp4", filename=f"clip-{c.id}-{name}.mp4")
+    slug = get_settings().product_slug
+    return signed_redirect(row.path, "rendu introuvable", content_type="video/mp4",
+                           download_name=f"{slug}-clip-{c.id}.mp4" if download else None)
 
 
 @app.get("/clips/{clip_id}/qa.png")
-def clip_qa_sheet(clip_id: int, request: Request, s: SessionDep) -> FileResponse:
+def clip_qa_sheet(clip_id: int, request: Request, s: SessionDep) -> RedirectResponse:
     c = owned_clip(request, s, clip_id)
-    path = clip_dir(c.video_id, c.id) / "qa.png"
-    if not path.exists():
-        raise HTTPException(404, "planche de contrôle introuvable")
-    return FileResponse(path, media_type="image/png")
+    return signed_redirect(qa_key(c.video_id, c.id), "planche de contrôle introuvable", content_type="image/png")
 
 
 @app.post("/clips/{clip_id}/rerender", status_code=202, response_model=TaskOut, dependencies=[Depends(require_admin)])
@@ -182,7 +193,7 @@ def rerender(clip_id: int, body: RerenderIn, s: SessionDep) -> TaskOut:
     c = _get(s, Clip, clip_id)
     if s.scalar(select(Template).where(Template.name == body.template)) is None:
         raise HTTPException(404, f"modèle de style inconnu : {body.template}")
-    if not (video_dir(c.video_id) / "source.mp4").exists():
+    if c.video.source_expired_at is not None or not blobstore.exists(source_key(c.video_id)):
         raise HTTPException(409, "vidéo source supprimée : rerender impossible")
     montage, _ = get_montage(s, c.id)
     if montage is not None and montage.style.template != body.template:

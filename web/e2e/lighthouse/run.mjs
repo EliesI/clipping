@@ -4,6 +4,15 @@ import { launch } from "chrome-launcher";
 import lighthouse from "lighthouse";
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import net from "node:net";
+
+// liens signés du stockage (http://localhost:9000, adresse vue par le navigateur de l'hôte) : relais vers minio
+net.createServer((client) => {
+  const upstream = net.connect(9000, "minio");
+  client.pipe(upstream).pipe(client);
+  client.on("error", () => upstream.destroy());
+  upstream.on("error", () => client.destroy());
+}).listen(9000, "127.0.0.1").unref();
 
 const BASE = process.env.LH_BASE_URL ?? "http://web:3000";
 const API = process.env.LH_API_URL ?? "http://api:8000";
@@ -22,6 +31,10 @@ const PAGES = [
   { locale: "fr", path: `/fr/app/clips/${CLIP}/edit`, auth: true },
   { locale: "en", path: "/en", auth: false },
   { locale: "en", path: "/en/app", auth: true },
+  { locale: "fr", path: "/fr/app/abonnement", auth: true },
+  { locale: "en", path: "/en/app/billing/success", auth: true },
+  { locale: "fr", path: "/fr/cgv", auth: false },
+  { locale: "en", path: "/en/privacy", auth: false },
 ];
 const THEMES = ["light", "dark"];
 
@@ -165,7 +178,8 @@ try {
   previous = (await (await api("GET", `/videos/${videoId}`)).json()).owner_email ?? null;
   console.log(`clip ${CLIP}, vidéo ${videoId}, propriétaire d'avant : ${previous ?? "(aucun)"}`);
   created = true;    // posés avant les requêtes : une interruption en cours de route déclenche le nettoyage
-  await api("POST", "/auth/signup", { email, password: PASSWORD, username: `lh${tag}` }, { admin: false });
+  await api("POST", "/auth/signup", { email, password: PASSWORD, username: `lh${tag}`, accept_terms: true }, { admin: false });
+  await api("POST", `/admin/users/${encodeURIComponent(email)}/verify`);
   assigned = true;
   await api("POST", "/admin/assign-owner", { email, video_ids: [videoId] });
   const session = await sessionCookie(email);
@@ -196,7 +210,8 @@ try {
         formFactor: "desktop",
         screenEmulation: { disabled: true },
       });
-      if (new URL(lhr.finalDisplayedUrl).pathname !== path) {
+      const shown = new URL(lhr.finalDisplayedUrl);
+      if (shown.pathname + shown.search !== path) {
         throw new Error(`${path} redirigée vers ${lhr.finalDisplayedUrl} (session ou page invalide)`);
       }
       const score = lhr.categories.accessibility.score;

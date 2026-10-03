@@ -6,8 +6,8 @@ from clipfactory.pipeline.metadata import (
     PlatformMetaOut, finalize, merge_hashtags, normalize_hashtag, truncate, write_metadata,
 )
 from clipfactory.queue import enqueue
-from clipfactory.storage import video_dir
-from tests.helpers import FakeBrain
+from clipfactory.storage import transcript_key
+from tests.helpers import FakeBrain, put_json
 
 YT = PlatformLimits(has_title=True, max_title=100, max_description=5000, max_hashtags=3, hashtags_in_description=True)
 TT = PlatformLimits(has_title=False, max_title=None, max_description=120, max_hashtags=5, hashtags_in_description=True)
@@ -58,9 +58,7 @@ def add_clip(session, video, start, end, title="Titre"):
 
 def setup_transcript(video):
     words = [{"w": f" m{i}", "s": i * 0.5, "e": i * 0.5 + 0.4, "p": 0.9} for i in range(200)]
-    d = video_dir(video.id)
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "transcript.json").write_text(json.dumps({"language": "fr", "duration": 100, "segments": [], "words": words}))
+    put_json(transcript_key(video.id), {"language": "fr", "duration": 100, "segments": [], "words": words})
 
 
 def plat(title="Un titre", desc="Une légende", tags=("#ia",)):

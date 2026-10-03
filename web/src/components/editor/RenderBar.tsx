@@ -48,7 +48,7 @@ export default function RenderBar({ clipId, blocked, onAnalyzed }:
           {/* le paramètre v contourne le cache : l'adresse du rendu reste la même d'un rendu à l'autre */}
           <video src={`${BACKEND}${status.render_url}&v=${taskId}`} controls playsInline preload="metadata" />
           <Button asChild variant="outline" size="sm">
-            <a href={`${BACKEND}${status.render_url}`} download><Download aria-hidden="true" />{t("download")}</a>
+            <a href={`${BACKEND}${status.render_url}&download=1`} download><Download aria-hidden="true" />{t("download")}</a>
           </Button>
         </div>
       )}

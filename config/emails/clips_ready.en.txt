@@ -1,0 +1,10 @@
+Subject: Your clips are ready: $title
+Hi $username,
+
+"$title" has been processed: $count clip(s) are waiting for you. Review them, edit them if needed and download
+them:
+
+$link
+
+Clip files are kept for 90 days after their last render.
+Stop receiving this email: $settings_link

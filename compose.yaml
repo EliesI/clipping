@@ -3,17 +3,24 @@ x-app: &app
   env_file:
     - path: .env
       required: false
+    # R2 staging : CF_EXTRA_ENV_FILE=.env.staging docker compose up -d … (les variables du conteneur priment sur .env)
+    - path: ${CF_EXTRA_ENV_FILE:-.env.aucun}
+      required: false
   environment:
     CF_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip
     CF_DATA_DIR: /app/data
   volumes: ["./:/app"]
-  depends_on: {db: {condition: service_healthy}}
+  depends_on:
+    db: {condition: service_healthy}
+    minio-init: {condition: service_completed_successfully}
   restart: unless-stopped
 
 x-gpu: &gpu
   build: {context: ., dockerfile: docker/gpu.Dockerfile}
   volumes: ["./:/app", "model-cache:/root/.cache"]
-  depends_on: {db: {condition: service_healthy}}
+  depends_on:
+    db: {condition: service_healthy}
+    minio-init: {condition: service_completed_successfully}
   deploy:
     resources:
       reservations:
@@ -32,6 +39,27 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Serveur S3 local (nom de service « minio » conservé : adresse http://minio:9000). RustFS remplace MinIO, dont les
+  # images ne sont plus publiées ; épinglé par empreinte (l'étiquette « latest » n'est pas une version).
+  minio:
+    image: rustfs/rustfs@sha256:8cc9801755448b71a786705ce76692c77e14936cccd87cf2fc31842e58f4d1ff
+    environment:
+      RUSTFS_ACCESS_KEY: clipy                # identifiants de développement (local uniquement) = défauts de Settings
+      RUSTFS_SECRET_KEY: clipy-dev-secret
+    volumes: ["miniodata:/data"]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:9000/ || exit 1"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  minio-init:
+    <<: *app
+    command: clip storage init
+    restart: "no"
+    depends_on: {minio: {condition: service_healthy}}
+
   api:
     <<: *app
     command: sh -c "alembic upgrade head && python -m clipfactory.config sync && uvicorn clipfactory.api.app:app --host 0.0.0.0 --port 8000"
@@ -45,6 +73,8 @@ services:
     <<: *gpu
     env_file:
       - path: .env
+        required: false
+      - path: ${CF_EXTRA_ENV_FILE:-.env.aucun}
         required: false
     environment:
       CF_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip
@@ -76,10 +106,11 @@ services:
       E2E_ADMIN_TOKEN: ${CF_ADMIN_TOKEN:-}
       E2E_DATABASE_URL: postgresql://clip:clip@db:5432/clip   # remise exacte des données du clip après la matrice
       E2E_PYTEST_ARGS: ${E2E_PYTEST_ARGS:-}
+      E2E_STRIPE: ${E2E_STRIPE:-0}
     # tout par défaut (matrice comprise) ; E2E_PYTEST_ARGS restreint la sélection, ex.
     # `E2E_PYTEST_ARGS='-m "not video"' docker compose --profile tools run --rm e2e` (ou `-m "not matrix"` pour les seuls parcours)
     command: sh -c "pip install -q --break-system-packages playwright==1.49.0 pytest axe-playwright-python 'psycopg[binary]' && eval pytest -q $${E2E_PYTEST_ARGS}"
-    depends_on: [web, db]
+    depends_on: [web, db, minio]
 
   lighthouse:
     image: mcr.microsoft.com/playwright:v1.49.0-noble
@@ -92,7 +123,23 @@ services:
       LH_CLIP_ID: ${E2E_CLIP_ID:-13}
       LH_ADMIN_TOKEN: ${CF_ADMIN_TOKEN:-}
     command: sh -c "npm ci --no-audit --no-fund && exec node run.mjs"
-    depends_on: [web, api]
+    depends_on: [web, api, minio]
+
+  # relais des webhooks Stripe du mode test vers l'API (clé sk_test_… lue dans .env par Compose).
+  # Secret de signature à copier une fois dans .env (CF_STRIPE_WEBHOOK_SECRET) :
+  #   docker compose --profile tools run --rm stripe-cli listen --print-secret
+  # puis : docker compose --profile tools up -d stripe-cli && docker compose up -d api worker-io
+  # (ne jamais lire `docker compose logs stripe-cli` : le secret y apparaît)
+  stripe-cli:
+    image: stripe/stripe-cli:v1.53.0
+    profiles: ["tools"]
+    environment:
+      STRIPE_API_KEY: ${CF_STRIPE_SECRET_KEY:-}
+    command: >-
+      listen --forward-to http://api:8000/billing/webhook
+      --events checkout.session.completed,checkout.session.async_payment_succeeded,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted
+    depends_on: [api]
+    restart: unless-stopped
 
   test:
     <<: *app
@@ -104,6 +151,8 @@ services:
       CF_TEST_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip_test
       CF_DATA_DIR: /app/data
       CF_ENV_FILE: ""   # Settings ne lit pas le .env de production
+      CF_S3_BUCKET: clipy-test
+      CF_S3_PUBLIC_ENDPOINT: http://minio:9000   # les tests ouvrent les liens signés depuis le conteneur
 
   test-gpu:
     <<: *gpu
@@ -113,8 +162,11 @@ services:
       CF_TEST_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip_test
       CF_DATA_DIR: /app/data
       CF_ENV_FILE: ""   # Settings ne lit pas le .env de production
+      CF_S3_BUCKET: clipy-test-gpu
+      CF_S3_PUBLIC_ENDPOINT: http://minio:9000
       NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
 
 volumes:
+  miniodata: {}
   pgdata: {}
   model-cache: {}

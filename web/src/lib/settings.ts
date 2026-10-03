@@ -1,4 +1,4 @@
-export const SETTINGS_TABS = ["profile", "security", "appearance"] as const;
+export const SETTINGS_TABS = ["profile", "security", "notifications", "appearance", "account"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 /** Onglet demandé par `?onglet=` ; « profile » si la valeur est absente ou inconnue. */

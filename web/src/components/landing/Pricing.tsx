@@ -1,12 +1,12 @@
 import { useTranslations } from "next-intl";
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Link } from "@/i18n/navigation";
 import type { Landing } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { PopularBadge, POPULAR_CARD } from "@/components/offers/PopularBadge";
 import SectionHeading from "./SectionHeading";
+import SubscribeButton from "./SubscribeButton";
 
 const INCLUDES = ["auto", "editor", "export"] as const;
 
@@ -15,7 +15,7 @@ export function planKey(name: string): string {
   return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
-/** Tarifs : une carte par formule (`GET /landing`), celle du milieu mise en avant. */
+/** Tarifs : une carte par formule (`GET /landing`), celle marquée `popular` (config/landing.yaml) mise en avant. */
 export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; signedIn: boolean }) {
   const t = useTranslations("landing.pricing");
   // nom traduit si la clé existe, sinon le nom fourni par l'API
@@ -23,22 +23,21 @@ export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; 
     const key = `planNames.${planKey(name)}` as "planNames.pro";
     return t.has(key) ? t(key) : name;
   };
-  const featured = Math.floor((plans.length - 1) / 2);
   return (
     <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 border-y border-border bg-surface">
       <div className="mx-auto max-w-6xl px-4 py-16 md:px-6 md:py-24">
         <SectionHeading id="pricing-title" eyebrow={t("eyebrow")} title={t("title")} text={t("text")}
           extra={<Badge variant="secondary">{t("beta")}</Badge>} />
-        <ul className="mx-auto mt-12 grid max-w-5xl items-stretch gap-6 md:grid-cols-3">
-          {plans.map((p, i) => {
-            const top = i === featured && plans.length > 1;
+        <ul className="mx-auto mt-14 grid max-w-5xl items-stretch gap-6 md:grid-cols-3">
+          {plans.map((p) => {
+            const top = p.popular === true;
             return (
-              <li key={p.name}>
+              <li key={p.name} className={top ? "relative z-10" : undefined}>
                 <Card data-featured={top || undefined}
-                  className={cn("relative h-full gap-0 p-6 shadow-none", top ? "border-accent shadow-soft ring-1 ring-accent" : "bg-canvas")}>
+                  className={cn("relative h-full gap-0 p-6 shadow-none", top ? POPULAR_CARD : "bg-canvas")}>
+                  {top && <PopularBadge label={t("popular")} />}
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="font-heading text-lg font-semibold">{planName(p.name)}</h3>
-                    {top && <Badge>{t("popular")}</Badge>}
                   </div>
                   <p className="mt-4 flex items-baseline gap-1">
                     <span className="font-heading text-4xl font-bold tracking-tight">{t("price", { price: p.price_eur })}</span>
@@ -52,9 +51,7 @@ export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; 
                       </li>
                     ))}
                   </ul>
-                  <Button asChild variant={top ? "primary" : "outline"} className="mt-8 w-full">
-                    {signedIn ? <Link href="/app">{t("open")}</Link> : <Link href="/inscription">{t("cta")}</Link>}
-                  </Button>
+                  <SubscribeButton plan={p.key ?? planKey(p.name)} signedIn={signedIn} featured={top} />
                 </Card>
               </li>
             );

@@ -44,6 +44,17 @@ def current_user(request: Request, s: Session) -> AppUser:
     return user
 
 
+def require_verified(user: AppUser) -> AppUser:
+    """Paiement et ajout de vidéo : adresse e-mail confirmée exigée (le tableau de bord reste accessible)."""
+    if user.email_verified_at is None:
+        raise HTTPException(403, {"code": "email_unverified", "message": "Confirme ton adresse e-mail"})
+    return user
+
+
+def verified_user(request: Request, s: Session) -> AppUser:
+    return require_verified(current_user(request, s))
+
+
 def owned_video(request: Request, s: Session, video_id: int) -> Video:
     """Vidéo du compte connecté ; 404 si elle est à un autre compte (on ne révèle pas qu'elle existe).
     Le jeton d'administration passe partout."""

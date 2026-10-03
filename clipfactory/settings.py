@@ -23,6 +23,41 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     allowed_origins: str = "http://localhost:3010,http://127.0.0.1:3010,http://web:3000"
 
+    # stockage objet : MinIO de Compose par défaut ; R2 staging : valeurs dans .env.staging (voir README)
+    s3_endpoint: str = "http://minio:9000"
+    s3_public_endpoint: str = "http://localhost:9000"   # adresse des liens signés, vue par le navigateur
+    s3_bucket: str = "clipy-dev"
+    s3_region: str = "us-east-1"                        # MinIO l'accepte sans réglage ; R2 : auto
+    s3_access_key_id: str = "clipy"                     # identifiants MinIO de développement (non secrets)
+    s3_secret_access_key: str = "clipy-dev-secret"
+    signed_url_ttl_s: int = 14400   # 4 h : le lecteur redemande des morceaux à l'adresse signée tant que la page vit
+    work_dir: Path = Path("/tmp/clipfactory/work")      # dossiers de travail des tâches (supprimés à la fin)
+    cache_dir: Path = Path("/tmp/clipfactory/cache")    # gros fichiers téléchargés, réutilisés entre tâches
+    cache_max_gb: float = 20
+    min_free_gb: float = 5          # en dessous, une tâche est reportée
+    product_slug: str = "clipy"     # nom des fichiers téléchargés : clipy-clip-<id>.mp4
+
+    # paiement Stripe (mode test en local) : clés dans .env, remplies par l'utilisateur ; vides dans les tests
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_test_clock: str = ""               # essais manuels seulement : horloge de test Stripe des nouveaux clients
+    site_url: str = "http://localhost:3010"   # adresse publique du site : retours de Checkout et du portail Stripe
+    gpu_eur_per_hour: float = 0.64            # coût GPU estimé (≈ L4 RunPod), remplacé par le coût réel en D2
+
+    # environnement (spec D4 §2) : local (PC), staging (plus tard), prod (VPS). En prod : cookie Secure, e-mails par
+    # Brevo, démarrage refusé si un réglage requis manque (production_problems)
+    env: Literal["local", "staging", "prod"] = "local"
+    brevo_api_key: str = ""                  # API transactionnelle Brevo (prod) ; ailleurs, e-mails dans les journaux
+    mail_from: str = "no-reply@clipy.fr"
+    mail_from_name: str = "Clipy"
+    admin_email: str = ""                    # alertes : tâches en échec, webhook Stripe, sauvegarde échouée
+    # sauvegardes de la base : bucket à part, clé dédiée (vides en local : identifiants du stockage principal)
+    backup_bucket: str = "clipy-backups"
+    backup_access_key_id: str = ""
+    backup_secret_access_key: str = ""
+    backup_retention_days: int = 30
+    backup_hour: int = 3                     # heure de Paris de la sauvegarde nocturne
+
     brain_backend: Literal["claude_code", "anthropic_api"] = "claude_code"
     brain_model: str = "claude-opus-5-5"
     brain_max_calls_per_hour: int = 30
@@ -30,8 +65,9 @@ class Settings(BaseSettings):
 
     whisper_model: str = "large-v3"
     encoder: Literal["x264", "nvenc"] = "x264"
-    debug_videos: bool = True    # debug-<modèle>.mp4 dans le dossier du clip (cadrage annoté + rendu)
-    retention_days: int = 30
+    debug_videos: bool = False   # debug-<modèle>.mp4 (cadrage annoté + rendu) envoyé dans le stockage avec le rendu
+    source_retention_days: int = 30   # source, transcription et orateurs d'une vidéo
+    clip_retention_days: int = 90     # fichiers d'un clip, comptés depuis son dernier rendu
     lease_seconds: int = 600
     io_concurrency: int = 4
     poll_interval_s: float = 2.0
@@ -45,7 +81,58 @@ class Settings(BaseSettings):
     def origins(self) -> set[str]:
         return {o.strip() for o in self.allowed_origins.split(",") if o.strip()}
 
+    @property
+    def secure_cookie(self) -> bool:
+        """Cookie de session réservé au HTTPS : toujours en prod, ailleurs selon CF_COOKIE_SECURE."""
+        return self.cookie_secure or self.env == "prod"
+
+    def production_problems(self) -> list[str]:
+        """Réglages requis en prod absents ou invalides : noms seulement, jamais les valeurs (elles finiraient dans
+        les journaux). Vide hors prod."""
+        if self.env != "prod":
+            return []
+        bad: list[str] = []
+        if len(self.admin_token) < 32:
+            bad.append("CF_ADMIN_TOKEN (32 caractères minimum)")
+        if not self.stripe_secret_key.startswith(("sk_live_", "sk_test_", "rk_live_", "rk_test_")):
+            bad.append("CF_STRIPE_SECRET_KEY")
+        if not self.stripe_webhook_secret.startswith("whsec_"):
+            bad.append("CF_STRIPE_WEBHOOK_SECRET")
+        if not self.brevo_api_key:
+            bad.append("CF_BREVO_API_KEY")
+        if "@" not in self.admin_email:
+            bad.append("CF_ADMIN_EMAIL")
+        site = self.site_url.rstrip("/")
+        if not site.startswith("https://"):
+            bad.append("CF_SITE_URL (https://…)")
+        elif site not in self.origins:
+            bad.append("CF_ALLOWED_ORIGINS (doit contenir CF_SITE_URL)")
+        if (not self.s3_endpoint.startswith("https://") or self.s3_access_key_id in ("", "clipy")
+                or self.s3_secret_access_key in ("", "clipy-dev-secret")):
+            bad.append("CF_S3_ENDPOINT / CF_S3_ACCESS_KEY_ID / CF_S3_SECRET_ACCESS_KEY (clé R2 de clipy-prod)")
+        if not self.s3_public_endpoint.startswith("https://"):
+            bad.append("CF_S3_PUBLIC_ENDPOINT (https://…)")
+        if not (self.backup_access_key_id and self.backup_secret_access_key):
+            bad.append("CF_BACKUP_ACCESS_KEY_ID / CF_BACKUP_SECRET_ACCESS_KEY (clé R2 de clipy-backups)")
+        # l'abonnement Claude (claude_code) est réservé à l'usage personnel : en prod, l'API Anthropic
+        if self.brain_backend != "anthropic_api" or not os.environ.get("ANTHROPIC_API_KEY"):
+            bad.append("CF_BRAIN_BACKEND=anthropic_api et ANTHROPIC_API_KEY")
+        return bad
+
+
+class MissingProductionSettings(RuntimeError):
+    """CF_ENV=prod sans un réglage requis : le service refuse de démarrer (le message ne contient que des noms)."""
+
+    def __init__(self, problems: list[str]):
+        super().__init__("CF_ENV=prod : réglages manquants ou invalides (voir .env.prod.example) : "
+                         + ", ".join(problems))
+        self.problems = problems
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    problems = settings.production_problems()
+    if problems:
+        raise MissingProductionSettings(problems)
+    return settings

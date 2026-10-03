@@ -28,7 +28,47 @@ clip retry 34
 Un fichier local doit être visible dans le conteneur `api` (le dossier du projet y est monté sur `/app`) :
 `clip add data/ma_video.mp4` le copie dans `data/inbox/`.
 
-Les clips sont dans `data/videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4` ; l'API est sur http://localhost:8000/docs.
+Les clips sont dans le stockage objet (clés `videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4`, voir « Stockage ») ; l'API est sur http://localhost:8000/docs.
+
+## Stockage
+
+- Les fichiers (source, transcription, rendus, miniatures, fichiers importés) sont dans un stockage objet compatible
+  S3. En local, c'est RustFS (service Compose `minio`, qui remplace MinIO, plus distribué) : console sur
+  http://localhost:9001, identifiants de dev `clipy` / `clipy-dev-secret`. `data/videos` n'est plus utilisé (gardé en
+  sauvegarde après la migration) ; `data/inbox` sert toujours aux fichiers locaux.
+- L'API renvoie une redirection vers un lien signé valable 4 h ; le navigateur doit joindre `CF_S3_PUBLIC_ENDPOINT`
+  (`http://localhost:9000` en local).
+- Conservation : source et transcription 30 jours, fichiers d'un clip 90 jours après son dernier rendu, nettoyés par
+  une tâche quotidienne (les clips de démo de la page d'accueil, `config/landing.yaml`, ne sont jamais expirés). Ensuite le site affiche « Clip expiré » ou « Source expirée : retouche impossible ».
+- Migration des données existantes : `docker compose exec api clip storage migrate [--dry-run] [--with-debug]`
+  (relançable, liste les fichiers manquants).
+- R2 staging : copier `.env.staging.example` en `.env.staging` (ignoré par git, jeton R2 limité au bucket), puis
+  `CF_EXTRA_ENV_FILE=.env.staging docker compose up -d api worker-io worker-gpu` et, une seule fois,
+  `docker compose exec api clip storage cors` et `clip storage lifecycle`. Retour en local : relancer sans la variable.
+- Tests : bucket `clipy-test` (`clipy-test-gpu` pour le GPU), vidé à chaque test ; jamais R2.
+
+## Crédits et paiement
+
+- Formules : Découverte 9 € / 120 crédits, Clippeur 29 € / 600, Pro 79 € / 2 000 par mois. Packs de 100 / 500 /
+  1 500 crédits à 4,99 / 18,99 / 54,99 €, réservés aux abonnés, jamais remis à zéro. 1 crédit = 1 minute commencée de
+  la plage. Les crédits du mois sont remis à zéro au renouvellement et consommés avant ceux des packs. Prix nets, TVA non
+  applicable (art. 293 B du CGI).
+- Mise en route en mode test : clés dans `.env` (`CF_STRIPE_SECRET_KEY`, `CF_STRIPE_WEBHOOK_SECRET` obtenu par
+  `docker compose --profile tools run --rm stripe-cli listen --print-secret`), puis `docker compose up -d api worker-io`,
+  `docker compose --profile tools up -d stripe-cli` et, une seule fois, `docker compose exec api clip billing portal-setup`.
+  Les prix sont retrouvés par clé de recherche (`plan_*`, `pack_*`) ; les crédits viennent de leur métadonnée `credits`.
+- Ajout de vidéo depuis le site : lien ou fichier jusqu'à 4 Go, plage facultative, crédits réservés à l'ajout et
+  remboursés si l'ingestion, la transcription ou la sélection échoue ou si la vidéo est un doublon du même compte
+  (jamais plus que les minutes payées n'est traité). 3 vidéos au plus
+  en traitement. Même lien et même plage : vidéo existante, sans débit ; autre plage : nouvelle vidéo. Les envois non
+  utilisés sont supprimés après 24 h. Plus de plafond de clips.
+- Formule supérieure : la différence de crédits est accordée au prorata du temps restant de la période. Packs payés
+  par carte seulement.
+- Résiliation : les crédits du mois expirent, les packs sont gardés.
+- Administration : `clip credits <email> [--ajuster N --note "…"]`, `clip credits check`, `clip unlimited <email>
+  [--off]`, `clip usage <email> [--depuis AAAA-MM-JJ]`, `clip usage --tous` ; tarifs du cerveau dans `config/costs.yaml`.
+- Tests : Stripe toujours simulé (`tests/stripe_fakes.py`) ; parcours réel facultatif :
+  `E2E_STRIPE=1 E2E_PYTEST_ARGS='test_checkout.py' docker compose --profile tools run --rm e2e`.
 
 ## Site (page d'accueil, comptes, backoffice)
 
@@ -46,11 +86,23 @@ docker compose up -d web      # puis ouvrir http://localhost:3010/fr (ou /en)
    téléchargement, textes à copier) et un bouton vers l'éditeur (`/fr/app/clips/<id>/edit` ; l'ancienne adresse
    `/clips/<id>/edit` y redirige).
 
+Les e-mails (confirmation d'adresse, mot de passe oublié, clips prêts, crédits bas) passent par Brevo en production
+(`CF_ENV=prod`, qui exige tous les secrets). En local, ils ne sont pas envoyés : ils sont écrits dans les journaux
+(`docker compose logs worker-io | grep "e-mail non envoyé"`) et `GET /admin/mails?to=<adresse>` les liste pour les
+tests. Les limites de débit ne s'appliquent aux adresses privées (réseau Docker) qu'en production.
+
 La page d'accueil se règle dans `config/landing.yaml` (clips de démo, formules indicatives ; le nom « Clipy » est dans `web/src/config/brand.ts`).
 
 Le site n'écrit dans l'API que depuis les adresses de `CF_ALLOWED_ORIGINS` (par défaut localhost:3010 et
 127.0.0.1:3010) : l'ouvrir par une autre adresse donne 403 « origine non autorisée », il faut alors l'ajouter dans
 `.env`. En production derrière HTTPS, mettre `CF_COOKIE_SECURE=true`.
+
+## Mise en ligne (clipy.fr)
+
+Production sur un VPS Hostinger : Docker Compose, Caddy (HTTPS) et images publiées sur GHCR par GitHub Actions.
+`./scripts/deploy.sh <sha|latest>` met à jour la production par SSH ; le retour arrière se fait en redéployant le SHA
+précédent (`/srv/clipy/DEPLOYED`). La base est sauvegardée chaque nuit vers R2 (30 jours), avec `restore.sh` pour
+vérifier ou restaurer. Détails, secrets et procédures : `docs/deploiement.md`.
 
 ## Éditeur de montage
 
@@ -66,7 +118,7 @@ Un clip sans retouche reste à l'automatique.
 Raccourcis : Espace (lecture/pause), ←/→ (image précédente/suivante), C (couper à la tête de lecture), Ctrl+Z / Ctrl+Y
 (annuler / rétablir).
 
-Les fichiers importés dans l'éditeur sont rangés dans `data/videos/<vidéo>/clips/<clip>/assets/`.
+Les fichiers importés dans l'éditeur sont rangés dans le stockage objet, sous `videos/<vidéo>/clips/<clip>/assets/`.
 
 Tests :
 
@@ -129,6 +181,10 @@ La configuration est relue et synchronisée en base à chaque démarrage du serv
 ./scripts/test.sh --tout      # tout (Python, site, e2e, puis Lighthouse) : à faire avant une fusion
 ./scripts/test.sh --dry-run   # affiche ce qui serait lancé et pourquoi (aussi --sans-e2e)
 ```
+
+`scripts/check-deploy.sh` (lancé par `test.sh` quand un fichier de déploiement change ; `--images` construit aussi
+les deux images de production) valide `compose.prod.yaml` et le Caddyfile. La CI GitHub Actions (`.github/workflows/ci.yml`)
+lance les tests sur chaque Pull Request.
 
 Le script compare à la branche `saas` (`BASE=main ./scripts/test.sh` pour une autre base) et aux fichiers non
 commités. Code vidéo modifié (`clipfactory/pipeline/`, `clipfactory/media.py`, `config/templates|profiles|grades/`,

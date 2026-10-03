@@ -1,0 +1,8 @@
+Subject: Confirme ton adresse e-mail Clipy
+Bonjour $username,
+
+Bienvenue sur Clipy ! Confirme ton adresse e-mail pour pouvoir choisir une formule et ajouter tes vidéos :
+
+$link
+
+Ce lien est valable 48 heures. Si tu n'as pas créé de compte Clipy, ignore cet e-mail.

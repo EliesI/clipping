@@ -15,8 +15,15 @@ it("aucune valeur vide", () => {
   for (const v of [...values(fr), ...values(en)]) expect(typeof v === "string" && v.trim().length > 0).toBe(true);
 });
 const NS = ["common", "nav", "landing", "auth", "dashboard", "clips", "clip", "editor", "settings", "help", "errors",
-            "status"];
+            "status", "billing", "addVideo", "legal"];
 // les clés feuilles ne voient pas un espace de noms vide ({}) : on compare aussi les espaces de noms eux-mêmes
 it.each([["fr", fr], ["en", en]] as const)("tous les espaces de noms existent (%s), et eux seuls", (_l, m) => {
   expect(Object.keys(m).sort()).toEqual([...NS].sort());
+});
+// codes renvoyés par les routes d'ajout de vidéo (clipfactory/api/videos.py) : chacun a son message
+const ADD_VIDEO_CODES = ["bad_url", "private", "unavailable", "playlist", "no_duration", "bad_format", "too_big",
+  "unreadable", "missing_parts", "bad_range", "too_many", "insufficient_credits", "unknown_upload",
+  "upload_incomplete", "bad_profile", "bad_part", "upload_complete"];
+it.each([["fr", fr], ["en", en]] as const)("chaque code d'erreur de l'ajout de vidéo est traduit (%s)", (_l, m) => {
+  for (const code of ADD_VIDEO_CODES) expect(Object.keys(m.addVideo.errors)).toContain(code);
 });
