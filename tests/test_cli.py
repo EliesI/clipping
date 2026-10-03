@@ -202,3 +202,18 @@ def test_storage_cors_prints_rules_when_not_allowed(monkeypatch):
     assert result.exit_code == 0
     assert "Cloudflare" in result.output
     assert json.loads(result.output.split(":\n", 1)[1]) == blobstore.CORS_RULES["CORSRules"]
+
+
+def test_storage_init_survives_cors_denied(monkeypatch):
+    from botocore.exceptions import ClientError
+
+    from clipfactory import blobstore
+
+    def denied():
+        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "no"}}, "PutBucketCors")
+
+    monkeypatch.setattr(blobstore, "ensure_bucket", lambda: None)
+    monkeypatch.setattr(blobstore, "set_cors", denied)
+    result = runner.invoke(cli.app, ["storage", "init"])
+    assert result.exit_code == 0
+    assert "clip storage cors" in result.output

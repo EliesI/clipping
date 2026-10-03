@@ -141,7 +141,7 @@ def feedback(limit: int = typer.Option(20, help="nombre de retours affichés")) 
         typer.echo(f"{f['created_at'][:16]}  {f['kind']:<4}  {f['email']}  {page}\n    {message}")
 
 
-storage_app = typer.Typer(help="Stockage objet (MinIO en local, R2 en ligne) ; à lancer dans le conteneur api : "
+storage_app = typer.Typer(help="Stockage objet (RustFS en local, R2 en ligne) ; à lancer dans le conteneur api : "
                                "docker compose exec api clip storage …", no_args_is_help=True)
 app.add_typer(storage_app, name="storage")
 
@@ -150,8 +150,13 @@ app.add_typer(storage_app, name="storage")
 def storage_init() -> None:
     """Crée le bucket s'il manque et règle son CORS (service minio-init de Compose)."""
     from clipfactory import blobstore
+    from botocore.exceptions import ClientError
     blobstore.ensure_bucket()
-    blobstore.set_cors()
+    try:
+        blobstore.set_cors()
+    except ClientError:
+        typer.echo("CORS non modifiable avec cette clé : lancer `clip storage cors` avec une clé admin ou coller la "
+                   "règle dans Cloudflare", err=True)
     typer.echo(f"bucket {get_settings().s3_bucket} prêt")
 
 
@@ -190,13 +195,13 @@ def storage_cors() -> None:
 
 @storage_app.command("lifecycle")
 def storage_lifecycle(days: int = typer.Option(120, help="âge maximal d'un objet, en jours")) -> None:
-    """Filet de sécurité (R2) : le stockage supprime tout objet plus vieux que DAYS jours."""
+    """Filet de sécurité (R2) : supprime les objets de `uploads/` plus vieux que DAYS jours (videos/ : tâche de nettoyage)."""
     from botocore.exceptions import ClientError
 
     from clipfactory import blobstore
     try:
         blobstore.set_expiration(days)
-        typer.echo(f"expiration à {days} jours appliquée au bucket {get_settings().s3_bucket}")
+        typer.echo(f"expiration de uploads/ à {days} jours appliquée au bucket {get_settings().s3_bucket}")
     except ClientError:
         typer.echo(f"la clé n'a pas le droit de modifier le bucket : dans Cloudflare (R2 > bucket > Settings > "
-                   f"Object lifecycle rules), ajouter une règle « supprimer les objets après {days} jours »")
+                   f"Object lifecycle rules), ajouter une règle « supprimer les objets du préfixe uploads/ après {days} jours »")
