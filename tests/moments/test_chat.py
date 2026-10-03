@@ -25,3 +25,19 @@ def test_unexpected_gql_answer_means_no_signal():
         lambda req: httpx.Response(200, json=[{"errors": [{"message": "failed integrity check"}]}])))
     counts, why = fetch_chat("123", 600, ChatCfg(), http=http)
     assert counts is None and "integrity" in why
+
+
+def test_chat_is_paged_by_offset_without_cursor():
+    pages = {0: [("a", 5, "salut"), ("b", 40, "KEKW")], 41: [("c", 90, "gg")], 91: []}
+
+    def answer(req):
+        body = req.read().decode()
+        assert '"cursor"' not in body                    # la pagination par curseur exige un jeton d'intégrité
+        off = int(__import__("json").loads(body)[0]["variables"]["contentOffsetSeconds"])
+        edges = [{"cursor": "x", "node": {"id": i, "contentOffsetSeconds": t, "message": {"fragments": [{"text": m}]}}}
+                 for i, t, m in pages[off]]
+        return httpx.Response(200, json=[{"data": {"video": {"comments": {
+            "edges": edges, "pageInfo": {"hasNextPage": bool(edges)}}}}}])
+
+    counts, why = fetch_chat("123", 120, ChatCfg(), http=httpx.Client(transport=httpx.MockTransport(answer)))
+    assert why == "" and sum(counts.messages) == 3 and counts.emotes[40] == 1

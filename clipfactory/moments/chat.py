@@ -65,36 +65,39 @@ def chat_peaks(counts: ChatCounts, cfg: ChatCfg) -> list[Peak]:
     return peaks
 
 
-def _page(http: httpx.Client, vod_id: str, cursor: str | None) -> tuple[list[tuple[float, str]], str | None]:
-    variables = {"videoID": vod_id, **({"cursor": cursor} if cursor else {"contentOffsetSeconds": 0})}
+def _page(http: httpx.Client, vod_id: str, offset: int) -> tuple[list[tuple[str, float, str]], bool]:
+    """Commentaires à partir de `offset` (s). Pagination par position : celle par curseur exige un jeton d'intégrité."""
     r = http.post(GQL_URL, headers={"Client-ID": GQL_CLIENT_ID}, timeout=20, json=[{
-        "operationName": "VideoCommentsByOffsetOrCursor", "variables": variables,
+        "operationName": "VideoCommentsByOffsetOrCursor",
+        "variables": {"videoID": vod_id, "contentOffsetSeconds": offset},
         "extensions": {"persistedQuery": {"version": 1, "sha256Hash": COMMENTS_HASH}}}])
     r.raise_for_status()
     body = r.json()[0]
     if body.get("errors"):
         raise ValueError(body["errors"][0].get("message", "erreur GraphQL"))
     comments = body["data"]["video"]["comments"]
-    edges = comments["edges"]
-    out = [(e["node"]["contentOffsetSeconds"],
-            "".join(f.get("text", "") for f in e["node"]["message"]["fragments"])) for e in edges]
-    nxt = edges[-1]["cursor"] if edges and comments["pageInfo"]["hasNextPage"] else None
-    return out, nxt
+    out = [(e["node"]["id"], float(e["node"]["contentOffsetSeconds"]),
+            "".join(f.get("text", "") for f in e["node"]["message"]["fragments"])) for e in comments["edges"]]
+    return out, bool(comments["pageInfo"]["hasNextPage"])
 
 
 def fetch_chat(vod_id: str, duration_s: float, cfg: ChatCfg,
                http: httpx.Client | None = None) -> tuple[ChatCounts | None, str]:
     """Compteurs du chat de la VOD, ou (None, raison) si le replay est indisponible."""
     http = http or httpx.Client()
+    seen: set[str] = set()
     comments: list[tuple[float, str]] = []
-    cursor: str | None = None
+    offset = 0
     try:
-        while True:
-            page, cursor = _page(http, vod_id, cursor)
-            comments += page
-            if cursor is None:
+        while offset <= duration_s:
+            page, more = _page(http, vod_id, offset)
+            fresh = [(t, text) for cid, t, text in page if cid not in seen]
+            seen.update(cid for cid, _, _ in page)
+            comments += fresh
+            if not page or not more:
                 break
-            time.sleep(0.1)
+            offset = max(offset, int(max(t for _, t, _ in page))) + 1
+            time.sleep(0.05)
     except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as e:
         log.warning("chat de la VOD %s indisponible : %s", vod_id, e)
         return None, f"chat indisponible : {e}"
