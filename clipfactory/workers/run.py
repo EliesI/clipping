@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory.db.models import GPU_KINDS, IO_KINDS, Task, TaskKind
 from clipfactory.blobstore import StorageNotFound
+from clipfactory.costs import record_usage
 from clipfactory.errors import PermanentError, QuotaExceeded
 from clipfactory.pipeline.graph import next_tasks, on_final_failure
 from clipfactory.pipeline.registry import Handler, handlers_for
@@ -50,6 +51,16 @@ class Heartbeat:
         self._thread.join(timeout=5)
 
 
+def _safe_usage(s: Session, task: Task, duration_ms: int) -> None:
+    """Coût de la tâche ; une erreur ici (tarifs illisibles…) est journalisée sans faire échouer la tâche
+    (point de sauvegarde : la transaction de la tâche reste valide)."""
+    try:
+        with s.begin_nested():
+            record_usage(s, task, duration_ms)
+    except Exception:
+        log.exception("tâche %s : coût non enregistré", task.id)
+
+
 def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers: dict[TaskKind, Handler],
                 lease_s: int) -> bool:
     with sf() as s:  # tâches abandonnées ayant épuisé leurs tentatives : échec définitif
@@ -71,7 +82,9 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
                     s.rollback()
                     log.warning("tâche %s : bail perdu, résultat abandonné", task_id)
                     return True
-                complete(s, task, int((time.monotonic() - t0) * 1000))
+                duration_ms = int((time.monotonic() - t0) * 1000)
+                complete(s, task, duration_ms)
+                _safe_usage(s, task, duration_ms)
                 next_tasks(s, task)
                 s.commit()
             return True
@@ -86,15 +99,19 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
                     wait_quota(s, task, e.until)
                     s.commit()
         except PermanentError as e:
-            _record_failure(sf, task_id, attempts, str(e), permanent=True)
+            _record_failure(sf, task_id, attempts, str(e), permanent=True,
+                            duration_ms=int((time.monotonic() - t0) * 1000))
         except StorageNotFound as e:   # objet supprimé (source expirée…) : inutile de réessayer
-            _record_failure(sf, task_id, attempts, f"objet introuvable dans le stockage : {e}", permanent=True)
+            _record_failure(sf, task_id, attempts, f"objet introuvable dans le stockage : {e}", permanent=True,
+                            duration_ms=int((time.monotonic() - t0) * 1000))
         except Exception:
-            _record_failure(sf, task_id, attempts, traceback.format_exc(limit=8), permanent=False)
+            _record_failure(sf, task_id, attempts, traceback.format_exc(limit=8), permanent=False,
+                            duration_ms=int((time.monotonic() - t0) * 1000))
     return True
 
 
-def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, error: str, *, permanent: bool) -> None:
+def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, error: str, *, permanent: bool,
+                    duration_ms: int) -> None:
     with sf() as s:
         task = lock_if_owned(s, task_id, attempts)
         if task is None:
@@ -103,6 +120,7 @@ def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, erro
             return
         if fail(s, task, error, permanent=permanent):
             on_final_failure(s, task)
+            _safe_usage(s, task, duration_ms)
         s.commit()
 
 
