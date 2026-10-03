@@ -5,13 +5,16 @@ import { redirect } from "next/navigation";
 import { getLocale } from "next-intl/server";
 import type { Locale } from "@/i18n/routing";
 import type { Balance } from "./billing";
-import { guardPath, loginUrl } from "./nav";
+import { guardPath, loginUrl, termsUrl } from "./nav";
 
 const API = process.env.API_URL ?? "http://localhost:8000";
 
 /** GET /me. `username` : pseudo (@), `display_name` : nom affiché facultatif. */
 export interface User { id: number; email: string; locale: Locale; username: string; display_name: string | null;
-  email_verified: boolean; notify_clips_ready: boolean; }
+  email_verified: boolean; notify_clips_ready: boolean;
+  /** faux : compte créé par Google, sans mot de passe */ has_password: boolean;
+  /** faux : CGU/CGV pas encore acceptées (compte créé par Google) → écran des CGU avant le backoffice */
+  terms_accepted: boolean; }
 /** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API). */
 export interface Landing {
   plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number; popular?: boolean }[];
@@ -73,10 +76,9 @@ export const getUser = cache(async (): Promise<User | null> => {
 /** Pages du backoffice : utilisateur connecté, sinon connexion puis retour à la page (voir apiGet). Mémorisé. */
 export const sessionUser = cache(async (): Promise<User> => {
   const user = await getUser();
-  if (!user) {
-    const locale = (await getLocale()) as Locale;
-    redirect(loginUrl(await currentPath(locale), locale));
-  }
+  const locale = (await getLocale()) as Locale;
+  if (!user) redirect(loginUrl(await currentPath(locale), locale));
+  if (!user.terms_accepted) redirect(termsUrl(await currentPath(locale), locale));
   return user;
 });
 
@@ -84,6 +86,7 @@ export const sessionUser = cache(async (): Promise<User> => {
 export async function requireUser(path: string, locale: Locale): Promise<User> {
   const user = await getUser();
   if (!user) redirect(loginUrl(path, locale));
+  if (!user.terms_accepted) redirect(termsUrl(path, locale));
   return user;
 }
 
@@ -94,6 +97,16 @@ export async function getBalance(): Promise<Balance | null> {
     return status === 200 ? data : null;
   } catch {
     return null;
+  }
+}
+
+/** Moyens de connexion en plus de l'e-mail (bouton Google) ; aucun si l'API ne répond pas. */
+export async function getProviders(): Promise<{ google: boolean }> {
+  try {
+    const { data } = await fetchApi<{ google: boolean }>("/auth/providers");
+    return { google: data?.google === true };
+  } catch {
+    return { google: false };
   }
 }
 

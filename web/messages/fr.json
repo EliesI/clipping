@@ -234,6 +234,14 @@
       "text": "Confirme ton adresse e-mail pour payer et ajouter des vidéos : un lien a été envoyé à {email}.",
       "resend": "Renvoyer le lien",
       "sent": "Lien envoyé. Pense à regarder dans les courriers indésirables."
+    },
+    "google": "Continuer avec Google",
+    "or": "ou",
+    "acceptTerms": {
+      "title": "Encore une étape",
+      "subtitle": "Pour utiliser {product}, accepte les conditions.",
+      "submit": "Continuer",
+      "logout": "Se déconnecter"
     }
   },
   "dashboard": {
@@ -559,7 +567,11 @@
       "newHint": "8 à 128 caractères",
       "confirm": "Confirmer le nouveau mot de passe",
       "submit": "Changer le mot de passe",
-      "done": "Mot de passe modifié. Tes autres sessions ont été fermées."
+      "done": "Mot de passe modifié. Tes autres sessions ont été fermées.",
+      "setTitle": "Définir un mot de passe",
+      "setText": "Ton compte se connecte avec Google. Un mot de passe te permet aussi de te connecter par e-mail.",
+      "setSubmit": "Définir le mot de passe",
+      "setDone": "Mot de passe défini."
     },
     "appearance": {
       "title": "Apparence",
@@ -652,7 +664,15 @@
     "passwordWrong": "Mot de passe incorrect",
     "invalidToken": "Ce lien n'est plus valable : il a déjà servi ou un lien plus récent l'a remplacé.",
     "expiredToken": "Ce lien a expiré. Demandes-en un nouveau.",
-    "videosProcessing": "Attends la fin du traitement de tes vidéos avant de supprimer ton compte."
+    "videosProcessing": "Attends la fin du traitement de tes vidéos avant de supprimer ton compte.",
+    "googleAccount": "Ce compte se connecte avec Google : utilise « Continuer avec Google », ou « Mot de passe oublié » pour définir un mot de passe.",
+    "google_denied": "Connexion Google annulée.",
+    "google_state": "La connexion Google a expiré ou n'est pas valide. Réessaie.",
+    "google_failed": "La connexion avec Google a échoué. Réessaie.",
+    "google_unverified": "Google n'a pas vérifié cette adresse e-mail : connexion refusée.",
+    "google_conflict": "Cette adresse est déjà reliée à un autre compte Google.",
+    "rate_limited": "Trop de tentatives, réessaie dans quelques minutes.",
+    "noPasswordToDelete": "Définis d'abord un mot de passe (onglet Mot de passe) pour confirmer la suppression."
   },
   "status": {
     "to_review": "À revoir",
