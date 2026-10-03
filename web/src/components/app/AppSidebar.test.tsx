@@ -60,7 +60,7 @@ it("navigation déclarée : toutes les entrées de NAV_ITEMS, groupes Principal 
   for (const name of ["Dashboard", "My clips", "Settings", "Help"]) expect(screen.getByRole("link", { name })).toBeTruthy();
   for (const name of [/Campaigns/, /Twitch/]) expect(screen.getByRole("button", { name })).toBeTruthy();
   expect(screen.getByRole("link", { name: "New video" }).getAttribute("href")).toBe("/app/clips?ajouter=1");
-  expect(screen.getByRole("link", { name: "Plan & credits" }).getAttribute("href")).toBe("/app/settings?onglet=billing");
+  expect(screen.getByRole("link", { name: "Subscription" }).getAttribute("href")).toBe("/app/subscription");
 });
 
 it("marque : lien vers l'accueil du backoffice nommé d'après config/brand.ts, mot-logo et initiale", () => {
@@ -104,15 +104,14 @@ it("menu du compte : nom affiché + @pseudo, e-mail tronqué, Paramètres, Aide 
   expect(fetchMock).toHaveBeenCalledWith("/backend/auth/logout", expect.objectContaining({ method: "POST" }));
 });
 
-it("solde toujours visible : lien vers la facturation, « Sans limite » pour un compte bêta", () => {
-  renderSidebar({ balance: { monthly: 100, pack: 20, total: 120, unlimited: false } });
-  const link = screen.getByRole("link", { name: "Solde : 120 crédits, voir la facturation" });
-  expect(link.getAttribute("href")).toBe("/app/settings?onglet=billing");
-  expect(link.textContent).toContain("120 crédits");
+it("solde toujours visible : lien vers l'abonnement, « Illimité » pour un compte bêta", () => {
+  renderSidebar({ balance: { monthly: 100, pack: 20, total: 120, unlimited: false, quota: 600 } });
+  const link = screen.getByRole("link", { name: "Crédits 100/600 +20" });
+  expect(link.getAttribute("href")).toBe("/app/subscription");
   cleanup();
   renderSidebar({ balance: { monthly: 0, pack: 0, total: 0, unlimited: true } });
-  expect(screen.getByRole("link", { name: "Solde : Sans limite, voir la facturation" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Crédits Illimité" })).toBeTruthy();
   cleanup();
   renderSidebar({ balance: null });
-  expect(screen.queryByRole("link", { name: /Solde/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^Crédits/ })).toBeNull();
 });

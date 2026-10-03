@@ -49,7 +49,7 @@ export default function CheckoutWait({ sessionId }: { sessionId: string | null }
       </p>
       {state !== "waiting" && (
         <Button asChild variant={state === "done" ? "primary" : "outline"}>
-          <Link href={{ pathname: "/app/settings", query: { onglet: "billing" } }}>{t("back")}</Link>
+          <Link href="/app/subscription">{t("back")}</Link>
         </Button>
       )}
     </div>

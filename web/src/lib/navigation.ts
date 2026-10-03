@@ -4,7 +4,7 @@ import { CreditCard, Film, HelpCircle, LayoutDashboard, Megaphone, MonitorPlay, 
 
 export type NavGroup = "main" | "account";
 export interface NavItem {
-  key: string; href: "/app" | "/app/clips" | "/app/settings" | "/app/help" | null;
+  key: string; href: "/app" | "/app/clips" | "/app/subscription" | "/app/settings" | "/app/help" | null;
   /** paramètres d'adresse (ex. onglet) : l'entrée mène à une vue d'une page, elle n'est jamais l'entrée active */
   query?: Record<string, string>;
   icon: LucideIcon; group: NavGroup; soon?: true;
@@ -16,7 +16,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "newVideo", href: "/app/clips", query: { ajouter: "1" }, icon: Upload, group: "main" },
   { key: "campaigns", href: null, icon: Megaphone, group: "main", soon: true },
   { key: "twitch", href: null, icon: MonitorPlay, group: "main", soon: true },
-  { key: "billing", href: "/app/settings", query: { onglet: "billing" }, icon: CreditCard, group: "account" },
+  { key: "billing", href: "/app/subscription", icon: CreditCard, group: "account" },
   { key: "settings", href: "/app/settings", icon: Settings, group: "account" },
   { key: "help", href: "/app/help", icon: HelpCircle, group: "account" },
 ];

@@ -14,7 +14,7 @@ export interface User { id: number; email: string; locale: Locale; username: str
   email_verified: boolean; notify_clips_ready: boolean; }
 /** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API). */
 export interface Landing {
-  plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number }[];
+  plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number; popular?: boolean }[];
   demo: { id: number; title: string; duration: number }[];
 }
 /** Contenu de `GET /legal` (config/legal.yaml). */
@@ -31,7 +31,7 @@ export class ServiceUnavailable extends Error {}
 const DEFAULT_LANDING: Landing = {
   demo: [],
   plans: [{ key: "decouverte", name: "Découverte", price_eur: 9, credits: 120 },
-          { key: "clippeur", name: "Clippeur", price_eur: 29, credits: 600 },
+          { key: "clippeur", name: "Clippeur", price_eur: 29, credits: 600, popular: true },
           { key: "pro", name: "Pro", price_eur: 79, credits: 2000 }],
 };
 

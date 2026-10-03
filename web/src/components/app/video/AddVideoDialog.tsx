@@ -206,10 +206,10 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
                 <p className="text-sm text-warning-ink">{t("insufficient", { count: missing })}</p>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild variant="outline" size="sm">
-                    <Link href={{ pathname: "/app/settings", query: { onglet: "billing" } }}>{t("seePlans")}</Link>
+                    <Link href="/app/subscription">{t("seePlans")}</Link>
                   </Button>
                   <Button asChild variant="outline" size="sm">
-                    <Link href={{ pathname: "/app/settings", query: { onglet: "billing" } }}>{t("buyCredits")}</Link>
+                    <Link href="/app/subscription">{t("buyCredits")}</Link>
                   </Button>
                 </div>
               </div>

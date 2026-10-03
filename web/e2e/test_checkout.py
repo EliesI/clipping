@@ -27,17 +27,16 @@ def _pay_with_test_card(page):
 def test_subscribe_then_buy_a_pack():
     with disposable_account() as (email, _), sync_playwright() as p:
         page = p.chromium.launch().new_page(viewport={"width": 1280, "height": 900})
-        log_in(page, email, suite="/fr/app/settings?onglet=billing")
-        wait_hydrated(page, "[role=tabpanel]")
-        page.get_by_role("button", name="Choisir une formule").click()
+        log_in(page, email, suite="/fr/app/abonnement")
+        wait_hydrated(page, "#plans")
         page.get_by_role("heading", name="Clippeur").locator("xpath=ancestor::li").get_by_role(
             "button", name="S'abonner").click()
         _pay_with_test_card(page)
-        page.get_by_role("link", name="Voir ma facturation").click()
-        panel = page.get_by_role("tabpanel")
-        expect(panel.get_by_test_id("balance-monthly")).to_have_text("600")
-        panel.get_by_role("button", name="Acheter des crédits").click()
-        panel.get_by_text("100 crédits", exact=True).locator("xpath=ancestor::li").get_by_role("button", name="Acheter").click()
+        page.get_by_role("link", name="Voir mon abonnement").click()
+        expect(page.get_by_test_id("balance-monthly")).to_have_text("600")
+        expect(page.get_by_role("progressbar", name="Crédits du mois restants")).to_have_attribute("aria-valuemax", "600")
+        page.get_by_role("heading", name="100 crédits").locator("xpath=ancestor::li").get_by_role(
+            "button", name="Acheter").click()
         _pay_with_test_card(page)
-        page.get_by_role("link", name="Voir ma facturation").click()
-        expect(page.get_by_role("tabpanel").get_by_test_id("balance-pack")).to_have_text("100")
+        page.get_by_role("link", name="Voir mon abonnement").click()
+        expect(page.get_by_test_id("balance-pack")).to_have_text("100")

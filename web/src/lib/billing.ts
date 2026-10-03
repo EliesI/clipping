@@ -6,12 +6,14 @@ export type Plan = (typeof PLANS)[number];
 export type Pack = (typeof PACKS)[number];
 export type EntryKind = "grant_monthly" | "expire_monthly" | "grant_pack" | "reserve" | "refund" | "adjust"
   | "usage_unlimited";
-export interface Balance { monthly: number; pack: number; total: number; unlimited: boolean }
+/** `quota` : crédits accordés pour le mois en cours (0 sans abonnement actif), dénominateur de la barre de crédits. */
+export interface Balance { monthly: number; pack: number; total: number; unlimited: boolean; quota?: number }
 export interface Entry {
   id: number; delta: number; pool: "monthly" | "pack" | "none"; kind: EntryKind; video_id: number | null;
   video_title: string | null; note: string | null; created_at: string;
 }
-export interface CatalogItem { key: string; credits: number; amount_cents: number }
+/** `popular` : carte « Le plus populaire » (défini dans config/landing.yaml). */
+export interface CatalogItem { key: string; credits: number; amount_cents: number; popular?: boolean }
 /** Contenu de `GET /billing` ; `catalog` est nul quand Stripe est indisponible. */
 export interface BillingInfo {
   plan: Plan | null; status: "active" | "past_due" | "canceled" | null; current_period_end: string | null;
@@ -63,3 +65,12 @@ export async function checkoutDone(sessionId: string): Promise<boolean> {
 /** 1899 → 18.99 (à formater selon la langue). */
 export const euros = (cents: number) => cents / 100;
 export const isPlan = (v: unknown): v is Plan => PLANS.includes(v as Plan);
+
+/** Prix d'un crédit en centimes (499 € / 100 crédits → 4,99). */
+export const centsPerCredit = (item: CatalogItem) => item.amount_cents / item.credits;
+/** Pack de référence pour les économies : le moins cher par lot, c'est-à-dire le plus petit. */
+export const basePack = (packs: CatalogItem[]): CatalogItem | undefined =>
+  packs.reduce<CatalogItem | undefined>((a, p) => (a === undefined || p.credits < a.credits ? p : a), undefined);
+/** Économie en % du prix par crédit par rapport au pack de référence (0 pour lui-même ou s'il n'y en a pas). */
+export const savingPercent = (item: CatalogItem, base: CatalogItem | undefined) =>
+  base && base !== item ? Math.max(0, Math.round((1 - centsPerCredit(item) / centsPerCredit(base)) * 100)) : 0;

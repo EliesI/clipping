@@ -8,6 +8,7 @@ import en from "../../../messages/en.json";
 import type { Landing } from "@/lib/session";
 
 vi.mock("@/i18n/navigation", () => ({
+  getPathname: ({ locale }: { href: string; locale: string }) => `/${locale}${locale === "fr" ? "/app/abonnement" : "/app/subscription"}`,
   Link: ({ href, children, ...rest }: { href: string | { pathname: string; query?: Record<string, string> };
     children: React.ReactNode }) =>
     <a href={typeof href === "string" ? href : `${href.pathname}${href.query ? `?${new URLSearchParams(href.query)}` : ""}`}
@@ -20,7 +21,7 @@ import { planKey } from "./Pricing";
 afterEach(cleanup);
 
 const PLANS: Landing["plans"] = [
-  { key: "decouverte", name: "Découverte", price_eur: 9, credits: 120 }, { key: "clippeur", name: "Clippeur", price_eur: 29, credits: 600 },
+  { key: "decouverte", name: "Découverte", price_eur: 9, credits: 120 }, { key: "clippeur", name: "Clippeur", price_eur: 29, credits: 600, popular: true },
   { key: "pro", name: "Pro", price_eur: 79, credits: 2000 },
 ];
 const DEMO: Landing["demo"] = [
@@ -78,19 +79,19 @@ it("étapes et fonctionnalités", () => {
   expect(within(features).getByText("Bientôt")).toBeTruthy();
 });
 
-it("tarifs : trois cartes, celle du milieu mise en avant, prix et crédits", () => {
+it("tarifs : trois cartes, celle marquée populaire mise en avant, prix et crédits", () => {
   view();
   const pricing = document.getElementById("pricing") as HTMLElement;
   const cards = pricing.querySelectorAll('[data-slot="card"]');
   expect(cards).toHaveLength(3);
   expect([...cards].map((c) => c.hasAttribute("data-featured"))).toEqual([false, true, false]);
-  expect(within(cards[1] as HTMLElement).getByText("Le plus choisi")).toBeTruthy();
+  expect(within(cards[1] as HTMLElement).getByText("Le plus populaire")).toBeTruthy();
   expect(within(cards[1] as HTMLElement).getByText("29 €")).toBeTruthy();
   expect(within(cards[1] as HTMLElement).getByText("600 crédits par mois")).toBeTruthy();
   const subscribe = within(pricing).getAllByRole("link", { name: "S'abonner" });
   expect(subscribe).toHaveLength(3);
   expect(subscribe[1].getAttribute("href"))
-    .toBe("/inscription?suite=%2Ffr%2Fapp%2Fsettings%3Fonglet%3Dbilling%26formule%3Dclippeur");
+    .toBe("/inscription?suite=%2Ffr%2Fapp%2Fabonnement");
 });
 
 it("FAQ : accordéon, une réponse à la fois", () => {

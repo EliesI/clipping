@@ -14,7 +14,7 @@
     "newVideo": "Nouvelle vidéo",
     "campaigns": "Campagnes",
     "twitch": "Rediffs Twitch",
-    "billing": "Abonnement & crédits",
+    "billing": "Abonnement",
     "settings": "Paramètres",
     "help": "Aide",
     "groups": {
@@ -117,7 +117,7 @@
       "title": "Une formule pour chaque rythme de publication",
       "text": "1 crédit = 1 minute de vidéo source. Les retouches dans l'éditeur sont gratuites.",
       "beta": "Bêta",
-      "popular": "Le plus choisi",
+      "popular": "Le plus populaire",
       "price": "{price} €",
       "perMonth": "/mois",
       "credits": "{count} crédits par mois",
@@ -531,7 +531,6 @@
       "profile": "Profil",
       "security": "Sécurité",
       "appearance": "Apparence",
-      "billing": "Facturation",
       "notifications": "Notifications",
       "account": "Compte"
     },
@@ -564,10 +563,6 @@
     "appearance": {
       "title": "Apparence",
       "text": "Choisis le thème du site. Le choix est gardé sur cet appareil."
-    },
-    "billing": {
-      "title": "Facturation",
-      "text": "Ta formule, tes crédits et l'historique de leur utilisation."
     },
     "notifications": {
       "title": "Notifications",
@@ -682,8 +677,6 @@
     "packHint": "Jamais remis à zéro",
     "total": "Total disponible",
     "totalHint": "1 crédit = 1 minute de vidéo traitée",
-    "choosePlan": "Choisir une formule",
-    "buyCredits": "Acheter des crédits",
     "manage": "Gérer l'abonnement",
     "subscribe": "S'abonner",
     "buy": "Acheter",
@@ -738,13 +731,29 @@
       "done": "Paiement confirmé : tes crédits sont disponibles.",
       "slow": "La confirmation prend plus de temps que prévu. Elle arrivera d'elle-même : tu peux revenir plus tard.",
       "missing": "Session de paiement introuvable.",
-      "back": "Voir ma facturation"
+      "back": "Voir mon abonnement"
     },
     "sidebar": {
       "credits": "{count, plural, one {# crédit} other {# crédits}}",
-      "unlimited": "Sans limite",
-      "label": "Solde : {balance}, voir la facturation"
-    }
+      "unlimited": "Illimité",
+      "monthLeft": "{left} / {quota} crédits ce mois-ci",
+      "packs": "{count, plural, one {+ # crédit de packs} other {+ # crédits de packs}}",
+      "choose": "Choisir une formule",
+      "bar": "Crédits du mois restants",
+      "title": "Crédits",
+      "buy": "+ Acheter des crédits"
+    },
+    "title": "Abonnement",
+    "subtitle": "Ta formule, tes crédits, et de quoi en ajouter quand il t'en faut plus.",
+    "popular": "Le plus populaire",
+    "currentPlan": "Formule actuelle",
+    "perCredit": "{price} ct/crédit",
+    "saving": "−{percent} %",
+    "savingLabel": "{percent} % moins cher par crédit que le pack de {base} crédits",
+    "subscribersOnly": "Réservé aux abonnés",
+    "seePlans": "Voir les formules",
+    "perCreditLabel": "Prix par crédit",
+    "changePlan": "Changer de formule"
   },
   "addVideo": {
     "open": "Ajouter une vidéo",
