@@ -271,3 +271,14 @@ def test_checkout_done(session, fake_stripe):
     fake_stripe.sessions["cs_sub"] = checkout_session("cs_sub", u.id, "plan_clippeur", mode="subscription",
                                                       invoice_id="in_sub_1_1")
     assert billing.checkout_done(session, u, "cs_sub") is True          # facture de création déjà créditée
+
+
+def test_plain_converts_decimal_from_stripe_library():
+    """Un prix réel de la bibliothèque stripe porte `unit_amount_decimal` en Decimal : conversion en chaîne."""
+    from decimal import Decimal
+
+    class Obj:
+        def to_dict(self):
+            return {"unit_amount_decimal": Decimal("2900"), "metadata": {"credits": "600"}}
+
+    assert billing._plain({"data": [Obj()]}) == {"data": [{"unit_amount_decimal": "2900", "metadata": {"credits": "600"}}]}

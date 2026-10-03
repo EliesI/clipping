@@ -10,6 +10,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal
 
 import stripe
 from sqlalchemy import select
@@ -72,6 +73,8 @@ class Price:
 def _plain(obj):
     """Objet de la bibliothèque stripe → dict/list JSON simples, quelle que soit la version de la bibliothèque."""
     def conv(o):
+        if isinstance(o, Decimal):      # `unit_amount_decimal` : décimal chez la bibliothèque, chaîne chez Stripe
+            return str(o)
         to_dict = getattr(o, "to_dict", None)
         if to_dict is None:
             raise TypeError(f"objet non convertible : {type(o).__name__}")
