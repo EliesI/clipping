@@ -32,11 +32,17 @@ Vitest, Playwright Python, Stripe CLI (Docker), Docker Compose.
 - Tout dans Docker : tests Python `docker compose run --rm test pytest …` ; site `docker compose run --rm web npm test`
   et `docker compose run --rm web npx tsc --noEmit` ; e2e `docker compose --profile tools run --rm e2e`. Après une
   modification Python, les conteneurs en marche ne la voient qu'après `docker compose restart api worker-io
-  worker-gpu`. Après l'ajout de `stripe` (tâche 1) : `docker compose build api worker-io worker-gpu test test-gpu`
+  worker-gpu` ; après une modification de `.env` (faite par l'utilisateur), `docker compose up -d api worker-io
+  worker-gpu` (`restart` ne relit pas `env_file`). Après l'ajout de `stripe` (tâche 1) : `docker compose build api worker-io worker-gpu test test-gpu`
   (une fois).
 - Commits en français, conventional commits, messages courts, **aucune mention de Claude**, jamais de `git push`.
-  Chaque tâche ne commite **que ses propres fichiers** (`git add <fichiers>` explicites, jamais `git add -A`) : des
-  tâches tournent en parallèle dans le même dépôt.
+  Chaque tâche ne commite **que ses propres fichiers** (`git add <fichiers>` explicites, jamais `git add -A`).
+- **Exécution séquentielle des tâches 1 à 10, 14 et 15** : les tests Python partagent la base `clip_test`
+  (`drop_all`/`TRUNCATE`), la base jetable `clip_migr_test`, le bucket `clipy-test` et le montage `./:/app` ; deux
+  pytest simultanés s'effaceraient l'un l'autre. Seules les tâches 11, 12 et 13 (site, Vitest, sans base) peuvent
+  tourner en parallèle.
+- **Ne jamais lire les journaux du service `stripe-cli`** (`docker compose logs stripe-cli` affiche le secret
+  `whsec_…`).
 - **Ne jamais lire, afficher ni modifier `.env` ni `.env.staging`.** Les secrets Stripe sont **uniquement** dans `.env`
   (`CF_STRIPE_SECRET_KEY`, `CF_STRIPE_WEBHOOK_SECRET`), remplis par l'utilisateur. Les tests n'appellent jamais
   Stripe (aucun réseau, aucun compte réel) : `billing.api` est remplacé par `tests/stripe_fakes.FakeStripe` et les
@@ -77,16 +83,24 @@ Vitest, Playwright Python, Stripe CLI (Docker), Docker Compose.
 
 ## Ordre et parallélisme
 
-| Vague | Tâches (fichiers disjoints : peuvent tourner en parallèle) |
+Exécution **séquentielle**, dans cet ordre (la tâche 6 vient après la 8 : toutes deux modifient
+`clipfactory/api/app.py`, et la 6 relance tous les tests de `tests/api`) :
+
+| Étape | Tâche |
 |---|---|
-| 1 | Tâche 1 (base) ‖ Tâche 3 (sélection sans plafond) |
-| 2 | Tâche 2 (registre de crédits) ‖ Tâche 4 (suivi des coûts) — après la tâche 1 |
-| 3 | Tâche 5 (Stripe) ‖ Tâche 7 (ingestion) ‖ Tâche 8 (API d'ajout) — après la tâche 2 |
-| 4 | Tâche 6 (routes /billing) ‖ Tâche 9 (administration et CLI) — après les tâches 4, 5 et 8 |
-| 5 | Tâche 10 (site : messages et bibliothèques) — après les tâches 6 et 8 (contrats d'API) |
-| 6 | Tâche 11 (facturation) ‖ Tâche 12 (barre latérale) ‖ Tâche 13 (ajout de vidéo) — après la tâche 10 |
-| 7 | Tâche 14 (e2e, matrice, Lighthouse) — après toutes les précédentes |
-| 8 | Tâche 15 (documentation, vérification complète, essai manuel avec l'utilisateur) |
+| 1 | Tâche 1 (base) |
+| 2 | Tâche 2 (registre de crédits) |
+| 3 | Tâche 3 (sélection sans plafond) |
+| 4 | Tâche 4 (suivi des coûts) |
+| 5 | Tâche 5 (Stripe) |
+| 6 | Tâche 7 (ingestion) |
+| 7 | Tâche 8 (API d'ajout) |
+| 8 | Tâche 6 (routes /billing, Stripe CLI) |
+| 9 | Tâche 9 (administration et CLI) |
+| 10 | Tâche 10 (site : messages, bibliothèques, solde côté serveur, clés des formules) |
+| 11 | Tâche 11 (facturation) ‖ Tâche 12 (barre latérale) ‖ Tâche 13 (ajout de vidéo) — **seule étape parallèle** (Vitest et `tsc` seulement, fichiers disjoints, aucun test Python) |
+| 12 | Tâche 14 (e2e, matrice, Lighthouse) |
+| 13 | Tâche 15 (documentation, vérification complète, essai manuel avec l'utilisateur) |
 
 ## Écarts assumés par rapport à la spec
 
@@ -101,14 +115,21 @@ Vitest, Playwright Python, Stripe CLI (Docker), Docker Compose.
   ont une ligne `usage_cost` avec `gpu_eur = 0`.
 - **Administration par l'API** : `clip usage/credits/unlimited` passent par des routes `/admin/…` (comme le reste
   de la CLI) ; `DELETE /admin/videos/{id}` ajoutée (nettoyage des e2e, utile à l'administrateur).
-- **Tarifs publics** : la page d'accueil garde ses montants dans `config/landing.yaml` (affichage) ; ce qui est
-  facturé et les crédits accordés viennent des prix Stripe.
+- **Tarifs publics** : la page d'accueil garde ses montants dans `config/landing.yaml` (affichage, avec la clé
+  `decouverte|clippeur|pro` de chaque formule) ; ce qui est facturé et les crédits accordés viennent des prix Stripe.
+- **Doublon d'un lien** (décision du contrôleur) : même lien **et** même plage (ou les deux sans plage) → vidéo
+  existante renvoyée sans débit ; même lien avec une autre plage → nouvelle vidéo (plusieurs passages d'une rediff).
+- **Résiliation** : à `customer.subscription.deleted`, le reliquat des crédits du mois expire (ligne `expire_monthly`,
+  plus aucun renouvellement ne le remettrait à zéro) ; les packs restent.
+- **Suppression d'un compte** (`DELETE /admin/users/{email}`) : l'abonnement en cours est d'abord résilié chez Stripe.
+- **Liens** : extracteur générique de yt-dlp interdit (`allowed_extractors = ["default", "-generic"]`) : un site non
+  pris en charge donne 422 et le serveur ne lit jamais une adresse arbitraire.
 
 ---
 
 ### Tâche 1 : base — tables des crédits, abonnements, coûts ; réglages ; clés des envois
 
-**Dépend de :** rien (D1 fusionnée). **Parallèle avec :** tâche 3.
+**Dépend de :** rien (D1 fusionnée). **Exécution :** séquentielle (étape 1).
 
 **Fichiers :**
 - Créer : `clipfactory/migrations/versions/c4d8e2a6f1b9_credits_stripe.py`
@@ -123,6 +144,7 @@ Vitest, Playwright Python, Stripe CLI (Docker), Docker Compose.
   (`float | None`, toutes deux renseignées ou toutes deux nulles), `Video.credits_reserved: int` ; contrainte
   `uq_video_owner_sha256` (`UNIQUE (owner_id, sha256)`) à la place de l'unicité globale de `sha256`.
 - Produit (`clipfactory.settings.Settings`) : `stripe_secret_key: str = ""`, `stripe_webhook_secret: str = ""`,
+  `stripe_test_clock: str = ""`,
   `site_url: str = "http://localhost:3010"`, `gpu_eur_per_hour: float = 0.64`.
 - Produit (`clipfactory.storage`) : `UPLOAD_EXTS = ("mp4", "mov", "mkv", "webm")`, `UPLOAD_ID_RE`,
   `upload_key(user_id: int, upload_id: str) -> str` (`uploads/<compte>/<id>.<ext>`),
@@ -140,6 +162,7 @@ Dans `clipfactory/settings.py`, après le bloc du stockage objet (après `produc
     # paiement Stripe (mode test en local) : clés dans .env, remplies par l'utilisateur ; vides dans les tests
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
+    stripe_test_clock: str = ""               # essais manuels seulement : horloge de test Stripe des nouveaux clients
     site_url: str = "http://localhost:3010"   # adresse publique du site : retours de Checkout et du portail Stripe
     gpu_eur_per_hour: float = 0.64            # coût GPU estimé (≈ L4 RunPod), remplacé par le coût réel en D2
 ```
@@ -149,7 +172,7 @@ Dans `clipfactory/settings.py`, après le bloc du stockage objet (après `produc
 `tests/test_settings.py`, dans le test des valeurs par défaut existant, ajouter :
 
 ```python
-    assert s.stripe_secret_key == "" and s.stripe_webhook_secret == ""
+    assert s.stripe_secret_key == "" and s.stripe_webhook_secret == "" and s.stripe_test_clock == ""
     assert s.site_url == "http://localhost:3010" and s.gpu_eur_per_hour == 0.64
 ```
 
@@ -306,8 +329,15 @@ class CreditKind(StrEnum):
    `unlimited: Mapped[bool] = mapped_column(default=False, server_default="false")   # bêta : aucun débit, tout est tracé`
 4. `Video` :
    - `sha256: Mapped[str | None] = mapped_column(String(64))   # unique par compte (uq_video_owner_sha256)`
-   - ajouter `__table_args__ = (UniqueConstraint("owner_id", "sha256", name="uq_video_owner_sha256"),)` juste sous
-     `__tablename__` ;
+   - ajouter juste sous `__tablename__` :
+
+```python
+    # NULLS NOT DISTINCT est exclu : sha256 est NULL pour toutes les vidéos pas encore ingérées d'un compte (elles
+    # entreraient en conflit). Les vidéos sans propriétaire (administration) ne sont donc pas protégées par la base ;
+    # l'ingestion fait le contrôle de doublon dans le code pour tous.
+    __table_args__ = (UniqueConstraint("owner_id", "sha256", name="uq_video_owner_sha256"),)
+```
+
    - après `source_expired_at`, ajouter :
 
 ```python
@@ -526,7 +556,7 @@ git commit -m "feat(base): crédits, abonnements, coûts et plage des vidéos"
 
 ### Tâche 2 : registre des crédits (`clipfactory/credits.py`)
 
-**Dépend de :** tâche 1. **Parallèle avec :** tâche 4.
+**Dépend de :** tâche 1. **Exécution :** séquentielle (étape 2).
 
 **Fichiers :**
 - Créer : `clipfactory/credits.py`, `tests/test_credits.py`
@@ -544,6 +574,7 @@ git commit -m "feat(base): crédits, abonnements, coûts et plage des vidéos"
   - `renew(s, user_id: int, plan_credits: int, stripe_ref: str) -> bool` ;
   - `upgrade(s, user_id: int, old_credits: int, new_credits: int, stripe_ref: str) -> bool` ;
   - `grant_pack(s, user_id: int, credits: int, stripe_ref: str) -> bool` ;
+  - `expire(s, user_id: int, stripe_ref: str) -> bool` (fin d'abonnement : le reliquat du mois expire) ;
   - `adjust(s, user_id: int, delta: int, pool: str, note: str) -> None` ;
   - `check(s) -> list[dict]` (écarts `{"user_id", "stored": (mois, packs), "ledger": (mois, packs)}`) ;
   - `history(s, user_id: int, page: int, per_page: int = 20) -> tuple[list[CreditEntry], bool]`.
@@ -680,6 +711,16 @@ def test_upgrade_grants_difference_once(session):
     assert credits.balance(session, u.id) == (2000, 0)
 
 
+def test_expire_on_cancellation_keeps_packs(session):
+    u = make_user(session)
+    credits.renew(session, u.id, 600, "in_1")
+    credits.grant_pack(session, u.id, 100, "cs_1")
+    assert credits.expire(session, u.id, "deleted:sub_1") is True
+    assert credits.expire(session, u.id, "deleted:sub_1") is False
+    assert credits.balance(session, u.id) == (0, 100)
+    assert kinds(session, u)[-1] == ("expire_monthly", "monthly", -600)
+
+
 def test_grant_pack_is_idempotent(session):
     u = make_user(session)
     assert credits.grant_pack(session, u.id, 500, "cs_1") is True
@@ -728,8 +769,6 @@ def test_concurrent_reservations_never_exceed_balance(sf, profile):
         s.commit()
         uid, a_id, b_id = u.id, va.id, vb.id
     outcome = []
-    a = sf()
-    credits.reserve(a, a.get(AppUser, uid), a.get(Video, a_id), 6)   # verrou pris, pas encore validé
 
     def other():
         with sf() as b:
@@ -741,13 +780,19 @@ def test_concurrent_reservations_never_exceed_balance(sf, profile):
                 b.rollback()
                 outcome.append(e.available)
 
+    a = sf()
     t = threading.Thread(target=other)
-    t.start()
-    t.join(0.5)
-    assert t.is_alive()                     # la seconde session attend le verrou du solde
-    a.commit()
-    a.close()
-    t.join(5)
+    try:
+        credits.reserve(a, a.get(AppUser, uid), a.get(Video, a_id), 6)   # verrou pris, pas encore validé
+        t.start()
+        t.join(0.5)
+        assert t.is_alive()                 # la seconde session attend le verrou du solde
+        a.commit()
+    finally:
+        a.rollback()                        # échec du test : le verrou ne bloque pas le TRUNCATE du test suivant
+        a.close()
+        if t.is_alive() or t.ident is not None:
+            t.join(5)
     assert outcome == [4]
     with sf() as s:
         assert credits.balance(s, uid) == (0, 4)
@@ -906,6 +951,18 @@ def grant_pack(s: Session, user_id: int, credits: int, stripe_ref: str) -> bool:
     return True
 
 
+def expire(s: Session, user_id: int, stripe_ref: str) -> bool:
+    """Fin d'abonnement : plus de renouvellement pour remettre le mois à zéro, son reliquat expire tout de suite
+    (les packs restent)."""
+    bal = lock_balance(s, user_id)
+    if _seen(s, stripe_ref):
+        return False
+    _add(s, user_id, -bal.monthly, CreditPool.MONTHLY, CreditKind.EXPIRE_MONTHLY, stripe_ref=stripe_ref,
+         note="fin de l'abonnement")
+    bal.monthly = 0
+    return True
+
+
 def adjust(s: Session, user_id: int, delta: int, pool: str, note: str) -> None:
     """Correction manuelle (ligne `adjust`) ; refusée si le solde du pool deviendrait négatif."""
     if pool not in (CreditPool.MONTHLY, CreditPool.PACK):
@@ -961,7 +1018,7 @@ git commit -m "feat(credits): registre en ajout seul et soldes verrouillés"
 
 ### Tâche 3 : sélection sans plafond de clips
 
-**Dépend de :** rien. **Parallèle avec :** tâche 1 (et tout le reste ; fichiers disjoints).
+**Dépend de :** rien (placée après la tâche 2). **Exécution :** séquentielle (étape 3).
 
 **Fichiers :**
 - Créer : `prompts/select/v3.md`
@@ -1077,7 +1134,7 @@ git commit -m "feat(select): tous les bons moments, sans plafond de clips"
 ---
 ### Tâche 4 : suivi des coûts par tâche (`usage_cost`)
 
-**Dépend de :** tâche 1. **Parallèle avec :** tâche 2.
+**Dépend de :** tâche 1. **Exécution :** séquentielle (étape 4).
 
 **Fichiers :**
 - Créer : `config/costs.yaml`, `clipfactory/costs.py`, `tests/test_costs.py`
@@ -1219,7 +1276,41 @@ def test_failed_attempt_records_no_cost(sf, video):
 
     process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: boom}, lease_s=60)
     with sf() as s:
+        assert s.query(UsageCost).count() == 0          # tentative réessayée : coût compté à la fin
+
+
+def test_final_failure_records_cost(sf, video):
+    from clipfactory.db.models import BrainCall, UsageCost
+    tid = setup_task(sf, video, TaskKind.SELECT)
+
+    def refused(s, t):
+        call = BrainCall(task_id=t.id, stage="select", backend="fake", model="m", prompt_version="v",
+                         duration_ms=1, input_tokens=10, output_tokens=10, ok=True)
+        with sf() as log:                              # le journal du cerveau survit au rollback (comme _log)
+            log.add(call)
+            log.commit()
+        raise PermanentError("réponse invalide deux fois")
+
+    process_one(sf, {TaskKind.SELECT}, {TaskKind.SELECT: refused}, lease_s=60)
+    with sf() as s:
+        row = s.query(UsageCost).one()
+        assert (row.task_id, row.kind, row.brain_input_tokens) == (tid, "select", 10)
+
+
+def test_cost_error_never_fails_the_task(sf, video, monkeypatch):
+    from clipfactory.db.models import UsageCost
+    from clipfactory.workers import run as run_mod
+    tid = setup_task(sf, video)
+
+    def broken(s, task, duration_ms):
+        raise RuntimeError("costs.yaml illisible")
+
+    monkeypatch.setattr(run_mod, "record_usage", broken)
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: lambda s, t: None}, lease_s=60)
+    assert state(sf, tid).state == TaskState.DONE
+    with sf() as s:
         assert s.query(UsageCost).count() == 0
+        assert [t.kind for t in s.query(Task).filter(Task.state == "pending")] == ["transcribe"]
 ```
 
 - [ ] **Étape 3 : lancer pour voir échouer**
@@ -1310,7 +1401,20 @@ Le coût GPU n'est compté que pour les étapes du worker GPU (`GPU_KINDS`) : le
 cerveau) n'occupent pas de GPU.
 
 - [ ] **Étape 5 : branchement dans le worker** — `clipfactory/workers/run.py` : importer
-`from clipfactory.costs import record_usage` et, dans `process_one`, remplacer
+`from clipfactory.costs import record_usage` et ajouter :
+
+```python
+def _safe_usage(s: Session, task: Task, duration_ms: int) -> None:
+    """Coût de la tâche ; une erreur ici (tarifs illisibles…) est journalisée sans faire échouer la tâche
+    (point de sauvegarde : la transaction de la tâche reste valide)."""
+    try:
+        with s.begin_nested():
+            record_usage(s, task, duration_ms)
+    except Exception:
+        log.exception("tâche %s : coût non enregistré", task.id)
+```
+
+Dans `process_one`, remplacer
 
 ```python
                 complete(s, task, int((time.monotonic() - t0) * 1000))
@@ -1322,8 +1426,26 @@ par
 ```python
                 duration_ms = int((time.monotonic() - t0) * 1000)
                 complete(s, task, duration_ms)
-                record_usage(s, task, duration_ms)
+                _safe_usage(s, task, duration_ms)
                 next_tasks(s, task)
+```
+
+Échec définitif : le coût est aussi enregistré (appels au cerveau déjà payés, temps GPU de la dernière tentative).
+`_record_failure` prend un paramètre `duration_ms: int` ; dans `process_one`, les deux appels deviennent
+`_record_failure(sf, task_id, attempts, …, permanent=…, duration_ms=int((time.monotonic() - t0) * 1000))` ; dans
+`_record_failure`, remplacer
+
+```python
+        if fail(s, task, error, permanent=permanent):
+            on_final_failure(s, task)
+```
+
+par
+
+```python
+        if fail(s, task, error, permanent=permanent):
+            on_final_failure(s, task)
+            _safe_usage(s, task, duration_ms)
 ```
 
 - [ ] **Étape 6 : lancer les tests**
@@ -1340,7 +1462,7 @@ git commit -m "feat(couts): coût GPU et cerveau de chaque tâche"
 ---
 ### Tâche 5 : Stripe — catalogue, Checkout, portail, webhooks (`clipfactory/billing.py`)
 
-**Dépend de :** tâche 2. **Parallèle avec :** tâches 7 et 8.
+**Dépend de :** tâche 2. **Exécution :** séquentielle (étape 5).
 
 **Fichiers :**
 - Créer : `clipfactory/billing.py`, `tests/stripe_fakes.py`, `tests/test_billing.py`
@@ -1356,12 +1478,15 @@ git commit -m "feat(couts): coût GPU et cerveau de chaque tâche"
   - `Price(lookup_key, id, product, credits, amount_cents)` avec `.key` (« clippeur », « 500 ») ;
   - `StripeApi` et l'instance `api` (méthodes `list_prices`, `create_customer`, `create_checkout`,
     `retrieve_checkout`, `create_portal`, `retrieve_subscription`, `portal_configurations`,
-    `create_portal_configuration`, `update_portal_configuration`, toutes renvoyant des `dict`/`str` simples) ;
+    `create_portal_configuration`, `update_portal_configuration`, `cancel_subscription`, toutes renvoyant des
+    `dict`/`str` simples ; `retrieve_checkout` renvoie None pour une session inconnue) ;
   - `catalog(now: float | None = None) -> dict[str, Price]` (clé de recherche → prix), `clear_cache()`,
     `plan_credits(plan) -> int`, `plan_of(price: dict | str | None) -> str | None` ;
-  - `subscription_of(s, user_id) -> Subscription | None`, `checkout_url(s, user, *, plan=None, pack=None) -> str`,
-    `portal_url(s, user) -> str`, `checkout_done(s, user, session_id) -> bool | None` (None : session inconnue ou
-    d'un autre compte) ;
+  - `subscription_of(s, user_id) -> Subscription | None`, `checkout_url(s, user, *, plan=None, pack=None) -> str`
+    (valide la ligne `subscription` dès la création du client Stripe), `portal_url(s, user) -> str`,
+    `checkout_done(s, user, session_id) -> bool | None` (None : session inconnue ou d'un autre compte),
+    `cancel_for_deletion(s, user_id) -> None` (résilie tout de suite l'abonnement en cours, avant la suppression
+    d'un compte) ;
   - `construct(payload: bytes, signature: str) -> dict` (lève `stripe.SignatureVerificationError` ou `ValueError`),
     `handle_event(s, event: dict) -> bool` (False : déjà traité ; pas de commit) ;
   - `portal_params() -> dict`, `setup_portal() -> str`, `portal_configuration_id() -> str | None`.
@@ -1424,9 +1549,10 @@ class FakeStripe:
         return {"id": sid, "url": f"https://checkout.stripe.test/{sid}"}
 
     def retrieve_checkout(self, session_id):
-        if session_id not in self.sessions:          # comme Stripe : InvalidRequestError, enveloppée par StripeApi
-            raise billing.BillingUnavailable(f"No such checkout.session: {session_id}")
-        return self.sessions[session_id]
+        return self.sessions.get(session_id)         # inconnue : None (resource_missing chez Stripe)
+
+    def cancel_subscription(self, subscription_id):
+        self.calls.append(("cancel_subscription", subscription_id))
 
     def create_portal(self, customer, return_url, configuration):
         self.calls.append(("create_portal", customer, return_url, configuration))
@@ -1602,6 +1728,18 @@ def test_plan_and_pack_rules(session, fake_stripe):
         billing.checkout_url(session, u, plan="decouverte")
 
 
+def test_cancel_for_deletion(session, fake_stripe):
+    u = make_user(session)
+    billing.cancel_for_deletion(session, u.id)                         # pas de client : rien à résilier
+    row = subscribe(session, fake_stripe, u)
+    billing.cancel_for_deletion(session, u.id)
+    assert fake_stripe.calls[-1] == ("cancel_subscription", "sub_1")
+    row.status = "canceled"
+    calls = len(fake_stripe.calls)
+    billing.cancel_for_deletion(session, u.id)
+    assert len(fake_stripe.calls) == calls
+
+
 def test_portal_url(session, fake_stripe):
     u = make_user(session)
     with pytest.raises(billing.NoCustomer):
@@ -1703,7 +1841,7 @@ def test_cancel_at_period_end_then_deleted_keeps_packs(session, fake_stripe):
     billing.handle_event(session, event("customer.subscription.deleted",
                                         subscription("sub_1", row.stripe_customer_id, status="canceled")))
     assert row.status == "canceled" and row.cancel_at_period_end is False
-    assert credits.balance(session, u.id)[1] == 100                     # les packs restent utilisables
+    assert credits.balance(session, u.id) == (0, 100)                   # le mois expire, les packs restent
     with pytest.raises(billing.SubscriptionRequired):
         billing.checkout_url(session, u, pack="100")
 
@@ -1758,6 +1896,7 @@ def test_checkout_done(session, fake_stripe):
     sid = billing.checkout_url(session, u, pack="100").rsplit("/", 1)[1]
     assert billing.checkout_done(session, u, sid) is False
     assert billing.checkout_done(session, other, sid) is None
+    assert billing.checkout_done(session, u, "cs_inconnue") is None
     billing.handle_event(session, event("checkout.session.completed", checkout_session(sid, u.id, "pack_100")))
     assert billing.checkout_done(session, u, sid) is True
     fake_stripe.sessions["cs_sub"] = checkout_session("cs_sub", u.id, "plan_clippeur", mode="subscription",
@@ -1804,6 +1943,9 @@ FOOTER = "TVA non applicable, art. 293 B du CGI"
 PORTAL_TAG = {"app": "clipy"}
 STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
           "canceled": "canceled", "incomplete_expired": "canceled"}   # incomplete : statut inchangé
+# Factures qui ouvrent une période (crédits du mois remis à zéro puis accordés). Provisoire : à confirmer à la
+# tâche 15 avec une horloge de test Stripe (renouvellement, passage à une formule inférieure programmé) ; si la facture
+# d'une transition d'échéancier porte une autre billing_reason, l'ajouter ici avec son test.
 RENEWALS = ("subscription_create", "subscription_cycle")
 
 
@@ -1869,14 +2011,26 @@ class StripeApi:
         return self._call(stripe.Price.list, lookup_keys=list(lookup_keys), active=True, limit=100)["data"]
 
     def create_customer(self, email: str, user_id: int) -> str:
-        return self._call(stripe.Customer.create, email=email, metadata={"user_id": str(user_id)},
-                          invoice_settings={"footer": FOOTER})["id"]
+        params = {"email": email, "metadata": {"user_id": str(user_id)}, "invoice_settings": {"footer": FOOTER}}
+        if get_settings().stripe_test_clock:   # essais de renouvellement : client rattaché à une horloge de test
+            params["test_clock"] = get_settings().stripe_test_clock
+        return self._call(stripe.Customer.create, **params)["id"]
 
     def create_checkout(self, params: dict) -> dict:
         return self._call(stripe.checkout.Session.create, **params)
 
-    def retrieve_checkout(self, session_id: str) -> dict:
-        return self._call(stripe.checkout.Session.retrieve, session_id)
+    def retrieve_checkout(self, session_id: str) -> dict | None:
+        """Session Checkout, ou None si Stripe ne la connaît pas."""
+        try:
+            return self._call(stripe.checkout.Session.retrieve, session_id)
+        except BillingUnavailable as e:
+            cause = e.__cause__
+            if isinstance(cause, stripe.InvalidRequestError) and getattr(cause, "code", None) == "resource_missing":
+                return None
+            raise
+
+    def cancel_subscription(self, subscription_id: str) -> None:
+        self._call(stripe.Subscription.cancel, subscription_id)
 
     def create_portal(self, customer: str, return_url: str, configuration: str | None) -> str:
         params = {"customer": customer, "return_url": return_url}
@@ -1976,7 +2130,8 @@ def ensure_customer(s: Session, user: AppUser) -> Subscription:
     if row is None:
         row = Subscription(user_id=user.id, stripe_customer_id=api.create_customer(user.email, user.id))
         s.add(row)
-        s.flush()
+        s.commit()   # le client existe chez Stripe : on le garde même si la création de la session échoue
+        row = subscription_of(s, user.id)
     return row
 
 
@@ -2031,10 +2186,18 @@ def portal_url(s: Session, user: AppUser) -> str:
     return api.create_portal(row.stripe_customer_id, billing_url(user), portal_configuration_id())
 
 
+def cancel_for_deletion(s: Session, user_id: int) -> None:
+    """Suppression d'un compte : son abonnement en cours est résilié tout de suite chez Stripe (sinon le client
+    continuerait d'être prélevé). Lève BillingUnavailable si Stripe ne répond pas : la suppression est refusée."""
+    row = subscription_of(s, user_id)
+    if row is not None and row.stripe_subscription_id and row.status in ("active", "past_due"):
+        api.cancel_subscription(row.stripe_subscription_id)
+
+
 def checkout_done(s: Session, user: AppUser, session_id: str) -> bool | None:
     """Le webhook de cette session Checkout a-t-il crédité le compte ? None : session d'un autre compte."""
     cs = api.retrieve_checkout(session_id)
-    if (cs.get("metadata") or {}).get("user_id") != str(user.id):
+    if cs is None or (cs.get("metadata") or {}).get("user_id") != str(user.id):
         return None
     ref = cs.get("id") if cs.get("mode") == "payment" else cs.get("invoice")
     return bool(ref) and s.scalar(select(CreditEntry.id).where(CreditEntry.stripe_ref == ref)) is not None
@@ -2127,6 +2290,10 @@ def _on_invoice_paid(s: Session, event: dict) -> None:
     if row is None:
         return
     info = sub_info(api.retrieve_subscription(sub_id))
+    if row.stripe_subscription_id not in (None, info.id) and row.status == "active":
+        # deux Checkout d'abonnement ouverts avant le premier webhook : rare, à régler à la main (portail Stripe)
+        log.warning("client %s : deuxième abonnement actif %s (déjà %s)", row.stripe_customer_id, info.id,
+                    row.stripe_subscription_id)
     renewal = inv.get("billing_reason") in RENEWALS
     _apply(s, row, info, upgrade_ref=None if renewal else f"upgrade:{event['id']}")
     row.status = "active"
@@ -2148,6 +2315,7 @@ def _on_subscription_deleted(s: Session, event: dict) -> None:
     if row is None or row.stripe_subscription_id not in (None, sub["id"]):
         return
     row.status, row.pending_plan, row.cancel_at_period_end = "canceled", None, False
+    credits.expire(s, row.user_id, f"deleted:{sub['id']}")   # plus de renouvellement : le reliquat du mois expire
 
 
 def _on_payment_failed(s: Session, event: dict) -> None:
@@ -2242,7 +2410,7 @@ git commit -m "feat(billing): catalogue Stripe, Checkout, portail et webhooks id
 
 ### Tâche 6 : routes `/billing`, Stripe CLI dans Compose
 
-**Dépend de :** tâches 5 et 8 (les deux modifient `clipfactory/api/app.py`). **Parallèle avec :** tâche 9.
+**Dépend de :** tâches 5 et 8 (les deux modifient `clipfactory/api/app.py`). **Exécution :** séquentielle (étape 8, après la tâche 8).
 
 **Fichiers :**
 - Créer : `clipfactory/api/billing.py`, `tests/api/test_billing_api.py`
@@ -2259,7 +2427,8 @@ git commit -m "feat(billing): catalogue Stripe, Checkout, portail et webhooks id
   - `POST /billing/checkout {"plan"} | {"pack"}` → `{"url"}` ; 409 `{"code": "already_subscribed"}`, 403
     `{"code": "subscription_required"}`, 503 `{"code": "billing_unavailable"}` ;
   - `POST /billing/portal` → `{"url"}` ; 409 `{"code": "no_customer"}` ; 503 ;
-  - `GET /billing/checkout-status?session_id=…` → `{"done": bool}` ; 404 `{"code": "unknown_session"}` ; 503 ;
+  - `GET /billing/checkout-status?session_id=…` → `{"done": bool}` ; 404 `{"code": "unknown_session"}` (session
+    inconnue ou d'un autre compte) ; 503 ;
   - `POST /billing/webhook` → 200 `{"received": true, "duplicate": bool}` ; 400 signature invalide ; 503 sans secret.
   - Service Compose `stripe-cli` (profil `tools`).
 
@@ -2389,7 +2558,8 @@ def test_checkout_status(client, sf, fake_stripe):
     body, sig = signed(event("checkout.session.completed", checkout_session(sid, u.id, "pack_100")))
     client.post("/billing/webhook", content=body, headers={"stripe-signature": sig})
     assert client.get(f"/billing/checkout-status?session_id={sid}").json() == {"done": True}
-    assert client.get("/billing/checkout-status?session_id=cs_inconnue").status_code == 503
+    r = client.get("/billing/checkout-status?session_id=cs_inconnue")
+    assert r.status_code == 404 and r.json()["detail"] == {"code": "unknown_session"}
     other = TestClient(app, headers={"Origin": ORIGIN})
     make_user(sf, "autre@ex.fr")
     login(other, "autre@ex.fr")
@@ -2569,7 +2739,8 @@ API_RE='^(clipfactory/api/|clipfactory/accounts\.py$|clipfactory/usernames\.py$|
   # relais des webhooks Stripe du mode test vers l'API (clé sk_test_… lue dans .env par Compose).
   # Secret de signature à copier une fois dans .env (CF_STRIPE_WEBHOOK_SECRET) :
   #   docker compose --profile tools run --rm stripe-cli listen --print-secret
-  # puis : docker compose --profile tools up -d stripe-cli && docker compose restart api
+  # puis : docker compose --profile tools up -d stripe-cli && docker compose up -d api worker-io
+  # (ne jamais lire `docker compose logs stripe-cli` : le secret y apparaît)
   stripe-cli:
     image: stripe/stripe-cli:v1.53.0
     profiles: ["tools"]
@@ -2601,25 +2772,52 @@ git commit -m "feat(api): facturation, Checkout, portail et webhook Stripe"
 ---
 ### Tâche 7 : ingestion — plage, fichiers envoyés, doublons du même compte, remboursements
 
-**Dépend de :** tâche 2. **Parallèle avec :** tâches 5 et 8.
+**Dépend de :** tâche 2. **Exécution :** séquentielle (étape 6).
 
 **Fichiers :**
-- Modifier : `clipfactory/pipeline/ingest.py`, `clipfactory/pipeline/graph.py`, `tests/helpers.py`,
-  `tests/pipeline/test_ingest.py`, `tests/pipeline/test_graph.py`
+- Modifier : `clipfactory/pipeline/ingest.py`, `clipfactory/pipeline/graph.py`, `clipfactory/media.py`,
+  `tests/helpers.py`, `tests/test_media.py`, `tests/pipeline/test_ingest.py`, `tests/pipeline/test_graph.py`
 
 **Interfaces :**
 - Consomme : `credits.refund` (tâche 2), `storage.is_upload_key/upload_meta_key/upload_key` (tâche 1),
   `Video.range_start_s/range_end_s/credits_reserved` (tâche 1), `workspace`, `blobstore` (D1).
-- Produit : `download(url, dest_dir, section: tuple[float, float] | None = None)` ;
+- Produit : `ALLOWED_EXTRACTORS = ["default", "-generic"]` (extracteurs yt-dlp permis pour les liens des comptes :
+  pas d'extracteur générique, qui ferait lire n'importe quelle adresse interne par le serveur) ;
+  `media.probe(path: Path | str)` (accepte une adresse signée ; durée absente ou illisible →
+  `subprocess.CalledProcessError`, donc « fichier illisible ») ;
+  `download(url, dest_dir, section: tuple[float, float] | None = None)` ;
   `cut(src: Path, dest: Path, section: tuple[float, float] | None) -> None` ;
   `section_of(video) -> tuple[float, float] | None` ; `Video.source_path` peut contenir une clé `uploads/…`
   (fichier envoyé depuis le site) ; `on_final_failure` rembourse quand `ingest` ou `transcribe` échoue
   définitivement ; un doublon (même empreinte, **même compte**) est remboursé. Aide de test :
   `make_test_video(..., gop: int | None = None)`.
 
-- [ ] **Étape 1 : aide de test** — dans `tests/helpers.py`, `make_test_video` prend un paramètre
+- [ ] **Étape 1 : aide de test et `probe`** — dans `tests/helpers.py`, `make_test_video` prend un paramètre
 `gop: int | None = None` (après `audio_filter`) et ajoute `*(["-g", str(gop)] if gop else []),` juste avant
 `"-c:a", "aac"` dans la commande ffmpeg (une image clé toutes les `gop` images : découpes précises dans les tests).
+
+`tests/test_media.py`, ajouter (imports `json`, `subprocess`, `pytest`, `from clipfactory import media` si absents) :
+
+```python
+@pytest.mark.parametrize("fmt", [{}, {"duration": "N/A"}])
+def test_probe_without_duration_is_unreadable(monkeypatch, fmt):
+    # WebM de MediaRecorder, certains MKV : pas de durée dans l'en-tête
+    out = json.dumps({"streams": [{"width": 320, "height": 240, "r_frame_rate": "25/1"}], "format": fmt})
+    monkeypatch.setattr(media.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out))
+    with pytest.raises(subprocess.CalledProcessError):
+        media.probe("http://minio:9000/clipy-test/x.webm")
+```
+
+Dans `clipfactory/media.py`, `probe` devient `def probe(path: Path | str) -> VideoInfo:` (le corps fait déjà
+`str(path)` ; une adresse signée fonctionne avec ffprobe) et sa dernière instruction est remplacée par :
+
+```python
+    try:
+        duration = float(data["format"]["duration"])
+    except (KeyError, TypeError, ValueError):
+        raise subprocess.CalledProcessError(1, "ffprobe", output="durée inconnue") from None
+    return VideoInfo(int(stream["width"]), int(stream["height"]), num / den, stream["r_frame_rate"], duration)
+```
 
 - [ ] **Étape 2 : tests (ils échouent)**
 
@@ -2670,6 +2868,13 @@ def test_download_asks_only_for_the_range(monkeypatch, tmp_path):
     assert ranges[0]["start_time"] == 10.0 and ranges[0]["end_time"] == 70.0
     ingest_mod.download("https://x.y/v", tmp_path)
     assert "download_ranges" not in seen
+    assert seen["allowed_extractors"] == ["default", "-generic"]
+
+
+def test_generic_links_are_refused_without_fetching(tmp_path):
+    # extracteur générique exclu : une adresse interne n'est jamais lue par le serveur (pas de réseau ici)
+    with pytest.raises(yt_dlp.utils.DownloadError, match="(?i)unsupported url"):
+        ingest_mod.download("http://minio:9000/clipy-test/x.mp4", tmp_path)
 
 
 def test_url_ingest_passes_the_range(monkeypatch, session, profile, data_dir, store):
@@ -2806,13 +3011,18 @@ stockage, la décrit et détecte les doublons parmi les vidéos du même compte 
 Imports : `from clipfactory import blobstore, credits` et
 `from clipfactory.storage import is_upload_key, source_key, upload_meta_key`.
 
-Remplacer `download` et `ingest`, et ajouter `cut`, `section_of`, `_drop_upload` :
+Remplacer `download` et `ingest`, et ajouter `ALLOWED_EXTRACTORS`, `cut`, `section_of`, `_drop_upload` :
 
 ```python
+# liens des comptes : extracteurs connus seulement ; le générique lirait n'importe quelle adresse (y compris les
+# services internes : api, minio, métadonnées du VPS) et en renverrait le titre
+ALLOWED_EXTRACTORS = ["default", "-generic"]
+
+
 def download(url: str, dest_dir: Path, section: tuple[float, float] | None = None) -> tuple[Path, dict]:
     opts = {"format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b",
             "merge_output_format": "mp4", "outtmpl": str(dest_dir / "dl.%(ext)s"),
-            "quiet": True, "noprogress": True}
+            "quiet": True, "noprogress": True, "allowed_extractors": ALLOWED_EXTRACTORS}
     if section is not None:
         # seule la plage est téléchargée (coupe aux images clés : quelques secondes de marge possibles)
         opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [section])
@@ -2947,14 +3157,14 @@ et compléter la docstring : `… la vidéo échoue (et ses crédits sont rendus
 
 - [ ] **Étape 6 : lancer les tests**
 
-`docker compose run --rm test pytest -q tests/pipeline/test_ingest.py tests/pipeline/test_graph.py tests/test_worker.py`
+`docker compose run --rm test pytest -q tests/test_media.py tests/pipeline/test_ingest.py tests/pipeline/test_graph.py tests/test_worker.py`
 — attendu : tout passe.
 
 - [ ] **Étape 7 : commit**
 
 ```bash
-git add clipfactory/pipeline/ingest.py clipfactory/pipeline/graph.py tests/helpers.py \
-  tests/pipeline/test_ingest.py tests/pipeline/test_graph.py
+git add clipfactory/pipeline/ingest.py clipfactory/pipeline/graph.py clipfactory/media.py tests/helpers.py \
+  tests/test_media.py tests/pipeline/test_ingest.py tests/pipeline/test_graph.py
 git commit -m "feat(pipeline): plage, fichiers envoyés, doublons par compte et remboursements"
 ```
 
@@ -2962,22 +3172,24 @@ git commit -m "feat(pipeline): plage, fichiers envoyés, doublons par compte et 
 
 ### Tâche 8 : API d'ajout de vidéo — aperçu d'un lien, envoi en parties, réservation
 
-**Dépend de :** tâche 2. **Parallèle avec :** tâches 5 et 7.
+**Dépend de :** tâches 2 et 7 (`media.probe` et `ALLOWED_EXTRACTORS`). **Exécution :** séquentielle (étape 7).
 
 **Fichiers :**
 - Créer : `clipfactory/urls.py`, `clipfactory/api/videos.py`, `tests/api/test_videos.py`
-- Modifier : `clipfactory/api/app.py`, `clipfactory/blobstore.py`, `clipfactory/media.py`,
-  `clipfactory/pipeline/cleanup.py`, `tests/test_blobstore.py`, `tests/pipeline/test_cleanup.py`
+- Modifier : `clipfactory/api/app.py`, `clipfactory/blobstore.py`, `clipfactory/pipeline/cleanup.py`,
+  `tests/test_blobstore.py`, `tests/pipeline/test_cleanup.py`
 
 **Interfaces :**
-- Consomme : `credits.lock_balance/reserve/minutes_for/InsufficientCredits` (tâche 2), clés des envois (tâche 1).
+- Consomme : `credits.lock_balance/reserve/minutes_for/InsufficientCredits` (tâche 2), clés des envois (tâche 1),
+  `ingest.ALLOWED_EXTRACTORS` et `media.probe(Path | str)` (tâche 7).
 - Produit :
   - `clipfactory.urls.normalize_url(url) -> str` (déplacée de `api/app.py`, qui la réimporte) ;
   - `blobstore.multipart_start(key, content_type=None) -> str`, `multipart_put(key, upload_id, number, data)`,
     `multipart_parts(key, upload_id) -> list[dict]`, `multipart_complete(key, upload_id)`,
     `multipart_abort(key, upload_id)`, `list_objects(prefix) -> Iterator[tuple[str, ObjectInfo]]` ;
     `NoSuchUpload` → `StorageNotFound` ;
-  - `media.probe(path: Path | str)` (accepte une adresse signée) ;
+  - `blobstore.set_expiration(days)` pose aussi une règle « envois en parties abandonnés après 1 jour »
+    (`AbortIncompleteMultipartUpload`, préfixe `uploads/`) ;
   - `cleanup.cleanup_uploads(s, now) -> int` (appelé par `cleanup`, `payload["uploads_deleted"]`) ;
   - routes (contrat pour le site) :
     - `POST /me/videos/probe {"url"}` → `{"url", "title", "channel", "duration_s", "thumbnail", "profile"}` ;
@@ -3071,8 +3283,6 @@ from clipfactory.storage import upload_key, upload_meta_key
 from tests.api.conftest import ORIGIN, login, make_user
 from tests.helpers import make_test_video
 
-pytestmark = pytest.mark.video
-
 YT = "https://www.youtube.com/watch?v=abc"
 INFO = {"title": "Vegas", "channel": "Sara", "duration": 600.0, "thumbnail": "https://i.ytimg.com/x.jpg"}
 
@@ -3146,6 +3356,14 @@ def test_probe_link(client, sf, links):
         assert r.status_code == 422 and r.json()["detail"]["code"] == code, url
 
 
+def test_generic_links_are_unsupported(client, sf):
+    # vrai yt-dlp, sans réseau : l'extracteur générique est exclu, une adresse interne n'est jamais lue
+    account(sf, client)
+    for url in ("http://minio:9000/clipy-test/x.mp4", "http://api:8000/me", "http://169.254.169.254/latest/"):
+        r = client.post("/me/videos/probe", json={"url": url})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "unavailable", url
+
+
 def test_add_video_by_link_reserves_and_queues(client, sf, links):
     known, calls = links
     known[YT] = INFO
@@ -3161,10 +3379,24 @@ def test_add_video_by_link_reserves_and_queues(client, sf, links):
         assert (v.range_start_s, v.range_end_s, v.credits_reserved) == (60, 180.5, 3)
         assert [t.kind for t in s.query(Task).filter_by(video_id=v.id)] == ["ingest"]
         assert credits.balance(s, u.id) == (0, 17)
-    again = client.post("/me/videos", json={"url": YT})
+    again = client.post("/me/videos", json={"url": YT, "start_s": 60, "end_s": 180.5})
     assert again.status_code == 200 and again.json()["existing"] is True and again.json()["id"] == r.json()["id"]
     with sf() as s:
-        assert credits.balance(s, u.id) == (0, 17)             # vidéo déjà ajoutée : aucun débit
+        assert credits.balance(s, u.id) == (0, 17)             # même lien, même plage : aucun débit
+
+
+def test_same_link_other_range_is_a_new_video(client, sf, links):
+    links[0][YT] = INFO
+    u = account(sf, client, pack=30)
+    first = client.post("/me/videos", json={"url": YT, "start_s": 0, "end_s": 120})
+    other = client.post("/me/videos", json={"url": YT, "start_s": 300, "end_s": 420})   # autre passage de la rediff
+    assert first.status_code == other.status_code == 201 and other.json()["id"] != first.json()["id"]
+    whole = client.post("/me/videos", json={"url": YT})
+    whole_again = client.post("/me/videos", json={"url": YT})                           # les deux sans plage
+    assert whole.status_code == 201 and whole_again.status_code == 200
+    assert whole_again.json()["id"] == whole.json()["id"] and whole_again.json()["existing"] is True
+    with sf() as s:
+        assert credits.balance(s, u.id) == (0, 30 - 2 - 2 - 10)
 
 
 def test_whole_video_has_no_range(client, sf, links):
@@ -3226,6 +3458,7 @@ def test_too_many_in_progress(client, sf, profile, links):
         assert (e.kind, e.pool, e.delta) == ("usage_unlimited", "none", -10)
 
 
+@pytest.mark.video          # envoi réel et ffprobe
 def test_upload_flow_then_add(client, sf, tmp_path):
     u = account(sf, client, pack=10)
     upload_id, done = upload(client, make_test_video(tmp_path / "talk.mov", seconds=12))
@@ -3237,6 +3470,7 @@ def test_upload_flow_then_add(client, sf, tmp_path):
         assert s.get(Video, r.json()["id"]).source_path == upload_key(u.id, upload_id)
 
 
+@pytest.mark.video          # envoi réel et ffprobe
 def test_same_upload_twice_returns_existing_video(client, sf, tmp_path):
     u = account(sf, client, pack=10)
     upload_id, _ = upload(client, make_test_video(tmp_path / "talk.mp4", seconds=12))
@@ -3267,6 +3501,7 @@ def test_upload_rejects_bad_parts_and_other_accounts(client, sf, store):
     assert r.status_code == 404
 
 
+@pytest.mark.video          # envoi réel et ffprobe
 def test_unreadable_upload_is_415_and_deleted(client, sf, store, tmp_path):
     u = account(sf, client)
     bad = tmp_path / "faux.mp4"
@@ -3349,8 +3584,15 @@ def multipart_abort(key: str, upload_id: str) -> None:
         pass
 ```
 
-Dans `clipfactory/media.py`, changer la signature en `def probe(path: Path | str) -> VideoInfo:` (le corps fait déjà
-`str(path)` ; une adresse signée fonctionne avec ffprobe).
+3. Dans `set_expiration` (D1), ajouter une seconde règle à la liste `Rules` : les envois en parties jamais terminés
+   (fiche `.json` perdue, navigateur fermé…) sont abandonnés par le stockage après un jour :
+
+```python
+            {"ID": "envois-abandonnes", "Status": "Enabled", "Filter": {"Prefix": "uploads/"},
+             "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}},
+```
+
+   Si le test D1 de `set_expiration` compare la configuration exacte, y ajouter cette règle.
 
 - [ ] **Étape 6 : nettoyage des envois** — dans `clipfactory/pipeline/cleanup.py`, importer `json`,
 `VideoState` (modèles) et ajouter :
@@ -3420,6 +3662,7 @@ from clipfactory.db.models import Profile, TaskKind, Video, VideoState
 from clipfactory.media import probe
 from clipfactory.queue import enqueue
 from clipfactory.storage import UPLOAD_EXTS, UPLOAD_ID_RE, put_json, upload_key, upload_meta_key
+from clipfactory.pipeline.ingest import ALLOWED_EXTRACTORS
 from clipfactory.urls import normalize_url
 
 router = APIRouter()
@@ -3445,7 +3688,8 @@ def guess_profile(url: str) -> str:
 
 def probe_url(url: str) -> dict:
     """Infos d'un lien sans téléchargement (yt-dlp)."""
-    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
+            "allowed_extractors": ALLOWED_EXTRACTORS}   # pas d'extracteur générique (adresses internes)
     with yt_dlp.YoutubeDL(opts) as ydl:
         return ydl.extract_info(url, download=False)
 
@@ -3586,6 +3830,10 @@ class AddVideoIn(BaseModel):
         return self
 
 
+def _same(column, value):
+    return column.is_(None) if value is None else column == value
+
+
 def _out(v: Video, existing: bool = False) -> dict:
     return {"id": v.id, "state": v.state, "title": v.title, "existing": existing,
             "credits_reserved": v.credits_reserved}
@@ -3597,17 +3845,13 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
     profile = s.scalar(select(Profile).where(Profile.name == body.profile))
     if profile is None:
         raise _err(422, "bad_profile")
-    credits.lock_balance(s, user.id)   # verrou par compte : deux ajouts simultanés passent l'un après l'autre
+    url = None
     if body.url is not None:
         url = _http_url(body.url)
-        existing = s.scalar(select(Video).where(Video.owner_id == user.id, Video.url == url,
-                                                Video.state != VideoState.FAILED).order_by(Video.id.desc()))
-        if existing is not None:
-            response.status_code = 200
-            return _out(existing, existing=True)
-        info = _probe(user.id, url)
+        info = _probe(user.id, url)    # yt-dlp (parfois lent) avant de prendre le verrou du solde
         source, duration, title, channel = {"url": url}, info["duration_s"], info["title"], info["channel"]
-    else:
+    credits.lock_balance(s, user.id)   # verrou par compte : deux ajouts simultanés passent l'un après l'autre
+    if body.upload_id is not None:
         key = _own_upload(user.id, body.upload_id)
         existing = s.scalar(select(Video).where(Video.owner_id == user.id, Video.source_path == key))
         if existing is not None:
@@ -3625,6 +3869,16 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
     if start >= end or end - start < MIN_RANGE_S:
         raise _err(422, "bad_range")
     partial = start > 0 or end < duration
+    range_start, range_end = (start, end) if partial else (None, None)
+    if url is not None:
+        # même lien et même plage (ou les deux sans plage) : vidéo existante, sans débit ; autre plage : nouvelle
+        # vidéo (plusieurs passages d'une longue rediff)
+        existing = s.scalar(select(Video).where(
+            Video.owner_id == user.id, Video.url == url, Video.state != VideoState.FAILED,
+            _same(Video.range_start_s, range_start), _same(Video.range_end_s, range_end)).order_by(Video.id.desc()))
+        if existing is not None:
+            response.status_code = 200
+            return _out(existing, existing=True)
     minutes = credits.minutes_for(end - start)
     if not user.unlimited:
         busy = s.scalar(select(func.count()).select_from(Video).where(
@@ -3632,8 +3886,7 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
         if busy >= MAX_BUSY:
             raise HTTPException(429, {"code": "too_many", "message": "Attends la fin d'un traitement"})
     video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
-                  range_start_s=start if partial else None, range_end_s=end if partial else None,
-                  credits_reserved=minutes)
+                  range_start_s=range_start, range_end_s=range_end, credits_reserved=minutes)
     s.add(video)
     s.flush()
     try:
@@ -3658,23 +3911,24 @@ tout passe (y compris `tests/api/test_api.py`, qui importe toujours `normalize_u
 
 ```bash
 git add clipfactory/urls.py clipfactory/api/videos.py clipfactory/api/app.py clipfactory/blobstore.py \
-  clipfactory/media.py clipfactory/pipeline/cleanup.py tests/api/test_videos.py tests/test_blobstore.py \
-  tests/pipeline/test_cleanup.py
+  clipfactory/pipeline/cleanup.py tests/api/test_videos.py tests/test_blobstore.py tests/pipeline/test_cleanup.py
 git commit -m "feat(api): ajout de vidéo par lien ou fichier, plage et réservation des crédits"
 ```
 
 ---
 ### Tâche 9 : administration — `clip usage`, `clip credits`, `clip unlimited`, `clip billing portal-setup`
 
-**Dépend de :** tâches 2, 4 et 5. **Parallèle avec :** tâche 6.
+**Dépend de :** tâches 2, 4, 5 et 8. **Exécution :** séquentielle (étape 9).
 
 **Fichiers :**
 - Créer : `clipfactory/usage.py`, `tests/test_usage.py`, `tests/api/test_admin_billing.py`
-- Modifier : `clipfactory/api/admin.py`, `clipfactory/cli.py`, `tests/test_cli.py`
+- Modifier : `clipfactory/api/admin.py` (dont `DELETE /admin/users/{email}` : résiliation Stripe),
+  `clipfactory/cli.py`, `tests/test_cli.py`
 
 **Interfaces :**
 - Consomme : `credits.balance/history/adjust/check/NegativeBalance` (tâche 2), `UsageCost` (tâches 1 et 4),
-  `billing.setup_portal/BillingUnavailable/BillingError` (tâche 5), `storage.video_prefix/is_upload_key/
+  `billing.setup_portal/cancel_for_deletion/BillingUnavailable/BillingError` (tâche 5), `tests/stripe_fakes.py`,
+  `storage.video_prefix/is_upload_key/
   upload_meta_key`, `blobstore.delete_prefix/delete`.
 - Produit :
   - `clipfactory.usage.video_rows(s, user_id, since: date | None = None) -> list[dict]` (clés `video_id`, `title`,
@@ -3839,7 +4093,52 @@ def test_delete_video_removes_files_and_upload(client, sf, profile, store):
     with sf() as s:
         assert s.get(Video, vid) is None
     assert client.delete(f"/admin/videos/{vid}").status_code == 404
+
+
+def test_delete_video_with_clips_and_duplicates(client, sf, profile, store):
+    u = make_user(sf, "a@ex.fr")
+    with sf() as s:
+        original = Video(profile_id=profile.id, owner_id=u.id)
+        s.add(original)
+        s.flush()
+        m = Moment(video_id=original.id, start_s=0, end_s=30, score=8, hook="", reason="", title_idea="", flags=[],
+                   selected=True, prompt_version="v")
+        s.add(Clip(video_id=original.id, moment=m, start_s=0, end_s=30))
+        dup = Video(profile_id=profile.id, owner_id=u.id, state="duplicate", duplicate_of=original.id)
+        s.add(dup)
+        s.commit()
+        vid, dup_id = original.id, dup.id
+    assert client.delete(f"/admin/videos/{vid}").status_code == 204
+    with sf() as s:
+        assert s.get(Video, vid) is None and s.query(Clip).count() == 0 and s.query(Moment).count() == 0
+        assert s.get(Video, dup_id).duplicate_of is None                  # le doublon reste, sans original
+
+
+def test_deleting_an_account_cancels_its_subscription(client, sf, fake_stripe):
+    u = make_user(sf, "abonne@ex.fr")
+    with sf() as s:
+        s.add(Subscription(user_id=u.id, stripe_customer_id="cus_9", stripe_subscription_id="sub_9", plan="pro",
+                           status="active"))
+        s.commit()
+    assert client.delete("/admin/users/abonne@ex.fr").status_code == 204
+    assert ("cancel_subscription", "sub_9") in fake_stripe.calls
+    with sf() as s:
+        assert s.get(AppUser, u.id) is None
+
+
+def test_account_with_subscription_is_kept_if_stripe_is_down(client, sf):
+    u = make_user(sf, "abonne@ex.fr")
+    with sf() as s:
+        s.add(Subscription(user_id=u.id, stripe_customer_id="cus_9", stripe_subscription_id="sub_9", plan="pro",
+                           status="active"))
+        s.commit()
+    assert client.delete("/admin/users/abonne@ex.fr").status_code == 503      # pas de clé Stripe en test
+    with sf() as s:
+        assert s.get(AppUser, u.id) is not None
 ```
+
+Imports de ce fichier de test : ajouter `Clip`, `Moment`, `Subscription` aux modèles importés et
+`from tests.stripe_fakes import fake_stripe  # noqa: F401`.
 
 `tests/test_cli.py`, ajouter :
 
@@ -4091,9 +4390,24 @@ def delete_video(video_id: int, s: SessionDep) -> Response:
     if is_upload_key(video.source_path):
         blobstore.delete(video.source_path)
         blobstore.delete(upload_meta_key(video.source_path))
-    s.delete(video)
+    # en SQL (pas s.delete) : la relation Video.clips n'a pas de cascade ORM et mettrait clip.video_id à NULL ;
+    # les cascades de la base suppriment clips, moments, tâches ; les doublons perdent leur original
+    s.execute(update(Video).where(Video.duplicate_of == video_id).values(duplicate_of=None))
+    s.execute(delete(Video).where(Video.id == video_id))
     s.commit()
     return Response(status_code=204)
+```
+
+Imports : `from sqlalchemy import delete, select, update` (au lieu de `select` seul).
+
+Suppression d'un compte (`DELETE /admin/users/{email}`, existante) : avant `s.delete(user)`, résilier son abonnement
+en cours chez Stripe (sinon il continuerait d'être prélevé) — `from clipfactory import billing` et :
+
+```python
+    try:
+        billing.cancel_for_deletion(s, user.id)
+    except (billing.BillingUnavailable, billing.BillingError):
+        raise HTTPException(503, "Stripe injoignable : abonnement non résilié, compte gardé")
 ```
 
 Les `stored`/`ledger` de `credits.check` sont des tuples : FastAPI les sérialise en listes (`[0, 99]`).
@@ -4224,14 +4538,15 @@ git commit -m "feat(admin): clip usage, crédits, comptes sans limite et portail
 ---
 ### Tâche 10 : site — textes, routes et bibliothèques (facturation, plages, envoi)
 
-**Dépend de :** tâches 6 et 8 (contrats d'API). **À faire avant :** tâches 11, 12, 13 (elles ne touchent plus aux
-fichiers de messages).
+**Dépend de :** tâches 6 et 8 (contrats d'API). **Exécution :** séquentielle (étape 10), avant les tâches 11, 12 et
+13 (qui ne touchent ni aux messages, ni à `session.ts`, ni aux formules de l'accueil).
 
 **Fichiers :**
 - Créer : `web/src/lib/billing.ts`, `web/src/lib/billing.test.ts`, `web/src/lib/timecode.ts`,
   `web/src/lib/timecode.test.ts`, `web/src/lib/videos.ts`, `web/src/lib/videos.test.ts`
 - Modifier : `web/messages/fr.json`, `web/messages/en.json`, `web/src/i18n/messages.test.ts`,
-  `web/src/i18n/routing.ts`
+  `web/src/i18n/routing.ts`, `web/src/lib/session.ts`, `config/landing.yaml`, `clipfactory/landing.py`,
+  `tests/test_landing.py`
 
 **Interfaces :**
 - Produit (`@/lib/billing`) : `PLANS`, `PACKS`, types `Plan`, `Pack`, `EntryKind`, `Balance`, `Entry`,
@@ -4246,6 +4561,8 @@ fichiers de messages).
 - Produit (messages) : espaces de noms `billing` et `addVideo` ; `settings.tabs.billing`, `settings.billing.*` ;
   `landing.pricing.subscribe` ; `dashboard.creditsMonthly`, `dashboard.creditsPacks` ; textes « import bientôt »
   remplacés. Route `/app/billing/success`.
+- Produit (`@/lib/session`) : `getBalance(): Promise<Balance | null>` ; `Landing.plans[].key`
+  (`"decouverte" | "clippeur" | "pro"`), aussi dans `config/landing.yaml` et `clipfactory.landing.Plan.key`.
 
 - [ ] **Étape 1 : textes**
 
@@ -4829,17 +5146,60 @@ export async function uploadFile(file: File, onProgress: (fraction: number) => v
 Le test « 422 sans code → bad_range » : la réponse 422 de FastAPI a un `detail` en tableau, `fail` retombe sur
 `"bad_range"` pour l'ajout.
 
-- [ ] **Étape 7 : lancer les tests et les types**
+- [ ] **Étape 7 : solde côté serveur et clés des formules**
 
-`docker compose run --rm web npm test -- src/lib src/i18n` puis `docker compose run --rm web npx tsc --noEmit` —
-attendu : tout passe.
+`web/src/lib/session.ts` : `import type { Balance } from "./billing";` et
 
-- [ ] **Étape 8 : commit**
+```ts
+/** Solde de crédits du compte connecté (barre latérale) ; null si l'API ne répond pas : le site reste utilisable. */
+export async function getBalance(): Promise<Balance | null> {
+  try {
+    const { status, data } = await fetchApi<Balance>("/billing/balance");
+    return status === 200 ? data : null;
+  } catch {
+    return null;
+  }
+}
+```
+
+Dans le même fichier, le type `Landing` devient
+`plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number }[];` et
+`DEFAULT_LANDING.plans` reçoit `key: "decouverte"`, `key: "clippeur"`, `key: "pro"`.
+
+`config/landing.yaml` : chaque formule reçoit sa clé (celle des prix Stripe `plan_<clé>`) :
+
+```yaml
+plans:
+  - {key: decouverte, name: Découverte, price_eur: 9, credits: 120}
+  - {key: clippeur, name: Clippeur, price_eur: 29, credits: 600}
+  - {key: pro, name: Pro, price_eur: 79, credits: 2000}
+```
+
+`clipfactory/landing.py` : `Plan` reçoit `key: Literal["decouverte", "clippeur", "pro"] | None = None` (import
+`Literal`) et les valeurs par défaut de `Landing.plans` leur clé. `tests/test_landing.py`, ajouter :
+
+```python
+def test_shipped_plans_carry_their_stripe_key():
+    from pathlib import Path
+    cfg = load_landing(Path(__file__).resolve().parents[1] / "config")
+    assert [p.key for p in cfg.plans] == ["decouverte", "clippeur", "pro"]
+    assert [p.key for p in Landing().plans] == ["decouverte", "clippeur", "pro"]
+```
+
+(importer `Landing`, `load_landing` depuis `clipfactory.landing` s'ils ne le sont pas.)
+
+- [ ] **Étape 8 : lancer les tests et les types**
+
+`docker compose run --rm web npm test -- src/lib src/i18n`, `docker compose run --rm web npx tsc --noEmit` et
+`docker compose run --rm test pytest -q tests/test_landing.py` — attendu : tout passe.
+
+- [ ] **Étape 9 : commit**
 
 ```bash
 git add web/messages/fr.json web/messages/en.json web/src/i18n/messages.test.ts web/src/i18n/routing.ts \
   web/src/lib/billing.ts web/src/lib/billing.test.ts web/src/lib/timecode.ts web/src/lib/timecode.test.ts \
-  web/src/lib/videos.ts web/src/lib/videos.test.ts
+  web/src/lib/videos.ts web/src/lib/videos.test.ts web/src/lib/session.ts config/landing.yaml clipfactory/landing.py \
+  tests/test_landing.py
 git commit -m "feat(web): textes et bibliothèques de facturation et d'ajout de vidéo"
 ```
 
@@ -5365,10 +5725,12 @@ export default function SubscribeButton({ plan, signedIn, featured }: { plan: st
 ```
 
 Dans `web/src/components/landing/Pricing.tsx`, remplacer le bloc `<Button asChild variant={top ? "primary" : "outline"}
-className="mt-8 w-full">…</Button>` par `<SubscribeButton plan={planKey(p.name)} signedIn={signedIn} featured={top} />`
-(import `SubscribeButton from "./SubscribeButton"` ; retirer les imports `Button` et `Link` s'ils ne servent plus).
-Les clés `landing.pricing.cta` et `open` deviennent inutilisées : les retirer des deux fichiers de messages si plus
-rien ne les utilise (`grep -rn "pricing.cta\|\"open\"" web/src`).
+className="mt-8 w-full">…</Button>` par
+`<SubscribeButton plan={p.key ?? planKey(p.name)} signedIn={signedIn} featured={top} />` (clé de la formule fournie
+par `/landing` depuis la tâche 10 ; `planKey` ne sert plus que de repli) — import `SubscribeButton from
+"./SubscribeButton"` ; retirer les imports `Button` et `Link` s'ils ne servent plus. Ne pas toucher aux fichiers de
+messages : les clés `landing.pricing.cta`/`open` devenues inutiles sont retirées à la tâche 15. Dans
+`LandingPage.test.tsx`, la constante `PLANS` reçoit les clés (`key: "decouverte"`, …).
 
 - [ ] **Étape 9 : page « Merci »** — `web/src/components/app/billing/CheckoutWait.tsx` :
 
@@ -5471,12 +5833,9 @@ export default async function CheckoutSuccess({ params, searchParams }: Props) {
 ```bash
 git add web/src/components/app/billing web/src/components/landing/SubscribeButton.tsx \
   web/src/components/landing/Pricing.tsx web/src/components/landing/LandingPage.test.tsx web/src/lib/settings.ts \
-  "web/src/app/[locale]/app/settings/page.tsx" "web/src/app/[locale]/app/billing/success/page.tsx" \
-  web/messages/fr.json web/messages/en.json
+  "web/src/app/[locale]/app/settings/page.tsx" "web/src/app/[locale]/app/billing/success/page.tsx"
 git commit -m "feat(web): facturation, abonnement depuis les tarifs et page de confirmation"
 ```
-
-(`web/messages/*.json` ne figurent dans ce commit que si les clés `cta`/`open` ont été retirées.)
 
 ---
 
@@ -5485,15 +5844,14 @@ git commit -m "feat(web): facturation, abonnement depuis les tarifs et page de c
 **Dépend de :** tâche 10. **Parallèle avec :** tâches 11 et 13.
 
 **Fichiers :**
-- Modifier : `web/src/lib/navigation.ts`, `web/src/lib/navigation.test.ts`, `web/src/lib/session.ts`,
+- Modifier : `web/src/lib/navigation.ts`, `web/src/lib/navigation.test.ts`,
   `web/src/components/app/AppSidebar.tsx`, `web/src/components/app/AppSidebar.test.tsx`,
   `web/src/components/app/AppShell.tsx`, `web/src/app/[locale]/app/layout.tsx`
 
 **Interfaces :**
-- Consomme : `Balance` (`@/lib/billing`), `GET /billing/balance`, messages `billing.sidebar.*`.
+- Consomme : `Balance` (`@/lib/billing`), `getBalance()` (`@/lib/session`, tâche 10), messages `billing.sidebar.*`.
 - Produit : `NavItem.query?: Record<string, string>` ; entrée `newVideo` → `/app/clips?ajouter=1` (la tâche 13 ouvre
-  la fenêtre d'ajout sur ce paramètre) ; entrée `billing` → `/app/settings?onglet=billing` ;
-  `getBalance(): Promise<Balance | null>` (`@/lib/session`) ; `AppShell`/`AppSidebar` prennent
+  la fenêtre d'ajout sur ce paramètre) ; entrée `billing` → `/app/settings?onglet=billing` ; `AppShell`/`AppSidebar` prennent
   `balance?: Balance | null`.
 
 - [ ] **Étape 1 : tests (ils échouent)**
@@ -5558,20 +5916,7 @@ Entrées : `{ key: "newVideo", href: "/app/clips", query: { ajouter: "1" }, icon
 `{ key: "billing", href: "/app/settings", query: { onglet: "billing" }, icon: CreditCard, group: "account" }`
 (retirer `soon: true`). Dans `activeItem`, filtrer `i.href && !i.query && (…)`.
 
-- [ ] **Étape 4 : solde côté serveur** — `web/src/lib/session.ts` : `import type { Balance } from "./billing";` et
-
-```ts
-/** Solde de crédits du compte connecté (barre latérale) ; null si l'API ne répond pas : le site reste utilisable. */
-export async function getBalance(): Promise<Balance | null> {
-  try {
-    const { status, data } = await fetchApi<Balance>("/billing/balance");
-    return status === 200 ? data : null;
-  } catch {
-    return null;
-  }
-}
-```
-
+- [ ] **Étape 4 : solde côté serveur** — `getBalance` existe dans `@/lib/session` (tâche 10).
 `web/src/app/[locale]/app/layout.tsx` : après `const user = await requireUser(path, locale);`, ajouter
 `const balance = await getBalance();` (import depuis `@/lib/session`) et passer `balance={balance}` à `AppShell`.
 
@@ -5616,7 +5961,7 @@ function CreditsItem({ balance }: { balance: Balance }) {
 - [ ] **Étape 7 : commit**
 
 ```bash
-git add web/src/lib/navigation.ts web/src/lib/navigation.test.ts web/src/lib/session.ts \
+git add web/src/lib/navigation.ts web/src/lib/navigation.test.ts \
   web/src/components/app/AppSidebar.tsx web/src/components/app/AppSidebar.test.tsx \
   web/src/components/app/AppShell.tsx "web/src/app/[locale]/app/layout.tsx"
 git commit -m "feat(web): solde de crédits dans la barre latérale"
@@ -6346,8 +6691,9 @@ git commit -m "test(e2e): facturation, ajout de vidéo et parcours Stripe Checko
 **Dépend de :** toutes les tâches.
 
 **Fichiers :**
-- Modifier : `README.md`, `.env.example`, `config/landing.yaml` (commentaire), `docs/superpowers/specs/2026-10-03-credits-stripe-design.md`
-  (seulement si l'implémentation a dû s'en écarter)
+- Modifier : `README.md`, `.env.example`, `config/landing.yaml` (commentaire), `web/messages/fr.json`,
+  `web/messages/en.json` (clés devenues inutiles), `docs/superpowers/specs/2026-10-03-credits-stripe-design.md`
+  (écarts assumés et constatés)
 
 - [ ] **Étape 1 : `.env.example`** — ajouter à la fin :
 
@@ -6362,6 +6708,8 @@ CF_STRIPE_WEBHOOK_SECRET=
 CF_SITE_URL=http://localhost:3010
 # Coût GPU estimé par heure de tâche GPU (≈ L4 RunPod), pour `clip usage` (remplacé par le coût réel en D2)
 CF_GPU_EUR_PER_HOUR=0.64
+# Essais de renouvellement seulement : horloge de test Stripe des nouveaux clients (clock_…), vide sinon
+CF_STRIPE_TEST_CLOCK=
 ```
 
 - [ ] **Étape 2 : README** — ajouter une section « Crédits et paiement » (après « Stockage ») :
@@ -6369,12 +6717,13 @@ CF_GPU_EUR_PER_HOUR=0.64
   4,99 / 18,99 / 54,99 €, réservés aux abonnés, jamais remis à zéro), 1 crédit = 1 minute commencée de la plage,
   crédits du mois remis à zéro au renouvellement, consommés avant ceux des packs ; prix nets, TVA non applicable ;
 - mise en route en mode test : clés dans `.env` (`CF_STRIPE_SECRET_KEY`, `CF_STRIPE_WEBHOOK_SECRET` via
-  `docker compose --profile tools run --rm stripe-cli listen --print-secret`), `docker compose restart api`,
+  `docker compose --profile tools run --rm stripe-cli listen --print-secret`), `docker compose up -d api worker-io`,
   `docker compose --profile tools up -d stripe-cli`, puis une fois `docker compose exec api clip billing portal-setup` ;
   les prix sont retrouvés par clé de recherche (`plan_*`, `pack_*`) avec la métadonnée `credits` ;
 - ajout de vidéo depuis le site (lien ou fichier jusqu'à 4 Go, plage facultative, réservation à l'ajout,
   remboursement si l'ingestion ou la transcription échoue ou si la vidéo est un doublon du même compte ; 3 vidéos en
-  traitement au plus) ; envois non utilisés supprimés après 24 h ; plus de plafond de clips ;
+  traitement au plus ; même lien et même plage → vidéo existante sans débit, autre plage → nouvelle vidéo) ; envois
+  non utilisés supprimés après 24 h ; plus de plafond de clips ; résiliation : crédits du mois expirés, packs gardés ;
 - administration : `clip credits <email> [--ajuster N --note "…"]`, `clip credits check`,
   `clip unlimited <email> [--off]`, `clip usage <email> [--depuis AAAA-MM-JJ]`, `clip usage --tous` ; tarifs du
   cerveau dans `config/costs.yaml` ;
@@ -6385,6 +6734,13 @@ Dans `config/landing.yaml`, remplacer le commentaire d'en-tête par
 `# Page d'accueil : clips montrés en démo (ids, avec rendu) ; formules affichées (les montants facturés et les crédits
 accordés viennent des prix Stripe : garder ces valeurs identiques)`.
 
+Messages : retirer `landing.pricing.cta` et `landing.pricing.open` des deux fichiers si plus rien ne les utilise
+(`grep -rn "pricing.cta\|t(\"open\")" web/src` ; `messages.test.ts` vérifie que les deux langues restent alignées).
+
+Spec : ajouter une section « Écarts assumés » reprenant celle de ce plan (envoi en parties, `checkout-status`,
+`cancel_at_period_end`, coût GPU des seules étapes GPU, routes `/admin`, plage dans la clé de doublon d'un lien,
+expiration du mois à la résiliation).
+
 - [ ] **Étape 3 : vérification complète**
 
 `./scripts/test.sh --tout` (Python complet, site, e2e, Lighthouse). Attendu : « Tout est passé. » Puis
@@ -6393,28 +6749,45 @@ accordés viennent des prix Stripe : garder ces valeurs identiques)`.
 - [ ] **Étape 4 : commit**
 
 ```bash
-git add README.md .env.example config/landing.yaml
+git add README.md .env.example config/landing.yaml web/messages/fr.json web/messages/en.json \
+  docs/superpowers/specs/2026-10-03-credits-stripe-design.md
 git commit -m "docs(credits): paiement Stripe, crédits, ajout de vidéo et suivi des coûts"
 ```
 
 - [ ] **Étape 5 : essai manuel avec l'utilisateur (mode test)**
 
 Prérequis remplis **par l'utilisateur** : `CF_STRIPE_SECRET_KEY` et `CF_STRIPE_WEBHOOK_SECRET` dans `.env` (ne jamais
-lire ce fichier) ; `docker compose restart api` ; `docker compose --profile tools up -d stripe-cli` ;
+lire ce fichier) ; `docker compose up -d api worker-io` ; `docker compose --profile tools up -d stripe-cli` ;
 `docker compose exec api clip billing portal-setup`. Avec un compte jetable (jamais `elieshariate@outlook.fr`), sur
 http://127.0.0.1:3010 :
 1. Tarifs → « S'abonner » (Clippeur) → inscription → Facturation → Checkout, carte `4242 4242 4242 4242`, date future,
    CVC quelconque → page « Merci » qui passe à « Paiement confirmé » → 600 crédits du mois, historique « Crédits du
    mois » ; facture Stripe avec le pied « TVA non applicable, art. 293 B du CGI ».
 2. « Acheter des crédits » → pack 100 → +100 crédits des packs.
-3. « Gérer l'abonnement » (portail) : passage à Pro (immédiat, prorata facturé, +1 400 crédits), puis retour à
-   Découverte (prévu en fin de période : « Passage à Découverte le … »), puis résiliation (« Se termine le … »).
-4. Ajouter une vidéo courte par lien avec une plage, puis par fichier : coût, solde après, débit dans l'historique,
-   clips qui apparaissent ; `docker compose exec api clip usage <email>` montre minutes, crédits, clips, temps GPU,
-   coût du cerveau et coût total.
-5. Paiement refusé : dans le portail, remplacer le moyen de paiement par la carte `4000 0000 0000 0341` (acceptée à
-   l'enregistrement, refusée au prélèvement), puis forcer un renouvellement depuis le tableau de bord Stripe de test
-   (abonnement → « Mettre à jour » → nouvelle date de facturation immédiate) → statut « Paiement en échec », aucun
-   nouveau crédit du mois.
+3. « Gérer l'abonnement » (portail) : passage à Pro (immédiat, prorata facturé, +1 400 crédits ; la facture de
+   prorata porte `billing_reason = subscription_update`).
+4. Ajouter une vidéo courte par lien avec une plage, puis le même lien avec une autre plage (nouvelle vidéo), puis le
+   même lien et la même plage (vidéo existante, sans débit), puis par fichier : coût, solde après, débit dans
+   l'historique, clips qui apparaissent ; `docker compose exec api clip usage <email>` montre minutes, crédits, clips,
+   temps GPU, coût du cerveau et coût total.
+5. **Renouvellement, formule inférieure, paiement refusé, résiliation : avec une horloge de test Stripe** (une
+   « nouvelle date de facturation immédiate » produirait une facture `subscription_update`, pas un renouvellement).
+   - Créer l'horloge (sortie de commande, sans secret) :
+     `docker compose --profile tools run --rm stripe-cli test_helpers test_clocks create --frozen-time "$(date +%s)" --name clipy-essai`
+     → identifiant `clock_…`. L'**utilisateur** l'ajoute dans `.env` (`CF_STRIPE_TEST_CLOCK=clock_…`), puis
+     `docker compose up -d api worker-io` : les **nouveaux** clients Stripe sont rattachés à cette horloge.
+   - Nouveau compte jetable → abonnement Découverte (carte 4242) → portail : passage à Clippeur, puis retour à
+     Découverte programmé (« Passage à Découverte le … »).
+   - Avancer l'horloge juste après la fin de période :
+     `docker compose --profile tools run --rm stripe-cli test_helpers test_clocks advance clock_… --frozen-time <fin de période + 3600>`.
+     Vérifier la facture de transition : `docker compose --profile tools run --rm stripe-cli invoices list --customer cus_… --limit 3`
+     → noter sa `billing_reason`. Attendu côté Clipy : formule Découverte, plus de passage prévu, crédits du mois
+     remis à 120 (« Crédits du mois expirés » puis « Crédits du mois »). **Si la `billing_reason` réelle n'est pas dans
+     `RENEWALS`** (`clipfactory/billing.py`), l'y ajouter avec un test dans `tests/test_billing.py` avant la PR.
+   - Paiement refusé : dans le portail, remplacer la carte par `4000 0000 0000 0341` (acceptée à l'enregistrement,
+     refusée au prélèvement), avancer l'horloge d'un mois → statut « Paiement en échec », aucun nouveau crédit.
+   - Résiliation : portail → résilier (« Se termine le … »), avancer l'horloge après la fin de période → formule
+     « Résiliée », crédits du mois à 0, crédits des packs intacts.
+   - À la fin, l'utilisateur retire `CF_STRIPE_TEST_CLOCK` de `.env` puis `docker compose up -d api worker-io`.
 Noter tout écart dans `docs/superpowers/specs/2026-10-03-credits-stripe-design.md` (section ajoutée « Écarts
 constatés ») et corriger avant la PR vers `develop` (jamais de push sans l'accord de l'utilisateur).
