@@ -130,7 +130,7 @@ def test_qa_rejects_cut_end_in_continuous_sound(session, video, data_dir, store)
     clip = _prepare_clip(session, video, data_dir, audio_filter="volume=enable='between(t,0.8,1.3)':volume=0",
                                start=0.9, end=2.5)
     report = _run_qa(session, clip)
-    assert clip.state == ClipState.AUTO_REJECTED and report["blocking"] == ["cut_end"]
+    assert clip.state == ClipState.TO_REVIEW and report["blocking"] == [] and report["warnings"] == ["cut_end"]  # à revoir, pas en échec
     assert report["checks"]["cut_start"] and clip.qa_score < 9 and store.exists(qa_key(video.id, clip.id))
 
 
@@ -138,7 +138,7 @@ def test_qa_rejects_cut_start_in_continuous_sound(session, video, data_dir):
     # son continu du début à 2,5 s : un début à 1,0 s tombe en plein son, la fin (2,8 s) dans le silence
     clip = _prepare_clip(session, video, data_dir, audio_filter="volume=enable='gt(t,2.5)':volume=0", start=1.0, end=2.8)
     report = _run_qa(session, clip)
-    assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]
+    assert report["warnings"] == ["cut_start"] and report["blocking"] == [] and report["checks"]["cut_end"]
 
 
 def test_qa_cut_start_in_silence_is_ok(session, video, data_dir):
@@ -177,7 +177,7 @@ def test_qa_source_edges_are_not_cuts(session, video, data_dir):
     put_test_video(source_key(video.id), data_dir, seconds=3, size="640x360",
                    audio_filter="volume=enable='between(t,1.2,1.7)':volume=0")
     report = _run_qa(session, clip)
-    assert report["blocking"] == ["cut_end", "cut_start"]
+    assert report["warnings"] == ["cut_end", "cut_start"] and report["blocking"] == []
 
 
 # parole ~14 dB seulement au-dessus d'un bruit de fond non nul (pièce bruyante) : pauses au niveau du fond
@@ -196,7 +196,7 @@ def test_qa_cut_in_pause_at_noise_floor_is_ok(session, video, data_dir):
 def test_qa_cut_in_tone_fails_despite_noise_floor(session, video, data_dir):
     clip = _prepare_clip(session, video, data_dir, audio_filter=NOISY_ROOM, start=0.8, end=2.6)
     report = _run_qa(session, clip)
-    assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]
+    assert report["warnings"] == ["cut_start"] and report["blocking"] == [] and report["checks"]["cut_end"]
 
 
 def test_qa_cut_in_continuous_sound_without_pause_fails(session, video, data_dir):
@@ -205,7 +205,7 @@ def test_qa_cut_in_continuous_sound_without_pause_fails(session, video, data_dir
     report = _run_qa(session, clip)
     d = report["details"]
     assert abs(d["noise_floor_db"] - d["speech_db"]) < 3
-    assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]  # fin = fin de la source
+    assert report["warnings"] == ["cut_start"] and report["blocking"] == [] and report["checks"]["cut_end"]  # fin = fin de la source
 
 
 def test_overflow_reports_a_title_that_cannot_fit():
