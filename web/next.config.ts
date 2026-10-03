@@ -4,6 +4,7 @@ import createNextIntlPlugin from "next-intl/plugin";
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
+  output: "standalone",   // image de production (docker/web.prod.Dockerfile) ; sans effet sur `next dev`
   // l'éditeur s'ouvre aussi par http://127.0.0.1:3010 (et « web » pour le test de bout en bout, dans le réseau
   // Docker) : sans cela, le serveur de dev bloque ses ressources
   allowedDevOrigins: ["127.0.0.1", "web"],

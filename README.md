@@ -86,11 +86,23 @@ docker compose up -d web      # puis ouvrir http://localhost:3010/fr (ou /en)
    téléchargement, textes à copier) et un bouton vers l'éditeur (`/fr/app/clips/<id>/edit` ; l'ancienne adresse
    `/clips/<id>/edit` y redirige).
 
+Les e-mails (confirmation d'adresse, mot de passe oublié, clips prêts, crédits bas) passent par Brevo en production
+(`CF_ENV=prod`, qui exige tous les secrets). En local, ils ne sont pas envoyés : ils sont écrits dans les journaux
+(`docker compose logs worker-io | grep "e-mail non envoyé"`) et `GET /admin/mails?to=<adresse>` les liste pour les
+tests. Les limites de débit ne s'appliquent aux adresses privées (réseau Docker) qu'en production.
+
 La page d'accueil se règle dans `config/landing.yaml` (clips de démo, formules indicatives ; le nom « Clipy » est dans `web/src/config/brand.ts`).
 
 Le site n'écrit dans l'API que depuis les adresses de `CF_ALLOWED_ORIGINS` (par défaut localhost:3010 et
 127.0.0.1:3010) : l'ouvrir par une autre adresse donne 403 « origine non autorisée », il faut alors l'ajouter dans
 `.env`. En production derrière HTTPS, mettre `CF_COOKIE_SECURE=true`.
+
+## Mise en ligne (clipy.fr)
+
+Production sur un VPS Hostinger : Docker Compose, Caddy (HTTPS) et images publiées sur GHCR par GitHub Actions.
+`./scripts/deploy.sh <sha|latest>` met à jour la production par SSH ; le retour arrière se fait en redéployant le SHA
+précédent (`/srv/clipy/DEPLOYED`). La base est sauvegardée chaque nuit vers R2 (30 jours), avec `restore.sh` pour
+vérifier ou restaurer. Détails, secrets et procédures : `docs/deploiement.md`.
 
 ## Éditeur de montage
 
@@ -169,6 +181,10 @@ La configuration est relue et synchronisée en base à chaque démarrage du serv
 ./scripts/test.sh --tout      # tout (Python, site, e2e, puis Lighthouse) : à faire avant une fusion
 ./scripts/test.sh --dry-run   # affiche ce qui serait lancé et pourquoi (aussi --sans-e2e)
 ```
+
+`scripts/check-deploy.sh` (lancé par `test.sh` quand un fichier de déploiement change ; `--images` construit aussi
+les deux images de production) valide `compose.prod.yaml` et le Caddyfile. La CI GitHub Actions (`.github/workflows/ci.yml`)
+lance les tests sur chaque Pull Request.
 
 Le script compare à la branche `saas` (`BASE=main ./scripts/test.sh` pour une autre base) et aux fichiers non
 commités. Code vidéo modifié (`clipfactory/pipeline/`, `clipfactory/media.py`, `config/templates|profiles|grades/`,

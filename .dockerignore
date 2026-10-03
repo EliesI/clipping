@@ -11,3 +11,8 @@ core.*
 .env
 .env.*
 **/__pycache__
+web/node_modules
+web/.next
+web/e2e
+web/tsconfig.tsbuildinfo
+tests/

@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import Logo from "@/components/app/Logo";
 import ThemeToggle from "@/components/app/ThemeToggle";
+import LegalLinks from "@/components/legal/LegalLinks";
 import { BRAND } from "@/config/brand";
 import { Link } from "@/i18n/navigation";
 import type { ThemeChoice } from "@/lib/theme";
@@ -40,7 +41,10 @@ export default function LandingFooter({ signedIn, theme }: { signedIn: boolean; 
         </nav>
       </div>
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 border-t border-border px-4 py-4 text-sm text-ink-faint md:px-6">
-        <span>{t("footer.copyright", { year: new Date().getFullYear(), product: BRAND.name })}</span>
+        <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-6">
+          <span>{t("footer.copyright", { year: new Date().getFullYear(), product: BRAND.name })}</span>
+          <LegalLinks />
+        </div>
         {/* sous 640 px seulement : au-delà, le contrôle de thème est dans l'en-tête (un seul visible à la fois) */}
         <span data-theme-slot="footer" className="inline-flex sm:hidden">
           <ThemeToggle initial={theme}

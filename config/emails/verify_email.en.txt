@@ -1,0 +1,8 @@
+Subject: Confirm your Clipy email address
+Hi $username,
+
+Welcome to Clipy! Confirm your email address to choose a plan and add your videos:
+
+$link
+
+This link is valid for 48 hours. If you did not create a Clipy account, ignore this email.

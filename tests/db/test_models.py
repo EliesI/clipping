@@ -1,9 +1,11 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from sqlalchemy.exc import IntegrityError
 
 from clipfactory.db.models import (
-    GPU_KINDS, IO_KINDS, AppUser, Clip, ClipMetadata, ClipState, CreditBalance, CreditEntry, Moment, Subscription,
-    Task, TaskKind, TaskState, Video, VideoState,
+    GPU_KINDS, IO_KINDS, AppUser, Clip, ClipMetadata, ClipState, CreditBalance, CreditEntry, EmailOutbox, EmailToken,
+    Moment, RateHit, Subscription, Task, TaskKind, TaskState, Video, VideoState,
 )
 
 
@@ -90,3 +92,38 @@ def test_clip_default_state(session, video):
     session.add(c)
     session.commit()
     assert c.state == ClipState.ANALYZING
+
+
+def test_new_account_columns_defaults(session):
+    u = AppUser(email="neuf@ex.fr", password_hash="x", username="neuf")
+    session.add(u)
+    session.flush()
+    session.refresh(u)
+    assert u.email_verified_at is None and u.terms_accepted_at is None and u.terms_version is None
+    assert u.notify_clips_ready is True
+
+
+def test_email_token_hash_unique_and_cascade(session):
+    u = AppUser(email="jeton@ex.fr", password_hash="x", username="jeton")
+    session.add(u)
+    session.flush()
+    later = datetime.now(timezone.utc) + timedelta(hours=1)
+    session.add(EmailToken(user_id=u.id, purpose="verify", token_hash="h" * 64, expires_at=later))
+    session.flush()
+    session.add(EmailToken(user_id=u.id, purpose="reset", token_hash="h" * 64, expires_at=later))
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+    u = AppUser(email="jeton@ex.fr", password_hash="x", username="jeton")
+    session.add(u)
+    session.flush()
+    session.add(EmailToken(user_id=u.id, purpose="verify", token_hash="k" * 64, expires_at=later))
+    session.add(EmailOutbox(to_email=u.email, template="verify_email", locale="fr", context={"link": "x"}))
+    session.add(RateHit(bucket="signup_ip", key="203.0.113.7"))
+    session.flush()
+    session.delete(u)
+    session.flush()
+    assert session.query(EmailToken).count() == 0
+    assert session.query(EmailOutbox).count() == 1 and session.query(RateHit).count() == 1   # sans lien au compte
+    row = session.query(EmailOutbox).one()
+    assert row.attempts == 0 and row.sent_at is None and row.context == {"link": "x"}

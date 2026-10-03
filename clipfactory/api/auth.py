@@ -1,15 +1,21 @@
 """Inscription, connexion, déconnexion (spec comptes §5, §7)."""
+from datetime import datetime, timezone
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from clipfactory import mailer, ratelimit, site_links
 from clipfactory.accounts import (
-    COOKIE, SESSION_DAYS, clear_failures, close_session, hash_password, normalize_email, open_session,
-    record_failure, too_many_attempts, valid_email, verify_password,
+    COOKIE, SESSION_DAYS, TokenError, clear_failures, close_other_sessions, close_session, consume_token,
+    hash_password, issue_token, normalize_email, open_session, record_failure, too_many_attempts, valid_email,
+    verify_password,
 )
 from clipfactory.api.deps import SessionDep, current_user
 from clipfactory.db.models import AppUser
+from clipfactory.legal import load_legal
 from clipfactory.settings import get_settings
 from clipfactory.usernames import normalize_username, username_problem
 
@@ -31,6 +37,8 @@ class Credentials(BaseModel):
 
 class SignupIn(Credentials):
     username: str = Field(max_length=64)
+    accept_terms: Literal[True]          # absent ou faux : 422 sur le champ accept_terms
+    locale: Literal["fr", "en"] = "fr"
 
     @field_validator("username")
     @classmethod
@@ -41,17 +49,36 @@ class SignupIn(Credentials):
         return v
 
 
+class TokenIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetIn(TokenIn):
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", path="/",
-                        secure=get_settings().cookie_secure)
+                        secure=get_settings().secure_cookie)
 
 
 def _me(user: AppUser) -> dict:
-    return {"id": user.id, "email": user.email}
+    return {"id": user.id, "email": user.email, "email_verified": user.email_verified_at is not None}
+
+
+def _send_verification(s, user: AppUser) -> None:
+    token = issue_token(s, user, "verify")
+    mailer.queue(s, user.email, "verify_email", user.locale, username=user.username,
+                 link=site_links.link("verify", user.locale, jeton=token))
 
 
 @router.get("/username-available")
-def username_available(username: str, s: SessionDep) -> dict:
+def username_available(username: str, request: Request, s: SessionDep) -> dict:
+    ratelimit.enforce(s, "username_ip", ratelimit.client_ip(request))
     name = normalize_username(username)
     problem = username_problem(name)
     if problem is not None:
@@ -62,12 +89,15 @@ def username_available(username: str, s: SessionDep) -> dict:
 
 
 @router.post("/signup", status_code=201)
-def signup(body: SignupIn, s: SessionDep, response: Response) -> dict:
+def signup(body: SignupIn, request: Request, s: SessionDep, response: Response) -> dict:
+    ratelimit.enforce(s, "signup_ip", ratelimit.client_ip(request))
     if s.scalar(select(AppUser).where(AppUser.email == body.email)) is not None:
         raise HTTPException(409, {"code": "email_taken"})
     if s.scalar(select(AppUser.id).where(AppUser.username == body.username)) is not None:
         raise HTTPException(409, {"code": "username_taken"})
-    user = AppUser(email=body.email, password_hash=hash_password(body.password), username=body.username)
+    user = AppUser(email=body.email, password_hash=hash_password(body.password), username=body.username,
+                   locale=body.locale, terms_accepted_at=datetime.now(timezone.utc),
+                   terms_version=load_legal(get_settings().config_dir).version)
     s.add(user)
     try:
         s.flush()
@@ -75,15 +105,17 @@ def signup(body: SignupIn, s: SessionDep, response: Response) -> dict:
         s.rollback()
         taken = s.scalar(select(AppUser.id).where(AppUser.email == body.email)) is not None
         raise HTTPException(409, {"code": "email_taken" if taken else "username_taken"})
+    _send_verification(s, user)
     _set_cookie(response, open_session(s, user))
     s.commit()
     return _me(user)
 
 
 @router.post("/login")
-def login(body: Credentials, s: SessionDep, response: Response) -> dict:
+def login(body: Credentials, request: Request, s: SessionDep, response: Response) -> dict:
+    ratelimit.enforce(s, "login_ip", ratelimit.client_ip(request))
     if too_many_attempts(s, body.email):
-        raise HTTPException(429, "Trop de tentatives, réessaie dans quelques minutes")
+        raise ratelimit.too_many("login_ip")
     user = s.scalar(select(AppUser).where(AppUser.email == body.email))
     if user is None or not verify_password(user.password_hash, body.password):
         record_failure(s, body.email)
@@ -106,3 +138,55 @@ def logout(request: Request, s: SessionDep, response: Response) -> None:
 @router.get("/me")
 def me(request: Request, s: SessionDep) -> dict:
     return _me(current_user(request, s))
+
+
+@router.post("/verify")
+def verify_email(body: TokenIn, request: Request, s: SessionDep) -> dict:
+    ratelimit.enforce(s, "verify_ip", ratelimit.client_ip(request))
+    try:
+        user = consume_token(s, body.token, "verify")
+    except TokenError as e:
+        raise HTTPException(400, {"code": e.code})
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    s.commit()
+    return {"verified": True}
+
+
+@router.post("/verify/resend", status_code=204)
+def resend_verification(request: Request, s: SessionDep) -> None:
+    user = current_user(request, s)
+    if user.email_verified_at is not None:
+        raise HTTPException(409, {"code": "already_verified"})
+    ratelimit.enforce(s, "resend_user", f"u{user.id}")
+    _send_verification(s, user)
+    s.commit()
+
+
+@router.post("/password/forgot", status_code=202)
+def forgot_password(body: ForgotIn, request: Request, s: SessionDep) -> dict:
+    ratelimit.enforce(s, "forgot_ip", ratelimit.client_ip(request))
+    email = normalize_email(body.email)
+    user = s.scalar(select(AppUser).where(AppUser.email == email))
+    # même réponse que le compte existe ou non ; au plus 3 liens par heure et par adresse (silencieux)
+    if user is not None and not ratelimit.over(s, "forgot_email", email):
+        ratelimit.record(s, "forgot_email", email)
+        token = issue_token(s, user, "reset")
+        mailer.queue(s, user.email, "reset_password", user.locale, username=user.username,
+                     link=site_links.link("reset", user.locale, jeton=token))
+        s.commit()
+    return {"sent": True}
+
+
+@router.post("/password/reset", status_code=204)
+def reset_password(body: ResetIn, request: Request, s: SessionDep, response: Response) -> None:
+    ratelimit.enforce(s, "reset_ip", ratelimit.client_ip(request))
+    try:
+        user = consume_token(s, body.token, "reset")
+    except TokenError as e:
+        raise HTTPException(400, {"code": e.code})
+    user.password_hash = hash_password(body.new_password)
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)   # le lien est arrivé
+    close_other_sessions(s, user, None)          # toutes les sessions, y compris celle de ce navigateur
+    clear_failures(s, user.email)
+    s.commit()
+    response.delete_cookie(COOKIE, path="/")

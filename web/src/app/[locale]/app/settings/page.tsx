@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import BillingPanel from "@/components/app/billing/BillingPanel";
+import DeleteAccountForm from "@/components/app/settings/DeleteAccountForm";
+import NotificationsForm from "@/components/app/settings/NotificationsForm";
 import AppearanceForm from "@/components/app/settings/AppearanceForm";
 import PageHeader from "@/components/app/PageHeader";
 import ProfileForm from "@/components/app/settings/ProfileForm";
@@ -35,8 +37,10 @@ export default async function Settings({ params, searchParams }: Props) {
       <SettingsTabs tab={tab} panels={{
         profile: <ProfileForm email={user.email} username={user.username} displayName={user.display_name} />,
         security: <PasswordForm />,
+        notifications: <NotificationsForm initial={user.notify_clips_ready} />,
         appearance: <AppearanceForm initial={theme} />,
         billing: billing ? <BillingPanel initial={billing} initialPlan={isPlan(formule) ? formule : null} /> : null,
+        account: <DeleteAccountForm />,
       }} />
     </div>
   );

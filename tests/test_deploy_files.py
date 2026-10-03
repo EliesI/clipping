@@ -1,0 +1,85 @@
+"""Fichiers de déploiement : services, ports, images, secrets attendus (la validation par Docker et Caddy est faite
+par scripts/check-deploy.sh, en CI et avant chaque fusion)."""
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+pytestmark = pytest.mark.skipif(not (ROOT / "compose.prod.yaml").exists(), reason="fichiers absents de l'image")
+
+
+def compose() -> dict:
+    return yaml.safe_load((ROOT / "compose.prod.yaml").read_text(encoding="utf-8"))
+
+
+def test_services_ports_and_images():
+    services = compose()["services"]
+    assert set(services) == {"caddy", "db", "api", "web", "worker-io", "backup", "migrate"}
+    for name, svc in services.items():
+        if name == "caddy":
+            assert svc["ports"] == ["80:80", "443:443", "443:443/udp"]
+        else:
+            assert "ports" not in svc, f"{name} ne doit publier aucun port"
+    for name in ("api", "worker-io", "backup", "migrate"):
+        assert re.search(r"clipy-api:\$\{CLIPY_TAG", services[name]["image"]), name
+        assert services[name]["environment"]["CF_ENV"] == "prod"
+        assert services[name]["env_file"] == [".env.prod"]
+    assert re.search(r"clipy-web:\$\{CLIPY_TAG", services["web"]["image"])
+    assert services["web"]["environment"]["CF_ENV"] == "prod"
+    assert services["migrate"]["profiles"] == ["tools"] and services["migrate"]["command"] == "alembic upgrade head"
+    text = (ROOT / "compose.prod.yaml").read_text(encoding="utf-8")
+    assert "minio" not in text and "worker-gpu" not in text and "rustfs" not in text
+
+
+def test_env_prod_example_lists_every_required_setting_without_values():
+    lines = (ROOT / ".env.prod.example").read_text(encoding="utf-8").splitlines()
+    values = dict(l.split("=", 1) for l in lines if l and not l.startswith("#"))
+    for name in ("CF_ADMIN_TOKEN", "CF_STRIPE_SECRET_KEY", "CF_STRIPE_WEBHOOK_SECRET", "CF_BREVO_API_KEY",
+                 "CF_ADMIN_EMAIL", "CF_SITE_URL", "CF_ALLOWED_ORIGINS", "CF_S3_ENDPOINT", "CF_S3_PUBLIC_ENDPOINT",
+                 "CF_S3_ACCESS_KEY_ID", "CF_S3_SECRET_ACCESS_KEY", "CF_S3_BUCKET", "CF_BACKUP_ACCESS_KEY_ID",
+                 "CF_BACKUP_SECRET_ACCESS_KEY", "CF_BACKUP_BUCKET", "CF_BRAIN_BACKEND", "ANTHROPIC_API_KEY",
+                 "CF_DATABASE_URL", "POSTGRES_PASSWORD", "CLIPY_DOMAIN", "ACME_EMAIL"):
+        assert name in values, name
+    secrets = ("CF_ADMIN_TOKEN", "CF_STRIPE_SECRET_KEY", "CF_STRIPE_WEBHOOK_SECRET", "CF_BREVO_API_KEY",
+               "CF_S3_SECRET_ACCESS_KEY", "CF_BACKUP_SECRET_ACCESS_KEY", "ANTHROPIC_API_KEY", "POSTGRES_PASSWORD")
+    assert all(values[s] == "" for s in secrets)
+    assert values["CF_S3_BUCKET"] == "clipy-prod" and values["CF_BACKUP_BUCKET"] == "clipy-backups"
+    assert values["CF_SITE_URL"] == values["CF_ALLOWED_ORIGINS"] == "https://clipy.fr"
+
+
+def test_caddyfile_headers_redirect_and_webhook():
+    text = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    for header in ("Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy"):
+        assert header in text
+    assert "www.{$CLIPY_DOMAIN}" in text and "redir https://{$CLIPY_DOMAIN}{uri} permanent" in text
+    assert "reverse_proxy web:3000" in text and "handle /backend/billing/webhook" in text
+    assert "handle /backend/admin*" in text and "handle /backend/tasks*" in text   # routes de la ligne de commande
+    assert "trusted_proxies" not in text        # jamais d'X-Forwarded-For client accepté
+    assert "Cross-Origin" not in text           # COOP/COEP de l'éditeur : posés par Next, inchangés
+
+
+def test_secrets_never_tracked():
+    ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    assert ".env.prod" in ignored and ".env.gpu-prod" in ignored
+    docker_ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8")
+    assert ".env.*" in docker_ignored and "web/node_modules" in docker_ignored
+
+
+def test_caddy_and_db_get_only_their_own_variables():
+    services = compose()["services"]
+    for name, keys in (("caddy", {"CLIPY_DOMAIN", "ACME_EMAIL"}),
+                       ("db", {"POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"})):
+        assert "env_file" not in services[name] and set(services[name]["environment"]) == keys
+
+
+def test_caddy_access_log_drops_the_token_parameter():
+    text = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    assert re.search(r"format filter \{\s*request>uri query \{\s*delete jeton", text)
+
+
+def test_images_workflow_publishes_latest_only_from_main():
+    text = (ROOT / ".github" / "workflows" / "images.yml").read_text(encoding="utf-8")
+    assert "github.ref == 'refs/heads/main'" in text and ":latest" in text
+    assert not re.search(r"^\s+ghcr\.io/.*:latest\s*$", text, re.M)

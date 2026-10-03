@@ -88,3 +88,25 @@ def test_sha256_unique_per_owner_and_back(scratch_url):
     assert down.returncode == 0, down.stderr
     # retour à l'unicité globale : la seconde vidéo perd son empreinte (la plus ancienne la garde)
     assert _sql(scratch_url, "SELECT id, sha256 FROM video ORDER BY id") == [(1, "h1"), (2, None)]
+
+
+def test_existing_accounts_are_verified_and_finished_videos_notified(scratch_url):
+    assert alembic(scratch_url, "upgrade", "c4d8e2a6f1b9").returncode == 0
+    _sql(scratch_url, "INSERT INTO template (id, name, config) VALUES (1, 'classic', '{}')")
+    _sql(scratch_url, "INSERT INTO profile (id, name, template_id, platforms, rules) VALUES (1, 'default', 1, '{}', '{}')")
+    _sql(scratch_url, "INSERT INTO app_user (id, email, password_hash, locale, username, created_at) VALUES "
+                      "(1, 'a@ex.fr', 'x', 'fr', 'aaa', '2026-01-02T03:04:05+00')")
+    _sql(scratch_url, "INSERT INTO video (id, profile_id, state, owner_id, created_at) VALUES "
+                      "(1, 1, 'done', 1, now()), (2, 1, 'processing', 1, now())")
+    up = alembic(scratch_url, "upgrade", "head")
+    assert up.returncode == 0, up.stderr
+    row = _sql(scratch_url, "SELECT email_verified_at = created_at, notify_clips_ready, terms_accepted_at "
+                            "FROM app_user")[0]
+    assert row == (True, True, None)
+    notified = _sql(scratch_url, "SELECT id, notified_at IS NOT NULL FROM video ORDER BY id")
+    assert notified == [(1, True), (2, False)]     # une vidéo finie avant D4 n'enverra pas « clips prêts »
+    down = alembic(scratch_url, "downgrade", "c4d8e2a6f1b9")
+    assert down.returncode == 0, down.stderr
+    cols = {r[0] for r in _sql(scratch_url, "SELECT column_name FROM information_schema.columns "
+                                            "WHERE table_name = 'app_user'")}
+    assert "email_verified_at" not in cols and "notify_clips_ready" not in cols

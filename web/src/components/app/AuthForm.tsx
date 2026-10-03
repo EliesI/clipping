@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/navigation";
@@ -19,15 +20,17 @@ import UsernameField from "./UsernameField";
 
 const STATUS_KEY = { 401: "badCredentials", 429: "tooManyAttempts" } as const;
 type ErrorKey = "emailInvalid" | "emailTooLong" | "passwordTooShort" | "passwordTooLong" | "usernameInvalid"
-  | "usernameTaken" | "usernameRejected" | "passwordRejected";
+  | "usernameTaken" | "usernameRejected" | "passwordRejected" | "termsRequired";
+
+const INLINE_LINK = "rounded-sm font-medium text-accent-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 const base = {
   email: z.string().trim().toLowerCase().pipe(z.email("emailInvalid").max(254, "emailTooLong")),
   password: z.string().min(8, "passwordTooShort").max(128, "passwordTooLong"),
 };
 // la connexion se fait par e-mail : le pseudo n'est demandé (et validé) qu'à l'inscription
-const loginSchema = z.object({ ...base, username: z.string() });
-const signupSchema = z.object({ ...base, username: usernameSchema });
+const loginSchema = z.object({ ...base, username: z.string(), terms: z.boolean() });
+const signupSchema = z.object({ ...base, username: usernameSchema, terms: z.boolean().refine((v) => v, "termsRequired") });
 
 const hasLocaleCookie = () => /(?:^|;\s*)NEXT_LOCALE=/.test(document.cookie);
 
@@ -65,8 +68,8 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
   const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const signup = mode === "signup";
-  const { register, handleSubmit, watch, setError: setFieldError, formState: { errors, isSubmitting } } = useForm({
-    resolver: zodResolver(signup ? signupSchema : loginSchema), defaultValues: { email: "", password: "", username: "" },
+  const { register, control, handleSubmit, watch, setError: setFieldError, formState: { errors, isSubmitting } } = useForm({
+    resolver: zodResolver(signup ? signupSchema : loginSchema), defaultValues: { email: "", password: "", username: "", terms: false },
   });
 
   function fail(message: string) {
@@ -80,7 +83,7 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
     try {
       r = await fetch(`${BACKEND}/auth/${mode}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(signup ? { email, password, username } : { email, password }),
+        body: JSON.stringify(signup ? { email, password, username, accept_terms: true, locale } : { email, password }),
       });
     } catch {
       return fail(te("unreachable"));
@@ -96,6 +99,10 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
       if (signup && r.status === 422) {
         // formats déjà vérifiés ici : on n'attribue l'erreur qu'au champ réellement refusé par l'API
         const fields = await invalidFields(r);
+        if (fields.includes("accept_terms")) {
+          setFieldError("terms", { message: "termsRequired" });
+          return fail(te("termsRequired"));
+        }
         if (fields.includes("username")) {
           setFieldError("username", { message: "usernameRejected" });
           return fail(te("usernameRejected"));
@@ -113,12 +120,7 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
       return fail(te(STATUS_KEY[r.status as keyof typeof STATUS_KEY] ?? "generic"));
     }
     let target = suite;
-    if (signup) {
-      // le compte prend la langue dans laquelle il a été créé (e-mails à venir)
-      await fetch(`${BACKEND}/me`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ locale }),
-      }).catch(() => undefined);
-    } else if (!hasLocaleCookie()) {
+    if (!signup && !hasLocaleCookie()) {
       // aucune langue choisie sur ce navigateur : celle du compte s'applique (spec §4.6)
       const l = await accountLocale();
       if (l) {
@@ -133,6 +135,7 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
   const emailError = fieldError(errors.email?.message);
   const passwordError = fieldError(errors.password?.message);
   const usernameError = fieldError(errors.username?.message);
+  const termsError = fieldError(errors.terms?.message);
   const username = register("username");
 
   return (
@@ -168,7 +171,32 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
           {passwordError
             ? <FieldError id="auth-password-error" role={undefined}>{passwordError}</FieldError>
             : signup && <FieldDescription id="auth-password-hint">{t("passwordHint")}</FieldDescription>}
+          {!signup && (
+            <Link href="/mot-de-passe-oublie"
+              className="inline-flex min-h-10 w-fit items-center self-end rounded-sm text-sm text-accent-ink underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus md:min-h-0">
+              {t("forgotLink")}
+            </Link>
+          )}
         </Field>
+        {signup && (
+          <Field orientation="horizontal" data-invalid={termsError ? true : undefined}>
+            <Controller name="terms" control={control} render={({ field }) => (
+              <Checkbox id="auth-terms" checked={field.value} onBlur={field.onBlur}
+                onCheckedChange={(v) => field.onChange(v === true)}
+                aria-invalid={termsError ? true : undefined}
+                aria-describedby={termsError ? "auth-terms-error" : undefined} />
+            )} />
+            <div className="flex flex-col gap-1">
+              <FieldLabel htmlFor="auth-terms" className="font-normal leading-snug">
+                {t.rich("terms", {
+                  terms: (c) => <Link href="/cgv" target="_blank" className={INLINE_LINK}>{c}</Link>,
+                  privacy: (c) => <Link href="/confidentialite" target="_blank" className={INLINE_LINK}>{c}</Link>,
+                })}
+              </FieldLabel>
+              {termsError && <FieldError id="auth-terms-error" role={undefined}>{termsError}</FieldError>}
+            </div>
+          </Field>
+        )}
         <Field>
           <Button type="submit" size="lg" disabled={!hydrated || isSubmitting} className="w-full">
             {signup ? t("submitSignup") : t("submitLogin")}

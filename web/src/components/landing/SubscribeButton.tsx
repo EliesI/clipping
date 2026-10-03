@@ -35,7 +35,8 @@ export default function SubscribeButton({ plan, signedIn, featured }: { plan: st
         navigation.go(billingPath);
         return;
       }
-      setError(e instanceof BillingError && e.code === "billing_unavailable" ? tb("billing_unavailable") : tb("generic"));
+      const code = e instanceof BillingError ? e.code : "generic";
+      setError(code === "billing_unavailable" || code === "email_unverified" ? tb(code) : tb("generic"));
       setBusy(false);
     }
   }

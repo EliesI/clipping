@@ -18,8 +18,8 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 
-from clipfactory import blobstore, credits
-from clipfactory.api.deps import SessionDep, current_user
+from clipfactory import blobstore, credits, ratelimit
+from clipfactory.api.deps import SessionDep, current_user, verified_user
 from clipfactory.db.models import Profile, TaskKind, Video, VideoState
 from clipfactory.media import INTERNAL_HTTP, probe
 from clipfactory.queue import enqueue
@@ -88,7 +88,8 @@ class ProbeIn(BaseModel):
 
 @router.post("/me/videos/probe")
 def probe_link(body: ProbeIn, request: Request, s: SessionDep) -> dict:
-    user = current_user(request, s)
+    user = verified_user(request, s)
+    ratelimit.enforce(s, "probe_user", f"u{user.id}")
     return _probe(user.id, _http_url(body.url))
 
 
@@ -124,7 +125,8 @@ def _parts(size: int) -> int:
 
 @router.post("/me/uploads", status_code=201)
 def start_upload(body: UploadIn, request: Request, s: SessionDep) -> dict:
-    user = current_user(request, s)
+    user = verified_user(request, s)
+    ratelimit.enforce(s, "upload_user", f"u{user.id}")
     ext = Path(body.filename).suffix.lower().lstrip(".")
     if ext not in UPLOAD_EXTS:
         raise _err(415, "bad_format")
@@ -204,7 +206,9 @@ def _out(v: Video, existing: bool = False) -> dict:
 
 @router.post("/me/videos", status_code=201)
 def add_video(body: AddVideoIn, request: Request, response: Response, s: SessionDep) -> dict:
-    user = current_user(request, s)
+    user = verified_user(request, s)
+    ratelimit.enforce(s, "video_user", f"u{user.id}")
+    ratelimit.enforce(s, "video_ip", ratelimit.client_ip(request))
     profile = s.scalar(select(Profile).where(Profile.name == body.profile))
     if profile is None:
         raise _err(422, "bad_profile")

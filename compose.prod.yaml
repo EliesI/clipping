@@ -1,0 +1,88 @@
+# Production sur le VPS (/srv/clipy), mise à jour par scripts/deploy.sh. Images construites par GitHub Actions.
+# CLIPY_TAG (SHA du commit) est écrit par deploy.sh dans /srv/clipy/.env ; les secrets sont dans /srv/clipy/.env.prod
+# (modèle : .env.prod.example). Pas de serveur S3 (R2), pas de worker GPU (D2), aucun port hors 80/443.
+name: clipy
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "20m", max-file: "5"}
+
+x-api: &api
+  image: ${CLIPY_REGISTRY:-ghcr.io/eliesi}/clipy-api:${CLIPY_TAG:?CLIPY_TAG manquant (écrit par deploy.sh dans .env)}
+  env_file: [.env.prod]
+  environment:
+    CF_ENV: prod
+    CF_ENV_FILE: ""
+  depends_on:
+    db: {condition: service_healthy}
+  restart: unless-stopped
+  logging: *logging
+
+services:
+  caddy:
+    image: caddy:2.10.2
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:                   # seulement ses variables (jamais les secrets de .env.prod)
+      CLIPY_DOMAIN: ${CLIPY_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+    logging: *logging
+
+  db:
+    image: postgres:16
+    environment:                   # seulement ses variables (jamais les secrets de .env.prod)
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clip -d clip"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *api
+    profiles: ["tools"]
+    command: alembic upgrade head
+    restart: "no"
+
+  api:
+    <<: *api
+    command: sh -c "python -m clipfactory.config sync && exec uvicorn clipfactory.api.app:app --host 0.0.0.0 --port 8000 --workers 2"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  worker-io:
+    <<: *api
+    command: python -m clipfactory.workers.run io
+    volumes: ["worker-cache:/tmp/clipfactory"]
+
+  backup:
+    <<: *api
+    command: python -m clipfactory.backup loop
+
+  web:
+    image: ${CLIPY_REGISTRY:-ghcr.io/eliesi}/clipy-web:${CLIPY_TAG:?CLIPY_TAG manquant (écrit par deploy.sh dans .env)}
+    environment:
+      CF_ENV: prod
+      API_URL: http://api:8000
+    depends_on: [api]
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata: {}
+  caddy-data: {}
+  caddy-config: {}
+  worker-cache: {}

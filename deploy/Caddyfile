@@ -1,0 +1,54 @@
+# Proxy HTTPS de la production (certificats Let's Encrypt automatiques, renouvelés par Caddy).
+# Variables (env_file .env.prod) : CLIPY_DOMAIN (clipy.fr), ACME_EMAIL (avis d'expiration Let's Encrypt).
+{
+	email {$ACME_EMAIL}
+}
+
+(securite) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		-Server
+	}
+}
+
+www.{$CLIPY_DOMAIN} {
+	import securite
+	redir https://{$CLIPY_DOMAIN}{uri} permanent
+}
+
+{$CLIPY_DOMAIN} {
+	import securite
+	encode zstd gzip
+	log {
+		output file /data/logs/access.log {
+			roll_size 50MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format filter {
+			request>uri query {
+				delete jeton
+			}
+			wrap json
+		}
+	}
+	# webhook Stripe : directement vers l'API (corps intact pour la signature, sans le tampon du relais de Next)
+	handle /backend/billing/webhook {
+		rewrite * /billing/webhook
+		reverse_proxy api:8000
+	}
+	# routes de la ligne de commande (jeton d'administration) : seulement depuis le VPS (docker compose exec api clip …)
+	handle /backend/admin* {
+		respond 404
+	}
+	handle /backend/tasks* {
+		respond 404
+	}
+	# tout le reste, /backend/* compris, passe par le site (relais /backend de Next, comme en local)
+	handle {
+		reverse_proxy web:3000
+	}
+}

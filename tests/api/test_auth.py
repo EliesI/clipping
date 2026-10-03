@@ -19,7 +19,7 @@ def client(sf, data_dir):
 
 
 def test_signup_opens_session_and_normalizes_email(client, sf):
-    r = client.post("/auth/signup", json={"email": "  Moi@Ex.FR ", "password": "motdepasse", "username": "Moi_1"})
+    r = client.post("/auth/signup", json={"email": "  Moi@Ex.FR ", "password": "motdepasse", "username": "Moi_1", "accept_terms": True})
     assert r.status_code == 201 and r.json()["email"] == "moi@ex.fr"
     with sf() as s:
         assert s.query(AppUser).one().username == "moi_1"
@@ -36,15 +36,15 @@ def test_signup_opens_session_and_normalizes_email(client, sf):
 
 def test_signup_errors(client, sf):
     make_user(sf, "pris@ex.fr")
-    assert client.post("/auth/signup", json={"email": "PRIS@ex.fr", "password": "motdepasse", "username": "autre"}).status_code == 409
-    assert client.post("/auth/signup", json={"email": "pas-un-email", "password": "motdepasse", "username": "pseudo"}).status_code == 422
-    assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "court", "username": "pseudo"}).status_code == 422
-    assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "x" * 129, "username": "pseudo"}).status_code == 422
+    assert client.post("/auth/signup", json={"email": "PRIS@ex.fr", "password": "motdepasse", "username": "autre", "accept_terms": True}).status_code == 409
+    assert client.post("/auth/signup", json={"email": "pas-un-email", "password": "motdepasse", "username": "pseudo", "accept_terms": True}).status_code == 422
+    assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "court", "username": "pseudo", "accept_terms": True}).status_code == 422
+    assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "x" * 129, "username": "pseudo", "accept_terms": True}).status_code == 422
     long_email = "a" * 250 + "@b.fr"                            # 255 caractères : au-delà de la limite de 254
-    assert client.post("/auth/signup", json={"email": long_email, "password": "motdepasse", "username": "pseudo"}).status_code == 422
+    assert client.post("/auth/signup", json={"email": long_email, "password": "motdepasse", "username": "pseudo", "accept_terms": True}).status_code == 422
     assert client.post("/auth/login", json={"email": long_email, "password": "motdepasse"}).status_code == 422
     ok = "a" * 249 + "@b.fr"                                    # 254 : accepté
-    assert client.post("/auth/signup", json={"email": ok, "password": "motdepasse", "username": "pseudo"}).status_code == 201
+    assert client.post("/auth/signup", json={"email": ok, "password": "motdepasse", "username": "pseudo", "accept_terms": True}).status_code == 201
 
 
 def test_login_failures_same_message(client, sf):
@@ -97,12 +97,12 @@ def test_cookie_secure_setting(client, monkeypatch):
     from clipfactory.settings import get_settings
     monkeypatch.setenv("CF_COOKIE_SECURE", "true")
     get_settings.cache_clear()
-    r = client.post("/auth/signup", json={"email": "s@ex.fr", "password": "motdepasse", "username": "pseudo"})
+    r = client.post("/auth/signup", json={"email": "s@ex.fr", "password": "motdepasse", "username": "pseudo", "accept_terms": True})
     assert "Secure" in r.headers["set-cookie"]
 
 
 def _signup(client, email="a@ex.fr", username="alice", password="motdepasse"):
-    return client.post("/auth/signup", json={"email": email, "password": password, "username": username})
+    return client.post("/auth/signup", json={"email": email, "password": password, "username": username, "accept_terms": True})
 
 
 def test_signup_username_conflicts_and_case(client, sf):
@@ -125,7 +125,7 @@ def test_signup_invalid_or_reserved_username(client, sf, bad):
 
 def test_username_available(client, sf):
     make_user(sf, "a@ex.fr", username="alice")
-    check = lambda u: client.get("/auth/username-available", params={"username": u}).json()
+    check = lambda u: client.get("/auth/username-available", params={"username": u, "accept_terms": True}).json()
     assert check("bob") == {"available": True, "reason": None}
     assert check("Alice") == {"available": False, "reason": "taken"}
     assert check("a-b") == {"available": False, "reason": "invalid"}

@@ -72,6 +72,8 @@ def reserve(s: Session, user: AppUser, video: Video, minutes: int) -> None:
     if from_pack:
         bal.pack -= from_pack
         _add(s, user.id, -from_pack, CreditPool.PACK, CreditKind.RESERVE, video_id=video.id)
+    from clipfactory.notifications import low_credits
+    low_credits(s, user.id, bal.monthly)
 
 
 def refund(s: Session, video: Video, reason: str) -> int:

@@ -1,6 +1,6 @@
 """Routes d'administration de la ligne de commande : rattacher des vidéos à un compte, supprimer un compte,
 corriger la webcam d'une vidéo, crédits, comptes sans limite, coûts, suppression d'une vidéo."""
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -8,10 +8,10 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import selectinload
 
-from clipfactory import billing, blobstore, credits, usage
+from clipfactory import billing, blobstore, credits, mailer, usage
 from clipfactory.accounts import normalize_email
 from clipfactory.api.deps import SessionDep, require_admin
-from clipfactory.db.models import AppUser, Feedback, Video
+from clipfactory.db.models import AppUser, EmailOutbox, Feedback, Video
 from clipfactory.storage import is_upload_key, upload_meta_key, video_prefix
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
@@ -43,6 +43,17 @@ def assign_owner(body: AssignIn, s: SessionDep) -> dict:
         v.owner_id = owner_id
     s.commit()
     return {"video_ids": [v.id for v in videos]}
+
+
+@router.post("/users/{email}/verify", status_code=204)
+def verify_user(email: str, s: SessionDep) -> Response:
+    """Marque l'adresse d'un compte comme confirmée (tests de bout en bout, comptes de la bêta)."""
+    user = s.scalar(select(AppUser).where(AppUser.email == normalize_email(email)))
+    if user is None:
+        raise HTTPException(404, "compte inconnu")
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    s.commit()
+    return Response(status_code=204)
 
 
 @router.delete("/users/{email}", status_code=204)
@@ -191,3 +202,15 @@ def delete_video(video_id: int, s: SessionDep) -> Response:
     s.execute(delete(Video).where(Video.id == video_id))
     s.commit()
     return Response(status_code=204)
+
+
+@router.get("/mails")
+def list_mails(s: SessionDep, to: str, limit: int = Query(20, ge=1, le=100)) -> list[dict]:
+    """E-mails mis en file pour une adresse (tests de bout en bout) ; jamais en prod, où les liens sont secrets."""
+    if mailer._use_brevo():
+        raise HTTPException(404, "indisponible en production")
+    rows = s.scalars(select(EmailOutbox).where(EmailOutbox.to_email == normalize_email(to))
+                     .order_by(EmailOutbox.id.desc()).limit(limit))
+    return [{"id": r.id, "template": r.template, "locale": r.locale, "context": r.context,
+             "created_at": r.created_at.isoformat(), "sent_at": r.sent_at.isoformat() if r.sent_at else None}
+            for r in rows]

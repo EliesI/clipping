@@ -10,7 +10,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from clipfactory.db.models import AppUser, LoginAttempt, UserSession
+from clipfactory.db.models import AppUser, EmailToken, LoginAttempt, UserSession
 
 COOKIE = "cf_session"
 SESSION_DAYS = 30
@@ -89,3 +89,44 @@ def record_failure(s: Session, email: str) -> None:
 
 def clear_failures(s: Session, email: str) -> None:
     s.execute(delete(LoginAttempt).where(LoginAttempt.email == email))
+
+
+VERIFY_TTL = timedelta(hours=48)
+RESET_TTL = timedelta(hours=1)
+_TTL = {"verify": VERIFY_TTL, "reset": RESET_TTL}
+
+
+class TokenError(Exception):
+    """Lien refusé : `invalid_token` (inconnu, déjà utilisé, autre usage) ou `expired_token`."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def issue_token(s: Session, user: AppUser, purpose: str) -> str:
+    """Nouveau lien (`verify` 48 h, `reset` 1 h) ; les liens précédents du même usage non utilisés ne valent plus."""
+    s.execute(delete(EmailToken).where(EmailToken.user_id == user.id, EmailToken.purpose == purpose,
+                                       EmailToken.used_at.is_(None)))
+    token = secrets.token_urlsafe(32)
+    s.add(EmailToken(user_id=user.id, purpose=purpose, token_hash=_digest(token),
+                     expires_at=datetime.now(timezone.utc) + _TTL[purpose]))
+    return token
+
+
+def consume_token(s: Session, token: str, purpose: str) -> AppUser:
+    """Compte du lien, marqué utilisé (verrou : deux clics simultanés n'en utilisent qu'un) ; TokenError sinon."""
+    row = s.scalar(select(EmailToken).where(EmailToken.token_hash == _digest(token)).with_for_update())
+    if row is None or row.purpose != purpose or row.used_at is not None:
+        raise TokenError("invalid_token")
+    now = datetime.now(timezone.utc)
+    if row.expires_at <= now:
+        raise TokenError("expired_token")
+    row.used_at = now
+    return row.user
+
+
+def purge_tokens(s: Session) -> int:
+    """Liens expirés ou utilisés depuis plus d'un jour."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=1)
+    return s.execute(delete(EmailToken).where((EmailToken.expires_at < cutoff) | (EmailToken.used_at < cutoff))).rowcount

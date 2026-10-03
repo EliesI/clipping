@@ -1,4 +1,5 @@
 """API de l'usine : soumettre des vidéos, suivre le traitement, consulter et modifier les clips."""
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -23,7 +24,13 @@ from clipfactory.settings import get_settings
 from clipfactory.storage import qa_key, source_key
 from clipfactory.urls import normalize_url  # noqa: F401  (utilisée par submit_video, importée par les tests)
 
-app = FastAPI(title="Usine à clips")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    get_settings()   # en prod : refus de démarrer si un réglage requis manque (MissingProductionSettings)
+    yield
+
+
+app = FastAPI(title="Usine à clips", lifespan=lifespan)
 
 
 @app.exception_handler(blobstore.StorageUnavailable)
@@ -41,6 +48,7 @@ from clipfactory.api.admin import router as admin_router  # noqa: E402
 from clipfactory.api.billing import router as billing_router  # noqa: E402
 from clipfactory.api.auth import router as auth_router  # noqa: E402
 from clipfactory.api.editor import make_router  # noqa: E402
+from clipfactory.api.health import router as health_router  # noqa: E402
 from clipfactory.api.me import router as me_router  # noqa: E402
 from clipfactory.api.videos import router as videos_router  # noqa: E402
 
@@ -51,6 +59,7 @@ app.include_router(me_router)
 app.include_router(account_router)
 app.include_router(videos_router)
 app.include_router(billing_router)
+app.include_router(health_router)
 
 
 def _video_out(v: Video, existing: bool = False) -> VideoOut:

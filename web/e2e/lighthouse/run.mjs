@@ -33,6 +33,8 @@ const PAGES = [
   { locale: "en", path: "/en/app", auth: true },
   { locale: "fr", path: "/fr/app/settings?onglet=billing", auth: true },
   { locale: "en", path: "/en/app/billing/success", auth: true },
+  { locale: "fr", path: "/fr/cgv", auth: false },
+  { locale: "en", path: "/en/privacy", auth: false },
 ];
 const THEMES = ["light", "dark"];
 
@@ -176,7 +178,8 @@ try {
   previous = (await (await api("GET", `/videos/${videoId}`)).json()).owner_email ?? null;
   console.log(`clip ${CLIP}, vidéo ${videoId}, propriétaire d'avant : ${previous ?? "(aucun)"}`);
   created = true;    // posés avant les requêtes : une interruption en cours de route déclenche le nettoyage
-  await api("POST", "/auth/signup", { email, password: PASSWORD, username: `lh${tag}` }, { admin: false });
+  await api("POST", "/auth/signup", { email, password: PASSWORD, username: `lh${tag}`, accept_terms: true }, { admin: false });
+  await api("POST", `/admin/users/${encodeURIComponent(email)}/verify`);
   assigned = true;
   await api("POST", "/admin/assign-owner", { email, video_ids: [videoId] });
   const session = await sessionCookie(email);

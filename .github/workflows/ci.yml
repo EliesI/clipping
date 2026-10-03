@@ -1,0 +1,40 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Tests Python (sans GPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build test
+      - run: docker compose run --rm test pytest -q
+      - if: failure()
+        run: docker compose logs --no-color db minio minio-init | tail -n 200
+
+  web:
+    name: Site (tests et types)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build web
+      - run: docker compose run --rm --no-deps web npm test
+      - run: docker compose run --rm --no-deps web npx tsc --noEmit
+
+  deploy:
+    name: Fichiers de déploiement et images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/check-deploy.sh --images

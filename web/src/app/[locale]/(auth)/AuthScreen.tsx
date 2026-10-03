@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import AuthForm from "@/components/app/AuthForm";
 import AuthVisual from "@/components/app/AuthVisual";
+import LegalLinks from "@/components/legal/LegalLinks";
 import { Card, CardContent } from "@/components/ui/card";
 import { BRAND } from "@/config/brand";
 import type { Locale } from "@/i18n/routing";
@@ -35,6 +36,7 @@ export default async function AuthScreen({ mode, params, searchParams }: AuthPag
           </CardContent>
         </Card>
         <p className="px-6 text-center text-xs text-balance text-ink-muted">{t("legal", { product: BRAND.name })}</p>
+        <LegalLinks className="flex justify-center" />
       </div>
     </main>
   );

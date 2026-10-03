@@ -45,11 +45,29 @@ def _post(path: str, body: dict):
     return urllib.request.urlopen(req)
 
 
-def create_account() -> tuple[str, str]:
-    """Crée un compte jetable par l'API (`POST /auth/signup`) ; donne (e-mail, pseudo)."""
+def create_account(verified: bool = True, locale: str = "fr") -> tuple[str, str]:
+    """Crée un compte jetable par l'API (`POST /auth/signup`, CGU acceptées) ; adresse confirmée par la route
+    d'administration sauf `verified=False` ; `locale` : langue des e-mails. Donne (e-mail, pseudo)."""
     email, username = new_identity()
-    _post("/auth/signup", {"email": email, "password": PASSWORD, "username": username}).close()
+    _post("/auth/signup", {"email": email, "password": PASSWORD, "username": username, "accept_terms": True,
+                         "locale": locale}).close()
+    if verified:
+        api("POST", f"/admin/users/{urllib.parse.quote(email)}/verify")
     return email, username
+
+
+def mails_to(email: str) -> list[dict]:
+    """E-mails mis en file pour cette adresse (le plus récent d'abord) ; hors prod seulement."""
+    return api("GET", f"/admin/mails?to={urllib.parse.quote(email)}")
+
+
+def link_from_mail(email: str, template: str) -> str:
+    """Chemin et requête du lien du dernier e-mail `template` (le site local ne connaît pas CF_SITE_URL)."""
+    for mail in mails_to(email):
+        if mail["template"] == template:
+            u = urllib.parse.urlsplit(mail["context"]["link"])
+            return f"{u.path}?{u.query}"
+    raise AssertionError(f"aucun e-mail {template} pour {email}")
 
 
 def delete_account(email: str) -> None:
@@ -62,9 +80,9 @@ def delete_account(email: str) -> None:
 
 
 @contextmanager
-def disposable_account():
+def disposable_account(locale: str = "fr"):
     """Compte jetable supprimé à la fin, même en cas d'échec ; donne (e-mail, pseudo)."""
-    email, username = create_account()
+    email, username = create_account(locale=locale)
     try:
         yield email, username
     finally:
