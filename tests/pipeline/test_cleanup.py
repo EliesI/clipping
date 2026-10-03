@@ -1,31 +1,70 @@
 from datetime import timedelta
 
-from clipfactory.db.models import Task, TaskKind, Video
+from clipfactory.db.models import Clip, Moment, Render, Task, TaskKind, Template, Video
 from clipfactory.pipeline.cleanup import cleanup, ensure_daily_cleanup
 from clipfactory.queue import enqueue, utcnow
-from clipfactory.storage import video_dir
+from clipfactory.storage import clip_prefix, plan_key, render_key, source_key, speakers_key, transcript_key
 
 
-def make(session, profile, age_days):
+def make_video(session, profile, store, age_days):
     v = Video(profile_id=profile.id, created_at=utcnow() - timedelta(days=age_days))
     session.add(v)
     session.flush()
-    d = video_dir(v.id)
-    (d / "renders").mkdir(parents=True)
-    (d / "source.mp4").write_bytes(b"x")
-    (d / "renders" / "keep.mp4").write_bytes(b"y")
+    for key in (source_key(v.id), transcript_key(v.id), speakers_key(v.id)):
+        store.put_bytes(key, b"x")
     return v
 
 
-def test_cleanup_deletes_only_old_idle_sources(session, profile, data_dir):
-    old, recent, busy = make(session, profile, 40), make(session, profile, 2), make(session, profile, 40)
+def make_clip(session, video, store, render_age_days=None):
+    m = Moment(video_id=video.id, start_s=0, end_s=5, score=8, hook="h", reason="", title_idea="t", flags=[],
+               selected=True, prompt_version="v")
+    c = Clip(video_id=video.id, moment=m, start_s=0, end_s=5, state="to_review", plan_path=plan_key(video.id, 0))
+    session.add(c)
+    session.flush()
+    c.plan_path = plan_key(video.id, c.id)
+    store.put_bytes(c.plan_path, b"{}")
+    if render_age_days is not None:
+        tpl = session.query(Template).filter_by(name="classic").one()
+        key = render_key(video.id, c.id, "classic")
+        store.put_bytes(key, b"mp4")
+        session.add(Render(clip_id=c.id, template_id=tpl.id, path=key, duration_s=5, size_bytes=3,
+                           created_at=utcnow() - timedelta(days=render_age_days)))
+    session.flush()
+    return c
+
+
+def test_sources_expire_after_30_days_unless_busy(session, profile, store):
+    old, recent, busy = (make_video(session, profile, store, d) for d in (31, 29, 31))
     enqueue(session, TaskKind.RENDER, video_id=busy.id)
     task = enqueue(session, TaskKind.CLEANUP)
     cleanup(session, task)
-    assert not (video_dir(old.id) / "source.mp4").exists()
-    assert (video_dir(old.id) / "renders" / "keep.mp4").exists()
-    assert (video_dir(recent.id) / "source.mp4").exists() and (video_dir(busy.id) / "source.mp4").exists()
-    assert task.payload["deleted"] == 1
+    assert not store.exists(source_key(old.id)) and not store.exists(transcript_key(old.id))
+    assert not store.exists(speakers_key(old.id)) and old.source_expired_at is not None
+    assert store.exists(source_key(recent.id)) and recent.source_expired_at is None
+    assert store.exists(source_key(busy.id)) and busy.source_expired_at is None
+    assert task.payload["sources_deleted"] == 1
+
+
+def test_clip_files_expire_90_days_after_last_render(session, profile, store):
+    v = make_video(session, profile, store, 200)
+    stale = make_clip(session, v, store, render_age_days=91)
+    fresh = make_clip(session, v, store, render_age_days=10)
+    never = make_clip(session, v, store)                      # jamais rendu : compté depuis l'ajout de la vidéo
+    task = enqueue(session, TaskKind.CLEANUP)
+    cleanup(session, task)
+    assert list(store.list_keys(clip_prefix(v.id, stale.id))) == [] and stale.files_expired_at is not None
+    assert list(store.list_keys(clip_prefix(v.id, never.id))) == [] and never.files_expired_at is not None
+    assert store.exists(fresh.plan_path) and fresh.files_expired_at is None
+    assert session.get(Clip, stale.id) is not None            # la fiche du clip reste
+    assert task.payload["clips_expired"] == 2
+
+
+def test_cleanup_is_idempotent(session, profile, store):
+    make_video(session, profile, store, 40)
+    cleanup(session, enqueue(session, TaskKind.CLEANUP))
+    task = enqueue(session, TaskKind.CLEANUP)
+    cleanup(session, task)
+    assert task.payload["sources_deleted"] == 0
 
 
 def test_daily_cleanup_is_scheduled_once_per_day(session):
