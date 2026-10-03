@@ -22,6 +22,7 @@ const HEX_ALLOWED: Record<string, string> = {
   "styles/contrast.ts": "blanc de référence du calcul de contraste",
   "lib/panels.ts": "couleurs par défaut des éléments du montage (rendues dans la vidéo)",
   "lib/draw.ts": "fond noir du canevas d'aperçu vidéo",
+  "lib/og.tsx": "image d'aperçu des liens : couleurs de marque en dur (rendu hors CSS, pas de variables)",
   "components/app/auth/GoogleButton.tsx": "logo et bouton Google : couleurs imposées par la charte de Google",
 };
 /** Fond autorisé sous un `text-white` (frontière stricte : pas `bg-accent-soft`, `bg-accent-hover`, `bg-accent/10`). */

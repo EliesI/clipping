@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { socialMeta } from "@/lib/seo";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import AuthCard from "@/components/app/auth/AuthCard";
 import TermsForm from "@/components/app/auth/TermsForm";
@@ -11,8 +12,9 @@ import { getUser } from "@/lib/session";
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ suite?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const t = await getTranslations({ locale: (await params).locale as Locale, namespace: "auth.acceptTerms" });
-  return { title: t("title") };
+  const locale = (await params).locale as Locale;
+  const t = await getTranslations({ locale, namespace: "auth.acceptTerms" });
+  return socialMeta(locale, "/accepter-conditions", { title: t("title") });
 }
 
 /** Compte créé par Google : CGU/CGV à accepter avant le backoffice (la garde de session y renvoie tant qu'elles ne

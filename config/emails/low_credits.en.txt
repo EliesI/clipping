@@ -1,7 +1,9 @@
 Subject: You have $remaining credits left this month
+Preheader: Your quota renews on $renew_date.
+Button: Manage my credits
+
 Hi $username,
 
-You have $remaining of your $quota plan credits left this month (plus $pack pack credits).
-Your quota renews on $renew_date. To keep going until then, you can buy a credit pack or move to a higher plan:
+You have $remaining of your $quota plan credits left this month (plus $pack pack credits). Your quota renews on $renew_date.
 
-$link
+To keep going until then, you can buy a credit pack or move to a higher plan.

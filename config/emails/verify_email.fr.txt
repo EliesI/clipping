@@ -1,8 +1,9 @@
 Subject: Confirme ton adresse e-mail Clipy
-Bonjour $username,
+Preheader: Un clic pour activer ton compte Clipy.
+Button: Confirmer mon adresse
 
-Bienvenue sur Clipy ! Confirme ton adresse e-mail pour pouvoir choisir une formule et ajouter tes vidéos :
+Salut $username,
 
-$link
+Bienvenue sur Clipy ! Confirme ton adresse e-mail pour choisir une formule et ajouter tes vidéos.
 
 Ce lien est valable 48 heures. Si tu n'as pas créé de compte Clipy, ignore cet e-mail.

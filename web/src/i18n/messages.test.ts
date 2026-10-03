@@ -14,7 +14,7 @@ it("mêmes clés en FR et en EN", () => expect(keys(en).sort()).toEqual(keys(fr)
 it("aucune valeur vide", () => {
   for (const v of [...values(fr), ...values(en)]) expect(typeof v === "string" && v.trim().length > 0).toBe(true);
 });
-const NS = ["common", "nav", "landing", "auth", "dashboard", "clips", "clip", "editor", "settings", "help", "errors",
+const NS = ["common", "seo", "nav", "landing", "auth", "dashboard", "clips", "clip", "editor", "settings", "help", "errors",
             "status", "billing", "addVideo", "legal"];
 // les clés feuilles ne voient pas un espace de noms vide ({}) : on compare aussi les espaces de noms eux-mêmes
 it.each([["fr", fr], ["en", en]] as const)("tous les espaces de noms existent (%s), et eux seuls", (_l, m) => {
