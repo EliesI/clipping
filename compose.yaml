@@ -137,7 +137,7 @@ services:
       STRIPE_API_KEY: ${CF_STRIPE_SECRET_KEY:-}
     command: >-
       listen --forward-to http://api:8000/billing/webhook
-      --events checkout.session.completed,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted
+      --events checkout.session.completed,checkout.session.async_payment_succeeded,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted
     depends_on: [api]
     restart: unless-stopped
 

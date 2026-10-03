@@ -90,7 +90,7 @@ def test_plan_and_pack_rules(session, fake_stripe):
     p = fake_stripe.sessions[url.rsplit("/", 1)[1]]
     assert p["mode"] == "payment" and p["customer"] == f"cus_{u.id}"
     assert p["invoice_creation"] == {"enabled": True, "invoice_data": {"footer": billing.FOOTER}}
-    assert p["payment_method_types"] == ["card"]       # pas de moyen de paiement différé : crédit à la complétion
+    assert "payment_method_types" not in p      # refusé par Stripe : les moyens se règlent dans le tableau de bord
     row.status = "past_due"
     with pytest.raises(billing.SubscriptionRequired):
         billing.checkout_url(session, u, pack="100")
@@ -365,3 +365,15 @@ def test_checkout_requires_terms_and_waiver(session, fake_stripe, locale, waiver
     assert p["consent_collection"] == {"terms_of_service": "required"}
     message = p["custom_text"]["terms_of_service_acceptance"]["message"]
     assert waiver in message and link in message
+
+
+def test_pack_paid_later_is_granted_once_on_async_success(session, fake_stripe):
+    u = make_user(session)
+    subscribe(session, fake_stripe, u)
+    billing.handle_event(session, event("checkout.session.completed",
+                                        checkout_session("cs_20", u.id, "pack_100", paid=False)))
+    assert credits.balance(session, u.id) == (600, 0)                  # prélèvement pas encore encaissé
+    paid = checkout_session("cs_20", u.id, "pack_100")
+    billing.handle_event(session, event("checkout.session.async_payment_succeeded", paid))
+    billing.handle_event(session, event("checkout.session.async_payment_succeeded", paid))
+    assert credits.balance(session, u.id) == (600, 100)
