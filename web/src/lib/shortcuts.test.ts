@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shortcutFor } from "./shortcuts";
+import { focusOriginListeners, isFieldTarget, isScrollRegionTarget, shortcutFor } from "./shortcuts";
 
 const k = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) =>
   ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
@@ -24,5 +24,64 @@ describe("raccourcis", () => {
     expect(shortcutFor(k("z", { ctrlKey: true }), { inField: true, dragging: false })).toBeNull();
     expect(shortcutFor(k("z", { ctrlKey: true }), { inField: false, dragging: true })).toBeNull();
     expect(shortcutFor(k("y", { ctrlKey: true }), { inField: false, dragging: true })).toBeNull();
+  });
+});
+
+describe("cibles qui gardent leurs touches", () => {
+  const el = (html: string) => { document.body.innerHTML = html; return document.querySelector("[data-t]"); };
+  it.each([
+    ['<input data-t>'], ['<textarea data-t></textarea>'], ['<select data-t></select>'],
+    ['<button role="combobox" data-t></button>'], ['<button role="switch" data-t></button>'],
+    ['<div role="listbox"><div role="option" data-t></div></div>'], ['<div role="option"><span data-t></span></div>'],
+    ['<div role="tablist"><button role="tab" data-t></button></div>'],
+  ])("%s : raccourcis ignorés", (html) => expect(isFieldTarget(el(html))).toBe(true));
+  it.each([['<button data-t></button>'], ['<div data-t></div>']])("%s : raccourcis actifs", (html) =>
+    expect(isFieldTarget(el(html))).toBe(false));
+  it("aucune cible", () => expect(isFieldTarget(null)).toBe(false));
+});
+
+describe("zone défilante au clavier (timeline)", () => {
+  const el = (html: string) => { document.body.innerHTML = html; return document.querySelector("[data-t]"); };
+  const region = { inField: false, dragging: false, inScrollRegion: true };
+  it("les flèches font défiler la zone, les autres raccourcis restent actifs", () => {
+    expect(shortcutFor(k("ArrowLeft"), region)).toBeNull();
+    expect(shortcutFor(k("ArrowRight"), region)).toBeNull();
+    expect(shortcutFor(k(" "), region)).toBe("play");
+    expect(shortcutFor(k("c"), region)).toBe("cut");
+    expect(shortcutFor(k("z", { ctrlKey: true }), region)).toBe("undo");
+  });
+  it("cible dans la zone ou la zone elle-même", () => {
+    expect(isScrollRegionTarget(el('<div data-arrow-scroll tabindex="0" data-t></div>'))).toBe(true);
+    expect(isScrollRegionTarget(el('<div data-arrow-scroll><div data-t></div></div>'))).toBe(true);
+    expect(isScrollRegionTarget(el('<div data-scroll-x><div data-t></div></div>'))).toBe(false);
+    expect(isScrollRegionTarget(null)).toBe(false);
+  });
+});
+
+describe("timeline : clic ou clavier", () => {
+  const region = () => {
+    document.body.innerHTML = '<button id="avant">avant</button><div data-arrow-scroll tabindex="0"><div data-t></div></div>';
+    const el = document.querySelector<HTMLElement>("[data-arrow-scroll]")!;
+    for (const [type, fn] of Object.entries(focusOriginListeners)) el.addEventListener(type, fn as EventListener);
+    return el;
+  };
+  it("focus donné par un clic : les flèches restent à l'image par image", () => {
+    const el = region();
+    el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    el.focus();
+    expect(isScrollRegionTarget(el)).toBe(false);
+  });
+  it("focus donné au clavier (Tab) : les flèches font défiler", () => {
+    const el = region();
+    el.focus();
+    expect(isScrollRegionTarget(el)).toBe(true);
+  });
+  it("clic puis sortie puis retour au clavier : défilement", () => {
+    const el = region();
+    el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    el.focus();
+    document.getElementById("avant")!.focus();
+    el.focus();
+    expect(isScrollRegionTarget(el)).toBe(true);
   });
 });

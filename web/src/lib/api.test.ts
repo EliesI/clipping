@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConflictError, ValidationError, apiFetch, navigation, previewAss, saveMontage, uploadAsset } from "./api";
+import { ApiError, ConflictError, TooBigError, ValidationError, apiFetch, startRender, navigation, previewAss, saveMontage, uploadAsset } from "./api";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -23,9 +23,16 @@ describe("api", () => {
     await expect(saveMontage(7, 2, null)).rejects.toMatchObject({ messages: ["la durée du clip doit être entre 5 et 180 s"] });
     expect(new ValidationError(["x"])).toBeInstanceOf(Error);
   });
+  it("erreur HTTP : statut et messages de l'API ; corps illisible : statut seul, sans texte en français", async () => {
+    reply(404, { detail: "clip introuvable" });
+    await expect(startRender(7)).rejects.toMatchObject({ status: 404, messages: ["clip introuvable"] });
+    reply(500, "boum");
+    await expect(startRender(7)).rejects.toMatchObject({ status: 500, messages: ["HTTP 500"] });
+    await expect(startRender(7)).rejects.toBeInstanceOf(ApiError);
+  });
   it("aperçu indisponible tant que les bornes ne sont pas analysées", async () => {
     reply(409, { detail: "…" });
-    await expect(previewAss(7, {} as never)).rejects.toThrow("sous-titres disponibles après l'analyse des nouvelles bornes");
+    await expect(previewAss(7, {} as never)).rejects.toMatchObject({ status: 409 });
   });
   it("renvoie l'ASS et la hauteur du bandeau titre", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[Script Info]", { status: 200,
@@ -41,20 +48,25 @@ describe("api", () => {
       Object.defineProperty(f, "size", { value: size });
       return f;
     };
-    await expect(uploadAsset(7, big("m.wav", 51 * 1024 * 1024))).rejects.toThrow("50 Mo");
-    await expect(uploadAsset(7, big("b.mp4", 201 * 1024 * 1024))).rejects.toThrow("200 Mo");
+    await expect(uploadAsset(7, big("m.wav", 51 * 1024 * 1024))).rejects.toMatchObject({ kind: "audio" });
+    await expect(uploadAsset(7, big("b.mp4", 201 * 1024 * 1024))).rejects.toMatchObject({ kind: "visual" });
+    await expect(uploadAsset(7, big("b.mp4", 201 * 1024 * 1024))).rejects.toBeInstanceOf(TooBigError);
     expect(spy).not.toHaveBeenCalled();
     await expect(uploadAsset(7, big("m.wav", 49 * 1024 * 1024))).resolves.toMatchObject({ kind: "audio" });
   });
 });
 
 describe("apiFetch", () => {
-  it("renvoie vers la connexion sur 401", async () => {
+  it.each([
+    ["/en/app/clips/3/edit?x=1", "/en/login?suite=%2Fen%2Fapp%2Fclips%2F3%2Fedit%3Fx%3D1"],
+    ["/fr/app/clips/3/edit", "/fr/connexion?suite=%2Ffr%2Fapp%2Fclips%2F3%2Fedit"],
+    ["/clips/3/edit", "/fr/connexion?suite=%2Fclips%2F3%2Fedit"],
+  ])("sur 401 depuis %s, renvoie vers la connexion localisée", async (page, expected) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
-    window.history.pushState({}, "", "/clips/3/edit");
+    window.history.pushState({}, "", page);
     const go = vi.spyOn(navigation, "go").mockImplementation(() => {});
     await expect(apiFetch("/backend/clips/3/editor")).rejects.toThrow("session expirée");
-    expect(go).toHaveBeenCalledWith("/connexion?suite=%2Fclips%2F3%2Fedit");
+    expect(go).toHaveBeenCalledWith(expected);
     go.mockRestore();
     vi.unstubAllGlobals();
   });

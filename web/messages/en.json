@@ -1,0 +1,602 @@
+{
+  "common": {
+    "retry": "Try again",
+    "home": "Home",
+    "backHome": "Back to home",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "clips": "My clips",
+    "newVideo": "New video",
+    "campaigns": "Campaigns",
+    "twitch": "Twitch VODs",
+    "billing": "Plan & credits",
+    "settings": "Settings",
+    "help": "Help",
+    "groups": {
+      "main": "Main",
+      "account": "Account"
+    },
+    "soon": "Soon",
+    "soonHint": "Coming soon",
+    "label": "Back office navigation",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "breadcrumb": "Breadcrumb",
+    "clipCrumb": "Clip #{id}",
+    "logout": "Sign out",
+    "editorCrumb": "Editor",
+    "toggleSidebar": "Show or hide the sidebar"
+  },
+  "landing": {
+    "description": "Turn long videos into ready-to-post vertical clips",
+    "navLabel": "Main navigation",
+    "nav": {
+      "features": "Features",
+      "pricing": "Pricing",
+      "faq": "FAQ"
+    },
+    "login": "Log in",
+    "signup": "Create an account",
+    "myClips": "My clips",
+    "hero": {
+      "badge": "Open beta",
+      "title": "Your long videos become ready-to-post <em>vertical clips</em>.",
+      "text": "{product} finds the best moments, frames the speaker in 9:16 and adds animated subtitles. Fine-tune if you like, then download your clips, ready to publish on TikTok, Shorts and Reels.",
+      "primary": "Create an account",
+      "open": "Open my clips",
+      "secondary": "See how it works",
+      "note": "Nothing to install: everything runs in your browser."
+    },
+    "preview": {
+      "label": "Preview: example generated clips",
+      "placeholder": "Example clip",
+      "caption": "Clips generated automatically from a long video."
+    },
+    "demo": {
+      "unmute": "Turn sound on",
+      "mute": "Turn sound off",
+      "play": "Play"
+    },
+    "how": {
+      "eyebrow": "How it works",
+      "title": "Three steps from long video to published clip",
+      "steps": {
+        "link": {
+          "title": "Paste a link",
+          "text": "YouTube, a Twitch replay or your own file: we handle the rest."
+        },
+        "cut": {
+          "title": "AI cuts it",
+          "text": "It picks the best moments, frames the speaker and animates the subtitles."
+        },
+        "edit": {
+          "title": "Tweak and publish",
+          "text": "Adjust in the editor if needed, download and post."
+        }
+      }
+    },
+    "features": {
+      "eyebrow": "Features",
+      "title": "Everything you need to publish consistently",
+      "text": "Settings designed for short-form video, no editing software required.",
+      "soon": "Soon",
+      "items": {
+        "moments": {
+          "title": "Best moments",
+          "text": "The transcript is analysed to keep the passages that hook viewers."
+        },
+        "framing": {
+          "title": "Speaker framing",
+          "text": "The face stays centered in the 9:16 frame, B-roll is shown in full."
+        },
+        "subtitles": {
+          "title": "Animated subtitles",
+          "text": "Word by word, cascading hook and ready-made styles."
+        },
+        "editor": {
+          "title": "Timeline editor",
+          "text": "Bounds, framing, font, music, B-roll: everything can be edited by hand."
+        },
+        "sources": {
+          "title": "Links or files",
+          "text": "Import from YouTube, a Twitch replay or your own drive."
+        },
+        "campaign": {
+          "title": "Campaign rules",
+          "text": "Length, format and required mentions are respected automatically."
+        }
+      }
+    },
+    "pricing": {
+      "eyebrow": "Pricing",
+      "title": "A plan for every publishing pace",
+      "text": "1 credit = 1 minute of source video. Edits in the editor are free.",
+      "beta": "Beta",
+      "popular": "Most popular",
+      "price": "€{price}",
+      "perMonth": "/month",
+      "credits": "{count} credits per month",
+      "minutes": "Up to {count} minutes of source video",
+      "includes": {
+        "auto": "Automatic framing and subtitles",
+        "editor": "Unlimited edits in the editor",
+        "export": "9:16 clips to download, ready to publish"
+      },
+      "cta": "Get started",
+      "open": "Open my clips",
+      "planNames": {
+        "decouverte": "Starter",
+        "clippeur": "Creator",
+        "pro": "Pro"
+      }
+    },
+    "faq": {
+      "eyebrow": "FAQ",
+      "title": "Frequently asked questions",
+      "items": {
+        "credit": {
+          "q": "What is a credit?",
+          "a": "One credit equals one minute of analysed source video. A 30-minute video uses 30 credits, however many clips you get."
+        },
+        "sources": {
+          "q": "Which videos can I import?",
+          "a": "A YouTube link, a Twitch replay or a video file from your computer."
+        },
+        "edit": {
+          "q": "Can I edit the generated clips?",
+          "a": "Yes. The editor lets you adjust bounds, framing, subtitles, font and music. Edits never use credits."
+        },
+        "platforms": {
+          "q": "Which platforms are supported?",
+          "a": "Clips are exported in vertical 9:16, the format used by TikTok, YouTube Shorts and Instagram Reels. You download them and publish them yourself."
+        },
+        "beta": {
+          "q": "Is the pricing final?",
+          "a": "{product} is in beta: beta pricing is indicative."
+        }
+      }
+    },
+    "cta": {
+      "title": "Ready to transform your next video?",
+      "text": "Create your account in seconds and get your first clips today.",
+      "button": "Create an account",
+      "open": "Open my clips"
+    },
+    "footer": {
+      "tagline": "Ready-to-post vertical clips from your long videos.",
+      "product": "Product",
+      "account": "Account",
+      "copyright": "© {year} {product}"
+    }
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "loginSubtitle": "Sign in to get back to your clips.",
+    "signupTitle": "Create an account",
+    "signupSubtitle": "Turn your long videos into vertical clips ready to post.",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least 8 characters",
+    "submitLogin": "Sign in",
+    "submitSignup": "Create my account",
+    "noAccount": "No account yet?",
+    "toSignup": "Create an account",
+    "hasAccount": "Already have an account?",
+    "toLogin": "Sign in",
+    "emailPlaceholder": "you@example.com",
+    "username": "Username",
+    "usernameHint": "3 to 24 characters: lowercase letters, digits and _",
+    "usernameStatus": {
+      "checking": "Checking…",
+      "available": "@{username} is available",
+      "taken": "This username is already taken",
+      "invalid": "3 to 24 characters: lowercase letters, digits and _ (not first, last or twice in a row)",
+      "reserved": "This username is reserved"
+    },
+    "visualTagline": "Your long videos become clips ready for TikTok, Shorts and Reels.",
+    "visualCaption": "The best moment",
+    "legal": "By continuing, you're joining the {product} beta.",
+    "loginHeading": "Welcome back"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Here is where your clips stand.",
+    "statClips": "Clips",
+    "statReady": "Ready to post",
+    "statCredits": "Credits",
+    "creditsValue": "Unlimited",
+    "recent": "Latest clips",
+    "seeAll": "See all my clips",
+    "emptyTitle": "No clips yet",
+    "emptyText": "Video import is coming soon: your clips will show up here.",
+    "statClipsBadge": "{count, plural, =0 {No videos} one {# video} other {# videos}}",
+    "statClipsFoot": "Cut from all your videos",
+    "statReadyBadge": "{pct}%",
+    "statReadyFoot": "Ready to post on TikTok, Shorts and Reels",
+    "creditsBadge": "Beta",
+    "creditsFoot": "No limits during the beta",
+    "colClip": "Clip",
+    "colStatus": "Status",
+    "colDuration": "Duration",
+    "colEdited": "Edited",
+    "colAction": "Action",
+    "yes": "Yes",
+    "no": "No",
+    "open": "Open",
+    "openClip": "Open clip “{title}”",
+    "noThumb": "No preview yet",
+    "greeting": "Hello {name}"
+  },
+  "clips": {
+    "title": "My clips",
+    "subtitle": "{count, plural, =0 {No clips} one {# clip} other {# clips}} cut from your videos.",
+    "filterLabel": "Filter by status",
+    "filters": {
+      "all": "All",
+      "to_review": "To review",
+      "ready": "Ready",
+      "rendering": "In progress",
+      "failed": "Failed"
+    },
+    "video": "Video {id}",
+    "clipCount": "{count, plural, one {# clip} other {# clips}}",
+    "edited": "edited",
+    "emptyTitle": "No clips yet",
+    "emptyText": "Video import is coming soon: your clips will show up here.",
+    "noMatchTitle": "No clips with this status",
+    "noMatchText": "Try another filter to find your clips.",
+    "showAll": "See all clips"
+  },
+  "clip": {
+    "back": "My clips",
+    "download": "Download MP4",
+    "noRender": "Not rendered yet",
+    "edit": "Open in the editor",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Failed",
+    "texts": "Texts to post",
+    "fieldTitle": "Title",
+    "fieldDescription": "Description",
+    "fieldHashtags": "Hashtags",
+    "platforms": {
+      "tiktok": "TikTok",
+      "youtube": "Shorts",
+      "instagram": "Reels"
+    },
+    "qa": "Quality check",
+    "qaScore": "Score: {score} / 10",
+    "qaNone": "Not scored yet",
+    "hook": "Hook",
+    "video": "Video {id}",
+    "player": "Clip playback"
+  },
+  "editor": {
+    "metaTitle": "Editor",
+    "loading": "Loading clip…",
+    "openFailed": "Couldn't open the clip",
+    "backToClips": "My clips",
+    "clipTitle": "#{id} — {title}",
+    "panelsLabel": "Editor panels",
+    "tabs": {
+      "inspector": "Inspector",
+      "style": "Style",
+      "add": "Add"
+    },
+    "undo": "Undo",
+    "undoHint": "Undo (Ctrl+Z)",
+    "redo": "Redo",
+    "redoHint": "Redo (Ctrl+Y)",
+    "readOnly": "The source video was deleted: this clip is read-only",
+    "conflict": "This edit was changed elsewhere",
+    "reload": "Reload",
+    "toStart": "Clip start",
+    "playPause": "Play / pause (Space)",
+    "play": "Play",
+    "pause": "Pause",
+    "hint": "Space: play · ← →: frame by frame · C: split framing · Ctrl+Z / Ctrl+Y: undo / redo",
+    "save": {
+      "saving": "Saving…",
+      "conflict": "Version conflict",
+      "invalid": "Edit rejected: {detail}",
+      "error": "Save failed (retrying automatically)",
+      "pending": "Unsaved changes",
+      "saved": "Saved"
+    },
+    "render": {
+      "button": "Render",
+      "blocked": {
+        "readOnly": "The source video was deleted",
+        "conflict": "Edit changed elsewhere: reload the page",
+        "invalid": "Fix the edit first",
+        "error": "Can't save right now: retrying automatically…",
+        "pending": "Waiting for the save…",
+        "untouched": "No changes to render yet"
+      },
+      "step": {
+        "analyze": "Analyzing the new bounds…",
+        "render": "Rendering…",
+        "qa": "Checking…",
+        "waiting": "Waiting…",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "failedDetail": "{detail}",
+      "failedUnknown": "Unknown error",
+      "warnings": "Check warnings",
+      "download": "Download"
+    },
+    "preview": {
+      "label": "Clip preview",
+      "pending": "Subtitles available once the new bounds are analyzed",
+      "invalid": "Subtitles unavailable: {detail}",
+      "failed": "Subtitles unavailable for now"
+    },
+    "errors": {
+      "notFound": "Clip not found",
+      "forbidden": "Access to this clip is denied",
+      "conflict": "This action isn't possible in the clip's current state",
+      "tooLarge": "File too large",
+      "unsupported": "Unsupported file type",
+      "tooMany": "Too many requests, try again in a moment",
+      "server": "Server error, try again in a moment",
+      "validation": "{detail}",
+      "fileTooBigAudio": "File too large: 50 MB max for music",
+      "fileTooBigVisual": "File too large: 200 MB max for B-roll",
+      "unreachable": "Service unreachable, try again in a moment",
+      "generic": "Error, try again in a moment"
+    },
+    "timeline": {
+      "label": "Timeline",
+      "zoom": "Zoom",
+      "zoomHint": "Timeline zoom (pixels per second)",
+      "ruler": "Click or drag to move the playhead",
+      "tick": "{s} s",
+      "autoShot": "{label} (automatic shot)",
+      "handleStart": "Drag to change the start",
+      "handleEnd": "Drag to change the end"
+    },
+    "tracks": {
+      "clip": "Clip",
+      "framing": "Framing",
+      "words": "Subtitles",
+      "bands": "Banners",
+      "broll": "B-roll",
+      "music": "Music"
+    },
+    "trackHints": {
+      "clip": "Clip bounds: drag to move, pull an edge to trim",
+      "framing": "Framing: automatic shots and edited segments",
+      "words": "Subtitles: one block per word",
+      "bands": "Text banners",
+      "broll": "Cutaways (B-roll)",
+      "music": "Music"
+    },
+    "layouts": {
+      "S0": "1 person",
+      "S1": "1 person",
+      "DUO": "2 people",
+      "STACK": "split screen",
+      "FIT": "full frame",
+      "auto": "automatic",
+      "mixed": "mixed"
+    },
+    "inspector": {
+      "empty": "Click an item in the timeline to adjust it.",
+      "gone": "This item no longer exists.",
+      "clipBounds": "Clip bounds",
+      "start": "Start (s)",
+      "end": "End (s)",
+      "duration": "Duration: {duration} (5 to 180 s, at most 30 s beyond the original bounds).",
+      "autoShot": "Automatic shot",
+      "autoShotRange": "From {from} to {to}, framed by the analysis.",
+      "retouch": "Edit this shot",
+      "fullyRetouched": "This shot is already fully edited.",
+      "segment": "Edited framing",
+      "type": "Type",
+      "layoutOptions": {
+        "auto": "automatic",
+        "S0": "1 person (left)",
+        "S1": "1 person (right)",
+        "DUO": "2 people",
+        "FIT": "full frame",
+        "STACK": "split screen"
+      },
+      "stackUnavailable": "{label} (only one person here)",
+      "position": "Position",
+      "zoom": "Zoom",
+      "zoomHelp": "Zoom: share of the source height kept in frame.",
+      "removeRetouch": "Remove the edit",
+      "word": "Word",
+      "text": "Text",
+      "hide": "Hide",
+      "keyword": "Hook keyword",
+      "keywordCurrent": "Current keyword: {keyword}.",
+      "keywordAuto": "Current keyword: {keyword} (chosen automatically).",
+      "keywordNone": "none",
+      "revertWord": "Revert to the original word",
+      "remove": "Delete",
+      "band": "Text banner",
+      "font": "Font",
+      "size": "Size",
+      "color": "Color",
+      "background": "Background",
+      "padding": "Background padding",
+      "height": "Height (px)",
+      "fullWidth": "Full width",
+      "file": "File",
+      "broll": "B-roll",
+      "display": "Display",
+      "fitCover": "full screen (cropped)",
+      "fitContain": "whole image (blurred background)",
+      "brollSound": "B-roll sound",
+      "fileOffset": "Start in the file (s)",
+      "music": "Music",
+      "volume": "Volume",
+      "voiceVolume": "Voice volume"
+    },
+    "style": {
+      "template": "Starting template",
+      "templateField": "Template",
+      "templateHelp": "Changing the template clears the settings below.",
+      "subtitles": "Subtitles",
+      "font": "Font",
+      "size": "Size",
+      "color": "Color",
+      "highlight": "Spoken word",
+      "highlightHint": "Highlight the spoken word",
+      "highlightColor": "Spoken word color",
+      "outline": "Outline",
+      "shadow": "Shadow",
+      "shadowBlur": "Soft shadow",
+      "spacing": "Spacing",
+      "y": "Vertical position",
+      "wordsPerGroup": "Words at a time",
+      "maxChars": "Max characters",
+      "case": "Case",
+      "caseUp": "UPPERCASE",
+      "caseLow": "lowercase",
+      "caseKeep": "as is",
+      "title": "Title",
+      "titleShown": "Show title",
+      "titleText": "Title text",
+      "titleSize": "Title size",
+      "titlePosition": "Title position"
+    },
+    "add": {
+      "heading": "Add to the edit",
+      "help": "Items are placed at the playhead; then move them in the timeline.",
+      "band": "+ Banner",
+      "broll": "+ B-roll (image or video)",
+      "music": "+ Music",
+      "importing": "Importing {name}…",
+      "notAudio": "{name} isn't an audio file: add it as B-roll",
+      "isAudio": "{name} is an audio file: add it as music",
+      "imported": "Imported files",
+      "none": "No files imported for this clip.",
+      "addMusic": "+ Music",
+      "addBroll": "+ B-roll",
+      "bandDefault": "Text"
+    },
+    "fields": {
+      "reset": "Reset {label}",
+      "resetHint": "Back to the template value"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage your account, security and how the site looks.",
+    "tabsLabel": "Settings sections",
+    "tabs": {
+      "profile": "Profile",
+      "security": "Security",
+      "appearance": "Appearance"
+    },
+    "profile": {
+      "title": "Profile",
+      "text": "Your account details.",
+      "email": "Email",
+      "emailHint": "The email address can't be changed for now.",
+      "locale": "Preferred language",
+      "localeHint": "Used for the site and, soon, for our emails.",
+      "fr": "Français",
+      "en": "English",
+      "username": "Username",
+      "usernameHint": "Your public handle: 3 to 24 characters, lowercase letters, digits and _",
+      "displayName": "Display name",
+      "displayNameHint": "Optional, 50 characters max. Leave empty to show your username.",
+      "save": "Save",
+      "saved": "Profile saved"
+    },
+    "security": {
+      "title": "Password",
+      "text": "Changing your password signs you out of your other sessions.",
+      "current": "Current password",
+      "new": "New password",
+      "newHint": "8 to 128 characters",
+      "confirm": "Confirm new password",
+      "submit": "Change password",
+      "done": "Password changed. Your other sessions were signed out."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "text": "Choose the site theme. Your choice is kept on this device."
+    }
+  },
+  "help": {
+    "title": "Help",
+    "subtitle": "Frequently asked questions, and a way to tell us what's wrong.",
+    "faqTitle": "Frequently asked questions",
+    "faq": {
+      "how": {
+        "q": "How are my clips made?",
+        "a": "The AI spots the best moments in your video, frames the speaker in 9:16 and adds animated subtitles. You'll find the result in My clips."
+      },
+      "edit": {
+        "q": "Can I edit a clip?",
+        "a": "Yes: the editor lets you adjust bounds, framing, font, music and B-roll. Edits are free."
+      },
+      "price": {
+        "q": "How much does it cost?",
+        "a": "Usage is unlimited during the beta. Paid plans will come later, with credits: 1 credit is 1 minute of source video."
+      },
+      "format": {
+        "q": "Which formats can I publish?",
+        "a": "Clips are vertical 9:16 MP4 files, ready for TikTok, YouTube Shorts and Instagram Reels."
+      },
+      "account": {
+        "q": "How do I change my password or language?",
+        "a": "In Settings: the Security tab for the password, the Profile tab for the language and the Appearance tab for the theme."
+      }
+    },
+    "feedback": {
+      "title": "A problem, an idea?",
+      "text": "Tell us what doesn't work or what would save you time.",
+      "kind": "Feedback type",
+      "bug": "Report a bug",
+      "idea": "Suggest an idea",
+      "message": "Your message",
+      "placeholder": "Describe what you saw or what you'd like.",
+      "counter": "{count} / {max}",
+      "submit": "Send",
+      "sent": "Thanks, your feedback was sent."
+    }
+  },
+  "errors": {
+    "emailInvalid": "Invalid email",
+    "emailTooLong": "Email too long (254 characters max)",
+    "passwordTooShort": "Password too short (8 characters min)",
+    "passwordTooLong": "Password too long (128 characters max)",
+    "emailTaken": "This email is already in use",
+    "badCredentials": "Incorrect email or password",
+    "tooManyAttempts": "Too many attempts, try again in a few minutes",
+    "generic": "Something went wrong, try again in a moment",
+    "unreachable": "Service unreachable, try again in a moment",
+    "unavailableTitle": "Service unavailable",
+    "unavailableText": "The service isn't responding right now, try again in a moment.",
+    "notFoundTitle": "Page not found",
+    "notFoundText": "This page doesn't exist or is no longer available.",
+    "currentPasswordWrong": "Current password is incorrect",
+    "passwordMismatch": "The two passwords don't match",
+    "messageTooShort": "Message too short (10 characters minimum)",
+    "messageTooLong": "Message too long (2000 characters maximum)",
+    "currentRequired": "Enter your current password",
+    "usernameInvalid": "3 to 24 characters: lowercase letters, digits and _ (not first, last or twice in a row)",
+    "usernameTaken": "This username is already taken",
+    "usernameRejected": "This username is invalid or reserved",
+    "displayNameTooLong": "Display name too long (50 characters max)",
+    "passwordRejected": "This password isn't accepted",
+    "displayNameInvalid": "The display name contains characters that are not allowed"
+  },
+  "status": {
+    "to_review": "To review",
+    "ready": "Ready",
+    "rendering": "Rendering",
+    "failed": "Failed"
+  }
+}

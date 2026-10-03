@@ -19,8 +19,10 @@ def client(sf, data_dir):
 
 
 def test_signup_opens_session_and_normalizes_email(client, sf):
-    r = client.post("/auth/signup", json={"email": "  Moi@Ex.FR ", "password": "motdepasse"})
+    r = client.post("/auth/signup", json={"email": "  Moi@Ex.FR ", "password": "motdepasse", "username": "Moi_1"})
     assert r.status_code == 201 and r.json()["email"] == "moi@ex.fr"
+    with sf() as s:
+        assert s.query(AppUser).one().username == "moi_1"
     cookie = r.headers["set-cookie"]
     assert "cf_session=" in cookie and "httponly" in cookie.lower() and "samesite=lax" in cookie.lower()
     assert "Secure" not in cookie
@@ -34,15 +36,15 @@ def test_signup_opens_session_and_normalizes_email(client, sf):
 
 def test_signup_errors(client, sf):
     make_user(sf, "pris@ex.fr")
-    assert client.post("/auth/signup", json={"email": "PRIS@ex.fr", "password": "motdepasse"}).status_code == 409
-    assert client.post("/auth/signup", json={"email": "pas-un-email", "password": "motdepasse"}).status_code == 422
-    assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "court"}).status_code == 422
-    assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "x" * 129}).status_code == 422
+    assert client.post("/auth/signup", json={"email": "PRIS@ex.fr", "password": "motdepasse", "username": "autre"}).status_code == 409
+    assert client.post("/auth/signup", json={"email": "pas-un-email", "password": "motdepasse", "username": "pseudo"}).status_code == 422
+    assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "court", "username": "pseudo"}).status_code == 422
+    assert client.post("/auth/signup", json={"email": "a@b.fr", "password": "x" * 129, "username": "pseudo"}).status_code == 422
     long_email = "a" * 250 + "@b.fr"                            # 255 caractères : au-delà de la limite de 254
-    assert client.post("/auth/signup", json={"email": long_email, "password": "motdepasse"}).status_code == 422
+    assert client.post("/auth/signup", json={"email": long_email, "password": "motdepasse", "username": "pseudo"}).status_code == 422
     assert client.post("/auth/login", json={"email": long_email, "password": "motdepasse"}).status_code == 422
     ok = "a" * 249 + "@b.fr"                                    # 254 : accepté
-    assert client.post("/auth/signup", json={"email": ok, "password": "motdepasse"}).status_code == 201
+    assert client.post("/auth/signup", json={"email": ok, "password": "motdepasse", "username": "pseudo"}).status_code == 201
 
 
 def test_login_failures_same_message(client, sf):
@@ -95,5 +97,39 @@ def test_cookie_secure_setting(client, monkeypatch):
     from clipfactory.settings import get_settings
     monkeypatch.setenv("CF_COOKIE_SECURE", "true")
     get_settings.cache_clear()
-    r = client.post("/auth/signup", json={"email": "s@ex.fr", "password": "motdepasse"})
+    r = client.post("/auth/signup", json={"email": "s@ex.fr", "password": "motdepasse", "username": "pseudo"})
     assert "Secure" in r.headers["set-cookie"]
+
+
+def _signup(client, email="a@ex.fr", username="alice", password="motdepasse"):
+    return client.post("/auth/signup", json={"email": email, "password": password, "username": username})
+
+
+def test_signup_username_conflicts_and_case(client, sf):
+    assert _signup(client, "a@ex.fr", "Alice").status_code == 201
+    r = _signup(client, "b@ex.fr", "ALICE")                      # casse ignorée
+    assert r.status_code == 409 and r.json()["detail"] == {"code": "username_taken"}
+    r = _signup(client, "a@ex.fr", "autre")
+    assert r.status_code == 409 and r.json()["detail"] == {"code": "email_taken"}
+    with sf() as s:
+        assert s.query(AppUser).count() == 1
+
+
+@pytest.mark.parametrize("bad", ["ab", "a" * 25, "_abc", "abc_", "a__b", "a-b", "é" * 4, "a b", "abc\n", "alice\n", "\u212aelvin", "caf\u00e9", "ab\u0441", "admin", "ROOT", ""])
+def test_signup_invalid_or_reserved_username(client, sf, bad):
+    assert _signup(client, "x@ex.fr", bad).status_code == 422
+    assert client.post("/auth/signup", json={"email": "x@ex.fr", "password": "motdepasse"}).status_code == 422
+    with sf() as s:
+        assert s.query(AppUser).count() == 0
+
+
+def test_username_available(client, sf):
+    make_user(sf, "a@ex.fr", username="alice")
+    check = lambda u: client.get("/auth/username-available", params={"username": u}).json()
+    assert check("bob") == {"available": True, "reason": None}
+    assert check("Alice") == {"available": False, "reason": "taken"}
+    assert check("a-b") == {"available": False, "reason": "invalid"}
+    assert check("ab") == {"available": False, "reason": "invalid"}
+    for bad in ("abc\n", "\u212aelvin", "café"):
+        assert check(bad) == {"available": False, "reason": "invalid"}, repr(bad)
+    assert check("Admin") == {"available": False, "reason": "reserved"}

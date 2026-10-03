@@ -132,7 +132,7 @@ def test_landing_public_and_restricted(client, sf, profile, tmp_path):
     _, hidden = seed(sf, profile, me.id, title="B")
     (get_settings().config_dir / "landing.yaml").write_text(f"demo_clips: [{shown}, 9999]\n")
     data = client.get("/landing").json()
-    assert data["product_name"] == "ClipFactory" and len(data["plans"]) == 3
+    assert "product_name" not in data and len(data["plans"]) == 3
     assert data["demo"] == [{"id": shown, "title": "Titre TikTok", "duration": 30.0}]   # 9999 absent : ignoré
     assert client.get(f"/landing/clips/{shown}/video").status_code == 200
     assert client.get(f"/landing/clips/{hidden}/video").status_code == 404

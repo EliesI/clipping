@@ -218,3 +218,59 @@ def test_only_speakers_are_framed_and_b_roll_is_shown_whole():
     assert set(plan.shots[1].layout) == {"FIT"} and plan.shots[1].box is None
     # sans filtre (anciens appels) : toute personne est cadrée
     assert plan_for(gray(40), shot2[:40], [(0, 40)]).shots[0].layout[0] == "S0"
+
+
+def test_game_path_follows_the_player_outside_the_webcam():
+    from clipfactory.pipeline.analyze.plan import game_path
+    cam = (0.01, 0.25, 0.16, 0.16)                  # webcam normalisée (x, y, w, h)
+    streamer = [0.02, 0.27, 0.15, 0.41]             # corps du streamer, dans la webcam
+    dets = [{"persons": [streamer, person(0.62)], "faces": [[0.09, 0.32, 0.02]]}] * 50
+    gx = game_path(dets, 0, 50, 25.0, cam, P)
+    assert len(gx) == 50 and all(abs(v - 0.62) < 0.01 for v in gx)
+
+
+def test_game_path_without_player_is_centered():
+    from clipfactory.pipeline.analyze.plan import game_path
+    dets = [{"persons": [], "faces": []}] * 10
+    assert game_path(dets, 0, 10, 25.0, (0.01, 0.25, 0.16, 0.16), P) == [0.5] * 10
+
+
+def test_build_plan_records_game_path_only_with_a_webcam():
+    n = 30
+    dets = [{"persons": [person(0.3)], "faces": []}] * n
+    assert plan_for(gray(n), dets, [(0, n)]).shots[0].gx is None
+    plan = build_plan(gray(n), dets, [(0, n)], no_ocr, P, src_w=1920, src_h=1080, fps=25.0, fps_str="25/1",
+                      start=0.0, end=n / 25, cam_box=[16, 266, 304, 168])
+    assert all(abs(v - 0.3) < 0.01 for v in plan.shots[0].gx)
+
+
+def test_video_cam_box_detected_only_for_camsplit_and_kept(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from clipfactory.pipeline.analyze import handler
+    calls = []
+    monkeypatch.setattr(handler, "detect_cam_box", lambda *a: calls.append(a) or [16, 266, 304, 168])
+
+    def video(layout, box=None):
+        return SimpleNamespace(id=4, width=1920, height=1080, cam_box=box,
+                               profile=SimpleNamespace(template=SimpleNamespace(config={"layout": layout})))
+    assert handler.video_cam_box(video("auto"), 0, 10, tmp_path) is None and calls == []
+    v = video("camsplit")
+    assert handler.video_cam_box(v, 2.0, 12.0, tmp_path) == [16, 266, 304, 168] and v.cam_box == [16, 266, 304, 168]
+    assert calls[0][1:5] == (2.0, 12.0, 1920, 1080)
+    assert handler.video_cam_box(video("camsplit", [1, 2, 3, 4]), 0, 10, tmp_path) == [1, 2, 3, 4]
+    assert len(calls) == 1                     # webcam déjà connue (détectée ou corrigée) : pas de nouvelle recherche
+
+
+def test_video_without_webcam_is_remembered(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from clipfactory.pipeline.analyze import handler
+    calls = []
+    monkeypatch.setattr(handler, "detect_cam_box", lambda *a: calls.append(a) and None)
+    v = SimpleNamespace(id=4, width=1920, height=1080, cam_box=None,
+                        profile=SimpleNamespace(template=SimpleNamespace(config={"layout": "camsplit"})))
+    assert handler.video_cam_box(v, 0, 10, tmp_path) is None and v.cam_box == []   # échec mémorisé
+    assert handler.video_cam_box(v, 10, 20, tmp_path) is None and len(calls) == 1  # pas de nouvelle recherche
+    forced = SimpleNamespace(**{**vars(v), "cam_box": []})                         # « sans webcam » forcé
+    assert handler.video_cam_box(forced, 0, 10, tmp_path) is None and len(calls) == 1

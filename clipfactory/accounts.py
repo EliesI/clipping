@@ -50,6 +50,14 @@ def open_session(s: Session, user: AppUser) -> str:
     return token
 
 
+def close_other_sessions(s: Session, user: AppUser, keep_token: str | None) -> None:
+    """Ferme toutes les sessions du compte sauf celle du jeton donné (changement de mot de passe)."""
+    q = delete(UserSession).where(UserSession.user_id == user.id)
+    if keep_token:
+        q = q.where(UserSession.token_hash != _digest(keep_token))
+    s.execute(q)
+
+
 def user_for_token(s: Session, token: str | None) -> AppUser | None:
     if not token:
         return None

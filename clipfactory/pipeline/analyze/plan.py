@@ -24,6 +24,7 @@ class ShotPlan(BaseModel):
     box: list[float] | None = None     # zone utile d'une capture d'écran (FIT)
     tops: list[list[float]] | None = None  # par personne (ordre de sx) et par image : haut du visage (normalisé)
     fallback: bool = False             # ancien cadrage centré par défaut (gardé pour les anciens plans)
+    gx: list[float] | None = None      # mise en page camsplit : centre horizontal de la zone jeu (normalisé)
 
 
 class ClipPlan(BaseModel):
@@ -81,11 +82,33 @@ def face_tops(track: Track, a: int, b: int, aspect: float, side: float = -0.6) -
     return [round(float(np.median(raw[max(0, k - 2):k + 3])), 4) for k in range(n)]
 
 
+def _inside(x: float, y: float, box: tuple[float, float, float, float], pad: float = 0.1) -> bool:
+    bx, by, bw, bh = box
+    return bx - pad * bw <= x <= bx + (1 + pad) * bw and by - pad * bh <= y <= by + (1 + pad) * bh
+
+
+def game_path(dets: list[FrameDets], a: int, b: int, fps: float, cam: tuple[float, float, float, float],
+              p: FramingParams) -> list[float]:
+    """Centre horizontal de la zone jeu (mise en page camsplit), par image : le corps le plus présent hors de la
+    webcam (`cam` normalisée x, y, w, h), lissé comme le cadrage ; centre de l'image sans personne."""
+    n = b - a
+    game: list[FrameDets] = [{"persons": [], "faces": []} for _ in range(a)]
+    for d in dets[a:b]:
+        game.append({"persons": [q for q in d["persons"] if not _inside((q[0] + q[2]) / 2, (q[1] + q[3]) / 2, cam)],
+                     "faces": [f for f in d["faces"] if not _inside(f[0], f[1], cam)]})
+    present = sorted((t for t in track_shot(game, a, b) if len(t.pts) >= p.min_presence * n),
+                     key=lambda t: len(t.pts), reverse=True)
+    if not present:
+        return [0.5] * n
+    return [round(float(v), 4) for v in camera_path(present[0], a, b, fps, 0, p.dead_zone, p.smooth_s)]
+
+
 def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int, int]], ocr_fn: OcrFn,
                p: FramingParams, *, src_w: int, src_h: int, fps: float, fps_str: str, start: float,
-               end: float, speakers: np.ndarray | None = None) -> ClipPlan:
+               end: float, speakers: np.ndarray | None = None, cam_box: list[int] | None = None) -> ClipPlan:
     """`speakers` : empreintes des orateurs de la vidéo. Seuls eux sont cadrés ; un plan sans orateur est un
-    B-roll montré en entier. None : pas de filtre (toute personne présente est cadrée)."""
+    B-roll montré en entier. None : pas de filtre (toute personne présente est cadrée).
+    `cam_box` : webcam incrustée [x, y, w, h] en pixels source ; chaque plan reçoit alors le centre de sa zone jeu."""
     crop_wn = min(1.0, src_h * 9 / 16 / src_w)
     max_zoom_frac = p.zoom_max_h / 1080
     out: list[ShotPlan] = []
@@ -119,5 +142,9 @@ def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int,
             shot.sy = [camera_path(t, a, b, fps, 1, p.dead_zone, p.smooth_s).tolist() for t in people]
             shot.size = [float(np.median([c.size for c in t.pts.values()])) for t in people]
         out.append(shot)
+    if cam_box is not None:
+        cam = (cam_box[0] / src_w, cam_box[1] / src_h, cam_box[2] / src_w, cam_box[3] / src_h)
+        for shot in out:
+            shot.gx = game_path(dets, shot.a, shot.b, fps, cam, p)
     return ClipPlan(start=start, end=end, fps=fps, fps_str=fps_str, src_w=src_w, src_h=src_h,
                     frames=len(frames), shots=out)

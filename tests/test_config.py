@@ -78,3 +78,34 @@ def test_unknown_grade_is_an_error(cfg):
     write(cfg / "templates" / "dark.yaml", {"grade": "nope"})
     with pytest.raises(ConfigError, match="nope"):
         load_templates(cfg)
+
+
+def test_new_template_settings_default_to_previous_behaviour():
+    from clipfactory.config import TemplateConfig, TitleBar
+    tpl = TemplateConfig()
+    assert tpl.subtitles is True and tpl.layout == "auto"
+    assert (tpl.camsplit.cam_h, tpl.camsplit.sharpen) == (608, 0.8)
+    tb = TitleBar()
+    assert (tb.box_color, tb.text_color, tb.box_opacity) == ("#FFFFFF", "#000000", 1.0)
+
+
+def test_title_colors_must_be_hex(cfg):
+    write(cfg / "templates" / "bad.yaml", {"title_bar": {"box_color": "noir"}})
+    with pytest.raises(Exception):
+        load_templates(cfg)
+
+
+def test_repository_templates_and_twitch_profile():
+    from pathlib import Path
+    config_dir = Path(__file__).resolve().parents[1] / "config"
+    templates = load_templates(config_dir)
+    for name in ("classic", "minimal", "AllanBusiness"):   # inchangés : réglages par défaut
+        t = templates[name]
+        assert t.subtitles and t.layout == "auto" and t.title_bar.box_color == "#FFFFFF"
+        assert t.title_bar.text_color == "#000000" and t.title_bar.box_opacity == 1.0
+    g = templates["gaming"]
+    assert g.layout == "camsplit" and g.subtitles is False and g.camsplit.cam_h == 608
+    assert (g.title_bar.box_color, g.title_bar.text_color, g.title_bar.size) == ("#000000", "#FFFFFF", 76)
+    twitch = load_profiles(config_dir, templates)["twitch"]
+    assert twitch.template == "gaming" and twitch.platforms == ["tiktok", "youtube", "instagram"]
+    assert (twitch.rules.min_duration_s, twitch.rules.min_score, twitch.rules.max_duration_s) == (10, 5, 90)

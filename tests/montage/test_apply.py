@@ -144,3 +144,10 @@ def test_effective_keyword_montage_override():
     """effective_keyword utilise montage.hook_keyword s'il existe."""
     assert effective_keyword("auto", m(hook_keyword="override")) == "override"
     assert effective_keyword(None, m(hook_keyword="override")) == "override"
+
+
+def test_slice_plan_keeps_the_game_path():
+    plan = plan_100_110()
+    plan.shots[0].gx = [i / 100 for i in range(40)]
+    p = slice_plan(plan, 102.0, 108.0)
+    assert p.shots[0].gx == [i / 100 for i in range(20, 40)] and p.shots[1].gx is None

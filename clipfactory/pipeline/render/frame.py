@@ -1,4 +1,6 @@
 """Composition d'une image de sortie 1080×1920 à partir d'une image source et du plan de cadrage."""
+from dataclasses import dataclass
+
 import cv2
 import numpy as np
 
@@ -100,9 +102,63 @@ def fit_box(frame: np.ndarray, box: list[float] | None, out_w: int = 1080, out_h
     return bg
 
 
+@dataclass(frozen=True)
+class CamLayout:
+    """Mise en page camsplit : webcam `box` (x, y, w, h en pixels source) agrandie sur les `cam_h` px du haut,
+    jeu recadré en dessous."""
+    box: tuple[int, int, int, int]
+    cam_h: int = 608
+    sharpen: float = 0.8
+
+
+def cam_rect(box: tuple[int, int, int, int], w: int, h: int, out_w: int, cam_h: int,
+             inset: float = 0.01) -> Rect:
+    """Recadrage de la webcam au format de la zone haute, à l'intérieur de l'incrustation (légèrement rentré
+    pour ne pas montrer son liseré)."""
+    bx, by, bw, bh = box
+    bx, by = max(0, bx), max(0, by)
+    bw, bh = max(2, min(bw, w - bx)), max(2, min(bh, h - by))
+    dx, dy = int(round(bw * inset)), int(round(bh * inset))
+    bx, by, bw, bh = bx + dx, by + dy, bw - 2 * dx, bh - 2 * dy
+    target = out_w / cam_h
+    cw, ch = (bw, int(round(bw / target))) if bw / bh <= target else (int(round(bh * target)), bh)
+    cw, ch = min(cw, bw), min(ch, bh)
+    return bx + (bw - cw) // 2, by + (bh - ch) // 2, cw, ch
+
+
+def game_rect(w: int, h: int, gx: float, out_w: int, game_h: int) -> Rect:
+    """Recadrage du jeu au format de la zone basse, toute la hauteur, centré sur `gx` et borné à l'image."""
+    gw = min(w, int(round(h * out_w / game_h)))
+    gh = h if gw < w else min(h, int(round(w * game_h / out_w)))
+    return _clamp(gx * w - gw / 2, 0, w - gw), (h - gh) // 2, gw, gh
+
+
+def sharpen(img: np.ndarray, amount: float) -> np.ndarray:
+    """Masque flou 5×5 (comme unsharp=5:5 de ffmpeg) : img + amount × (img − flou)."""
+    if amount <= 0:
+        return img
+    blur = cv2.GaussianBlur(img, (5, 5), 0)
+    return cv2.addWeighted(img, 1 + amount, blur, -amount, 0)
+
+
+def compose_camsplit(frame: np.ndarray, cam: CamLayout, gx: float, out_w: int = 1080,
+                     out_h: int = 1920) -> np.ndarray:
+    h, w = frame.shape[:2]
+    x, y, cw, ch = cam_rect(cam.box, w, h, out_w, cam.cam_h)
+    top = sharpen(cv2.resize(frame[y:y + ch, x:x + cw], (out_w, cam.cam_h), interpolation=cv2.INTER_LANCZOS4),
+                  cam.sharpen)
+    gx0, gy0, gw, gh = game_rect(w, h, gx, out_w, out_h - cam.cam_h)
+    bottom = cv2.resize(frame[gy0:gy0 + gh, gx0:gx0 + gw], (out_w, out_h - cam.cam_h),
+                        interpolation=cv2.INTER_CUBIC)
+    return np.vstack([top, bottom])
+
+
 def compose(frame: np.ndarray, shot: ShotPlan, k: int, face_frac: float, out_w: int = 1080,
-            out_h: int = 1920, band: int = 0) -> np.ndarray:
-    """`band` > 0 : bandeau de cette hauteur en haut pour le titre, l'image cadrée est placée en dessous."""
+            out_h: int = 1920, band: int = 0, cam: CamLayout | None = None) -> np.ndarray:
+    """`band` > 0 : bandeau de cette hauteur en haut pour le titre, l'image cadrée est placée en dessous.
+    `cam` : mise en page camsplit pour toute l'image (le cadrage du plan est ignoré, sauf le centre du jeu)."""
+    if cam is not None:
+        return compose_camsplit(frame, cam, shot.gx[k] if shot.gx else 0.5, out_w, out_h)
     if band:
         return np.vstack([band_background(frame, out_w, band),
                           compose(frame, shot, k, face_frac, out_w, out_h - band)])

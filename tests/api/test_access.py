@@ -47,7 +47,8 @@ OWNER_GETS = ["/clips/{clip}/render", "/clips/{clip}/editor", "/videos/{video}/s
               "/clips/{clip}/montage/status?since=0"]
 ADMIN_ROUTES = [("get", "/videos"), ("get", "/videos/{video}"), ("get", "/clips"), ("get", "/clips/{clip}"),
                 ("patch", "/clips/{clip}"), ("post", "/clips/{clip}/rerender"), ("post", "/clips/{clip}/regen-meta"),
-                ("get", "/tasks"), ("post", "/tasks/1/retry"), ("post", "/videos")]
+                ("get", "/tasks"), ("post", "/tasks/1/retry"), ("post", "/videos"),
+                ("put", "/admin/videos/{video}/cam")]
 
 
 @pytest.mark.parametrize("path", OWNER_GETS)
@@ -110,7 +111,7 @@ def test_owner_routes_write_and_files(client, owned, sf, method, path, kwargs, o
 @pytest.mark.parametrize("method,path", ADMIN_ROUTES)
 def test_admin_routes_refuse_sessions(client, owned, method, path):
     login(client, "proprio@ex.fr")
-    r = getattr(client, method)(path.format(**owned), **({"json": {}} if method in ("post", "patch") else {}))
+    r = getattr(client, method)(path.format(**owned), **({"json": {}} if method in ("post", "patch", "put") else {}))
     assert r.status_code == 403
 
 
@@ -155,3 +156,26 @@ def test_delete_user(client, sf):
     make_user(sf, "jetable@ex.fr")
     assert client.delete("/admin/users/jetable@ex.fr", headers=h).status_code == 204
     assert client.delete("/admin/users/jetable@ex.fr", headers=h).status_code == 404
+
+
+def test_set_and_clear_webcam_box(client, sf, profile):
+    h = {"X-Admin-Token": "test-admin"}
+    with sf() as s:
+        v = Video(url="https://x.y/cam", profile_id=profile.id, width=1920, height=1080)
+        s.add(v)
+        s.commit()
+        vid = v.id
+    r = client.put(f"/admin/videos/{vid}/cam", json={"box": [16, 266, 304, 168]}, headers=h)
+    assert r.status_code == 200 and r.json() == {"video_id": vid, "cam_box": [16, 266, 304, 168]}
+    with sf() as s:
+        assert s.get(Video, vid).cam_box == [16, 266, 304, 168]
+    assert client.put(f"/admin/videos/{vid}/cam", json={"box": None}, headers=h).json()["cam_box"] is None
+    with sf() as s:
+        assert s.get(Video, vid).cam_box is None
+    r = client.put(f"/admin/videos/{vid}/cam", json={"box": []}, headers=h)     # « pas de webcam » forcé
+    assert r.status_code == 200 and r.json()["cam_box"] == []
+    with sf() as s:
+        assert s.get(Video, vid).cam_box == []
+    for bad in ([16, 266, 304], [16, 266, 0, 168], [-1, 266, 304, 168], [1800, 266, 304, 168]):
+        assert client.put(f"/admin/videos/{vid}/cam", json={"box": bad}, headers=h).status_code == 422, bad
+    assert client.put("/admin/videos/999/cam", json={"box": None}, headers=h).status_code == 404

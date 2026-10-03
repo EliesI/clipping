@@ -67,3 +67,38 @@ def test_prepare_without_montage_cuts_a_widened_plan_to_the_clip(session, video,
     inp = prepare(session, clip, None, None)
     assert inp.plan.start == pytest.approx(0.52) and inp.plan.end == pytest.approx(2.92) and inp.plan.frames == 60
     assert [w["w"] for w in inp.words] == [" toi", " encore"]
+
+
+def test_prepare_camsplit_uses_the_video_webcam(session, video, data_dir):
+    clip = setup(session, video)
+    session.add(Template(name="gaming", config={"layout": "camsplit", "camsplit": {"cam_h": 608, "title_gap": 52},
+                                                "title_bar": {"avoid_faces": True}}))
+    video.cam_box = [16, 266, 304, 168]
+    session.flush()
+    inp = prepare(session, clip, "gaming", None)
+    assert inp.cam is not None and inp.cam.box == (16, 266, 304, 168) and inp.cam.cam_h == 608
+    assert inp.band == 0 and inp.tpl.title_bar.margin_v == 660       # titre en haut de la zone jeu
+    assert ",660,1" in next(line for line in inp.ass.splitlines() if line.startswith("Style: Title,"))
+
+
+def test_prepare_camsplit_without_webcam_falls_back_to_auto(session, video, data_dir):
+    clip = setup(session, video)
+    session.add(Template(name="gaming", config={"layout": "camsplit"}))
+    session.flush()
+    inp = prepare(session, clip, "gaming", None)
+    assert inp.cam is None and inp.tpl.title_bar.margin_v == 220
+
+
+def test_prepare_auto_template_ignores_the_webcam(session, video, data_dir):
+    clip = setup(session, video)
+    video.cam_box = [16, 266, 304, 168]
+    session.flush()
+    assert prepare(session, clip, None, None).cam is None
+
+
+def test_prepare_camsplit_forced_without_webcam(session, video, data_dir):
+    clip = setup(session, video)
+    session.add(Template(name="gaming", config={"layout": "camsplit"}))
+    video.cam_box = []
+    session.flush()
+    assert prepare(session, clip, "gaming", None).cam is None

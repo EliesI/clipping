@@ -30,17 +30,17 @@ describe("usePreviewAss", () => {
     rerender({ m: { ...base, trim: { start: 0, end: 40 } } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
     expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0,
-      notice: "sous-titres disponibles après l'analyse des nouvelles bornes" });
+      notice: { key: "editor.preview.pending" } });
 
     replies.push(json(422, [{ msg: "durée invalide" }]));
     rerender({ m: { ...base, trim: { start: 0, end: 2 } } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, notice: "sous-titres indisponibles : durée invalide" });
+    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, notice: { key: "editor.preview.invalid", values: { detail: "durée invalide" } } });
 
     replies.push(new Response("boum", { status: 500 }));
     rerender({ m: { ...base, trim: { start: 0, end: 3 } } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
     expect(result.current?.ass).toBe(EMPTY_ASS);
-    expect(result.current?.notice).toBe("sous-titres indisponibles : erreur 500");
+    expect(result.current?.notice).toEqual({ key: "editor.preview.failed" });
   });
 });

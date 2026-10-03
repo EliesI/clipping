@@ -1,10 +1,13 @@
-"""Outils communs des tests de bout en bout : appels admin à l'API, compte jetable rattaché au clip testé."""
+"""Outils communs des tests de bout en bout : appels admin à l'API, comptes jetables (dont un rattaché au clip
+testé), connexion par le formulaire ou par cookie de session."""
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from contextlib import contextmanager
+from http.cookies import SimpleCookie
 
 BASE = os.environ.get("E2E_BASE_URL", "http://web:3000")
 API = os.environ.get("E2E_API_URL", "http://api:8000")
@@ -13,6 +16,13 @@ TOKEN = os.environ.get("E2E_ADMIN_TOKEN", "")
 if not TOKEN:
     raise RuntimeError("CF_ADMIN_TOKEN manquant dans .env")
 PASSWORD = "motdepasse-e2e"
+SESSION_COOKIE = "cf_session"
+
+# libellés du formulaire de connexion selon la langue
+LOGIN = {
+    "fr": {"path": "/fr/connexion", "email": "E-mail", "password": "Mot de passe", "submit": "Se connecter"},
+    "en": {"path": "/en/login", "email": "Email", "password": "Password", "submit": "Sign in"},
+}
 
 
 def api(method: str, path: str, body: dict | None = None):
@@ -23,17 +33,51 @@ def api(method: str, path: str, body: dict | None = None):
         return json.load(r) if r.status != 204 else None
 
 
+def new_identity() -> tuple[str, str]:
+    """E-mail (préfixe `e2e-`, repéré au nettoyage) et pseudo uniques d'un compte jetable."""
+    tag = uuid.uuid4().hex[:8]
+    return f"e2e-{tag}@exemple.test", f"e2e{tag}"
+
+
+def _post(path: str, body: dict):
+    req = urllib.request.Request(f"{API}{path}", method="POST", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    return urllib.request.urlopen(req)
+
+
+def create_account() -> tuple[str, str]:
+    """Crée un compte jetable par l'API (`POST /auth/signup`) ; donne (e-mail, pseudo)."""
+    email, username = new_identity()
+    _post("/auth/signup", {"email": email, "password": PASSWORD, "username": username}).close()
+    return email, username
+
+
+def delete_account(email: str) -> None:
+    """Supprime un compte jetable ; absent (jamais créé) : rien à faire."""
+    try:
+        api("DELETE", f"/admin/users/{urllib.parse.quote(email)}")
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+
+
+@contextmanager
+def disposable_account():
+    """Compte jetable supprimé à la fin, même en cas d'échec ; donne (e-mail, pseudo)."""
+    email, username = create_account()
+    try:
+        yield email, username
+    finally:
+        delete_account(email)
+
+
 @contextmanager
 def account_owning_clip():
     """Crée un compte jetable, lui rattache la vidéo du clip testé ; à la fin, rend la vidéo à son propriétaire
     d'avant et supprime le compte. Donne l'e-mail du compte."""
-    email = f"e2e-{uuid.uuid4().hex[:8]}@exemple.test"
     video_id = api("GET", f"/clips/{CLIP}")["video_id"]
     previous = api("GET", f"/videos/{video_id}")["owner_email"]
-    signup = urllib.request.Request(f"{API}/auth/signup", method="POST",
-                                    data=json.dumps({"email": email, "password": PASSWORD}).encode(),
-                                    headers={"Content-Type": "application/json"})
-    urllib.request.urlopen(signup).close()
+    email, _ = create_account()
     try:
         api("POST", "/admin/assign-owner", {"email": email, "video_ids": [video_id]})
         yield email
@@ -41,17 +85,47 @@ def account_owning_clip():
         try:
             api("POST", "/admin/assign-owner", {"email": previous, "video_ids": [video_id]})
         finally:
-            api("DELETE", f"/admin/users/{email}")
+            delete_account(email)
 
 
-def fill_login(page, email: str) -> None:
+def session_token(email: str, password: str = PASSWORD) -> str:
+    """Connexion par l'API : valeur du cookie de session (à poser dans un contexte Playwright)."""
+    with _post("/auth/login", {"email": email, "password": password}) as r:
+        for header in r.headers.get_all("Set-Cookie") or []:
+            jar = SimpleCookie(header)
+            if SESSION_COOKIE in jar:
+                return jar[SESSION_COOKIE].value
+    raise AssertionError("pas de cookie de session à la connexion")
+
+
+def session_cookie(email: str) -> dict:
+    return {"name": SESSION_COOKIE, "value": session_token(email), "url": BASE, "httpOnly": True, "sameSite": "Lax"}
+
+
+def end_session(token: str) -> None:
+    """Ferme la session côté API (`POST /auth/logout`) sans toucher au cookie du navigateur : session expirée."""
+    # Origin du site : l'API refuse une requête qui modifie des données venant d'ailleurs (contrôle CSRF)
+    req = urllib.request.Request(f"{API}/auth/logout", method="POST",
+                                 headers={"Cookie": f"{SESSION_COOKIE}={token}", "Origin": BASE})
+    urllib.request.urlopen(req).close()
+
+
+def fill_login(page, email: str, locale: str = "fr", password: str = PASSWORD) -> None:
     """Remplit et envoie le formulaire de connexion de la page courante (son « suite » reste celui de l'URL)."""
-    page.get_by_label("E-mail").fill(email)
-    page.get_by_label("Mot de passe").fill(PASSWORD)
-    page.get_by_role("button", name="Se connecter").click()
+    labels = LOGIN[locale]
+    page.get_by_label(labels["email"]).fill(email)
+    page.get_by_label(labels["password"], exact=True).fill(password)
+    page.get_by_role("button", name=labels["submit"]).click()
 
 
-def log_in(page, email: str, suite: str = "/app") -> None:
-    page.goto(f"{BASE}/connexion?suite={suite}", wait_until="load")
-    fill_login(page, email)
+def log_in(page, email: str, suite: str = "/fr/app", locale: str = "fr", password: str = PASSWORD) -> None:
+    page.goto(f"{BASE}{LOGIN[locale]['path']}?suite={urllib.parse.quote(suite, safe='')}", wait_until="load")
+    fill_login(page, email, locale, password)
     page.wait_for_url(f"{BASE}{suite}", timeout=20000)
+
+
+def wait_hydrated(page, selector: str = "main") -> None:
+    """Attend que React ait pris la main sur l'élément (avant : clics et saisies sans effet sur l'état)."""
+    page.wait_for_function(
+        "s => { const el = document.querySelector(s); return !!el && Object.keys(el).some(k => k.startsWith('__react')); }",
+        arg=selector, timeout=20000)

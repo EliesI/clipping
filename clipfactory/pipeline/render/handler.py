@@ -80,7 +80,7 @@ def render(s: Session, task: Task) -> None:
         render_clip(src, plan, ass_path, tmp, settings.encoder, face_frac, grade=tpl.grade, band=band,
                     debug_dst=dbg_tmp, title_zone=title_zone(inp.title, tpl, band),
                     sfx_path=sfx_path, broll=broll, audio_layers=layers,
-                    voice_volume=montage.voice_volume if montage else 1.0)
+                    voice_volume=montage.voice_volume if montage else 1.0, cam=inp.cam)
     row = s.scalar(select(Render).where(Render.clip_id == clip.id, Render.template_id == tpl_row.id))
     row = row or Render(clip_id=clip.id, template_id=tpl_row.id)
     row.path, row.duration_s, row.size_bytes = str(dst), probe(dst).duration, dst.stat().st_size

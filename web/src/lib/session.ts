@@ -1,25 +1,29 @@
 // Côté serveur seulement : lit la session en appelant l'API avec le cookie de la requête.
-import { cookies } from "next/headers";
+import { cache } from "react";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { loginUrl } from "./nav";
+import { getLocale } from "next-intl/server";
+import type { Locale } from "@/i18n/routing";
+import { guardPath, loginUrl } from "./nav";
 
 const API = process.env.API_URL ?? "http://localhost:8000";
 
-export interface User { id: number; email: string; }
+/** GET /me. `username` : pseudo (@), `display_name` : nom affiché facultatif. */
+export interface User { id: number; email: string; locale: Locale; username: string; display_name: string | null; }
+/** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API). */
 export interface Landing {
-  product_name: string;
   plans: { name: string; price_eur: number; credits: number }[];
   demo: { id: number; title: string; duration: number }[];
 }
 export class ServiceUnavailable extends Error {}
 
 const DEFAULT_LANDING: Landing = {
-  product_name: "ClipFactory", demo: [],
+  demo: [],
   plans: [{ name: "Découverte", price_eur: 9, credits: 120 }, { name: "Clippeur", price_eur: 29, credits: 600 },
           { name: "Pro", price_eur: 79, credits: 2000 }],
 };
 
-export async function apiGet<T>(path: string): Promise<{ status: number; data: T | null }> {
+async function fetchApi<T>(path: string): Promise<{ status: number; data: T | null }> {
   const cookie = (await cookies()).toString();
   let r: Response;
   try {
@@ -31,21 +35,50 @@ export async function apiGet<T>(path: string): Promise<{ status: number; data: T
   return { status: r.status, data: r.ok ? ((await r.json()) as T) : null };
 }
 
-export async function getUser(): Promise<User | null> {
-  const { status, data } = await apiGet<User>("/auth/me");
-  return status === 200 ? data : null;
+/** Chemin de la page demandée (x-pathname posé par proxy.ts), filtré par guardPath, pour y revenir après connexion. */
+export async function currentPath(locale: Locale): Promise<string> {
+  return guardPath((await headers()).get("x-pathname"), locale);
 }
 
-export async function requireUser(path: string): Promise<User> {
+/** Lecture de l'API pour les pages du backoffice. Sur 401 (session expirée ou supprimée), connexion puis retour ici :
+ *  en navigation client, Next ne réexécute pas la mise en page commune, donc pas sa garde d'accès. */
+export async function apiGet<T>(path: string): Promise<{ status: number; data: T | null }> {
+  const res = await fetchApi<T>(path);
+  if (res.status === 401) {
+    const locale = (await getLocale()) as Locale;
+    redirect(loginUrl(await currentPath(locale), locale));
+  }
+  return res;
+}
+
+/** Mémorisé pour le rendu en cours : la garde du backoffice et la page lisent la session une seule fois. Sans
+ *  redirection (pages publiques : null si personne n'est connecté). */
+export const getUser = cache(async (): Promise<User | null> => {
+  const { status, data } = await fetchApi<User>("/me");
+  return status === 200 ? data : null;
+});
+
+/** Pages du backoffice : utilisateur connecté, sinon connexion puis retour à la page (voir apiGet). Mémorisé. */
+export const sessionUser = cache(async (): Promise<User> => {
   const user = await getUser();
-  if (!user) redirect(loginUrl(path));
+  if (!user) {
+    const locale = (await getLocale()) as Locale;
+    redirect(loginUrl(await currentPath(locale), locale));
+  }
+  return user;
+});
+
+/** `path` : adresse complète de la page (langue et query comprises), où revenir après la connexion. */
+export async function requireUser(path: string, locale: Locale): Promise<User> {
+  const user = await getUser();
+  if (!user) redirect(loginUrl(path, locale));
   return user;
 }
 
 /** Contenu de la page d'accueil ; valeurs par défaut si l'API ne répond pas (la vitrine reste affichée). */
 export async function getLanding(): Promise<Landing> {
   try {
-    const { data } = await apiGet<Landing>("/landing");
+    const { data } = await fetchApi<Landing>("/landing");
     return data ?? DEFAULT_LANDING;
   } catch {
     return DEFAULT_LANDING;

@@ -1,4 +1,6 @@
 // Logique pure des panneaux de l'éditeur : valeurs effectives du style, éléments ajoutés, libellés.
+import { ApiError, TooBigError, ValidationError } from "./api";
+import { msg, type Msg } from "./msg";
 import type { SaveState } from "./useAutosave";
 import type { Band, Broll, EditorData, FramingSegment, Montage, Music } from "./types";
 
@@ -48,9 +50,10 @@ function placeAt(t: number, len: number, trim: Trim): { start: number; end: numb
   return { start: r3(start), end: r3(start + size) };
 }
 
-/** Bande de texte par défaut : 3 s à la tête de lecture, en bas de l'image, sur toute la largeur. */
-export function newBand(t: number, trim: Trim): Band {
-  return { ...placeAt(t, 3, trim), text: "Texte", y: 1560, font: "Montserrat ExtraBold", bold: false, size: 64,
+/** Bande de texte par défaut : 3 s à la tête de lecture, en bas de l'image, sur toute la largeur ; `text` : texte
+ * de départ (dans la langue de l'interface). */
+export function newBand(t: number, trim: Trim, text = "Texte"): Band {
+  return { ...placeAt(t, 3, trim), text, y: 1560, font: "Montserrat ExtraBold", bold: false, size: 64,
     color: "#FFFFFF", background: "#000000", padding: 18, full_width: true };
 }
 
@@ -72,29 +75,50 @@ export function assetKind(name: string): "audio" | "visual" {
   return AUDIO.some((e) => n.endsWith(e)) ? "audio" : "visual";
 }
 
-/** Texte de l'état d'enregistrement ; `pending` : une retouche n'est pas encore enregistrée. */
-export function saveLabel(state: SaveState, messages: string[], pending: boolean): string {
-  if (state === "saving") return "Enregistrement…";
-  if (state === "conflict") return "Conflit de version";
-  if (state === "invalid") return `Montage refusé : ${messages.join(" ; ")}`;
-  if (state === "error") return `Échec de l'enregistrement : ${messages.join(" ; ")} (nouvelle tentative automatique)`;
-  if (pending) return "Modifications non enregistrées";
-  return state === "saved" ? "Enregistré" : "";
+/** Couleur proposée quand on active la mise en valeur du mot prononcé (couleur ASS du rendu, pas de l'interface). */
+export const DEFAULT_HIGHLIGHT = "#FFD400";
+
+/** État d'enregistrement à afficher (null : rien) ; `pending` : une retouche n'est pas encore enregistrée.
+ * Les messages de validation de l'API (en français) sont repris tels quels : dette assumée (spec §4.5). */
+export function saveLabel(state: SaveState, messages: string[], pending: boolean): Msg | null {
+  if (state === "saving") return msg("editor.save.saving");
+  if (state === "conflict") return msg("editor.save.conflict");
+  if (state === "invalid") return msg("editor.save.invalid", { detail: messages.join(" ; ") });
+  if (state === "error") return msg("editor.save.error");
+  if (pending) return msg("editor.save.pending");
+  return state === "saved" ? msg("editor.save.saved") : null;
 }
 
 /** Raison pour laquelle le rendu n'est pas possible maintenant (null : il l'est). `untouched` : aucun
  * montage enregistré, ni à l'ouverture ni depuis. */
 export function renderBlocked({ readOnly, state, pending, untouched }:
-  { readOnly: boolean; state: SaveState; pending: boolean; untouched: boolean }): string | null {
-  if (readOnly) return "La vidéo source a été supprimée";
-  if (state === "conflict") return "Montage modifié ailleurs : recharge la page";
-  if (state === "invalid") return "Corrige d'abord le montage";
+  { readOnly: boolean; state: SaveState; pending: boolean; untouched: boolean }): Msg | null {
+  if (readOnly) return msg("editor.render.blocked.readOnly");
+  if (state === "conflict") return msg("editor.render.blocked.conflict");
+  if (state === "invalid") return msg("editor.render.blocked.invalid");
   // erreur passagère (réseau, serveur) : rien à corriger, l'enregistrement est retenté
-  if (state === "error") return "Enregistrement impossible pour l'instant : nouvelle tentative automatique…";
-  if (state === "saving" || pending) return "En attente de l'enregistrement…";
-  if (untouched) return "Aucune retouche à rendre pour l'instant";
+  if (state === "error") return msg("editor.render.blocked.error");
+  if (state === "saving" || pending) return msg("editor.render.blocked.pending");
+  if (untouched) return msg("editor.render.blocked.untouched");
   return null;
 }
 
-/** Temps affiché « 12,34 s » (virgule décimale). */
-export const fmtTime = (s: number) => `${s.toFixed(2).replace(".", ",")} s`;
+const STATUS: Record<number, string> = { 403: "forbidden", 404: "notFound", 409: "conflict", 413: "tooLarge",
+  415: "unsupported", 429: "tooMany" };
+
+/** Message du site pour une erreur d'appel à l'API (spec §4.5) : selon le statut, le détail de l'API (en
+ * français) n'étant repris que pour la validation (422). */
+export function apiErrorMsg(e: unknown): Msg {
+  if (e instanceof ValidationError) return msg("editor.errors.validation", { detail: e.messages.join(" ; ") });
+  if (e instanceof TooBigError) return msg(e.kind === "audio" ? "editor.errors.fileTooBigAudio" : "editor.errors.fileTooBigVisual");
+  if (e instanceof ApiError) {
+    if (e.status >= 500) return msg("editor.errors.server");
+    return msg(`editor.errors.${STATUS[e.status] ?? "generic"}`);
+  }
+  // fetch rejeté : réseau coupé ou API injoignable
+  if (e instanceof TypeError) return msg("editor.errors.unreachable");
+  return msg("editor.errors.generic");
+}
+
+/** Temps affiché « 12,34 s » (décimale de la langue). */
+export const fmtTime = (s: number, locale = "fr") => `${locale === "fr" ? s.toFixed(2).replace(".", ",") : s.toFixed(2)} s`;

@@ -85,6 +85,9 @@ class AppUser(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
+    locale: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")
+    username: Mapped[str] = mapped_column(String(24), unique=True)          # minuscules, voir clipfactory/usernames.py
+    display_name: Mapped[str | None] = mapped_column(String(50), default=None)
     created_at: Mapped[datetime] = _now_col()
 
 
@@ -108,6 +111,18 @@ class LoginAttempt(Base):
     at: Mapped[datetime] = _now_col()
 
 
+class Feedback(Base):
+    """Retour d'un utilisateur (bug ou idée) envoyé depuis la page d'aide."""
+    __tablename__ = "feedback"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(10))
+    message: Mapped[str] = mapped_column(Text)
+    page: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col()
+    user: Mapped[AppUser] = relationship()
+
+
 class Video(Base):
     __tablename__ = "video"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -127,6 +142,9 @@ class Video(Base):
     error: Mapped[str | None] = mapped_column(Text)
     duplicate_of: Mapped[int | None] = mapped_column(ForeignKey("video.id"))
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    # webcam incrustée (mise en page camsplit) : None = pas encore cherchée, [x, y, w, h] en pixels source =
+    # détectée à l'analyse ou corrigée à la main, [] = pas de webcam (détection sans résultat ou forcé)
+    cam_box: Mapped[list[int] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()
     owner: Mapped[AppUser | None] = relationship()

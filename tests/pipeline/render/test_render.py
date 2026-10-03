@@ -180,3 +180,28 @@ def test_render_clip_writes_debug_video(tmp_path):
                 debug_dst=tmp_path / "debug.mp4", title_zone=(0, 208))
     info = probe(tmp_path / "debug.mp4")
     assert (info.width, info.height) == (960 + 304, 540) and info.duration > 2.5
+
+
+def test_render_clip_camsplit(tmp_path):
+    from clipfactory.pipeline.render.frame import CamLayout
+    src = make_test_video(tmp_path / "src.mp4", seconds=3, size="640x360")
+    ass = tmp_path / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    dst = tmp_path / "out.mp4"
+    assert render_clip(src, plan_for(), ass, dst, "x264", 0.28, cam=CamLayout((5, 89, 101, 56))) == 75
+    info = probe(dst)
+    assert (info.width, info.height) == (1080, 1920)
+
+
+def test_render_handler_camsplit_with_webcam(session, video, data_dir):
+    clip = setup_clip(session, video, data_dir)
+    session.add(Template(name="gaming", config={"layout": "camsplit", "subtitles": False,
+                                                "title_bar": {"box_color": "#000000", "text_color": "#FFFFFF"}}))
+    video.cam_box = [5, 89, 101, 56]
+    session.flush()
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id, payload={"template": "gaming", "chain": False}))
+    row = session.query(Render).one()
+    assert row.path.endswith("gaming.mp4") and probe(row.path).height == 1920
+    ass = (clip_dir(video.id, clip.id) / "subs-gaming.ass").read_text()
+    dialogues = [line for line in ass.splitlines() if line.startswith("Dialogue:")]
+    assert len(dialogues) == 1 and dialogues[0].endswith(",TITRE")       # le titre, aucun sous-titre

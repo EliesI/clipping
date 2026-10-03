@@ -5,10 +5,11 @@ interface Key { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boole
 
 /**
  * Action d'une touche : Espace (lecture), ←/→ (image précédente / suivante), C (coupe), Ctrl+Z (annuler),
- * Ctrl+Y ou Ctrl+Maj+Z (rétablir). Rien quand le focus est dans un champ ; annuler / rétablir sont ignorés
+ * Ctrl+Y ou Ctrl+Maj+Z (rétablir). Rien quand le focus est dans un champ ; flèches laissées au défilement quand le
+ * focus est dans une zone défilante au clavier (`inScrollRegion`) ; annuler / rétablir sont ignorés
  * pendant un glisser de la timeline (il fusionne ses mouvements dans l'entrée courante de l'historique).
  */
-export function shortcutFor(ev: Key, ctx: { inField: boolean; dragging: boolean }): Shortcut | null {
+export function shortcutFor(ev: Key, ctx: { inField: boolean; dragging: boolean; inScrollRegion?: boolean }): Shortcut | null {
   if (ctx.inField || ev.altKey) return null;
   const key = ev.key.toLowerCase();
   if (ev.ctrlKey || ev.metaKey) {
@@ -17,8 +18,39 @@ export function shortcutFor(ev: Key, ctx: { inField: boolean; dragging: boolean 
   }
   if (ev.shiftKey) return null;
   if (key === " ") return "play";
-  if (key === "arrowleft") return "prev";
-  if (key === "arrowright") return "next";
+  // dans une zone défilante focalisée (timeline), les flèches la font défiler : pas d'image par image
+  if (key === "arrowleft") return ctx.inScrollRegion ? null : "prev";
+  if (key === "arrowright") return ctx.inScrollRegion ? null : "next";
   if (key === "c") return "cut";
   return null;
 }
+
+/** Cibles qui gardent leurs touches (Espace, flèches) : champs natifs et contrôles Radix rendus en boutons
+ *  (listes, interrupteurs, onglets). Les raccourcis de l'éditeur y sont ignorés. */
+const FIELD = "input, textarea, select, [contenteditable=true], [role=combobox], [role=switch], [role=listbox], " +
+  "[role=option], [role=tab], [role=tablist]";
+
+export function isFieldTarget(el: Element | null): boolean {
+  return !!el?.closest(FIELD);
+}
+
+/** Zone défilante au clavier (attribut `data-arrow-scroll`, ex. la timeline) : les flèches y font défiler, sauf si
+ *  elle a reçu le focus par un clic (`data-focus-origin="pointer"`) : après un clic dans la timeline, ←/→ avancent
+ *  d'une image ; après Tab, elles la font défiler. */
+export function isScrollRegionTarget(el: Element | null): boolean {
+  return !!el?.closest('[data-arrow-scroll]:not([data-focus-origin="pointer"])');
+}
+
+type FocusEv = { target: EventTarget | null; currentTarget: EventTarget | null };
+const zone = (ev: FocusEv) => (ev.currentTarget instanceof HTMLElement ? ev.currentTarget : null);
+
+/** Écouteurs à poser sur la zone défilante : retiennent si son focus vient d'un pointeur (clic, toucher) ou du
+ *  clavier. `:focus-visible` ne suffit pas : Chromium peut le basculer à la première touche pressée. */
+export const focusOriginListeners = {
+  pointerdown: (ev: FocusEv) => { const el = zone(ev); if (el) el.dataset.focusOrigin = "pointer"; },
+  focus: (ev: FocusEv) => {
+    const el = zone(ev);
+    if (el && ev.target === el && el.dataset.focusOrigin !== "pointer") el.dataset.focusOrigin = "keyboard";
+  },
+  blur: (ev: FocusEv) => { const el = zone(ev); if (el && ev.target === el) delete el.dataset.focusOrigin; },
+};

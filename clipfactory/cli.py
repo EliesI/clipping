@@ -85,6 +85,21 @@ def assign_owner(email: str, video: list[int] = typer.Option(None, help="vidéos
     typer.echo(f"{len(res['video_ids'])} vidéo(s) rattachée(s) à {email}")
 
 
+@app.command()
+def cam(video_id: int, box: list[int] = typer.Argument(None, help="x y largeur hauteur, en pixels de la source"),
+        none: bool = typer.Option(False, "--none", help="pas de webcam : mise en page automatique"),
+        clear: bool = typer.Option(False, "--clear", help="oublie la webcam (nouvelle détection à la prochaine "
+                                                         "analyse)")) -> None:
+    """Corrige la webcam d'une vidéo (mise en page camsplit), puis relancer le rendu."""
+    if (bool(box) + none + clear) != 1 or (box and len(box) != 4):
+        typer.echo("indiquer x y largeur hauteur, ou --none, ou --clear", err=True)
+        raise typer.Exit(2)
+    res = _call("PUT", f"/admin/videos/{video_id}/cam", json={"box": [] if none else None if clear else box})
+    cam_box = res["cam_box"]
+    shown = ", ".join(map(str, cam_box)) if cam_box else "aucune (forcé)" if cam_box == [] else "à détecter"
+    typer.echo(f"vidéo {video_id} : webcam {shown}")
+
+
 @app.command("list")
 def list_clips(state: str = typer.Option("to_review")) -> None:
     """Liste les clips dans un état donné."""
@@ -111,3 +126,16 @@ def retry(task_id: int) -> None:
     """Relance une tâche en échec."""
     t = _call("POST", f"/tasks/{task_id}/retry")
     typer.echo(f"tâche {t['id']} : {t['state']}")
+
+
+def _sans_controle(text: str) -> str:
+    """Retire les caractères de contrôle (codes ANSI/OSC) d'un texte saisi par un utilisateur ; garde les sauts de ligne."""
+    return "".join(c for c in text if c == "\n" or c.isprintable())
+
+
+@app.command()
+def feedback(limit: int = typer.Option(20, help="nombre de retours affichés")) -> None:
+    """Derniers retours envoyés depuis la page d'aide du site."""
+    for f in _call("GET", "/admin/feedback", params={"limit": limit}):
+        page, message = (_sans_controle(f[k]) for k in ("page", "message"))
+        typer.echo(f"{f['created_at'][:16]}  {f['kind']:<4}  {f['email']}  {page}\n    {message}")

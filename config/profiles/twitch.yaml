@@ -1,0 +1,17 @@
+# Clips de streams Twitch : mise en page webcam + jeu (modèle gaming), clips courts
+template: gaming
+platforms: [tiktok, youtube, instagram]
+rules:
+  min_duration_s: 10
+  max_duration_s: 90
+  min_score: 5
+  max_clips: 8
+  excluded_flags: [sponsor, sensitive]
+  required_hashtags: []
+  required_mentions: []
+  caption_suffix: ""
+  brief: |
+    Ce compte publie des clips de streams de jeux vidéo (webcam du streamer + jeu). Cherche avant tout :
+    une action marquante (élimination, retournement, échec spectaculaire), une réaction forte ou drôle du
+    streamer, une réplique qui fait rire, un moment qui se comprend sans connaître le stream.
+    Les moments courts et intenses sont bons : inutile d'attendre une longue explication.

@@ -1,9 +1,0 @@
-import Editor from "@/components/Editor";
-import { requireUser } from "@/lib/session";
-import "@/app/editor.css";
-
-export default async function EditPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  await requireUser(`/clips/${id}/edit`);
-  return <Editor clipId={Number(id)} />;
-}

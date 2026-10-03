@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
+
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
   // l'éditeur s'ouvre aussi par http://127.0.0.1:3010 (et « web » pour le test de bout en bout, dans le réseau
@@ -11,13 +14,15 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: "210mb",
     // délai du relais (30 s par défaut) : laisse le temps d'écrire et de vérifier un gros fichier importé
     proxyTimeout: 120_000,
+    // 404 des adresses sans route : la mise en page racine est un passe-plat ([locale] rend <html>), voir global-not-found.tsx
+    globalNotFound: true,
   },
   async rewrites() {
     return [{ source: "/backend/:path*", destination: `${process.env.API_URL ?? "http://localhost:8000"}/:path*` }];
   },
   async headers() {
     // JASSUB utilise SharedArrayBuffer quand ces en-têtes sont présents (multi-thread)
-    return [{ source: "/clips/:path*", headers: [
+    return [{ source: "/:locale/app/clips/:id/edit", headers: [
       { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
       { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
     ] }, {
@@ -28,4 +33,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withNextIntl(nextConfig);

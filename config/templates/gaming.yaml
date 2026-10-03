@@ -1,0 +1,23 @@
+# Style « stream de jeu » (réf. TikTok @clip2itachi1) : webcam recadrée en haut, jeu en bas, titre blanc sur
+# bandeau noir en haut de la zone jeu, pas de sous-titres ajoutés (les clips Twitch en ont souvent déjà)
+font: Montserrat Black
+size: 80
+subtitles: false
+layout: camsplit
+uppercase: false  # titre dans sa casse d'origine (pas de sous-titres sur ce style)
+camsplit:
+  cam_h: 608        # zone webcam 1080×608 ; le jeu occupe les 1312 px du bas
+  sharpen: 0.8
+  title_gap: 52     # texte du titre à y = 660
+title_bar:
+  enabled: true
+  font: Montserrat ExtraBold
+  size: 76         # ≈ 58 px de l'essai fait à la main (mesuré sur sa largeur de texte)
+  min_size: 40
+  max_lines: 2
+  margin_x: 80
+  box_padding: 16
+  avoid_faces: false
+  box_color: "#000000"
+  text_color: "#FFFFFF"
+  box_opacity: 0.88

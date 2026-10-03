@@ -33,18 +33,20 @@ Les clips sont dans `data/videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4` ; 
 ## Site (page d'accueil, comptes, backoffice)
 
 ```bash
-docker compose up -d web      # puis ouvrir http://localhost:3010
+docker compose up -d web      # puis ouvrir http://localhost:3010/fr (ou /en)
 ```
 
 1. Renseigner `CF_ADMIN_TOKEN` dans `.env` (longue chaîne aléatoire, ex. `openssl rand -hex 32`) : la commande
    `clip` s'en sert pour parler à l'API.
-2. Créer son compte sur http://localhost:3010/inscription.
+2. Créer son compte sur http://localhost:3010/fr/inscription (`/en/signup` en anglais) : e-mail, pseudo (@), mot de passe.
+   La langue se détecte toute seule (navigateur) puis se change dans Paramètres > Profil ; pas de sélecteur de langue.
 3. Récupérer les clips existants : `clip assign-owner <email>` (toutes les vidéos sans propriétaire ;
    `--video ID` pour une vidéo précise).
-4. Le backoffice (http://localhost:3010/app) liste tes clips par vidéo ; chaque clip a sa page (lecture,
-   téléchargement, textes à copier) et un bouton vers l'éditeur (`/clips/<id>/edit`).
+4. Le backoffice (http://localhost:3010/fr/app) liste tes clips par vidéo ; chaque clip a sa page (lecture,
+   téléchargement, textes à copier) et un bouton vers l'éditeur (`/fr/app/clips/<id>/edit` ; l'ancienne adresse
+   `/clips/<id>/edit` y redirige).
 
-La page d'accueil se règle dans `config/landing.yaml` (nom du produit, clips de démo, formules indicatives).
+La page d'accueil se règle dans `config/landing.yaml` (clips de démo, formules indicatives ; le nom « Clipy » est dans `web/src/config/brand.ts`).
 
 Le site n'écrit dans l'API que depuis les adresses de `CF_ALLOWED_ORIGINS` (par défaut localhost:3010 et
 127.0.0.1:3010) : l'ouvrir par une autre adresse donne 403 « origine non autorisée », il faut alors l'ajouter dans
@@ -69,9 +71,36 @@ Les fichiers importés dans l'éditeur sont rangés dans `data/videos/<vidéo>/c
 Tests :
 
 ```bash
-docker compose run --rm web npm test                            # tests unitaires web
-E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout : comptes + éditeur (pile démarrée, clip déjà analysé, CF_ADMIN_TOKEN requis)
+docker compose run --rm web npm test                            # tests unitaires web, dont les règles de l'interface (src/rules.test.ts)
+docker compose run --rm web npx tsc --noEmit                    # types
+docker compose run --rm test pytest -q                          # tests de l'API
+E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e      # bout en bout (≈ 9 min) : parcours, éditeur et matrice (pile démarrée, clip déjà analysé, CF_ADMIN_TOKEN requis)
+docker compose --profile tools run --rm e2e pytest -q -m "not matrix"   # les parcours seuls, sans la matrice
 ```
+
+La matrice (`web/e2e/test_matrix.py`, ≈ 3 min 30) passe chaque page de `web/e2e/pages.py` en fr/en, clair/sombre, à
+360, 390, 768, 1024 et 1440 px : aucun débordement horizontal hors conteneur `data-scroll-x`, aucune violation axe
+WCAG 2.1 AA, capture dans `web/e2e/artifacts/` (ignoré par git). Elle donne au clip testé un titre TikTok de 120
+caractères sans espace, puis remet à l'identique en base les lignes `clip` et `clip_metadata` du clip. Si elle est
+tuée brutalement, remettre le titre à la main (clip 13, dont le titre TikTok d'origine est vide) :
+`docker compose exec db psql -U clip -d clip -c "update clip_metadata set title = null, edited = false where clip_id = 13 and platform = 'tiktok'"`.
+
+### Accessibilité
+
+```bash
+docker compose --profile tools run --rm e2e pytest -q -m matrix      # matrice : axe WCAG 2.1 AA, 5 largeurs, fr/en, clair/sombre
+docker compose --profile tools run --rm lighthouse                   # audit Lighthouse (≈ 2 min, 7 min au premier npm install)
+```
+
+Lighthouse (`web/e2e/lighthouse/run.mjs`, catégorie accessibilité, pile démarrée, CF_ADMIN_TOKEN requis) audite
+`/fr`, `/fr/connexion`, `/fr/app`, l'éditeur du clip `E2E_CLIP_ID`, `/en` et `/en/app`, en clair et en sombre
+(cookie `theme`). Il échoue si un score est < 0,95 ou si l'audit `color-contrast` n'est pas à 1. Comme les tests e2e,
+il rattache le temps de l'audit la vidéo du clip à un compte jetable (`lh-…@exemple.test`), puis la rend à son
+propriétaire et supprime le compte : ne pas le lancer en même temps que le test e2e (même vidéo).
+Si la vidéo ne peut pas être rendue, le compte `lh-…` est conservé et la commande de récupération s'affiche :
+`clip assign-owner <email du propriétaire d'avant> --video <N>`, puis supprimer le compte jetable.
+
+Pour ajouter une page au backoffice : `docs/backoffice.md`.
 
 Le test de bout en bout modifie un mot, recharge, lance un rendu, puis efface le montage et relance le rendu
 automatique du clip (modèle du profil), dont il attend la fin. Le contrôle qualité n'est pas refait par ce

@@ -9,27 +9,32 @@ const st = (tasks: [string, string, string | null][], url: string | null = null)
 
 describe("étapes du rendu", () => {
   it("affiche l'étape en cours", () => {
-    expect(nextRenderStep(st([["analyze", "running", null]])).label).toBe("Analyse des nouvelles bornes…");
-    expect(nextRenderStep(st([["analyze", "done", null], ["render", "running", null]])).label).toBe("Rendu…");
-    expect(nextRenderStep(st([["render", "done", null], ["qa", "pending", null]])).label).toBe("Contrôle…");
+    expect(nextRenderStep(st([["analyze", "running", null]])).label).toEqual({ key: "editor.render.step.analyze" });
+    expect(nextRenderStep(st([["analyze", "done", null], ["render", "running", null]])).label).toEqual({ key: "editor.render.step.render" });
+    expect(nextRenderStep(st([["render", "done", null], ["qa", "pending", null]])).label).toEqual({ key: "editor.render.step.qa" });
   });
   it("termine avec le lien du rendu", () => {
     expect(nextRenderStep(st([["render", "done", null], ["qa", "done", null]], "/clips/1/render?template=classic")))
-      .toEqual({ label: "Terminé", done: true, failed: null });
+      .toEqual({ label: { key: "editor.render.step.done" }, done: true, failed: null });
   });
-  it("remonte l'erreur", () => {
-    expect(nextRenderStep(st([["render", "failed", "fichier importé introuvable : a.mp3"]])).failed)
-      .toBe("fichier importé introuvable : a.mp3");
+  it("remonte l'erreur de la tâche telle quelle (texte du moteur), ou une erreur inconnue traduite", () => {
+    expect(nextRenderStep(st([["render", "failed", "fichier importé introuvable : a.mp3"]])))
+      .toEqual({ label: { key: "editor.render.step.failed" }, done: true,
+        failed: { key: "editor.render.failedDetail", values: { detail: "fichier importé introuvable : a.mp3" } } });
+    expect(nextRenderStep(st([["render", "failed", null]])).failed).toEqual({ key: "editor.render.failedUnknown" });
+  });
+  it("en attente tant qu'aucune tâche n'a démarré", () => {
+    expect(nextRenderStep(st([])).label).toEqual({ key: "editor.render.step.waiting" });
   });
   it("propose le rendu pendant le contrôle, puis termine même si le contrôle échoue (simple avertissement)", () => {
     const url = "/clips/1/render?template=classic";
     expect(nextRenderStep(st([["render", "done", null], ["qa", "running", null]], url)))
-      .toEqual({ label: "Contrôle…", done: false, failed: null });
+      .toEqual({ label: { key: "editor.render.step.qa" }, done: false, failed: null });
     expect(nextRenderStep(st([["render", "done", null], ["qa", "failed", "planche illisible"]], url)))
-      .toEqual({ label: "Terminé", done: true, failed: null });
+      .toEqual({ label: { key: "editor.render.step.done" }, done: true, failed: null });
   });
   it("le contrôle en échec sans rendu reste un échec", () => {
-    expect(nextRenderStep(st([["render", "failed", "x"], ["qa", "failed", "y"]])).failed).toBe("x");
+    expect(nextRenderStep(st([["render", "failed", "x"], ["qa", "failed", "y"]])).failed).toEqual({ key: "editor.render.failedDetail", values: { detail: "x" } });
   });
 });
 
@@ -48,7 +53,7 @@ describe("useRender", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
     expect(onAnalyzed).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
-    expect(result.current.step?.label).toBe("Terminé");
+    expect(result.current.step?.label).toEqual({ key: "editor.render.step.done" });
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(onAnalyzed).toHaveBeenCalledTimes(1);
     cleanup(); vi.useRealTimers(); vi.unstubAllGlobals();

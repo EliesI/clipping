@@ -17,7 +17,7 @@ from clipfactory.media import probe, read_audio
 from clipfactory.montage.store import get_montage
 from clipfactory.pipeline.render.fonts import ass_em_scale, font_file, text_width  # noqa: F401 (réexportés)
 from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
-from clipfactory.pipeline.render.subtitles import clean_title, group_font_size, group_words, layout_title
+from clipfactory.pipeline.render.subtitles import group_font_size, group_words, layout_title, title_text
 from clipfactory.pipeline.words import load_transcript, words_between
 from clipfactory.settings import get_settings
 from clipfactory.storage import clip_dir, video_dir
@@ -76,12 +76,12 @@ def overflowing_groups(words, tpl: TemplateConfig, out_w: int = 1080, title: str
     """Groupes de sous-titres (et bandeau titre) qui dépasseraient de l'écran une fois rendus."""
     limit = out_w - 2 * tpl.margin_x
     out = []
-    for g in group_words(words, tpl.words_per_group, tpl.max_chars):
+    for g in group_words(words, tpl.words_per_group, tpl.max_chars) if tpl.subtitles else []:
         text = " ".join(x["t"] for x in g)
         if text_width(text, tpl.font_query, group_font_size(g, tpl)) * 1.08 + 2 * tpl.outline > limit:  # 1.08 : mot surligné agrandi
             out.append(text)
-    if title and tpl.title_bar.enabled:
-        text, _, fits = layout_title(clean_title(title, tpl.uppercase), tpl.title_bar, out_w)
+    if title_text(title, tpl) and tpl.title_bar.enabled:
+        text, _, fits = layout_title(title_text(title, tpl), tpl.title_bar, out_w)
         if not fits:
             out.append("TITRE : " + text)
     return out
@@ -192,5 +192,11 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     contact_sheet(out, clip_dir(video.id, clip.id) / "qa.png")
     if montage is not None:  # clip monté : l'utilisateur a choisi ses bornes, on signale sans rejeter
         report["warnings"], report["blocking"] = report["blocking"], []
+    if inp.tpl.layout == "camsplit":
+        # webcam introuvable : rendu avec la mise en page automatique, signalé sans rejeter le clip
+        report["details"]["layout"] = "camsplit" if inp.cam is not None else "auto"
+        report["details"]["cam_box"] = video.cam_box    # None : pas cherchée, [] : pas de webcam
+        if inp.cam is None:
+            report.setdefault("warnings", []).append("no_webcam")
     clip.qa_score, clip.qa_report = score, report
     clip.state = ClipState.AUTO_REJECTED if report["blocking"] else ClipState.TO_REVIEW

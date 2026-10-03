@@ -20,8 +20,9 @@ Ce que l'utilisateur a choisi :
   « bientôt » montrant la feuille de route ;
 - éditeur de montage intégré complètement (nouvelle adresse, textes FR/EN, identité, responsive).
 
-Nom du produit : **non décidé**. Il reste un réglage unique (`product_name` de `config/landing.yaml`, défaut
-« ClipFactory ») ; le logo est un mot-symbole généré à partir de ce nom (§3.5). Changer le nom = une ligne.
+Nom du produit : « Clipy » (marque). Réglage unique : `BRAND.name` dans `web/src/config/brand.ts`, jamais écrit en
+dur ailleurs (le pseudo `clipy` est réservé côté API) ; le logo est un mot-logo généré à partir de ce nom (§3.5).
+Changer le nom = une ligne.
 
 Critères de réussite :
 1. `/` redirige vers `/fr` ou `/en` ; toutes les pages existent dans les deux langues, sans clé manquante.
@@ -68,24 +69,29 @@ langue de la vidéo), codes d'erreur traduisibles pour la validation détaillée
 | `--ink-muted` | `#4B4860` | `#B4B1C6` | texte secondaire |
 | `--ink-faint` | `#625E78` | `#9592A8` | texte discret (≥ 4,5:1 sur canvas et surface) |
 | `--border` | `#E2E0EC` | `rgb(255 255 255 / 0.08)` | bordures décoratives |
-| `--border-strong` | `#8E8AA6` | `#6E6A85` | bordures porteuses de sens (champs, contrôles ; ≥ 3:1) |
+| `--border-strong` | `#8D89A5` | `#6E6A85` | bordures porteuses de sens (champs, contrôles ; ≥ 3:1) |
 | `--accent` | `#7C3AED` | `#7C3AED` | fond des boutons/éléments actifs (texte blanc : 5,7:1) |
-| `--accent-hover` | `#6D28D9` | `#8B5CF6` | survol des boutons d'accent (texte blanc ≥ 4,5:1) |
+| `--accent-hover` | `#6D28D9` | `#8754F4` | survol des boutons d'accent (texte blanc ≥ 4,5:1) |
 | `--accent-ink` | `#6D28D9` | `#A78BFA` | liens et texte en accent (≥ 4,5:1 sur canvas/surface) |
 | `--accent-soft` | `#EDE9FE` | `#2A1F47` | fonds légers d'accent (badges, sélection) ; texte `--accent-ink` dessus ≥ 4,5:1 |
 | `--focus` | `#7C3AED` | `#A78BFA` | anneau de focus (≥ 3:1) |
+| `--scrim` | `rgb(0 0 0 / 0.6)` | `rgb(0 0 0 / 0.6)` | voile des fenêtres modales et pastilles sur image (texte blanc ≥ 4,5:1, composé sur blanc) ; classe `bg-scrim` |
 | `--success` / `--success-ink` | `#DCFCE7` / `#166534` | `#0F2E1B` / `#4ADE80` | état « prêt », confirmations |
 | `--warning` / `--warning-ink` | `#FEF3C7` / `#92400E` | `#33260A` / `#FBBF24` | « rendu en cours », alertes |
 | `--danger` / `--danger-ink` | `#FEE2E2` / `#991B1B` | `#3A1414` / `#F87171` | « échec », erreurs, actions destructrices |
 | `--info` / `--info-ink` | `#DBEAFE` / `#1E40AF` | `#0F1F3D` / `#60A5FA` | informations |
 
 Bouton destructeur : fond `--danger-ink` du thème clair (`#991B1B`) avec texte blanc dans les deux thèmes.
+Barre latérale de shadcn : variables `--sidebar`, `--sidebar-foreground`, `--sidebar-accent`,
+`--sidebar-accent-foreground`, `--sidebar-primary`, `--sidebar-primary-foreground`, `--sidebar-border`,
+`--sidebar-ring`, toutes dérivées des tokens ci-dessus (surface, ink, surface-raised, accent, border, focus).
 Ces valeurs sont une base : le test de contraste (§7.1) fait foi ; une paire qui échoue est corrigée dans le token,
 jamais contournée localement.
 
 ### 3.2 Typographie
 
-- Titres : **Space Grotesk** (600/700). Texte : **Inter** (400/500/600). woff2 latin dans `web/src/fonts/`.
+- Titres : **Space Grotesk** (600/700). Texte : **Inter** (400/500/600). Mot-logo : **Unbounded** (`font-brand`,
+  §3.5). woff2 latin dans `web/src/fonts/`.
 - Échelle : 12, 14, 16 (base), 18, 20, 24, 30, 36, 48 px ; titres de page 24–30 px dans le backoffice ; accroche de
   l'accueil `clamp(2rem, 6vw, 3.75rem)`.
 
@@ -105,9 +111,10 @@ jamais contournée localement.
 
 ### 3.5 Logo provisoire
 
-Composant `Logo` : pictogramme SVG (cadre vertical 9:16 aux angles arrondis contenant un éclair, en `--accent`) +
-nom du produit en Space Grotesk 700. Taille compacte (pictogramme seul) pour la barre latérale repliée et le
-favicon (SVG).
+Composant `Logo` : mot-logo seul, sans pictogramme — le nom de la marque (`BRAND.name`) en **Unbounded** extra-gras
+(`font-brand`, utilisée uniquement pour le mot-logo). Variante compacte (barre latérale repliée, petits écrans) :
+l'initiale « C » (`role="img"`, `aria-label` = nom). Icône d'onglet `web/src/app/icon.svg` : « C » Unbounded blanc
+sur fond accent arrondi.
 
 ### 3.6 Composants
 
@@ -116,9 +123,11 @@ link ; tailles sm, md, lg, icon), `Input`, `Textarea`, `Label`, `Select`, `Check
 `Badge`, `Tabs`, `Dialog`, `Sheet` (tiroir), `DropdownMenu`, `Tooltip`, `Table`, `Skeleton`, `Breadcrumb`, `Avatar`,
 `Separator`, `ScrollArea`, `Sonner` (`Toaster`).
 
-Composants applicatifs : `Logo`, `ThemeToggle`, `LocaleSwitcher`, `PageHeader` (titre, description, actions),
+Composants applicatifs : `Logo`, `ThemeToggle`, `PageHeader` (titre, description, actions),
 `EmptyState` (icône, titre, texte, action), `StatCard`, `DataTable` (tableau triable ; sous 768 px rendu en cartes),
-`ConfirmDialog`, `ClipCard`, `CopyButton`, `StatusBadge` (états de clip).
+`ClipCard`, `CopyButton`, `StatusBadge` (états de clip). Pas de sélecteur de langue visible (`LocaleSwitcher`
+abandonné) : la langue se choisit dans Paramètres > Profil, sinon elle est détectée automatiquement (§4.1).
+Confirmation d'une action destructrice : `Dialog` avec `role="alertdialog"`.
 
 Règle : aucune couleur en dur dans les composants, uniquement les tokens.
 
@@ -131,6 +140,9 @@ Règle : aucune couleur en dur dans les composants, uniquement les tokens.
 - Détection et redirections dans `web/src/proxy.ts` (nom du middleware dans Next 16) avec le middleware de
   next-intl ; le relais `/backend/*` et les fichiers statiques sont exclus.
 - `/` → `/fr` ou `/en` : cookie `NEXT_LOCALE` s'il existe, sinon `Accept-Language`, sinon `fr`.
+- Cookie `NEXT_LOCALE` conservé un an (`localeCookie.maxAge` dans `i18n/routing.ts`, comme celui posé à la
+  connexion), jamais un cookie de session. Pas de sélecteur de langue visible : la langue change dans
+  Paramètres > Profil.
 
 ### 4.2 Adresses
 
@@ -178,10 +190,11 @@ Colonne `app_user.locale` (`fr|en`, défaut `fr`), mise à jour par `PATCH /me` 
 
 ### 5.1 Cadre (`AppShell`)
 
-- ≥ 1024 px : barre latérale fixe (logo, sections, bas : Aide et encart crédits « bêta : illimité »), repliable en
-  icônes (choix gardé en cookie) ; en-tête : fil d'Ariane, sélecteur de langue, bouton de thème, menu utilisateur
-  (avatar à initiales → Paramètres, Se déconnecter).
-- < 1024 px : barre latérale dans un tiroir (`Sheet`) ouvert par un bouton « Menu » ; en-tête compact.
+- ≥ 768 px : barre latérale (bloc shadcn sidebar-07 : logo, sections, bas : menu utilisateur — avatar à initiales,
+  @pseudo → Paramètres, Se déconnecter), repliable en icônes (Ctrl/Cmd+B, choix gardé en cookie) ; en-tête : bouton
+  de repli, fil d'Ariane, bouton de thème. Pas de sélecteur de langue ni d'encart crédits dans la barre : les
+  crédits « bêta : illimité » sont une `StatCard` du tableau de bord.
+- < 768 px : barre latérale dans un tiroir (`Sheet`) ouvert par le bouton de l'en-tête ; en-tête compact.
 - Le contenu ne déborde jamais ; largeur de contenu max 1280 px.
 
 ### 5.2 Navigation déclarée
@@ -195,18 +208,20 @@ Compte — Abonnement & crédits (soon), Paramètres, Aide.
 
 ### 5.3 Pages
 
-- **Tableau de bord** : message d'accueil (e-mail ou nom local), 3 `StatCard` (nombre de clips, clips prêts,
+- **Tableau de bord** : message d'accueil (« Bonjour {nom affiché} », sinon « Bonjour @pseudo »), 3 `StatCard` (nombre de clips, clips prêts,
   crédits « bêta : illimité »), les 6 derniers clips (`ClipCard`), raccourcis (Mes clips, Aide). Compte vide :
   `EmptyState` expliquant que l'import arrive bientôt.
 - **Mes clips** : la grille par vidéo source existante, avec un filtre par état (tous, à revoir, prêts, en cours,
   échec) reflété dans l'adresse (`?etat=`).
 - **Détail d'un clip** : contenu actuel (lecteur 9:16, téléchargement, éditeur, textes par plateforme avec Copier,
   contrôle qualité, accroche) refait avec les composants ; une seule colonne < 1024 px.
-- **Paramètres** (onglets reflétés dans l'adresse `?onglet=`) : Profil (e-mail affiché, langue préférée) ;
+- **Paramètres** (onglets reflétés dans l'adresse `?onglet=`) : Profil (e-mail affiché, pseudo modifiable avec
+  vérification de disponibilité, nom affiché facultatif, langue préférée) ;
   Sécurité (changer le mot de passe : ancien, nouveau, confirmation ; les autres sessions sont fermées) ;
   Apparence (Clair / Sombre / Système).
 - **Aide** : FAQ courte (accordéon) et formulaire « Signaler un bug / Suggérer une idée » (type, message
-  10–2000 caractères, page concernée pré-remplie avec l'adresse précédente) ; confirmation par notification.
+  10–2000 caractères, page concernée = page du backoffice visitée juste avant, mémorisée côté client car
+  `document.referrer` ne suit pas la navigation client) ; confirmation par notification.
 
 ### 5.4 Ajouter une fonctionnalité
 
@@ -219,13 +234,16 @@ la page à la liste).
 
 | Route | Accès | Rôle |
 |---|---|---|
-| `POST /auth/password` `{current_password, new_password}` | session | 204 ; 401 si l'ancien est faux ; 422 si le nouveau est invalide (8–128) ; ferme les autres sessions du compte |
-| `GET /me` | session | `{id, email, locale}` (remplace l'usage de `/auth/me`, qui reste) |
-| `PATCH /me` `{locale}` | session | met à jour la langue (`fr|en`) |
+| `POST /auth/password` `{current_password, new_password}` | session | 204 ; 400 si l'ancien est faux (pas 401 : réservé à la session absente) ; 429 après 10 échecs en 15 min ; 422 si le nouveau est invalide (8–128) ; ferme les autres sessions du compte |
+| `GET /auth/username-available?username=` | public | `{available, reason}` ; `reason` : `invalid`, `reserved` ou `taken` |
+| `POST /auth/signup` `{email, password, username}` | public | inscription avec pseudo (3–24 caractères `a-z0-9_`, minuscules) ; 409 `email_taken` / `username_taken` |
+| `GET /me` | session | `{id, email, locale, username, display_name}` (remplace l'usage de `/auth/me`, qui reste) |
+| `PATCH /me` `{locale?, username?, display_name?}` | session | met à jour la langue (`fr|en`), le pseudo (409 `username_taken`) et le nom affiché (≤ 50, `null` l'efface) |
 | `POST /feedback` `{kind: "bug"|"idea", message, page}` | session | 201 ; enregistré en table `feedback` (`id, user_id, kind, message, page, created_at`) |
 | `GET /admin/feedback` | admin | liste (récents d'abord) pour la commande `clip feedback` |
 
-Migration : `app_user.locale` (défaut `fr`) et table `feedback` (FK `app_user`, suppression en cascade).
+Migration : `app_user.locale` (défaut `fr`), `app_user.username` (unique) et `app_user.display_name`, table
+`feedback` (FK `app_user`, suppression en cascade).
 
 ## 6. Responsive
 
@@ -249,9 +267,9 @@ Migration : `app_user.locale` (défaut `fr`) et table `feedback` (FK `app_user`,
    unique utilisé par le test.
 2. **Traductions** (Vitest) : mêmes clés dans `fr.json` et `en.json`, aucune valeur vide.
 3. **Composants** (Vitest + Testing Library) : navigation déclarée (entrées soon non cliquables, info-bulle),
-   `LocaleSwitcher` (même page, autre langue), `ThemeToggle` (cookie, classe), formulaires (mot de passe, retour),
+   langue dans Paramètres > Profil, `ThemeToggle` (cookie, classe), formulaires (mot de passe, retour),
    `EmptyState`, `DataTable` (tri), `safeNext` avec préfixe de langue.
-4. **API** (pytest) : `POST /auth/password` (succès, ancien faux → 401, nouveau invalide → 422, autres sessions
+4. **API** (pytest) : `POST /auth/password` (succès, ancien faux → 400, nouveau invalide → 422, autres sessions
    fermées, session courante conservée), `GET/PATCH /me`, `POST /feedback` (validation, 401 sans session),
    `GET /admin/feedback` (admin seulement), migration.
 5. **Matrice de bout en bout** (Playwright Python, service `e2e`) : pages accueil, connexion, inscription, tableau de
@@ -273,3 +291,10 @@ Migration : `app_user.locale` (défaut `fr`) et table `feedback` (FK `app_user`,
 - README : nouvelles adresses (`http://localhost:3010/fr`), commandes de tests (Vitest, matrice e2e, Lighthouse).
 - `docs/backoffice.md` (§5.4) et une page `docs/design.md` : tokens, paires de contraste, composants, règles
   (pas de couleur en dur, pas d'`overflow-x: hidden` de page, clés FR/EN obligatoires).
+
+## Annexe — profil twitch et mise en page camsplit
+
+Livré sur la même branche, hors interface : profil `config/profiles/twitch.yaml` (modèle `gaming`, sans
+sous-titres mot à mot, titre blanc sur bandeau noir) et mise en page `layout: camsplit` du modèle (webcam en haut,
+jeu en bas, sur tout le clip). La webcam est détectée à l'analyse (YuNet + bords persistants, colonne
+`video.cam_box`) et se corrige par `clip cam` / la route admin correspondante.

@@ -1,0 +1,5 @@
+export const SETTINGS_TABS = ["profile", "security", "appearance"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+/** Onglet demandé par `?onglet=` ; « profile » si la valeur est absente ou inconnue. */
+export const parseTab = (v: string | string[] | undefined): SettingsTab => SETTINGS_TABS.find((t) => t === v) ?? "profile";

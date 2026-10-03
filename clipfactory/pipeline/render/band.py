@@ -2,12 +2,12 @@
 from clipfactory.config import TemplateConfig
 from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.frame import face_top_out
-from clipfactory.pipeline.render.subtitles import clean_title, layout_title
+from clipfactory.pipeline.render.subtitles import layout_title, title_text
 
 
 def title_text_height(title: str, tpl: TemplateConfig, out_w: int = 1080) -> int:
     """Hauteur du texte du titre en pixels de sortie (libass : une ligne = la taille de police)."""
-    text, size, _ = layout_title(clean_title(title, tpl.uppercase), tpl.title_bar, out_w)
+    text, size, _ = layout_title(title_text(title, tpl), tpl.title_bar, out_w)
     return (text.count("\\N") + 1) * size
 
 
@@ -22,7 +22,7 @@ def title_band(plan: ClipPlan, title: str | None, tpl: TemplateConfig, face_frac
     """Hauteur du bandeau (0 : pas de bandeau), juste celle du titre : il faut qu'un visage passe sous le titre
     à sa place normale plus de `avoid_faces_s` secondes en tout pour sacrifier le plein écran."""
     tb = tpl.title_bar
-    if not (tb.enabled and tb.avoid_faces and title and title.strip()):
+    if not (tb.enabled and tb.avoid_faces and title_text(title, tpl)):
         return 0
     bottom = title_bottom(title, tpl, out_w)
     hidden = 0
@@ -38,7 +38,7 @@ def title_band(plan: ClipPlan, title: str | None, tpl: TemplateConfig, face_frac
 def title_zone(title: str | None, tpl: TemplateConfig, band: int, out_w: int = 1080) -> tuple[int, int] | None:
     """Zone verticale (haut, bas) du cadre blanc du titre en sortie, pour la vidéo de debug."""
     tb = tpl.title_bar
-    if not (tb.enabled and title and title.strip()):
+    if not (tb.enabled and title_text(title, tpl)):
         return None
     if band:
         return 0, band

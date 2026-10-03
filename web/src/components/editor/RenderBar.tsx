@@ -1,0 +1,57 @@
+"use client";
+// Barre de rendu : lance le rendu du montage enregistré, suit ses étapes, puis lit et propose le résultat.
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+import { Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { BACKEND } from "@/lib/api";
+import type { Msg } from "@/lib/msg";
+import { apiErrorMsg } from "@/lib/panels";
+import { useRender } from "@/lib/useRender";
+import { useMsg } from "./useMsg";
+
+/** `blocked` : raison pour laquelle le rendu n'est pas possible maintenant (null : il l'est) ;
+ * `onAnalyzed` : rendu terminé après l'analyse de nouvelles bornes (données de l'éditeur à recharger). */
+export default function RenderBar({ clipId, blocked, onAnalyzed }:
+  { clipId: number; blocked: Msg | null; onAnalyzed?: () => void }) {
+  const t = useTranslations("editor.render");
+  const tm = useMsg();
+  const { start, status, step } = useRender(clipId, onAnalyzed);
+  const [error, setError] = useState<Msg | null>(null);
+  const [starting, setStarting] = useState(false);
+  const running = starting || (!!step && !step.done);
+  const taskId = status?.tasks[0]?.id;
+  const blockedText = blocked ? tm(blocked) : undefined;
+
+  const onClick = async () => {
+    setError(null); setStarting(true);
+    try { await start(); } catch (e) { setError(apiErrorMsg(e)); } finally { setStarting(false); }
+  };
+
+  return (
+    <section className="render-bar">
+      <div className="render-head">
+        <Button type="button" disabled={!!blocked || running} title={blockedText} onClick={onClick}>{t("button")}</Button>
+        {step && <span className={step.failed ? "danger" : step.done ? "ok" : "muted"} role="status">{tm(step.label)}</span>}
+        {!step && blockedText && <span className="muted">{blockedText}</span>}
+      </div>
+      {error && <p className="danger" role="alert">{tm(error)}</p>}
+      {step?.failed && <p className="danger" role="alert">{tm(step.failed)}</p>}
+      {/* avertissements du contrôle qualité : texte du moteur, en français (comme la validation, spec §4.5) */}
+      {status && status.warnings.length > 0 && (
+        <ul className="warnings" aria-label={t("warnings")}>
+          {status.warnings.map((w) => <li key={w}>{w}</li>)}
+        </ul>
+      )}
+      {status?.render_url && (
+        <div className="render-result">
+          {/* le paramètre v contourne le cache : l'adresse du rendu reste la même d'un rendu à l'autre */}
+          <video src={`${BACKEND}${status.render_url}&v=${taskId}`} controls playsInline preload="metadata" />
+          <Button asChild variant="outline" size="sm">
+            <a href={`${BACKEND}${status.render_url}`} download><Download aria-hidden="true" />{t("download")}</a>
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}

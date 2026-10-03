@@ -1,0 +1,6 @@
+{
+  "name": "clipy-lighthouse",
+  "private": true,
+  "type": "module",
+  "dependencies": { "lighthouse": "^12", "chrome-launcher": "^1" }
+}
