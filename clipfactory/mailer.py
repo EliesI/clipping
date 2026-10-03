@@ -74,6 +74,9 @@ def render(template: str, locale: str, ctx: dict) -> Mail:
     if not (base / f"{template}.{loc}.txt").exists():
         loc = "fr"                                   # alertes de l'administrateur : français seulement
     values = {k: str(v) for k, v in ctx.items()}
+    if "count" in values:
+        n = int(values["count"])
+        values["clips"] = f"{n} clip{'s' if n > 1 else ''}"
     head, _, body = (base / f"{template}.{loc}.txt").read_text(encoding="utf-8").partition("\n\n")
     meta = dict(line.split(": ", 1) for line in head.splitlines())
     if "Subject" not in meta:

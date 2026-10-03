@@ -1,9 +1,9 @@
 Subject: Your clips are ready: $title
-Preheader: $count clip(s) are waiting for you.
+Preheader: $clips are waiting for you.
 Button: See my clips
 
 Hi $username,
 
-"$title" has been processed: $count clip(s) are waiting for you. Review them, edit them if needed and download them.
+"$title" has been processed: $clips are waiting for you. Review them, edit them if needed and download them.
 
 Clip files are kept for 90 days after their last render.

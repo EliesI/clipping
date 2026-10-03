@@ -1,9 +1,9 @@
 Subject: Tes clips sont prêts : $title
-Preheader: $count clip(s) t'attendent.
+Preheader: $clips t'attendent.
 Button: Voir mes clips
 
 Salut $username,
 
-Le traitement de « $title » est terminé : $count clip(s) t'attendent. Revois-les, retouche-les si besoin et télécharge-les.
+Le traitement de « $title » est terminé : $clips t'attendent. Revois-les, retouche-les si besoin et télécharge-les.
 
 Les fichiers des clips sont gardés 90 jours après leur dernier rendu.

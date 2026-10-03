@@ -173,3 +173,15 @@ def test_design_logo_button_fallback_and_unsubscribe():
     assert "Unsubscribe" not in v.html and "Button not working?" in v.html
     a = mailer.render("admin_alert", "fr", CTX["admin_alert"])
     assert "#7C3AED\" style=\"background" not in a.html and "Copie ce lien" not in a.html
+
+
+def test_clip_plural():
+    one = mailer.render("clips_ready", "en", {**CTX["clips_ready"], "count": 1})
+    many = mailer.render("clips_ready", "fr", {**CTX["clips_ready"], "count": 6})
+    assert "1 clip " in one.text and "1 clips" not in one.text and "6 clips" in many.text
+
+
+def test_clip_plural():
+    one = mailer.render("clips_ready", "en", {**CTX["clips_ready"], "count": 1})
+    many = mailer.render("clips_ready", "fr", {**CTX["clips_ready"], "count": 6})
+    assert "1 clip " in one.text and "1 clips" not in one.text and "6 clips" in many.text
