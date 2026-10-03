@@ -9,6 +9,7 @@ PATHS: dict[str, dict[str, str]] = {
     "reset": {"fr": "/nouveau-mot-de-passe", "en": "/reset-password"},
     "clips": {"fr": "/app/clips", "en": "/app/clips"},
     "settings": {"fr": "/app/settings", "en": "/app/settings"},
+    "billing": {"fr": "/app/abonnement", "en": "/app/subscription"},
     "terms": {"fr": "/cgv", "en": "/terms"},
     "privacy": {"fr": "/confidentialite", "en": "/privacy"},
 }

@@ -24,3 +24,11 @@ def test_shipped_plans_carry_their_stripe_key():
     cfg = load_landing(Path(__file__).resolve().parents[1] / "config")
     assert [p.key for p in cfg.plans] == ["decouverte", "clippeur", "pro"]
     assert [p.key for p in Landing().plans] == ["decouverte", "clippeur", "pro"]
+
+
+def test_popular_defined_once_in_config():
+    from pathlib import Path
+    cfg = load_landing(Path(__file__).resolve().parents[1] / "config")
+    assert [p.key for p in cfg.plans if p.popular] == ["clippeur"]
+    assert [p.key for p in cfg.packs if p.popular] == ["500"]
+    assert [p.key for p in Landing().packs if p.popular] == ["500"]

@@ -51,9 +51,11 @@ def test_billing_page_data(client, sf, profile, fake_stripe):
     assert [p["amount_cents"] for p in d["catalog"]["plans"]] == [900, 2900, 7900]
     assert [(p["key"], p["credits"], p["amount_cents"]) for p in d["catalog"]["packs"]] == \
         [("100", 100, 499), ("500", 500, 1899), ("1500", 1500, 5499)]
+    assert [p["popular"] for p in d["catalog"]["plans"]] == [False, True, False]
+    assert [p["popular"] for p in d["catalog"]["packs"]] == [False, True, False]
     d2 = client.get("/billing?page=2").json()
     assert len(d2["entries"]) == 5 and d2["has_more"] is False
-    assert client.get("/billing/balance").json() == {"monthly": 0, "pack": 21, "total": 21, "unlimited": False}
+    assert client.get("/billing/balance").json() == {"monthly": 0, "pack": 21, "total": 21, "unlimited": False, "quota": 0}
 
 
 def test_billing_without_stripe_still_shows_balances(client, sf):
@@ -91,6 +93,14 @@ def test_subscriber_gets_409_for_a_plan(client, sf, fake_stripe):
     r = client.post("/billing/checkout", json={"plan": "pro"})
     assert r.status_code == 409 and r.json()["detail"] == {"code": "already_subscribed"}
     assert client.post("/billing/checkout", json={"pack": "500"}).status_code == 200
+
+
+def test_balance_quota_follows_the_plan(client, sf, fake_stripe):
+    u = make_user(sf, "moi@ex.fr")
+    body, sig = subscribed(sf, fake_stripe, u.id)
+    assert client.post("/billing/webhook", content=body, headers={"stripe-signature": sig}).status_code == 200
+    login(client, "moi@ex.fr")
+    assert client.get("/billing/balance").json() == {"monthly": 600, "pack": 0, "total": 600, "unlimited": False, "quota": 600}
 
 
 def test_webhook_signature_and_replay(client, sf, fake_stripe):

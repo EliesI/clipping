@@ -227,7 +227,8 @@ def checkout_terms(locale: str) -> str:
 
 
 def billing_url(user: AppUser) -> str:
-    return f"{_site()}/{_locale(user)}/app/settings?onglet=billing"
+    loc = _locale(user)
+    return f"{_site()}/{loc}/app/{'abonnement' if loc == 'fr' else 'subscription'}"
 
 
 def ensure_customer(s: Session, user: AppUser) -> Subscription:
@@ -483,7 +484,7 @@ def portal_params() -> dict:
         products.setdefault(p.product, []).append(p.id)
     return {
         "business_profile": {"headline": "Clipy : ton abonnement"},
-        "default_return_url": f"{_site()}/fr/app/settings?onglet=billing",
+        "default_return_url": f"{_site()}/fr/app/abonnement",
         "metadata": PORTAL_TAG,
         "features": {
             "customer_update": {"enabled": False},

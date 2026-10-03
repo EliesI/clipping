@@ -11,6 +11,9 @@ from sqlalchemy import select
 from clipfactory import alerts, billing, credits
 from clipfactory.api.deps import SessionDep, current_user, verified_user
 from clipfactory.db.models import Video
+from clipfactory.landing import load_landing
+from clipfactory.notifications import monthly_quota
+from clipfactory.settings import get_settings
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/billing")
@@ -39,8 +42,12 @@ def _catalog() -> dict | None:
         log.warning("catalogue Stripe indisponible : %s", e)
         return None
 
+    cfg = load_landing(get_settings().config_dir)
+    popular = {f"plan_{p.key}" for p in cfg.plans if p.popular and p.key} | {f"pack_{p.key}" for p in cfg.packs if p.popular}
+
     def item(p: billing.Price) -> dict:
-        return {"key": p.key, "credits": p.credits, "amount_cents": p.amount_cents}
+        return {"key": p.key, "credits": p.credits, "amount_cents": p.amount_cents,
+                "popular": p.lookup_key in popular}
     return {"plans": [item(cat[f"plan_{k}"]) for k in billing.PLANS],
             "packs": [item(cat[f"pack_{k}"]) for k in billing.PACKS]}
 
@@ -74,7 +81,11 @@ def get_billing(request: Request, s: SessionDep, page: int = Query(1, ge=1, le=1
 def get_balance(request: Request, s: SessionDep) -> dict:
     user = current_user(request, s)
     monthly, pack = credits.balance(s, user.id)
-    return {"monthly": monthly, "pack": pack, "total": monthly + pack, "unlimited": user.unlimited}
+    row = billing.subscription_of(s, user.id)
+    # quota du mois (octrois depuis la dernière remise à zéro) : dénominateur de la barre de la barre latérale
+    quota = monthly_quota(s, user.id) if row and row.status in ("active", "past_due") else 0
+    return {"monthly": monthly, "pack": pack, "total": monthly + pack, "unlimited": user.unlimited,
+            "quota": max(quota, monthly)}
 
 
 @router.post("/checkout")

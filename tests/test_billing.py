@@ -73,7 +73,7 @@ def test_checkout_plan_creates_customer_once(session, fake_stripe):
     assert p["mode"] == "subscription" and p["customer"] == "cus_1" and p["locale"] == "en"
     assert p["line_items"] == [{"price": "price_plan_clippeur", "quantity": 1}]
     assert p["success_url"] == "http://localhost:3010/en/app/billing/success?session_id={CHECKOUT_SESSION_ID}"
-    assert p["cancel_url"] == "http://localhost:3010/en/app/settings?onglet=billing"
+    assert p["cancel_url"] == "http://localhost:3010/en/app/subscription"
     assert p["subscription_data"] == {"metadata": {"user_id": str(u.id)}}
     assert p["metadata"] == {"user_id": str(u.id), "lookup_key": "plan_clippeur"}
     assert session.query(Subscription).one().stripe_customer_id == "cus_1"
@@ -117,7 +117,7 @@ def test_portal_url(session, fake_stripe):
     subscribe(session, fake_stripe, u)
     assert billing.portal_url(session, u) == f"https://billing.stripe.test/cus_{u.id}"
     assert fake_stripe.calls[-1] == ("create_portal", f"cus_{u.id}",
-                                     "http://localhost:3010/fr/app/settings?onglet=billing", None)
+                                     "http://localhost:3010/fr/app/abonnement", None)
     conf = billing.setup_portal()
     billing.portal_url(session, u)
     assert fake_stripe.calls[-1][3] == conf
