@@ -1,13 +1,15 @@
-import os
+import tempfile
+import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from clipfactory.api.app import app, get_session
 from clipfactory.db.models import Clip, ClipMetadata, Moment, Render, Task, Template, Video
-from clipfactory.storage import clip_dir
-from tests.api.conftest import ORIGIN, login, make_user
-from tests.helpers import make_test_video
+from clipfactory.storage import render_key, thumb_key
+from tests.api.conftest import ORIGIN, follow_signed, login, make_user
+from tests.helpers import make_test_video, put_test_video
 
 pytestmark = pytest.mark.video
 
@@ -42,11 +44,13 @@ def seed(sf, profile, owner_id, *, rendered=True, title="Vidéo A"):
         s.add(ClipMetadata(clip_id=c.id, platform="tiktok", title="Titre TikTok", description="desc",
                            hashtags=["#a"]))
         if rendered:
-            path = clip_dir(v.id, c.id) / "renders" / "classic.mp4"
-            make_test_video(path, seconds=2)
+            key = render_key(v.id, c.id, "classic")
+            with tempfile.TemporaryDirectory() as d:
+                local = put_test_video(key, Path(d), seconds=2)
+                size = local.stat().st_size
             tpl = s.query(Template).filter_by(name="classic").one()
-            s.add(Render(clip_id=c.id, template_id=tpl.id, path=str(path), duration_s=30,
-                         size_bytes=path.stat().st_size))
+            s.add(Render(clip_id=c.id, template_id=tpl.id, path=key, duration_s=30,
+                         size_bytes=size))
         s.commit()
         return v.id, c.id
 
@@ -101,30 +105,34 @@ def test_me_clip_detail(client, sf, profile):
     assert d["video"] == {"id": vid, "title": "Vidéo A"} and d["qa_score"] == 8.5
 
 
-def test_render_file_missing_on_disk(client, sf, profile):
+def test_expired_clip_has_no_render(client, sf, profile):
+    from clipfactory.queue import utcnow
     me = make_user(sf, "moi@ex.fr")
     vid, cid = seed(sf, profile, me.id)
-    os.remove(clip_dir(vid, cid) / "renders" / "classic.mp4")
+    with sf() as s:
+        s.get(Clip, cid).files_expired_at = utcnow()
+        s.commit()
     login(client, "moi@ex.fr")
     d = client.get(f"/me/clips/{cid}").json()
-    assert d["has_render"] is False and d["render_url"] is None
-    assert client.get(f"/clips/{cid}/thumb.jpg").status_code == 404
+    assert d["expired"] is True and d["has_render"] is False and d["render_url"] is None
+    assert client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False).status_code == 404
 
 
-def test_thumbnail_created_and_cached(client, sf, profile):
+def test_thumbnail_created_and_cached(client, sf, profile, store, tmp_path):
     me = make_user(sf, "moi@ex.fr")
     vid, cid = seed(sf, profile, me.id)
     login(client, "moi@ex.fr")
-    r = client.get(f"/clips/{cid}/thumb.jpg")
-    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
-    thumb = clip_dir(vid, cid) / "thumb.jpg"
-    mtime = thumb.stat().st_mtime_ns
-    assert client.get(f"/clips/{cid}/thumb.jpg").status_code == 200
-    assert thumb.stat().st_mtime_ns == mtime                    # en cache
-    render = clip_dir(vid, cid) / "renders" / "classic.mp4"
-    os.utime(render, ns=(mtime + 10**9, mtime + 10**9))          # rendu plus récent → miniature refaite
-    client.get(f"/clips/{cid}/thumb.jpg")
-    assert thumb.stat().st_mtime_ns > mtime
+    r = client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)
+    assert follow_signed(r).headers["content-type"] == "image/jpeg"
+    key = thumb_key(vid, cid)
+    first = store.stat(key)
+    assert follow_signed(client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False))
+    assert store.stat(key).etag == first.etag and store.stat(key).last_modified == first.last_modified   # en cache
+    time.sleep(1.1)                                              # horodatage du stockage à la seconde
+    other = make_test_video(tmp_path / "autre.mp4", seconds=2, size="640x360")
+    store.put_file(render_key(vid, cid, "classic"), other)       # rendu plus récent → miniature refaite
+    client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)
+    assert store.stat(key).last_modified > first.last_modified
 
 
 def test_landing_public_and_restricted(client, sf, profile, tmp_path):
@@ -136,25 +144,24 @@ def test_landing_public_and_restricted(client, sf, profile, tmp_path):
     data = client.get("/landing").json()
     assert "product_name" not in data and len(data["plans"]) == 3
     assert data["demo"] == [{"id": shown, "title": "Titre TikTok", "duration": 30.0}]   # 9999 absent : ignoré
-    assert client.get(f"/landing/clips/{shown}/video").status_code == 200
-    assert client.get(f"/landing/clips/{hidden}/video").status_code == 404
+    assert client.get(f"/landing/clips/{shown}/video", follow_redirects=False).status_code == 307
+    assert client.get(f"/landing/clips/{hidden}/video", follow_redirects=False).status_code == 404
 
 
-def test_thumbnail_of_corrupt_render_is_404(client, sf, profile):
+def test_thumbnail_of_corrupt_render_is_404(client, sf, profile, store):
     me = make_user(sf, "moi@ex.fr")
     vid, cid = seed(sf, profile, me.id)
-    (clip_dir(vid, cid) / "renders" / "classic.mp4").write_bytes(b"pas une video")
+    store.put_bytes(render_key(vid, cid, "classic"), b"pas une video")
     login(client, "moi@ex.fr")
-    r = client.get(f"/clips/{cid}/thumb.jpg")
+    r = client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)
     assert r.status_code == 404 and r.json()["detail"] == "miniature indisponible"
-    folder = clip_dir(vid, cid)
-    assert sorted(p.name for p in folder.iterdir()) == ["renders"]   # ni miniature ni fichier temporaire
+    assert not store.exists(thumb_key(vid, cid))                     # pas de miniature
 
 
-def test_thumbnail_of_short_render_uses_first_frame(client, sf, profile):
+def test_thumbnail_of_short_render_uses_first_frame(client, sf, profile, store, tmp_path):
     me = make_user(sf, "moi@ex.fr")
     vid, cid = seed(sf, profile, me.id)
-    make_test_video(clip_dir(vid, cid) / "renders" / "classic.mp4", seconds=0.5)
+    put_test_video(render_key(vid, cid, "classic"), tmp_path, seconds=0.5)
     login(client, "moi@ex.fr")
-    assert client.get(f"/clips/{cid}/thumb.jpg").status_code == 200
-    assert sorted(p.name for p in clip_dir(vid, cid).iterdir()) == ["renders", "thumb.jpg"]
+    assert follow_signed(client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)).content[:2] == b"\xff\xd8"
+    assert store.exists(thumb_key(vid, cid))

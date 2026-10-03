@@ -7,24 +7,24 @@ from typing import Annotated
 
 import cv2
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from clipfactory import blobstore
 from clipfactory.api.deps import owned_clip, owned_video
+from clipfactory.api.files import signed_redirect
 from clipfactory.db.models import Clip, Render, Task, TaskKind, Template
 from clipfactory.media import has_audio, probe
 from clipfactory.montage.apply import covers, stack_spans
 from clipfactory.montage.model import MAX_EXTEND_S, Montage, check_montage
 from clipfactory.montage.store import VersionConflict, get_montage, save_montage, clear_montage
-from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.fonts import ass_em_scale, font_file
 from clipfactory.pipeline.render.hook import font_query
 from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
-from clipfactory.pipeline.words import load_transcript
 from clipfactory.queue import enqueue
-from clipfactory.storage import assets_dir, video_dir
+from clipfactory.storage import asset_key, assets_prefix, read_plan, read_transcript, source_key
 
 SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp"}
@@ -43,14 +43,11 @@ def make_router(get_session) -> APIRouter:
     router = APIRouter()
     SessionDep = Annotated[Session, Depends(get_session)]
 
-    def source(clip: Clip) -> Path:
-        return video_dir(clip.video_id) / "source.mp4"
+    def source_available(clip: Clip) -> bool:
+        return clip.video.source_expired_at is None and blobstore.exists(source_key(clip.video_id))
 
-    def source_duration(clip: Clip) -> float | None:
-        """Durée de la vidéo source : celle enregistrée, sinon lue dans le fichier (None s'il n'existe plus)."""
-        if clip.video.duration_s:
-            return clip.video.duration_s
-        return probe(source(clip)).duration if source(clip).exists() else None
+    def asset_names(clip: Clip) -> list[str]:
+        return sorted(k.rsplit("/", 1)[1] for k in blobstore.list_keys(assets_prefix(clip.video_id, clip.id)))
 
     def font_specs(templates: dict[str, dict]) -> set[str]:
         specs = {f"{ass}:b" if bold else ass for _, ass, bold in EDITOR_FONTS}
@@ -63,18 +60,19 @@ def make_router(get_session) -> APIRouter:
     @router.get("/clips/{clip_id}/editor")
     def editor_data(clip_id: int, request: Request, s: SessionDep) -> dict:
         clip = owned_clip(request, s, clip_id)
+        if clip.files_expired_at is not None:
+            raise HTTPException(410, "Clip expiré")
         v = clip.video
         templates = {t.name: t.config for t in s.scalars(select(Template))}
         montage, version = get_montage(s, clip.id)
-        plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8")) if clip.plan_path else None
-        all_words = load_transcript(video_dir(v.id) / "transcript.json")["words"]
+        plan = read_plan(clip)
+        all_words = [] if v.source_expired_at else read_transcript(v.id)["words"]
         lo, hi = clip.start_s - MAX_EXTEND_S - 1, clip.end_s + MAX_EXTEND_S + 1
         idx = [i for i, w in enumerate(all_words) if lo <= w["s"] <= hi]
-        folder = assets_dir(v.id, clip.id)
         return {
             "clip": {"id": clip.id, "start": clip.start_s, "end": clip.end_s, "title": clip.moment.title_idea,
                      "hook_keyword": clip.hook_keyword, "template": v.profile.template.name, "state": clip.state},
-            "video": {"id": v.id, "width": v.width, "height": v.height, "fps": v.fps, "duration": source_duration(clip),
+            "video": {"id": v.id, "width": v.width, "height": v.height, "fps": v.fps, "duration": v.duration_s,
                       "title": v.title},
             "plan": plan.model_dump() if plan else None,
             "stack_spans": stack_spans(plan) if plan else [],
@@ -84,31 +82,29 @@ def make_router(get_session) -> APIRouter:
                        "scale": ass_em_scale(font_file(f"{ass}:bold" if bold else ass))} for label, ass, bold in EDITOR_FONTS],
             "font_files": sorted({f"/fonts?name={font_query(spec)}" for spec in font_specs(templates)}),
             "montage": montage.model_dump(mode="json") if montage else None, "version": version,
-            "assets": sorted(p.name for p in folder.glob("*")) if folder.exists() else [],
-            "source_available": source(clip).exists(),
+            "assets": asset_names(clip),
+            "source_available": source_available(clip),
         }
 
     @router.get("/videos/{video_id}/source")
-    def video_source(video_id: int, request: Request, s: SessionDep) -> FileResponse:
-        owned_video(request, s, video_id)
-        path = video_dir(video_id) / "source.mp4"
-        if not path.exists():
-            raise HTTPException(404, "vidéo source supprimée")
-        return FileResponse(path, media_type="video/mp4")
+    def video_source(video_id: int, request: Request, s: SessionDep) -> RedirectResponse:
+        video = owned_video(request, s, video_id)
+        if video.source_expired_at is not None:
+            raise HTTPException(404, "Source expirée : retouche impossible")
+        return signed_redirect(source_key(video_id), "vidéo source supprimée", content_type="video/mp4")
 
     class SaveIn(BaseModel):
         version: int
         montage: Montage | None
 
     def check(s: Session, clip: Clip, m: Montage) -> None:
-        plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8")) if clip.plan_path else None
-        folder = assets_dir(clip.video_id, clip.id)
+        plan = read_plan(clip)
         errors = check_montage(
             # durée inconnue (fichier source supprimé) : la règle « sort de la source » ne s'applique pas
-            m, clip_start=clip.start_s, clip_end=clip.end_s, source_duration=source_duration(clip) or float("inf"),
+            m, clip_start=clip.start_s, clip_end=clip.end_s, source_duration=clip.video.duration_s or float("inf"),
             stack_spans=stack_spans(plan) if plan else [],
             templates={t.name: t.config for t in s.scalars(select(Template))},
-            assets={p.name for p in folder.glob("*")} if folder.exists() else set())
+            assets=set(asset_names(clip)))
         if errors:
             raise HTTPException(422, errors)
 
@@ -149,18 +145,13 @@ def make_router(get_session) -> APIRouter:
             tmp.write(data)
             tmp.flush()
             kind, duration = _identify(Path(tmp.name), ext)
-            folder = assets_dir(clip.video_id, clip.id)
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / safe).write_bytes(data)
+            blobstore.put_file(asset_key(clip.video_id, clip.id, safe), Path(tmp.name))
         return {"name": safe, "kind": kind, "duration": duration}
 
     @router.get("/clips/{clip_id}/assets/{name}")
-    def get_asset(clip_id: int, request: Request, name: str, s: SessionDep) -> FileResponse:
+    def get_asset(clip_id: int, request: Request, name: str, s: SessionDep) -> RedirectResponse:
         clip = owned_clip(request, s, clip_id)
-        path = assets_dir(clip.video_id, clip.id) / SAFE.sub("_", name)
-        if not path.is_file():
-            raise HTTPException(404, "fichier importé introuvable")
-        return FileResponse(path)
+        return signed_redirect(asset_key(clip.video_id, clip.id, SAFE.sub("_", name)), "fichier importé introuvable")
 
     @router.get("/fonts")
     def font(name: str) -> FileResponse:
@@ -172,12 +163,12 @@ def make_router(get_session) -> APIRouter:
     @router.post("/clips/{clip_id}/montage/render", status_code=202)
     def render_montage(clip_id: int, request: Request, s: SessionDep) -> dict:
         clip = owned_clip(request, s, clip_id)
-        if not source(clip).exists():
+        if not source_available(clip):
             raise HTTPException(409, "vidéo source supprimée : rendu impossible")
         montage, _ = get_montage(s, clip.id)
         if montage is None:
             raise HTTPException(409, "aucun montage enregistré pour ce clip")
-        plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8")) if clip.plan_path else None
+        plan = read_plan(clip)
         if plan is None or not covers(plan, montage.trim.start, montage.trim.end):
             task = enqueue(s, TaskKind.ANALYZE, clip_id=clip.id, payload={"render": {"chain": True}})
         else:

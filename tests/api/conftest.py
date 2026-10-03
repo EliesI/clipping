@@ -31,3 +31,18 @@ def login(client, email: str, password: str = "motdepasse"):
     r = client.post("/auth/login", json={"email": email, "password": password})
     assert r.status_code == 200, r.text
     return r
+
+
+def follow_signed(r, content: bytes | None = None, attachment: str | None = None):
+    """Réponse 307 vers un lien signé du stockage : vérifie que le lien s'ouvre (et son contenu, son nom)."""
+    import httpx
+    assert r.status_code == 307, r.text
+    location = r.headers["location"]
+    assert location.startswith(get_settings().s3_public_endpoint)
+    got = httpx.get(location)
+    assert got.status_code == 200, got.text
+    if content is not None:
+        assert got.content == content
+    if attachment is not None:
+        assert got.headers["content-disposition"] == f'attachment; filename="{attachment}"'
+    return got

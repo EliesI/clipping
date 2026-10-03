@@ -3,8 +3,9 @@ from fastapi.testclient import TestClient
 
 from clipfactory.api.app import app, get_session, normalize_url
 from clipfactory.db.models import Clip, ClipMetadata, Moment, Render, Task, TaskState, Template
-from clipfactory.storage import clip_dir, video_dir
-from tests.helpers import make_test_video
+from clipfactory.storage import qa_key, render_key, source_key
+from tests.api.conftest import follow_signed
+from tests.helpers import make_test_video, put_test_video
 
 pytestmark = pytest.mark.video
 
@@ -82,9 +83,9 @@ def test_clip_listing_detail_and_patch(client, sf, data_dir):
     assert client.get(f"/videos/{vid}").json()["clips"][0]["state"] == "approved"
 
 
-def test_rerender_regen_and_retry(client, sf, data_dir):
+def test_rerender_regen_and_retry(client, sf, data_dir, tmp_path):
     vid, cid = seed_clip(sf, data_dir)
-    make_test_video(video_dir(vid) / "source.mp4")
+    put_test_video(source_key(vid), tmp_path)
     assert client.post(f"/clips/{cid}/rerender", json={"template": "absent"}).status_code == 404
     assert client.post(f"/clips/{cid}/rerender", json={"template": "classic"}).status_code == 202
     assert client.post(f"/clips/{cid}/regen-meta").status_code == 202
@@ -100,25 +101,25 @@ def test_rerender_regen_and_retry(client, sf, data_dir):
     assert [t["state"] for t in client.get("/tasks", params={"state": "pending"}).json()] == ["pending", "pending"]
 
 
-def test_render_file(client, sf, data_dir):
+def test_render_file(client, sf, data_dir, tmp_path):
     vid, cid = seed_clip(sf, data_dir)
-    assert client.get(f"/clips/{cid}/render").status_code == 404
-    path = make_test_video(clip_dir(vid, cid) / "renders" / "classic.mp4")
+    assert client.get(f"/clips/{cid}/render", follow_redirects=False).status_code == 404
+    key = render_key(vid, cid, "classic")
+    path = put_test_video(key, tmp_path)
     with sf() as s:
         tpl = s.query(Template).filter_by(name="classic").one()
-        s.add(Render(clip_id=cid, template_id=tpl.id, path=str(path), duration_s=2, size_bytes=path.stat().st_size))
+        s.add(Render(clip_id=cid, template_id=tpl.id, path=key, duration_s=2, size_bytes=path.stat().st_size))
         s.commit()
-    r = client.get(f"/clips/{cid}/render")
-    assert r.status_code == 200 and r.headers["content-type"] == "video/mp4"
+    r = client.get(f"/clips/{cid}/render", follow_redirects=False)
+    assert follow_signed(r).headers["content-type"] == "video/mp4"
 
 
-def test_qa_sheet_file(client, sf, data_dir):
+def test_qa_sheet_file(client, sf, data_dir, store):
     vid, cid = seed_clip(sf, data_dir)
-    assert client.get(f"/clips/{cid}/qa.png").status_code == 404
-    (clip_dir(vid, cid)).mkdir(parents=True, exist_ok=True)
-    (clip_dir(vid, cid) / "qa.png").write_bytes(b"\x89PNG")
-    r = client.get(f"/clips/{cid}/qa.png")
-    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert client.get(f"/clips/{cid}/qa.png", follow_redirects=False).status_code == 404
+    store.put_bytes(qa_key(vid, cid), b"\x89PNG")
+    r = client.get(f"/clips/{cid}/qa.png", follow_redirects=False)
+    assert follow_signed(r, content=b"\x89PNG").headers["content-type"] == "image/png"
 
 
 def test_retry_resets_attempts_and_error(client, sf, data_dir):
@@ -216,11 +217,11 @@ def test_retry_clip_task_keeps_clip_rejected_by_qa(client, sf, data_dir):
         assert s.get(Clip, cid).state == "auto_rejected"
 
 
-def test_rerender_other_template_of_a_edited_clip_is_conflict(client, sf, data_dir):
+def test_rerender_other_template_of_a_edited_clip_is_conflict(client, sf, data_dir, tmp_path):
     from clipfactory.db.models import ClipEdit, Template
 
     vid, cid = seed_clip(sf, data_dir)
-    make_test_video(video_dir(vid) / "source.mp4")
+    put_test_video(source_key(vid), tmp_path)
     with sf() as s:
         s.add(Template(name="minimal", config={}))
         s.add(ClipEdit(clip_id=cid, version=1, data={"trim": {"start": 0, "end": 10}, "style": {"template": "classic"}}))

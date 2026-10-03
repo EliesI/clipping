@@ -1,6 +1,5 @@
 # tests/api/test_editor_api.py
 import json
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -9,8 +8,9 @@ from fastapi.testclient import TestClient
 
 from clipfactory.api.app import app, get_session
 from clipfactory.db.models import Clip, Moment, Task
-from clipfactory.storage import clip_dir, video_dir
-from tests.helpers import make_test_video
+from clipfactory.storage import plan_key, put_json, source_key, subs_key, transcript_key
+from tests.api.conftest import follow_signed
+from tests.helpers import make_test_video, put_json as put_json_obj, put_test_video
 from tests.pipeline.render.test_render import plan_for
 
 pytestmark = pytest.mark.video
@@ -27,25 +27,23 @@ def client(sf, profile, data_dir, admin_token):
 
 
 @pytest.fixture
-def clip_id(sf, profile, data_dir):
+def clip_id(sf, profile, data_dir, tmp_path):
     from clipfactory.db.models import Video
     with sf() as s:
         v = Video(url="https://x.y/v", profile_id=profile.id, state="done", width=640, height=360, fps=25.0,
                   fps_str="25/1", duration_s=8.0, title="Vidéo")
         s.add(v)
         s.flush()
-        make_test_video(video_dir(v.id) / "source.mp4", seconds=8, size="640x360")
+        put_test_video(source_key(v.id), tmp_path, seconds=8, size="640x360")
         words = [{"w": " salut", "s": 0.2, "e": 0.8, "p": 1}, {"w": " toi", "s": 1.0, "e": 1.4, "p": 1}]
-        (video_dir(v.id) / "transcript.json").write_text(json.dumps({"words": words}))
+        put_json_obj(transcript_key(v.id), {"words": words})
         m = Moment(video_id=v.id, start_s=0, end_s=6, score=8, hook="", reason="", title_idea="Titre",
                    flags=[], selected=True, prompt_version="select/v1")
         c = Clip(video_id=v.id, moment=m, start_s=0.0, end_s=6.0, state="to_review")
         s.add(c)
         s.flush()
-        p = clip_dir(v.id, c.id) / "plan.json"
-        p.parent.mkdir(parents=True)
-        p.write_text(plan_for(150).model_dump_json())
-        c.plan_path = str(p)
+        c.plan_path = plan_key(v.id, c.id)
+        put_json(c.plan_path, plan_for(150).model_dump_json())
         s.commit()
         return c.id
 
@@ -69,7 +67,7 @@ def test_save_conflict_and_validation(client, clip_id):
     assert r.status_code == 422 and "5 et 180" in json.dumps(r.json(), ensure_ascii=False)
 
 
-def test_preview_ass_equals_render_ass(client, clip_id, sf):
+def test_preview_ass_equals_render_ass(client, clip_id, sf, store):
     from clipfactory.db.models import TaskKind
     from clipfactory.pipeline.render.handler import render
     from clipfactory.queue import enqueue
@@ -79,11 +77,11 @@ def test_preview_ass_equals_render_ass(client, clip_id, sf):
     with sf() as s:
         clip = s.get(Clip, clip_id)
         render(s, enqueue(s, TaskKind.RENDER, clip_id=clip_id))
-        written = (clip_dir(clip.video_id, clip_id) / "subs-classic.ass").read_text(encoding="utf-8")
+        written = store.get_bytes(subs_key(clip.video_id, clip_id, "classic")).decode("utf-8")
     assert preview == written
 
 
-def test_preview_reports_title_band(client, clip_id, sf):
+def test_preview_reports_title_band(client, clip_id, sf, store):
     r = client.post(f"/clips/{clip_id}/montage/preview.ass", json=MONTAGE)
     assert r.status_code == 200 and r.headers["X-Title-Band"] == "0"           # aucun visage connu : pas de bandeau
     with sf() as s:                                                            # visages tout en haut : sous le titre
@@ -91,7 +89,7 @@ def test_preview_reports_title_band(client, clip_id, sf):
         plan = plan_for(150)
         for sh in plan.shots:
             sh.tops = [[0.02] * (sh.b - sh.a)] * (2 if sh.sx else 1)
-        Path(clip.plan_path).write_text(plan.model_dump_json())
+        put_json(clip.plan_path, plan.model_dump_json())
     r = client.post(f"/clips/{clip_id}/montage/preview.ass", json=MONTAGE)
     band = int(r.headers["X-Title-Band"])
     assert band > 0 and band % 2 == 0
@@ -105,10 +103,10 @@ def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
     r = client.put(f"/clips/{clip_id}/assets/mon image.png", content=png.tobytes())
     assert r.status_code == 200 and r.json() == {"name": "mon_image.png", "kind": "image", "duration": None}
     assert client.put(f"/clips/{clip_id}/assets/faux.mp3", content=b"pas du son").status_code == 415
-    assert client.get(f"/clips/{clip_id}/assets/mon_image.png").status_code == 200
+    follow_signed(client.get(f"/clips/{clip_id}/assets/mon_image.png", follow_redirects=False), content=png.tobytes())
 
 
-def test_render_requires_source_and_montage(client, clip_id, sf):
+def test_render_requires_source_and_montage(client, clip_id, sf, store):
     assert client.post(f"/clips/{clip_id}/montage/render").status_code == 409        # aucun montage
     client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
     r = client.post(f"/clips/{clip_id}/montage/render")
@@ -116,7 +114,7 @@ def test_render_requires_source_and_montage(client, clip_id, sf):
     with sf() as s:
         assert [t.kind for t in s.query(Task).order_by(Task.id)] == ["render"]
         clip = s.get(Clip, clip_id)
-        (video_dir(clip.video_id) / "source.mp4").unlink()
+        store.delete(source_key(clip.video_id))
     assert client.get(f"/clips/{clip_id}/editor").json()["source_available"] is False
     assert client.post(f"/clips/{clip_id}/montage/render").status_code == 409
 
@@ -147,24 +145,14 @@ def test_asset_upload_real_audio_and_video(client, clip_id, tmp_path):
     assert client.put(f"/clips/{clip_id}/assets/x.mp4", content=b"rien").status_code == 415
 
 
-def test_source_ranges(client, clip_id, sf):
+def test_source_ranges(client, clip_id, sf, store):
     with sf() as s:
         vid = s.get(Clip, clip_id).video_id
-    r = client.get(f"/videos/{vid}/source", headers={"Range": "bytes=0-99"})
-    assert r.status_code == 206 and len(r.content) == 100
-
-
-def test_unknown_source_duration_is_read_from_the_file(client, clip_id, sf):
-    from clipfactory.db.models import Video
-    with sf() as s:
-        s.get(Video, s.get(Clip, clip_id).video_id).duration_s = None
-        s.commit()
-    assert client.get(f"/clips/{clip_id}/editor").json()["video"]["duration"] == pytest.approx(8.0, abs=0.1)
-    r = client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
-    assert r.status_code == 200
-    out = {**MONTAGE, "trim": {"start": 0.0, "end": 9.0}}   # au-delà des 8 s du fichier source
-    r = client.put(f"/clips/{clip_id}/montage", json={"version": 1, "montage": out})
-    assert r.status_code == 422 and "sortent de la vidéo source" in json.dumps(r.json(), ensure_ascii=False)
+    import httpx
+    r = client.get(f"/videos/{vid}/source", follow_redirects=False)
+    assert r.status_code == 307
+    got = httpx.get(r.headers["location"], headers={"Range": "bytes=0-99"})
+    assert got.status_code == 206 and len(got.content) == 100
 
 
 def test_status_gives_the_render_once_rendered_even_if_qa_fails(client, clip_id, sf):
