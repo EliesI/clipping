@@ -419,3 +419,12 @@ def test_upload_outside_allowed_formats_is_permanent(session, profile, data_dir,
     store.put_file(key, make_disguised_video(tmp_path / "faux.mp4", kind))
     with pytest.raises(PermanentError, match="illisible"):
         run(session, paid_video(session, profile, u, source_path=key))
+
+
+def test_faststart_moves_index_to_the_front(tmp_path):
+    from clipfactory.pipeline.ingest import faststart, moov_first
+    src = make_test_video(tmp_path / "dl.mp4")              # ffmpeg par défaut : index (moov) en fin de fichier
+    assert not moov_first(src)
+    out = faststart(src, tmp_path / "fs.mp4")
+    assert out != src and moov_first(out)
+    assert faststart(out, tmp_path / "again.mp4") == out     # déjà au début : pas de recopie
