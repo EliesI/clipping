@@ -18,7 +18,8 @@ router = APIRouter()
 
 def _me(u: AppUser) -> dict:
     return {"id": u.id, "email": u.email, "locale": u.locale, "username": u.username, "display_name": u.display_name,
-            "email_verified": u.email_verified_at is not None, "notify_clips_ready": u.notify_clips_ready}
+            "email_verified": u.email_verified_at is not None, "notify_clips_ready": u.notify_clips_ready,
+            "has_password": u.password_hash is not None, "terms_accepted": u.terms_accepted_at is not None}
 
 
 class MePatch(BaseModel):
@@ -52,7 +53,7 @@ class MePatch(BaseModel):
 
 
 class PasswordIn(BaseModel):
-    current_password: str = Field(max_length=128)
+    current_password: str | None = Field(default=None, max_length=128)   # inutile si le compte n'en a pas (Google)
     new_password: str = Field(min_length=8, max_length=128)
 
 
@@ -95,7 +96,8 @@ def change_password(body: PasswordIn, request: Request, s: SessionDep) -> None:
     key = f"u{user.id}"
     if ratelimit.over(s, "password_change_user", key):
         raise ratelimit.too_many("password_change_user")
-    if not verify_password(user.password_hash, body.current_password):
+    # compte créé par Google, sans mot de passe : « Définir un mot de passe », sans l'ancien
+    if user.password_hash is not None and not verify_password(user.password_hash, body.current_password or ""):
         ratelimit.record(s, "password_change_user", key)
         s.commit()
         # 400 et non 401 : le site renvoie vers la connexion sur tout 401
@@ -127,6 +129,8 @@ def delete_me(body: DeleteIn, request: Request, s: SessionDep, response: Respons
     key = f"u{user.id}"
     if ratelimit.over(s, "account_delete_user", key):
         raise ratelimit.too_many("account_delete_user")
+    if user.password_hash is None:      # compte Google sans mot de passe : en définir un d'abord (paramètres)
+        raise HTTPException(400, {"code": "no_password", "message": "Définis d'abord un mot de passe"})
     if not verify_password(user.password_hash, body.password):
         ratelimit.record(s, "account_delete_user", key)
         s.commit()

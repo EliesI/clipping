@@ -1,4 +1,5 @@
 """API de l'usine : soumettre des vidéos, suivre le traitement, consulter et modifier les clips."""
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -33,6 +34,20 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Usine à clips", lifespan=lifespan)
 
 
+class _HideOAuthQuery(logging.Filter):
+    """Journal d'accès d'uvicorn : la query du retour de Google (code, state) n'est jamais écrite."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) \
+                and args[2].startswith("/auth/google/") and "?" in args[2]:
+            record.args = (*args[:2], args[2].split("?", 1)[0] + "?…", *args[3:])
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_HideOAuthQuery())
+
+
 @app.exception_handler(blobstore.StorageUnavailable)
 async def storage_unavailable(request, exc) -> JSONResponse:
     return JSONResponse({"detail": "Stockage indisponible, réessaie dans un instant"}, status_code=503)
@@ -49,12 +64,14 @@ from clipfactory.api.billing import router as billing_router  # noqa: E402
 from clipfactory.api.auth import router as auth_router  # noqa: E402
 from clipfactory.api.csp import router as csp_router  # noqa: E402
 from clipfactory.api.editor import make_router  # noqa: E402
+from clipfactory.api.google import router as google_router  # noqa: E402
 from clipfactory.api.health import router as health_router  # noqa: E402
 from clipfactory.api.me import router as me_router  # noqa: E402
 from clipfactory.api.videos import router as videos_router  # noqa: E402
 
 app.include_router(make_router(get_session))
 app.include_router(auth_router)
+app.include_router(google_router)
 app.include_router(csp_router)
 app.include_router(admin_router)
 app.include_router(me_router)

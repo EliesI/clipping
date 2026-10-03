@@ -59,3 +59,8 @@ def suggest_username(base: str, taken: Callable[[str], bool]) -> str:
         if username_problem(cand) is None and not taken(cand):
             return cand
         n += 1
+
+
+def usable_base(base: str | None) -> bool:
+    """Vrai si `base` (nom d'un fournisseur…) donne assez de lettres ou chiffres pour en déduire un pseudo."""
+    return bool(base) and len(_slug(base)) >= USERNAME_MIN

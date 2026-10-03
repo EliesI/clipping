@@ -101,7 +101,8 @@ class AppUser(Base):
     __tablename__ = "app_user"
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(Text, unique=True)
-    password_hash: Mapped[str] = mapped_column(Text)
+    password_hash: Mapped[str | None] = mapped_column(Text)   # None : compte créé par Google, sans mot de passe
+    google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)   # identifiant Google (`sub`) relié
     locale: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")
     username: Mapped[str] = mapped_column(String(24), unique=True)          # minuscules, voir clipfactory/usernames.py
     display_name: Mapped[str | None] = mapped_column(String(50), default=None)
