@@ -19,7 +19,7 @@ def video_id_of(s: Session, task: Task) -> int | None:
 
 def next_tasks(s: Session, task: Task) -> None:
     kind = TaskKind(task.kind)
-    if kind is TaskKind.INGEST:
+    if kind in (TaskKind.INGEST, TaskKind.INGEST_REMOTE):
         if s.get(Video, task.video_id).state != VideoState.DUPLICATE:
             enqueue(s, TaskKind.TRANSCRIBE, video_id=task.video_id)
     elif kind is TaskKind.TRANSCRIBE:
@@ -78,5 +78,5 @@ def on_final_failure(s: Session, task: Task) -> None:
             video.error = task.error
             # panne jusqu'à la sélection des moments incluse : crédits rendus (une sélection réussie mais pauvre,
             # NO_CLIPS, ne l'est pas)
-            if TaskKind(task.kind) in (TaskKind.INGEST, TaskKind.TRANSCRIBE, TaskKind.SELECT):
+            if TaskKind(task.kind) in (TaskKind.INGEST, TaskKind.INGEST_REMOTE, TaskKind.TRANSCRIBE, TaskKind.SELECT):
                 credits.refund(s, video, f"échec de l'étape {task.kind}")
