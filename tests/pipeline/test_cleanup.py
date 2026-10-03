@@ -1,7 +1,10 @@
+import json
 from datetime import timedelta
 
+import pytest
+
 from clipfactory.db.models import Clip, Moment, Render, Task, TaskKind, Template, Video
-from clipfactory.pipeline.cleanup import cleanup, ensure_daily_cleanup
+from clipfactory.pipeline.cleanup import cleanup, cleanup_uploads, ensure_daily_cleanup
 from clipfactory.queue import enqueue, utcnow
 from clipfactory.storage import clip_prefix, plan_key, render_key, source_key, speakers_key, transcript_key
 
@@ -85,3 +88,29 @@ def test_demo_clips_never_expire(session, profile, store, tmp_path, monkeypatch)
     cleanup(session, enqueue(session, TaskKind.CLEANUP))
     assert store.exists(demo.plan_path) and demo.files_expired_at is None
     assert other.files_expired_at is not None
+
+
+def test_stale_uploads_are_deleted_unless_used(session, profile, store):
+    done = "uploads/1/" + "a" * 32 + ".mp4"
+    used = "uploads/1/" + "b" * 32 + ".mp4"
+    partial = "uploads/1/" + "c" * 32 + ".mp4"
+    for key in (done, used):
+        store.put_bytes(key, b"x")
+        store.put_bytes(key + ".json", b'{"duration_s": 3}')
+    mp = store.multipart_start(partial)
+    store.multipart_put(partial, mp, 1, b"p")
+    store.put_bytes(partial + ".json", json.dumps({"multipart": mp, "duration_s": None}).encode())
+    session.add(Video(profile_id=profile.id, source_path=used))          # vidéo en file : envoi gardé
+    session.flush()
+    assert cleanup_uploads(session, utcnow()) == 0                       # tout a moins de 24 h
+    assert cleanup_uploads(session, utcnow() + timedelta(hours=25)) == 2
+    assert not store.exists(done) and not store.exists(done + ".json") and not store.exists(partial + ".json")
+    assert store.exists(used) and store.exists(used + ".json")
+    with pytest.raises(store.StorageNotFound):
+        store.multipart_parts(partial, mp)                               # envoi en parties abandonné
+
+
+def test_cleanup_reports_deleted_uploads(session, store):
+    task = enqueue(session, TaskKind.CLEANUP)
+    cleanup(session, task)
+    assert task.payload["uploads_deleted"] == 0

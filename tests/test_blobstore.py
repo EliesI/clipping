@@ -109,4 +109,31 @@ def test_expiration_rule_covers_uploads_only(monkeypatch):
     fake = FakeS3([])
     monkeypatch.setattr(blobstore, "_s3", lambda public=False: fake)
     blobstore.set_expiration(120)
-    assert [r["Filter"]["Prefix"] for r in fake.rules] == ["uploads/"]
+    assert [r["Filter"]["Prefix"] for r in fake.rules] == ["uploads/", "uploads/"]
+    assert fake.rules[1]["AbortIncompleteMultipartUpload"] == {"DaysAfterInitiation": 1}
+
+
+def test_multipart_upload_in_parts(store):
+    key = "uploads/1/" + "e" * 32 + ".mp4"
+    mp = store.multipart_start(key, "video/mp4")
+    a, b = b"a" * (5 * 1024 * 1024), b"b" * 1000          # 5 Mio : taille minimale d'une partie non finale
+    store.multipart_put(key, mp, 2, b)
+    store.multipart_put(key, mp, 1, a)
+    assert [p["PartNumber"] for p in store.multipart_parts(key, mp)] == [1, 2]
+    assert not store.exists(key)                         # invisible avant la fin
+    store.multipart_complete(key, mp)
+    assert store.get_bytes(key) == a + b
+
+
+def test_multipart_abort_and_list_objects(store):
+    key = "uploads/1/" + "f" * 32 + ".mp4"
+    mp = store.multipart_start(key)
+    store.multipart_put(key, mp, 1, b"x")
+    store.multipart_abort(key, mp)
+    store.multipart_abort(key, mp)                       # déjà abandonné : sans erreur
+    with pytest.raises(store.StorageNotFound):
+        store.multipart_parts(key, mp)
+    store.put_bytes("uploads/2/a.mp4", b"12345")
+    store.put_bytes("uploads/2/a.mp4.json", b"{}")
+    found = dict(store.list_objects("uploads/2/"))
+    assert set(found) == {"uploads/2/a.mp4", "uploads/2/a.mp4.json"} and found["uploads/2/a.mp4"].size == 5

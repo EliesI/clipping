@@ -1,0 +1,256 @@
+import pytest
+import yt_dlp
+from fastapi.testclient import TestClient
+
+from clipfactory import credits
+from clipfactory.api import videos as videos_api
+from clipfactory.api.app import app, get_session
+from clipfactory.db.models import AppUser, CreditEntry, Task, Video
+from clipfactory.storage import upload_key, upload_meta_key
+from tests.api.conftest import ORIGIN, login, make_user
+from tests.helpers import make_test_video
+
+YT = "https://www.youtube.com/watch?v=abc"
+INFO = {"title": "Vegas", "channel": "Sara", "duration": 600.0, "thumbnail": "https://i.ytimg.com/x.jpg"}
+
+
+@pytest.fixture
+def client(sf, profile, store):
+    def override():
+        with sf() as s:
+            yield s
+    app.dependency_overrides[get_session] = override
+    videos_api._PROBES.clear()
+    yield TestClient(app, headers={"Origin": ORIGIN})
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def links(monkeypatch):
+    """Liens connus de yt-dlp simulé : url → infos (ou exception levée)."""
+    known, calls = {}, []
+
+    def probe_url(url):
+        calls.append(url)
+        value = known.get(url, yt_dlp.utils.DownloadError("ERROR: Video unavailable"))
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    monkeypatch.setattr(videos_api, "probe_url", probe_url)
+    return known, calls
+
+
+def account(sf, client, email="moi@ex.fr", pack=0, unlimited=False):
+    u = make_user(sf, email)
+    with sf() as s:
+        s.get(AppUser, u.id).unlimited = unlimited
+        if pack:
+            credits.grant_pack(s, u.id, pack, f"cs_{u.id}")
+        s.commit()
+    login(client, email)
+    return u
+
+
+def upload(client, path, name=None):
+    data = path.read_bytes()
+    r = client.post("/me/uploads", json={"filename": name or path.name, "size": len(data)})
+    assert r.status_code == 201, r.text
+    up = r.json()
+    for n in range(1, up["parts"] + 1):
+        chunk = data[(n - 1) * up["part_size"]:n * up["part_size"]]
+        assert client.put(f"/me/uploads/{up['upload_id']}/parts/{n}", content=chunk).status_code == 204
+    return up["upload_id"], client.post(f"/me/uploads/{up['upload_id']}/complete")
+
+
+def test_probe_link(client, sf, links):
+    known, _ = links
+    known[YT] = INFO
+    known["https://www.twitch.tv/videos/1"] = {**INFO, "uploader": "streamer", "channel": None}
+    known["https://x.y/prive"] = yt_dlp.utils.DownloadError("ERROR: Private video. Sign in")
+    known["https://x.y/liste"] = {"_type": "playlist", "entries": []}
+    known["https://x.y/direct"] = {"title": "Live", "is_live": True, "duration": None}
+    account(sf, client)
+    r = client.post("/me/videos/probe", json={"url": "https://youtu.be/abc"})
+    assert r.status_code == 200 and r.json() == {"url": YT, "title": "Vegas", "channel": "Sara", "duration_s": 600.0,
+                                                 "thumbnail": INFO["thumbnail"], "profile": "default"}
+    r = client.post("/me/videos/probe", json={"url": "https://www.twitch.tv/videos/1"})
+    assert r.json()["profile"] == "twitch" and r.json()["channel"] == "streamer"
+    for url, code in [("pas un lien", "bad_url"), ("ftp://x.y/v", "bad_url"), ("https://x.y/prive", "private"),
+                      ("https://x.y/absent", "unavailable"), ("https://x.y/liste", "playlist"),
+                      ("https://x.y/direct", "no_duration")]:
+        r = client.post("/me/videos/probe", json={"url": url})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == code, url
+
+
+def test_unsupported_site_message_is_422(client, sf, links):
+    links[0]["https://x.y/site"] = yt_dlp.utils.DownloadError("ERROR: [generic] No suitable extractor for this URL")
+    account(sf, client)
+    r = client.post("/me/videos/probe", json={"url": "https://x.y/site"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "unavailable"
+
+
+def test_generic_links_are_unsupported(client, sf):
+    # vrai yt-dlp, sans réseau : l'extracteur générique est exclu, une adresse interne n'est jamais lue
+    account(sf, client)
+    for url in ("http://minio:9000/clipy-test/x.mp4", "http://api:8000/me", "http://169.254.169.254/latest/"):
+        r = client.post("/me/videos/probe", json={"url": url})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "unavailable", url
+
+
+def test_add_video_by_link_reserves_and_queues(client, sf, links):
+    known, calls = links
+    known[YT] = INFO
+    u = account(sf, client, pack=20)
+    client.post("/me/videos/probe", json={"url": YT})
+    r = client.post("/me/videos", json={"url": "https://youtu.be/abc", "start_s": 60, "end_s": 180.5})
+    assert r.status_code == 201, r.text
+    assert r.json()["credits_reserved"] == 3 and r.json()["existing"] is False
+    assert calls == [YT]                                   # l'ajout réutilise l'aperçu
+    with sf() as s:
+        v = s.get(Video, r.json()["id"])
+        assert (v.owner_id, v.url, v.title, v.channel) == (u.id, YT, "Vegas", "Sara")
+        assert (v.range_start_s, v.range_end_s, v.credits_reserved) == (60, 180.5, 3)
+        assert [t.kind for t in s.query(Task).filter_by(video_id=v.id)] == ["ingest"]
+        assert credits.balance(s, u.id) == (0, 17)
+    again = client.post("/me/videos", json={"url": YT, "start_s": 60, "end_s": 180.5})
+    assert again.status_code == 200 and again.json()["existing"] is True and again.json()["id"] == r.json()["id"]
+    with sf() as s:
+        assert credits.balance(s, u.id) == (0, 17)             # même lien, même plage : aucun débit
+
+
+def test_same_link_other_range_is_a_new_video(client, sf, links):
+    links[0][YT] = INFO
+    u = account(sf, client, pack=30)
+    first = client.post("/me/videos", json={"url": YT, "start_s": 0, "end_s": 120})
+    other = client.post("/me/videos", json={"url": YT, "start_s": 300, "end_s": 420})   # autre passage de la rediff
+    assert first.status_code == other.status_code == 201 and other.json()["id"] != first.json()["id"]
+    whole = client.post("/me/videos", json={"url": YT})
+    whole_again = client.post("/me/videos", json={"url": YT})                           # les deux sans plage
+    assert whole.status_code == 201 and whole_again.status_code == 200
+    assert whole_again.json()["id"] == whole.json()["id"] and whole_again.json()["existing"] is True
+    with sf() as s:
+        assert credits.balance(s, u.id) == (0, 30 - 2 - 2 - 10)
+
+
+def test_whole_video_has_no_range(client, sf, links):
+    links[0][YT] = INFO
+    account(sf, client, pack=20)
+    r = client.post("/me/videos", json={"url": YT, "profile": "default"})
+    with sf() as s:
+        v = s.get(Video, r.json()["id"])
+        assert (v.range_start_s, v.range_end_s, v.credits_reserved) == (None, None, 10)
+
+
+def test_range_bounds(client, sf, links):
+    known, _ = links
+    account(sf, client, pack=100)
+    for i in range(6):
+        known[f"https://x.y/{i}"] = {**INFO, "duration": 600.0}
+    cases = [({"start_s": 0, "end_s": 9.9}, 422), ({"start_s": 50, "end_s": 40}, 422), ({"end_s": 602}, 422),
+             ({"start_s": 600, "end_s": 600.5}, 422), ({"start_s": -1}, 422)]
+    for i, (rng, status) in enumerate(cases):
+        r = client.post("/me/videos", json={"url": f"https://x.y/{i}", **rng})
+        assert r.status_code == status, (rng, r.text)
+    r = client.post("/me/videos", json={"url": "https://x.y/5", "start_s": 590, "end_s": 600.6})   # durée arrondie
+    assert r.status_code == 201 and r.json()["credits_reserved"] == 1
+    with sf() as s:
+        v = s.get(Video, r.json()["id"])
+        assert (v.range_start_s, v.range_end_s) == (590, 600.0)
+    assert client.post("/me/videos", json={"url": YT, "profile": "inconnu"}).json()["detail"]["code"] == "bad_profile"
+
+
+def test_insufficient_credits_is_402_without_video(client, sf, links):
+    links[0][YT] = INFO
+    account(sf, client, pack=5)
+    r = client.post("/me/videos", json={"url": YT})
+    assert r.status_code == 402
+    assert r.json()["detail"] == {"code": "insufficient_credits", "needed": 10, "available": 5}
+    with sf() as s:
+        assert s.query(Video).count() == 0 and s.query(Task).count() == 0
+
+
+def test_too_many_in_progress(client, sf, profile, links):
+    known, _ = links
+    known[YT] = INFO
+    u = account(sf, client, pack=100)
+    with sf() as s:
+        s.add_all([Video(profile_id=profile.id, owner_id=u.id, state=st) for st in ("queued", "processing", "queued")])
+        s.add(Video(profile_id=profile.id, owner_id=u.id, state="done"))
+        s.commit()
+    r = client.post("/me/videos", json={"url": YT})
+    assert r.status_code == 429 and r.json()["detail"]["message"] == "Attends la fin d'un traitement"
+    other = TestClient(app, headers={"Origin": ORIGIN})
+    vip = account(sf, other, "vip@ex.fr", unlimited=True)
+    with sf() as s:
+        s.add_all([Video(profile_id=profile.id, owner_id=vip.id, state="queued") for _ in range(3)])
+        s.commit()
+    r = other.post("/me/videos", json={"url": YT})
+    assert r.status_code == 201                              # compte sans limite : ni plafond ni débit
+    with sf() as s:
+        e = s.query(CreditEntry).filter_by(user_id=vip.id).one()
+        assert (e.kind, e.pool, e.delta) == ("usage_unlimited", "none", -10)
+
+
+@pytest.mark.video          # envoi réel et ffprobe
+def test_upload_flow_then_add(client, sf, tmp_path):
+    u = account(sf, client, pack=10)
+    upload_id, done = upload(client, make_test_video(tmp_path / "talk.mov", seconds=12))
+    assert done.status_code == 200 and done.json()["filename"] == "talk.mov"
+    assert abs(done.json()["duration_s"] - 12) < 0.2
+    r = client.post("/me/videos", json={"upload_id": upload_id, "end_s": 11})
+    assert r.status_code == 201 and r.json()["credits_reserved"] == 1 and r.json()["title"] == "talk"
+    with sf() as s:
+        assert s.get(Video, r.json()["id"]).source_path == upload_key(u.id, upload_id)
+
+
+@pytest.mark.video          # envoi réel et ffprobe
+def test_same_upload_twice_returns_existing_video(client, sf, tmp_path):
+    u = account(sf, client, pack=10)
+    upload_id, _ = upload(client, make_test_video(tmp_path / "talk.mp4", seconds=12))
+    first = client.post("/me/videos", json={"upload_id": upload_id})
+    again = client.post("/me/videos", json={"upload_id": upload_id})
+    assert again.status_code == 200 and again.json() == {**first.json(), "existing": True}
+    with sf() as s:
+        assert credits.balance(s, u.id) == (0, 9)
+
+
+def test_upload_rejects_bad_parts_and_other_accounts(client, sf, store):
+    account(sf, client)
+    assert client.post("/me/uploads", json={"filename": "virus.exe", "size": 10}).json()["detail"]["code"] == "bad_format"
+    r = client.post("/me/uploads", json={"filename": "film.mkv", "size": 5 * 1024 ** 3})
+    assert r.status_code == 413 and r.json()["detail"]["code"] == "too_big"
+    up = client.post("/me/uploads", json={"filename": "court.webm", "size": 100}).json()
+    assert up["parts"] == 1 and up["part_size"] == videos_api.PART_SIZE
+    path = f"/me/uploads/{up['upload_id']}"
+    assert client.post(f"{path}/complete").json()["detail"]["code"] == "missing_parts"
+    assert client.put(f"{path}/parts/2", content=b"x" * 100).json()["detail"]["code"] == "bad_part"
+    assert client.put(f"{path}/parts/1", content=b"x" * 99).json()["detail"]["code"] == "bad_part"
+    assert client.put("/me/uploads/zzz.mp4/parts/1", content=b"x").json()["detail"]["code"] == "unknown_upload"
+    other = TestClient(app, headers={"Origin": ORIGIN})
+    account(sf, other, "autre@ex.fr")
+    r = other.put(f"{path}/parts/1", content=b"x" * 100)
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "unknown_upload"
+    r = other.post("/me/videos", json={"upload_id": up["upload_id"]})
+    assert r.status_code == 404
+
+
+@pytest.mark.video          # envoi réel et ffprobe
+def test_unreadable_upload_is_415_and_deleted(client, sf, store, tmp_path):
+    u = account(sf, client)
+    bad = tmp_path / "faux.mp4"
+    bad.write_bytes(b"pas une video" * 10)
+    upload_id, done = upload(client, bad)
+    assert done.status_code == 415 and done.json()["detail"]["code"] == "unreadable"
+    key = upload_key(u.id, upload_id)
+    assert not store.exists(key) and not store.exists(upload_meta_key(key))
+
+
+def test_profiles_login_and_origin(client, sf):
+    assert client.get("/me/profiles").status_code == 401
+    assert client.post("/me/videos", json={"url": YT}).status_code == 401
+    account(sf, client)
+    assert client.get("/me/profiles").json() == ["default"]
+    no_origin = TestClient(app)
+    no_origin.cookies = client.cookies
+    assert no_origin.post("/me/videos", json={"url": YT}).status_code == 403
