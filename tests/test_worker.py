@@ -121,3 +121,15 @@ def test_abandoned_task_at_cap_fails_its_video(sf, video):
     assert state(sf, tid).state == TaskState.FAILED
     with sf() as s:
         assert s.get(Video, video.id).state == VideoState.FAILED
+
+
+def test_missing_object_is_permanent(sf, video):
+    from clipfactory.blobstore import StorageNotFound
+    tid = setup_task(sf, video)
+
+    def gone(s, t):
+        raise StorageNotFound("videos/1/source.mp4")
+
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: gone}, lease_s=60)
+    t = state(sf, tid)
+    assert t.state == TaskState.FAILED and t.attempts == 1
