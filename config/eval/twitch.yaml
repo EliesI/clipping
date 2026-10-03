@@ -1,0 +1,4 @@
+# Banc de test de la détection : `clip eval choisir` remplit `rediffs` (2 dernières rediffs > 2 h avec ≥ 10 clips
+# de spectateurs par chaîne) ; `clip eval lancer` mesure la détection en aveugle sur ces rediffs.
+chaines: [vladede, zapokk, itachi, poach, rebeudeter]
+rediffs: []
