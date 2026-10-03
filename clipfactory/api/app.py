@@ -48,6 +48,7 @@ from clipfactory.api.admin import router as admin_router  # noqa: E402
 from clipfactory.api.billing import router as billing_router  # noqa: E402
 from clipfactory.api.auth import router as auth_router  # noqa: E402
 from clipfactory.api.editor import make_router  # noqa: E402
+from clipfactory.api.health import router as health_router  # noqa: E402
 from clipfactory.api.me import router as me_router  # noqa: E402
 from clipfactory.api.videos import router as videos_router  # noqa: E402
 
@@ -58,6 +59,7 @@ app.include_router(me_router)
 app.include_router(account_router)
 app.include_router(videos_router)
 app.include_router(billing_router)
+app.include_router(health_router)
 
 
 def _video_out(v: Video, existing: bool = False) -> VideoOut:

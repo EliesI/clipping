@@ -214,6 +214,15 @@ def ensure_bucket() -> None:
             _s3().create_bucket(Bucket=_bucket())
 
 
+def ping() -> bool:
+    """Le bucket répond (surveillance, /health) ; ne lève jamais."""
+    try:
+        _s3().head_bucket(Bucket=_bucket())
+        return True
+    except Exception:
+        return False
+
+
 def set_cors() -> None:
     with _errors(_bucket()):
         _s3().put_bucket_cors(Bucket=_bucket(), CORSConfiguration=CORS_RULES)
