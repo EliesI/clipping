@@ -375,3 +375,38 @@ def test_same_file_from_another_account_is_not_a_duplicate(session, profile, dat
     run(session, b)
     assert b.state != VideoState.DUPLICATE and b.sha256 == a.sha256
     assert credits.balance(session, u2.id) == (0, 4)
+
+
+def test_uploaded_file_is_cut_to_what_was_paid(session, profile, data_dir, store, tmp_path):
+    # durée annoncée mensongère (ou plage plus longue que la réservation) : on ne traite que les minutes payées
+    u = owner(session)
+    key = upload_key(u.id, "3" * 32 + ".mkv")
+    put_test_video(key, tmp_path, seconds=100, size="96x64", fps=10, gop=10)
+    v = paid_video(session, profile, u, source_path=key, minutes=1)
+    run(session, v)
+    assert 59 <= v.duration_s <= 61.5
+
+
+def test_uploaded_range_is_cut_to_what_was_paid_from_its_start(session, profile, data_dir, store, tmp_path):
+    u = owner(session)
+    key = upload_key(u.id, "4" * 32 + ".mp4")
+    put_test_video(key, tmp_path, seconds=100, size="96x64", fps=10, gop=10)
+    v = paid_video(session, profile, u, source_path=key, minutes=1, range_start_s=20.0, range_end_s=95.0)
+    run(session, v)
+    assert 59 <= v.duration_s <= 61.5
+
+
+@pytest.mark.parametrize("source", ["upload", "url"])
+def test_source_longer_than_paid_is_permanent(monkeypatch, session, profile, data_dir, store, tmp_path, source):
+    u = owner(session)
+    long = make_test_video(tmp_path / "long.mp4", seconds=150, size="96x64", fps=10)
+    if source == "upload":
+        key = upload_key(u.id, "5" * 32 + ".mp4")
+        store.put_file(key, long)
+        monkeypatch.setattr(ingest_mod, "cut", lambda src, dest, start, max_s: shutil.copy(src, dest))
+        v = paid_video(session, profile, u, source_path=key, minutes=1)
+    else:
+        monkeypatch.setattr(ingest_mod, "download", lambda url, dest_dir, section=None: (long, {"title": "t"}))
+        v = paid_video(session, profile, u, url="https://x.y/v", minutes=1)
+    with pytest.raises(PermanentError, match="dépasse"):
+        run(session, v)

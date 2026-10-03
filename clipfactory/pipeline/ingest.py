@@ -59,11 +59,14 @@ def download(url: str, dest_dir: Path, section: tuple[float, float] | None = Non
     return found[0], info
 
 
-def cut(src: Path, dest: Path, section: tuple[float, float] | None) -> None:
-    """Extrait la plage (ou tout) sans réencodage et la remet en MP4 (mov, mkv, webm acceptés en entrée)."""
+def cut(src: Path, dest: Path, start: float | None, max_s: float | None) -> None:
+    """Extrait au plus `max_s` secondes à partir de `start` (ou tout) sans réencodage et les remet en MP4 (mov, mkv,
+    webm acceptés en entrée)."""
     cmd = ["ffmpeg", "-v", "error", "-y"]
-    if section is not None:
-        cmd += ["-ss", f"{section[0]:.3f}", "-to", f"{section[1]:.3f}"]
+    if start:
+        cmd += ["-ss", f"{start:.3f}"]
+    if max_s is not None:
+        cmd += ["-t", f"{max_s:.3f}"]
     cmd += ["-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero",
             "-movflags", "+faststart", str(dest)]
     done = subprocess.run(cmd, capture_output=True, text=True)
@@ -109,7 +112,12 @@ def ingest(s: Session, task: Task) -> None:
                     raise PermanentError("fichier envoyé introuvable (supprimé après 24 h ?) : "
                                          "ajoute-le à nouveau") from None
                 path = ws.path("source.mp4")
-                cut(src, path, section)
+                # jamais plus que les minutes payées, même si le conteneur annonçait une durée plus courte
+                paid_s = video.credits_reserved * 60 if video.credits_reserved else None
+                length = None if section is None else section[1] - section[0]
+                if paid_s is not None:
+                    length = paid_s if length is None else min(length, paid_s)
+                cut(src, path, section[0] if section else None, length)
         else:
             src = Path(video.source_path)
             inbox = (get_settings().data_dir / "inbox").resolve()
@@ -143,6 +151,10 @@ def ingest(s: Session, task: Task) -> None:
             info = probe(path)
         except subprocess.CalledProcessError as e:
             raise PermanentError(f"fichier vidéo illisible : {e}") from e
+        # durée réelle au-delà de ce qui a été payé (durée annoncée fausse) : échec définitif, crédits rendus
+        if video.credits_reserved and credits.minutes_for(info.duration) > video.credits_reserved + 1:
+            raise PermanentError(f"durée réelle ({info.duration:.0f} s) qui dépasse les {video.credits_reserved} "
+                                 "minutes payées")
         ws.publish(path, key, "video/mp4")
     video.sha256 = digest
     video.width, video.height = info.width, info.height
