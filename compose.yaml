@@ -106,6 +106,7 @@ services:
       E2E_ADMIN_TOKEN: ${CF_ADMIN_TOKEN:-}
       E2E_DATABASE_URL: postgresql://clip:clip@db:5432/clip   # remise exacte des données du clip après la matrice
       E2E_PYTEST_ARGS: ${E2E_PYTEST_ARGS:-}
+      E2E_STRIPE: ${E2E_STRIPE:-0}
     # tout par défaut (matrice comprise) ; E2E_PYTEST_ARGS restreint la sélection, ex.
     # `E2E_PYTEST_ARGS='-m "not video"' docker compose --profile tools run --rm e2e` (ou `-m "not matrix"` pour les seuls parcours)
     command: sh -c "pip install -q --break-system-packages playwright==1.49.0 pytest axe-playwright-python 'psycopg[binary]' && eval pytest -q $${E2E_PYTEST_ARGS}"
