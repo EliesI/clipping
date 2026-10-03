@@ -38,7 +38,7 @@ def test_video_rows_and_totals(session, profile):
     assert (t["minutes"], t["reserved"], t["refunded"], t["total_eur"]) == (17, 17, 5, 0.17)
     assert len(usage.video_rows(session, u.id)) == 3                       # sans date : tout
     acc = usage.account_rows(session)
-    assert acc == [{"email": "a@ex.fr", "unlimited": False, "videos": 3, **usage.totals(usage.video_rows(session, u.id))}]
+    assert acc == [{"email": "a@ex.fr", "is_unlimited": False, "videos": 3, **usage.totals(usage.video_rows(session, u.id))}]
 
 
 def test_unlimited_account_shows_what_it_would_have_paid(session, profile):
@@ -50,4 +50,4 @@ def test_unlimited_account_shows_what_it_would_have_paid(session, profile):
     session.flush()
     credits.reserve(session, u, v, 30)
     row = usage.video_rows(session, u.id)[0]
-    assert (row["minutes"], row["reserved"], row["unlimited"]) == (30, 0, 30)
+    assert (row["minutes"], row["reserved"], row["unlimited_minutes"]) == (30, 0, 30)

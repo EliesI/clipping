@@ -223,9 +223,9 @@ def test_storage_init_survives_cors_denied(monkeypatch):
 def admin_api(monkeypatch):
     calls = []
     row = {"video_id": 4, "title": "Vegas", "created_at": "2026-10-03T10:00:00+00:00", "state": "done", "minutes": 12,
-           "reserved": 12, "refunded": 0, "unlimited": 0, "clips": 5, "gpu_s": 750.0, "gpu_eur": 0.13,
+           "reserved": 12, "refunded": 0, "unlimited_minutes": 7, "clips": 5, "gpu_s": 750.0, "gpu_eur": 0.13,
            "brain_eur": 0.21, "total_eur": 0.34}
-    totals = {k: row[k] for k in ("minutes", "reserved", "refunded", "unlimited", "clips", "gpu_s", "gpu_eur",
+    totals = {k: row[k] for k in ("minutes", "reserved", "refunded", "unlimited_minutes", "clips", "gpu_s", "gpu_eur",
                                   "brain_eur", "total_eur")}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -234,7 +234,7 @@ def admin_api(monkeypatch):
         path = request.url.path
         if path == "/admin/usage" and request.url.params.get("all") == "true":
             return httpx.Response(200, json={"accounts": [{"email": "a@b.fr", "videos": 1,
-                                                           **totals, "unlimited": True}]})
+                                                           **totals, "is_unlimited": True}]})
         if path == "/admin/usage":
             return httpx.Response(200, json={"email": "a@b.fr", "videos": [row], "totals": totals})
         if path.endswith("/unlimited"):
@@ -264,6 +264,7 @@ def test_usage_per_video(admin_api):
 def test_usage_all_accounts(admin_api):
     r = runner.invoke(cli.app, ["usage", "--tous"])
     assert r.exit_code == 0 and "a@b.fr" in r.output and "illimité" in r.output
+    assert r.output.splitlines()[1].split()[6] == "7"       # minutes sans débit
     assert admin_api[0][2] == {"all": "true"}
 
 

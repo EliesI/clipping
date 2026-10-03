@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from clipfactory.db.models import GPU_KINDS, AppUser, Clip, ClipState, CreditEntry, UsageCost, Video
 
-TOTAL_KEYS = ("minutes", "reserved", "refunded", "unlimited", "clips", "gpu_s", "gpu_eur", "brain_eur", "total_eur")
+TOTAL_KEYS = ("minutes", "reserved", "refunded", "unlimited_minutes", "clips", "gpu_s", "gpu_eur", "brain_eur", "total_eur")
 
 
 def video_rows(s: Session, user_id: int, since: date | None = None) -> list[dict]:
@@ -38,7 +38,7 @@ def video_rows(s: Session, user_id: int, since: date | None = None) -> list[dict
         rows.append({
             "video_id": v.id, "title": v.title or v.url or "", "created_at": v.created_at.isoformat(),
             "state": v.state, "minutes": v.credits_reserved, "reserved": -entries.get("reserve", 0),
-            "refunded": entries.get("refund", 0), "unlimited": -entries.get("usage_unlimited", 0),
+            "refunded": entries.get("refund", 0), "unlimited_minutes": -entries.get("usage_unlimited", 0),
             "clips": clips.get(v.id, 0), "gpu_s": round(gpu_s, 1), "gpu_eur": round(gpu_eur, 4),
             "brain_eur": round(brain_eur, 4), "total_eur": round(gpu_eur + brain_eur, 4)})
     return rows
@@ -52,6 +52,5 @@ def account_rows(s: Session, since: date | None = None) -> list[dict]:
     out = []
     for u in s.scalars(select(AppUser).order_by(AppUser.id)):
         rows = video_rows(s, u.id, since)
-        # le drapeau « sans limite » du compte prime sur la clé `unlimited` (minutes) des totaux
-        out.append({"email": u.email, "videos": len(rows), **totals(rows), "unlimited": u.unlimited})
+        out.append({"email": u.email, "is_unlimited": u.unlimited, "videos": len(rows), **totals(rows)})
     return out

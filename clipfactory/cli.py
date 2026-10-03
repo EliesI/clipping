@@ -158,7 +158,7 @@ USAGE_HEAD = (f"{'min':>5} {'payés':>6} {'rendus':>6} {'illim.':>6} {'clips':>5
 
 
 def _usage_cols(r: dict) -> str:
-    return (f"{r['minutes']:>5} {r['reserved']:>6} {r['refunded']:>6} {r['unlimited']:>6} {r['clips']:>5} "
+    return (f"{r['minutes']:>5} {r['reserved']:>6} {r['refunded']:>6} {r['unlimited_minutes']:>6} {r['clips']:>5} "
             f"{r['gpu_s'] / 60:>7.1f}mn {r['gpu_eur']:>7.2f} {r['brain_eur']:>9.2f} {r['total_eur']:>8.2f}")
 
 
@@ -173,8 +173,8 @@ def usage(email: str | None = typer.Argument(None, help="compte (e-mail)"),
         res = _call("GET", "/admin/usage", params={"all": "true", **since})
         typer.echo(f"{'compte':<34} {'vidéos':>6} {USAGE_HEAD}")
         for a in res["accounts"]:
-            label = f"{a['email']}{' (illimité)' if a['unlimited'] else ''}"
-            typer.echo(f"{label:<34} {a['videos']:>6} {_usage_cols({**a, 'unlimited': '-'})}")
+            label = f"{a['email']}{' (illimité)' if a['is_unlimited'] else ''}"
+            typer.echo(f"{label:<34} {a['videos']:>6} {_usage_cols(a)}")
         return
     if not email:
         typer.echo("indiquer un e-mail, ou --tous", err=True)
