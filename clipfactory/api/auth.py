@@ -43,7 +43,7 @@ class SignupIn(Credentials):
 
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", path="/",
-                        secure=get_settings().cookie_secure)
+                        secure=get_settings().secure_cookie)
 
 
 def _me(user: AppUser) -> dict:

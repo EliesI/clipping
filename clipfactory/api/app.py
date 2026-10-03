@@ -1,4 +1,5 @@
 """API de l'usine : soumettre des vidéos, suivre le traitement, consulter et modifier les clips."""
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -23,7 +24,13 @@ from clipfactory.settings import get_settings
 from clipfactory.storage import qa_key, source_key
 from clipfactory.urls import normalize_url  # noqa: F401  (utilisée par submit_video, importée par les tests)
 
-app = FastAPI(title="Usine à clips")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    get_settings()   # en prod : refus de démarrer si un réglage requis manque (MissingProductionSettings)
+    yield
+
+
+app = FastAPI(title="Usine à clips", lifespan=lifespan)
 
 
 @app.exception_handler(blobstore.StorageUnavailable)

@@ -57,3 +57,96 @@ def test_env_example_documents_site_settings():
     defaults = Settings(_env_file=None)
     assert values["CF_ALLOWED_ORIGINS"] == defaults.allowed_origins
     assert values["CF_COOKIE_SECURE"] == "false" and defaults.cookie_secure is False
+
+
+import pytest
+
+from clipfactory.settings import MissingProductionSettings
+
+PROD = {
+    "CF_ENV": "prod",
+    "CF_ADMIN_TOKEN": "a" * 40,
+    "CF_STRIPE_SECRET_KEY": "sk_test_SECRETVALUE1",
+    "CF_STRIPE_WEBHOOK_SECRET": "whsec_SECRETVALUE2",
+    "CF_BREVO_API_KEY": "xkeysib-SECRETVALUE3",
+    "CF_ADMIN_EMAIL": "admin@clipy.fr",
+    "CF_SITE_URL": "https://clipy.fr",
+    "CF_ALLOWED_ORIGINS": "https://clipy.fr",
+    "CF_S3_ENDPOINT": "https://compte.eu.r2.cloudflarestorage.com",
+    "CF_S3_PUBLIC_ENDPOINT": "https://compte.eu.r2.cloudflarestorage.com",
+    "CF_S3_ACCESS_KEY_ID": "r2-id",
+    "CF_S3_SECRET_ACCESS_KEY": "SECRETVALUE4",
+    "CF_BACKUP_ACCESS_KEY_ID": "r2-backup-id",
+    "CF_BACKUP_SECRET_ACCESS_KEY": "SECRETVALUE5",
+    "CF_BRAIN_BACKEND": "anthropic_api",
+    "ANTHROPIC_API_KEY": "sk-ant-SECRETVALUE6",
+}
+
+
+@pytest.fixture
+def prod_env(monkeypatch):
+    for k, v in PROD.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("CF_ENV_FILE", "")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_env_defaults_and_secure_cookie(monkeypatch):
+    for k in ("CF_ENV", "CF_COOKIE_SECURE"):
+        monkeypatch.delenv(k, raising=False)
+    s = Settings(_env_file=None)
+    assert s.env == "local" and s.secure_cookie is False and s.production_problems() == []
+    assert (s.backup_bucket, s.backup_retention_days, s.backup_hour) == ("clipy-backups", 30, 3)
+    assert (s.mail_from, s.mail_from_name, s.brevo_api_key, s.admin_email) == ("no-reply@clipy.fr", "Clipy", "", "")
+    assert Settings(_env_file=None, cookie_secure=True).secure_cookie is True
+
+
+def test_prod_with_every_secret_starts(prod_env):
+    s = get_settings()
+    assert s.env == "prod" and s.secure_cookie is True and s.production_problems() == []
+
+
+@pytest.mark.parametrize("missing, named", [
+    ("CF_ADMIN_TOKEN", "CF_ADMIN_TOKEN"),
+    ("CF_STRIPE_SECRET_KEY", "CF_STRIPE_SECRET_KEY"),
+    ("CF_STRIPE_WEBHOOK_SECRET", "CF_STRIPE_WEBHOOK_SECRET"),
+    ("CF_BREVO_API_KEY", "CF_BREVO_API_KEY"),
+    ("CF_ADMIN_EMAIL", "CF_ADMIN_EMAIL"),
+    ("CF_SITE_URL", "CF_SITE_URL"),
+    ("CF_S3_ACCESS_KEY_ID", "CF_S3_ACCESS_KEY_ID"),
+    ("CF_S3_PUBLIC_ENDPOINT", "CF_S3_PUBLIC_ENDPOINT"),
+    ("CF_BACKUP_SECRET_ACCESS_KEY", "CF_BACKUP_SECRET_ACCESS_KEY"),
+    ("ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
+])
+def test_prod_refuses_missing_secrets_without_leaking_values(prod_env, monkeypatch, missing, named):
+    monkeypatch.delenv(missing)
+    get_settings.cache_clear()
+    with pytest.raises(MissingProductionSettings) as e:
+        get_settings()
+    message = str(e.value)
+    assert named in message
+    assert "SECRETVALUE" not in message and "a" * 40 not in message   # noms seulement, jamais les valeurs
+
+
+def test_prod_site_url_must_be_an_allowed_origin(prod_env, monkeypatch):
+    monkeypatch.setenv("CF_ALLOWED_ORIGINS", "https://autre.fr")
+    get_settings.cache_clear()
+    with pytest.raises(MissingProductionSettings, match="CF_ALLOWED_ORIGINS"):
+        get_settings()
+
+
+def test_api_refuses_to_start_in_prod_without_secrets(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from clipfactory.api.app import app
+    monkeypatch.setenv("CF_ENV", "prod")
+    monkeypatch.setenv("CF_ENV_FILE", "")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(MissingProductionSettings):
+            with TestClient(app):
+                pass
+    finally:
+        get_settings.cache_clear()
