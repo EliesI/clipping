@@ -27,6 +27,9 @@ from clipfactory.workspace import workspace
 Hear = Callable[[np.ndarray, str | None], list[str]]
 PENALTIES = {"cut_start": 4, "cut_end": 4, "empty_frames": 3, "subtitle_overflow": 2, "loudness": 1, "format": 5, "no_words": 10}
 BLOCKING = ("no_words", "cut_end", "cut_start", "empty_frames", "format", "subtitle_overflow")
+# Seuls ces échecs rejettent le clip ; les autres (coupe dans le son, images vides, débordement) le livrent « à revoir »
+# avec un avertissement : en stream ou en esport commenté, il n'y a souvent aucun silence où couper (décision 2026-10-03)
+HARD_BLOCKING = ("no_words", "format")
 MAX_EMPTY = 0.2
 EDGE_S = 3.0
 SR = 16000
@@ -199,6 +202,11 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
         ws.publish(sheet, qa_key(video.id, clip.id), "image/png")
     if montage is not None:  # clip monté : l'utilisateur a choisi ses bornes, on signale sans rejeter
         report["warnings"], report["blocking"] = report["blocking"], []
+    else:
+        soft = [k for k in report["blocking"] if k not in HARD_BLOCKING]
+        if soft:
+            report["warnings"] = soft
+            report["blocking"] = [k for k in report["blocking"] if k in HARD_BLOCKING]
     if inp.tpl.layout == "camsplit":
         # webcam introuvable : rendu avec la mise en page automatique, signalé sans rejeter le clip
         report["details"]["layout"] = "camsplit" if inp.cam is not None else "auto"
