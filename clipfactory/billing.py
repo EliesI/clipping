@@ -248,6 +248,8 @@ def checkout_url(s: Session, user: AppUser, *, plan: str | None = None, pack: st
         params["subscription_data"] = {"metadata": {"user_id": str(user.id)}}
     else:
         params["invoice_creation"] = {"enabled": True, "invoice_data": {"footer": FOOTER}}
+        # carte seulement : un moyen différé (prélèvement SEPA…) finirait la session sans paiement, donc sans crédits
+        params["payment_method_types"] = ["card"]
     return api.create_checkout(params)["url"]
 
 
@@ -394,9 +396,13 @@ def _on_invoice_paid(s: Session, event: dict) -> None:
         log.warning("client %s : deuxième abonnement actif %s (déjà %s)", row.stripe_customer_id, info.id,
                     row.stripe_subscription_id)
     renewal = inv.get("billing_reason") in RENEWALS
+    if renewal and info.plan is None:
+        # prix sans clé de recherche connue (tarif changé ?) : 500, Stripe renverra l'événement une fois réglé
+        log.error("facture %s payée : formule introuvable pour l'abonnement %s", inv.get("id"), info.id)
+        raise BillingError(f"facture {inv.get('id')} : formule introuvable pour l'abonnement {info.id}")
     _apply(s, row, info, upgrade_ref=None if renewal else f"upgrade:{event['id']}", at=event.get("created"))
     row.status = "active"
-    if renewal and info.plan:
+    if renewal:
         credits.renew(s, row.user_id, plan_credits(info.plan), inv["id"])
 
 

@@ -90,6 +90,7 @@ def test_plan_and_pack_rules(session, fake_stripe):
     p = fake_stripe.sessions[url.rsplit("/", 1)[1]]
     assert p["mode"] == "payment" and p["customer"] == f"cus_{u.id}"
     assert p["invoice_creation"] == {"enabled": True, "invoice_data": {"footer": billing.FOOTER}}
+    assert p["payment_method_types"] == ["card"]       # pas de moyen de paiement différé : crédit à la complétion
     row.status = "past_due"
     with pytest.raises(billing.SubscriptionRequired):
         billing.checkout_url(session, u, pack="100")
@@ -267,6 +268,19 @@ def test_pack_checkout_completed_grants_once(session, fake_stripe):
     billing.handle_event(session, event("checkout.session.completed",
                                         checkout_session("cs_11", u.id, "pack_100", paid=False)))
     assert credits.balance(session, u.id) == (600, 500)
+
+
+@pytest.mark.parametrize("reason", ["subscription_create", "subscription_cycle"])
+def test_renewal_with_unknown_plan_raises(session, fake_stripe, caplog, reason):
+    u = make_user(session)
+    row = subscribe(session, fake_stripe, u)
+    sub = subscription("sub_1", row.stripe_customer_id)
+    sub["items"]["data"][0]["price"] = {**PRICE["plan_clippeur"], "id": "price_nouveau", "lookup_key": None}
+    fake_stripe.subscriptions["sub_1"] = sub
+    with pytest.raises(billing.BillingError):
+        billing.handle_event(session, event("invoice.paid", invoice("in_2", reason, "sub_1",
+                                                                    row.stripe_customer_id)))
+    assert "formule introuvable" in caplog.text
 
 
 def test_unknown_customer_and_other_events_are_recorded_only(session, fake_stripe):
