@@ -41,3 +41,6 @@ web/tsconfig.tsbuildinfo
 
 # Identifiants du stockage de staging (R2)
 .env.staging
+# Secrets de production (sur le VPS seulement) et du worker GPU branché sur la prod (PC, provisoire jusqu'à D2)
+.env.prod
+.env.gpu-prod

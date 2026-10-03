@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Vérifie les fichiers de déploiement sans rien déployer : compose.prod.yaml (docker compose config) et
+# deploy/Caddyfile (caddy validate). --images : construit aussi les deux images de production.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp compose.prod.yaml "$tmp/compose.prod.yaml"
+cp .env.prod.example "$tmp/.env.prod"
+cp deploy/Caddyfile "$tmp/Caddyfile"
+CLIPY_TAG=verification docker compose --project-directory "$tmp" -f "$tmp/compose.prod.yaml" config --quiet
+echo "compose.prod.yaml : valide"
+docker run --rm -e CLIPY_DOMAIN=clipy.fr -e ACME_EMAIL=verification@clipy.fr \
+  -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2 \
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+echo "Caddyfile : valide"
+if [ "${1:-}" = "--images" ]; then
+  docker build -f docker/api.prod.Dockerfile -t clipy-api:verification .
+  docker build -f docker/web.prod.Dockerfile -t clipy-web:verification .
+  echo "images : construites"
+fi
