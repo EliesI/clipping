@@ -71,12 +71,13 @@ Nouvelles tables (migration Alembic) :
   par vidéo ; la part `monthly` n'est pas rendue si une remise à zéro (`expire_monthly`) a eu lieu depuis la
   réservation (elle aurait expiré) ; la part `pack` l'est toujours.
 - `renew(s, user, plan_credits, stripe_ref)` : `expire_monthly` du reliquat du mois puis `grant_monthly` du quota.
-- `upgrade(s, user, old_credits, new_credits, stripe_ref)` : `grant_monthly` de la différence.
+- `upgrade(s, user, old_credits, new_credits, stripe_ref)` : `grant_monthly` de la différence, au prorata du temps
+  restant de la période (voir §10).
 - `grant_pack(s, user, credits, stripe_ref)`.
 - Toute opération portant une `stripe_ref` déjà présente est ignorée (idempotence).
-- Remboursement automatique : quand l'ingestion ou la transcription échoue définitivement (`on_final_failure`), ou
-  quand la vidéo est un doublon d'une vidéo du même compte. Une vidéo arrivée à la sélection des moments n'est jamais
-  remboursée, même avec peu de clips.
+- Remboursement automatique : quand l'ingestion, la transcription ou la sélection des moments échoue définitivement
+  (`on_final_failure`, voir §10), ou quand la vidéo est un doublon d'une vidéo du même compte. Une sélection réussie
+  n'est jamais remboursée, même avec peu de clips ou aucun.
 
 ## 4. Stripe (`clipfactory/billing.py`, routes `clipfactory/api/billing.py`)
 
@@ -189,4 +190,18 @@ FR et EN, responsive, contrastes vérifiés (matrice e2e et Lighthouse) :
 
 ## 10. Écarts constatés
 
-Aucun à ce jour : l'essai manuel en mode test (étape finale) n'a pas encore eu lieu.
+Relecture finale (avant l'essai manuel en mode test, qui n'a pas encore eu lieu) :
+
+- **Formule supérieure au prorata** (remplace `upgrade` du §3). Accorder toute la différence de quota pour une
+  facture au prorata permettait de passer à Pro la veille du renouvellement (≈ 2 € pour 1 880 crédits), puis de
+  programmer le retour. `upgrade` accorde maintenant `ceil(différence × temps restant / durée de la période)`, le
+  temps restant étant compté à la date de l'événement Stripe (`created`) et la période lue dans l'élément de
+  l'abonnement (`current_period_start`, `current_period_end`). Sans ces dates, ou si l'événement tombe hors de la
+  période, toute la différence est accordée. À vérifier pendant l'essai manuel avec une horloge de test (date des
+  événements sous horloge).
+- **Packs payés par carte seulement** : la session Checkout d'un pack porte `payment_method_types=["card"]`. Un moyen
+  de paiement différé (prélèvement SEPA…) aurait fini la session `unpaid` sans jamais créditer le pack
+  (`checkout.session.async_payment_succeeded` n'est pas traité).
+- **Échec définitif de la sélection remboursé** (précise le §3). Une panne de la sélection des moments (cerveau en
+  erreur répétée) rend les crédits, comme l'ingestion et la transcription ; une sélection réussie mais pauvre
+  (`no_clips`, peu de clips) ne l'est toujours pas.

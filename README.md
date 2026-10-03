@@ -58,9 +58,12 @@ Les clips sont dans le stockage objet (clés `videos/<vidéo>/clips/<clip>/rende
   `docker compose --profile tools up -d stripe-cli` et, une seule fois, `docker compose exec api clip billing portal-setup`.
   Les prix sont retrouvés par clé de recherche (`plan_*`, `pack_*`) ; les crédits viennent de leur métadonnée `credits`.
 - Ajout de vidéo depuis le site : lien ou fichier jusqu'à 4 Go, plage facultative, crédits réservés à l'ajout et
-  remboursés si l'ingestion ou la transcription échoue ou si la vidéo est un doublon du même compte. 3 vidéos au plus
+  remboursés si l'ingestion, la transcription ou la sélection échoue ou si la vidéo est un doublon du même compte
+  (jamais plus que les minutes payées n'est traité). 3 vidéos au plus
   en traitement. Même lien et même plage : vidéo existante, sans débit ; autre plage : nouvelle vidéo. Les envois non
   utilisés sont supprimés après 24 h. Plus de plafond de clips.
+- Formule supérieure : la différence de crédits est accordée au prorata du temps restant de la période. Packs payés
+  par carte seulement.
 - Résiliation : les crédits du mois expirent, les packs sont gardés.
 - Administration : `clip credits <email> [--ajuster N --note "…"]`, `clip credits check`, `clip unlimited <email>
   [--off]`, `clip usage <email> [--depuis AAAA-MM-JJ]`, `clip usage --tous` ; tarifs du cerveau dans `config/costs.yaml`.
