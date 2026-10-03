@@ -1,3 +1,4 @@
+import httpx
 import pytest
 import yt_dlp
 from fastapi.testclient import TestClient
@@ -264,3 +265,75 @@ def test_profiles_login_and_origin(client, sf):
     no_origin = TestClient(app)
     no_origin.cookies = client.cookies
     assert no_origin.post("/me/videos", json={"url": YT}).status_code == 403
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.youtube.com/watch?v=abc", "https://youtu.be/abc?t=3", "https://m.youtube.com/shorts/abc",
+    "https://www.youtube.com/live/abc", "https://www.youtube.com/embed/abc"])
+def test_youtube_id_all_forms(url):
+    from clipfactory.urls import youtube_id
+    assert youtube_id(url) == "abc"
+    assert youtube_id("https://www.twitch.tv/videos/1") is None
+
+
+@pytest.mark.parametrize("iso,seconds", [("PT1H2M3S", 3723), ("PT45S", 45), ("PT10M", 600), ("P1DT1H", 90000),
+                                         ("P0D", 0), (None, 0), ("nope", 0)])
+def test_iso_duration(iso, seconds):
+    assert videos_api.iso_duration_s(iso) == seconds
+
+
+def _settings(monkeypatch, **kw):
+    from types import SimpleNamespace
+    monkeypatch.setattr(videos_api, "get_settings",
+                        lambda: SimpleNamespace(youtube_api_key=kw.get("key", ""),
+                                                youtube_ingest_on_gpu=kw.get("gpu", False)))
+
+
+def _fake_api(monkeypatch, payload):
+    seen = {}
+
+    def get(url, **kw):
+        seen.update(url=url, **kw)
+        return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
+    monkeypatch.setattr(videos_api.httpx, "get", get)
+    return seen
+
+
+def test_probe_via_youtube_api(client, sf, links, monkeypatch):
+    _settings(monkeypatch, key="K")
+    seen = _fake_api(monkeypatch, {"items": [{
+        "snippet": {"title": "Vegas", "channelTitle": "Sara", "liveBroadcastContent": "none",
+                    "thumbnails": {"medium": {"url": "m.jpg"}, "high": {"url": "h.jpg"}}},
+        "contentDetails": {"duration": "PT1H2M3S"}}]})
+    account(sf, client)
+    r = client.post("/me/videos/probe", json={"url": "https://youtu.be/abc"})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"url": YT, "title": "Vegas", "channel": "Sara", "duration_s": 3723.0,
+                        "thumbnail": "h.jpg", "profile": "default"}
+    assert seen["params"]["id"] == "abc" and seen["timeout"] == 10
+    assert links[1] == []                                  # yt-dlp non sollicité
+
+
+def test_probe_youtube_api_rejections(client, sf, links, monkeypatch):
+    _settings(monkeypatch, key="K")
+    account(sf, client)
+    _fake_api(monkeypatch, {"items": []})
+    r = client.post("/me/videos/probe", json={"url": YT})
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "unavailable")
+    _fake_api(monkeypatch, {"items": [{"snippet": {"liveBroadcastContent": "live"},
+                                       "contentDetails": {"duration": "PT0S"}}]})
+    r = client.post("/me/videos/probe", json={"url": YT})
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "no_duration")
+
+
+def test_youtube_routes_to_ingest_remote_when_enabled(client, sf, links, monkeypatch):
+    known, _ = links
+    known[YT] = INFO
+    known["https://www.twitch.tv/videos/1"] = INFO
+    account(sf, client, pack=20)
+    _settings(monkeypatch, gpu=True)
+    a = client.post("/me/videos", json={"url": YT}).json()["id"]
+    b = client.post("/me/videos", json={"url": "https://www.twitch.tv/videos/1"}).json()["id"]
+    with sf() as s:
+        assert [t.kind for t in s.query(Task).filter_by(video_id=a)] == ["ingest_remote"]
+        assert [t.kind for t in s.query(Task).filter_by(video_id=b)] == ["ingest"]

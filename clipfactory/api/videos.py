@@ -6,12 +6,15 @@ part donc en parties de 16 Mio (envoi S3 en plusieurs parties, toutes de même t
 R2). La fiche uploads/<compte>/<id>.json garde le nom, la taille, l'envoi en cours et, une fois complet, la durée.
 """
 import json
+import logging
+import re
 import subprocess
 import time
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
 import yt_dlp
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -25,8 +28,10 @@ from clipfactory.media import INTERNAL_HTTP, probe
 from clipfactory.queue import enqueue
 from clipfactory.storage import UPLOAD_EXTS, UPLOAD_ID_RE, put_json, upload_key, upload_meta_key
 from clipfactory.pipeline.ingest import ALLOWED_EXTRACTORS
-from clipfactory.urls import normalize_url
+from clipfactory.settings import get_settings
+from clipfactory.urls import normalize_url, youtube_id
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 
 PART_SIZE = 16 * 1024 * 1024
@@ -56,6 +61,47 @@ def probe_url(url: str) -> dict:
         return ydl.extract_info(url, download=False)
 
 
+_ISO_DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
+
+
+def iso_duration_s(value: str | None) -> int:
+    """Durée ISO 8601 de l'API YouTube (PT1H2M3S) en secondes ; 0 si absente ou illisible."""
+    m = _ISO_DURATION.match(value or "")
+    if not m:
+        return 0
+    d, h, mi, sec = (int(g or 0) for g in m.groups())
+    return d * 86400 + h * 3600 + mi * 60 + sec
+
+
+def probe_youtube_api(vid: str, key: str) -> dict:
+    """Infos d'une vidéo YouTube par l'API officielle ; 422 si introuvable, privée, en direct ou sans durée."""
+    try:
+        r = httpx.get("https://www.googleapis.com/youtube/v3/videos", timeout=10,
+                      params={"part": "snippet,contentDetails", "id": vid, "key": key})
+        r.raise_for_status()
+        items = r.json().get("items") or []
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("API YouTube indisponible (%s)", type(e).__name__)   # jamais l'adresse : elle contient la clé
+        raise _err(422, "unavailable") from None
+    if not items:
+        raise _err(422, "unavailable")
+    snippet = items[0].get("snippet", {})
+    duration = iso_duration_s(items[0].get("contentDetails", {}).get("duration"))
+    if duration <= 0 or snippet.get("liveBroadcastContent") in ("live", "upcoming"):
+        raise _err(422, "no_duration")
+    thumbs = snippet.get("thumbnails", {})
+    thumb = next((thumbs[k]["url"] for k in ("maxres", "high", "medium") if k in thumbs), None)
+    return {"title": snippet.get("title"), "channel": snippet.get("channelTitle"),
+            "duration_s": float(duration), "thumbnail": thumb}
+
+
+def ingest_kind(url: str | None) -> TaskKind:
+    """Les liens YouTube se téléchargent sur le PC quand le réglage est actif ; le reste sur worker-io."""
+    if url and youtube_id(url) and get_settings().youtube_ingest_on_gpu:
+        return TaskKind.INGEST_REMOTE
+    return TaskKind.INGEST
+
+
 def _http_url(raw: str) -> str:
     raw = raw.strip()
     if not raw.lower().startswith(("http://", "https://")) or not urlsplit(raw).netloc:
@@ -68,6 +114,11 @@ def _probe(user_id: int, url: str) -> dict:
     hit = _PROBES.get((user_id, url))
     if hit is not None and time.monotonic() - hit[0] < PROBE_TTL_S:
         return hit[1]
+    key, vid = get_settings().youtube_api_key, youtube_id(url)
+    if key and vid:
+        out = {"url": url, **probe_youtube_api(vid, key), "profile": guess_profile(url)}
+        _PROBES[(user_id, url)] = (time.monotonic(), out)
+        return out
     try:
         info = probe_url(url)
     except yt_dlp.utils.DownloadError as e:
@@ -261,6 +312,6 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
     except credits.InsufficientCredits as e:
         s.rollback()
         raise _err(402, "insufficient_credits", needed=e.needed, available=e.available) from None
-    enqueue(s, TaskKind.INGEST, video_id=video.id)
+    enqueue(s, ingest_kind(url), video_id=video.id)
     s.commit()
     return _out(video)

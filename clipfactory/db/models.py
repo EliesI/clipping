@@ -15,6 +15,7 @@ class Base(DeclarativeBase):
 
 class TaskKind(StrEnum):
     INGEST = "ingest"
+    INGEST_REMOTE = "ingest_remote"   # même ingestion, exécutée sur le PC (IP résidentielle) : YouTube bloque le VPS
     TRANSCRIBE = "transcribe"
     SELECT = "select"
     METADATA = "metadata"
@@ -26,7 +27,9 @@ class TaskKind(StrEnum):
 
 
 GPU_KINDS: frozenset[TaskKind] = frozenset(
-    {TaskKind.TRANSCRIBE, TaskKind.REFINE, TaskKind.ANALYZE, TaskKind.RENDER, TaskKind.QA})
+    {TaskKind.INGEST_REMOTE, TaskKind.TRANSCRIBE, TaskKind.REFINE, TaskKind.ANALYZE, TaskKind.RENDER, TaskKind.QA})
+# kinds facturés en temps GPU (le téléchargement sur le PC compte comme l'ingestion : aucun coût GPU)
+GPU_BILLED_KINDS: frozenset[TaskKind] = GPU_KINDS - {TaskKind.INGEST_REMOTE}
 IO_KINDS: frozenset[TaskKind] = frozenset(TaskKind) - GPU_KINDS
 
 
