@@ -31,7 +31,7 @@ const PAGES = [
   { locale: "fr", path: `/fr/app/clips/${CLIP}/edit`, auth: true },
   { locale: "en", path: "/en", auth: false },
   { locale: "en", path: "/en/app", auth: true },
-  { locale: "fr", path: "/fr/app/settings?onglet=billing", auth: true },
+  { locale: "fr", path: "/fr/app/abonnement", auth: true },
   { locale: "en", path: "/en/app/billing/success", auth: true },
   { locale: "fr", path: "/fr/cgv", auth: false },
   { locale: "en", path: "/en/privacy", auth: false },

@@ -18,7 +18,7 @@ PAGES = [
     ("parametres-apparence", "/fr/app/settings?onglet=appearance", "/en/app/settings?onglet=appearance", "session",
      None),
     ("aide", "/fr/app/help", "/en/app/help", "session", None),
-    ("parametres-facturation", "/fr/app/settings?onglet=billing", "/en/app/settings?onglet=billing", "session", None),
+    ("abonnement", "/fr/app/abonnement", "/en/app/subscription", "session", None),
     ("mentions-legales", "/fr/mentions-legales", "/en/legal-notice", "public", None),
     ("cgv", "/fr/cgv", "/en/terms", "public", None),
     ("confidentialite", "/fr/confidentialite", "/en/privacy", "public", None),

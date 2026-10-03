@@ -8,13 +8,14 @@ it("entrée active : la plus précise pour le chemin", () => {
   expect(activeItem("/app/clips/[id]")?.key).toBe("clips");
   expect(activeItem("/app")?.key).toBe("dashboard");
   expect(activeItem("/app/settings")?.key).toBe("settings");
+  expect(activeItem("/app/subscription")?.key).toBe("billing");
   expect(activeItem("/application")).toBeUndefined();
 });
 
 it("les entrées « bientôt » n'ont pas d'adresse, les autres en ont une", () => {
   for (const i of NAV_ITEMS) expect(i.soon ? i.href === null : i.href !== null).toBe(true);
   expect(NAV_ITEMS.find((i) => i.key === "newVideo")).toMatchObject({ href: "/app/clips", query: { ajouter: "1" } });
-  expect(NAV_ITEMS.find((i) => i.key === "billing")).toMatchObject({ href: "/app/settings", query: { onglet: "billing" } });
+  expect(NAV_ITEMS.find((i) => i.key === "billing")).toMatchObject({ href: "/app/subscription" });
 });
 
 it("une entrée avec paramètre n'est jamais l'entrée active (Mes clips, Paramètres le restent)", () => {

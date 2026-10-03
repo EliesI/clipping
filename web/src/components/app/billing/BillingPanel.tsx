@@ -9,13 +9,12 @@ import { BillingError, type BillingInfo, fetchBilling, openPortal, type Pack, ty
 import HistoryTable from "./HistoryTable";
 import OfferCards from "./OfferCards";
 
-/** Paramètres → Facturation : formule, soldes, Checkout (formule ou pack), portail Stripe, historique. */
-export default function BillingPanel({ initial, initialPlan }: { initial: BillingInfo; initialPlan: Plan | null }) {
+/** Page Abonnement : situation, packs de crédits mis en avant, formules (Checkout, portail Stripe), historique. */
+export default function BillingPanel({ initial }: { initial: BillingInfo }) {
   const t = useTranslations("billing");
   const format = useFormatter();
   const [info, setInfo] = useState(initial);
   const subscribed = info.status === "active" || info.status === "past_due";
-  const [shown, setShown] = useState<"plans" | "packs" | null>(initialPlan && !subscribed ? "plans" : null);
   const [busy, setBusy] = useState<string | null>(null);
   const date = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "long" });
   const planName = (p: Plan) => t(`planNames.${p}`);
@@ -48,7 +47,7 @@ export default function BillingPanel({ initial, initialPlan }: { initial: Billin
     <div className="flex flex-col gap-6">
       <section aria-labelledby="billing-plan" className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 id="billing-plan" className="text-sm text-ink-muted">{t("plan")}</h3>
+          <h2 id="billing-plan" className="text-sm text-ink-muted">{t("plan")}</h2>
           <span className="font-heading text-lg font-semibold text-ink">{info.plan ? planName(info.plan) : t("noPlan")}</span>
           {info.status && <Badge variant={info.status === "active" ? "secondary" : "outline"}>{t(`status.${info.status}`)}</Badge>}
         </div>
@@ -74,43 +73,39 @@ export default function BillingPanel({ initial, initialPlan }: { initial: Billin
         ))}
       </dl>
 
-      <div className="flex flex-wrap gap-2">
-        {!subscribed && (
-          <Button onClick={() => setShown(shown === "plans" ? null : "plans")} aria-expanded={shown === "plans"}>
-            {t("choosePlan")}
-          </Button>
-        )}
-        {info.status === "active" && (
-          <Button variant="outline" onClick={() => setShown(shown === "packs" ? null : "packs")} aria-expanded={shown === "packs"}>
-            {t("buyCredits")}
-          </Button>
-        )}
-        {info.status !== null && (
+      {info.status !== null && (
+        <div>
           <Button variant="outline" disabled={busy !== null} aria-busy={busy === "portal" || undefined}
             onClick={() => go("portal", openPortal)}>{t("manage")}</Button>
-        )}
-      </div>
+        </div>
+      )}
 
-      {shown && (
-        <section aria-labelledby="billing-offers" className="flex flex-col gap-3">
-          <div>
-            <h3 id="billing-offers" className="font-heading text-base font-semibold text-ink">
-              {t(shown === "plans" ? "plansTitle" : "packsTitle")}
-            </h3>
-            <p className="text-sm text-ink-muted">{t(shown === "plans" ? "plansText" : "packsText")}</p>
-          </div>
-          {info.catalog === null ? (
-            <p role="alert" className="text-sm text-danger-ink">{t("errors.billing_unavailable")}</p>
-          ) : (
-            <OfferCards kind={shown} items={shown === "plans" ? info.catalog.plans : info.catalog.packs}
-              highlight={shown === "plans" ? initialPlan ?? "clippeur" : null} busy={busy}
-              onPick={(key) => go(key, () => startCheckout(shown === "plans" ? { plan: key as Plan } : { pack: key as Pack }))} />
-          )}
-        </section>
+      {info.catalog === null ? (
+        <p role="alert" className="text-sm text-danger-ink">{t("errors.billing_unavailable")}</p>
+      ) : (
+        <>
+          <section id="packs" aria-labelledby="billing-packs" className="flex scroll-mt-20 flex-col gap-3">
+            <div>
+              <h2 id="billing-packs" className="font-heading text-lg font-semibold text-ink">{t("packsTitle")}</h2>
+              <p className="text-sm text-ink-muted">{t(info.status === "active" ? "packsText" : "packsOnlySubscribers")}</p>
+            </div>
+            <OfferCards kind="packs" items={info.catalog.packs} locked={info.status !== "active"} busy={busy}
+              onPick={(key) => go(key, () => startCheckout({ pack: key as Pack }))} />
+          </section>
+
+          <section id="plans" aria-labelledby="billing-plans" className="flex scroll-mt-20 flex-col gap-3">
+            <div>
+              <h2 id="billing-plans" className="font-heading text-lg font-semibold text-ink">{t("plansTitle")}</h2>
+              <p className="text-sm text-ink-muted">{t("plansText")}</p>
+            </div>
+            <OfferCards kind="plans" items={info.catalog.plans} current={subscribed ? info.plan : null} busy={busy}
+              onPick={(key) => go(key, () => (subscribed ? openPortal() : startCheckout({ plan: key as Plan })))} />
+          </section>
+        </>
       )}
 
       <section aria-labelledby="billing-history" className="flex flex-col gap-3">
-        <h3 id="billing-history" className="font-heading text-base font-semibold text-ink">{t("history")}</h3>
+        <h2 id="billing-history" className="font-heading text-lg font-semibold text-ink">{t("history")}</h2>
         <HistoryTable entries={info.entries} page={info.page} hasMore={info.has_more} onPage={page} />
       </section>
     </div>

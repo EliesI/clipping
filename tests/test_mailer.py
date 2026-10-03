@@ -13,7 +13,7 @@ CTX = {
     "clips_ready": {"username": "moi", "title": "Ma vidéo", "count": 4, "link": "https://clipy.fr/fr/app/clips",
                     "settings_link": "https://clipy.fr/fr/app/settings?onglet=notifications"},
     "low_credits": {"username": "moi", "remaining": 9, "quota": 120, "pack": 0, "renew_date": "12/11/2026",
-                    "link": "https://clipy.fr/fr/app/settings?onglet=billing"},
+                    "link": "https://clipy.fr/fr/app/abonnement"},
     "admin_alert": {"kind": "backup", "text": "pg_dump a échoué", "when": "2026-10-03 03:00 UTC"},
 }
 LEFTOVER = re.compile(r"\$\{?[a-z_]+")
@@ -130,7 +130,9 @@ def test_site_links(monkeypatch):
     get_settings.cache_clear()
     assert site_links.link("verify", "en", jeton="a b") == "https://clipy.fr/en/confirm-email?jeton=a+b"
     assert site_links.link("reset", "fr", jeton="x") == "https://clipy.fr/fr/nouveau-mot-de-passe?jeton=x"
-    assert site_links.link("settings", "de", onglet="billing") == "https://clipy.fr/fr/app/settings?onglet=billing"
+    assert site_links.link("settings", "de", onglet="notifications") == "https://clipy.fr/fr/app/settings?onglet=notifications"
+    assert site_links.link("billing", "en") == "https://clipy.fr/en/app/subscription"
+    assert site_links.link("billing", "de") == "https://clipy.fr/fr/app/abonnement"
     assert site_links.link("home", "en") == "https://clipy.fr/en"
     get_settings.cache_clear()
 

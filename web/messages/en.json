@@ -14,7 +14,7 @@
     "newVideo": "New video",
     "campaigns": "Campaigns",
     "twitch": "Twitch VODs",
-    "billing": "Plan & credits",
+    "billing": "Subscription",
     "settings": "Settings",
     "help": "Help",
     "groups": {
@@ -531,7 +531,6 @@
       "profile": "Profile",
       "security": "Security",
       "appearance": "Appearance",
-      "billing": "Billing",
       "notifications": "Notifications",
       "account": "Account"
     },
@@ -564,10 +563,6 @@
     "appearance": {
       "title": "Appearance",
       "text": "Choose the site theme. Your choice is kept on this device."
-    },
-    "billing": {
-      "title": "Billing",
-      "text": "Your plan, your credits and how you used them."
     },
     "notifications": {
       "title": "Notifications",
@@ -682,8 +677,6 @@
     "packHint": "Never reset",
     "total": "Total available",
     "totalHint": "1 credit = 1 minute of processed video",
-    "choosePlan": "Choose a plan",
-    "buyCredits": "Buy credits",
     "manage": "Manage subscription",
     "subscribe": "Subscribe",
     "buy": "Buy",
@@ -738,13 +731,29 @@
       "done": "Payment confirmed: your credits are available.",
       "slow": "The confirmation is taking longer than expected. It will arrive on its own: you can come back later.",
       "missing": "Payment session not found.",
-      "back": "See my billing"
+      "back": "See my subscription"
     },
     "sidebar": {
       "credits": "{count, plural, one {# credit} other {# credits}}",
       "unlimited": "Unlimited",
-      "label": "Balance: {balance}, see billing"
-    }
+      "monthLeft": "{left} / {quota} credits this month",
+      "packs": "{count, plural, one {+ # pack credit} other {+ # pack credits}}",
+      "choose": "Choose a plan",
+      "bar": "Monthly credits left",
+      "title": "Credits",
+      "buy": "+ Buy credits"
+    },
+    "title": "Subscription",
+    "subtitle": "Your plan, your credits, and a way to add more when you need them.",
+    "popular": "Most popular",
+    "currentPlan": "Current plan",
+    "perCredit": "{price} ct/credit",
+    "saving": "−{percent}%",
+    "savingLabel": "{percent}% cheaper per credit than the {base}-credit pack",
+    "subscribersOnly": "Subscribers only",
+    "seePlans": "See plans",
+    "perCreditLabel": "Price per credit",
+    "changePlan": "Change plan"
   },
   "addVideo": {
     "open": "Add a video",

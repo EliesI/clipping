@@ -1,5 +1,5 @@
 """Ajout de vidéo depuis le site : fichier envoyé en parties, plage, coût, solde après, débit visible dans la barre
-latérale et l'historique ; solde insuffisant : ajout impossible, liens vers la facturation. La vidéo créée est
+latérale et l'historique ; solde insuffisant : ajout impossible, liens vers l'abonnement. La vidéo créée est
 supprimée aussitôt (le pipeline ne la traite pas jusqu'au bout)."""
 import re
 import urllib.parse
@@ -36,7 +36,7 @@ def test_add_video_by_file_with_range():
             expect(dialog.get_by_test_id("balance-after")).to_have_text("4")
             dialog.get_by_role("button", name="Ajouter la vidéo").click()
             expect(page.get_by_text(re.compile("Vidéo ajoutée"))).to_be_visible()
-            expect(page.get_by_role("link", name="Solde : 4 crédits, voir la facturation")).to_be_visible()
+            expect(page.get_by_role("link", name="Crédits 4")).to_be_visible()
             entries = api("GET", f"/admin/credits/{urllib.parse.quote(email)}")["entries"]
             assert (entries[0]["kind"], entries[0]["delta"]) == ("reserve", -1)
             video_id = entries[0]["video_id"]
@@ -58,4 +58,4 @@ def test_not_enough_credits_blocks_and_links_to_billing():
         expect(dialog.get_by_text("Solde insuffisant : il te manque 1 crédit.")).to_be_visible()
         expect(dialog.get_by_role("button", name="Ajouter la vidéo")).to_be_disabled()
         dialog.get_by_role("link", name="Voir les formules").click()
-        page.wait_for_url(re.compile(r"/fr/app/settings\?onglet=billing"))
+        page.wait_for_url(re.compile(r"/fr/app/abonnement"))

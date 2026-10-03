@@ -55,5 +55,5 @@ def low_credits(s: Session, user_id: int, monthly_left: int) -> bool:
     bal = s.get(CreditBalance, user_id)
     mailer.queue(s, user.email, "low_credits", user.locale, username=user.username, remaining=monthly_left,
                  quota=quota, pack=bal.pack if bal else 0, renew_date=_date(sub.current_period_end, user.locale),
-                 link=site_links.link("settings", user.locale, onglet="billing"))
+                 link=site_links.link("billing", user.locale))
     return True

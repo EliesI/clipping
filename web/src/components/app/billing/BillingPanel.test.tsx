@@ -14,9 +14,9 @@ import BillingPanel from "./BillingPanel";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 const CATALOG = {
-  plans: [{ key: "decouverte", credits: 120, amount_cents: 900 }, { key: "clippeur", credits: 600, amount_cents: 2900 },
+  plans: [{ key: "decouverte", credits: 120, amount_cents: 900 }, { key: "clippeur", credits: 600, amount_cents: 2900, popular: true },
           { key: "pro", credits: 2000, amount_cents: 7900 }],
-  packs: [{ key: "100", credits: 100, amount_cents: 499 }, { key: "500", credits: 500, amount_cents: 1899 },
+  packs: [{ key: "100", credits: 100, amount_cents: 499 }, { key: "500", credits: 500, amount_cents: 1899, popular: true },
           { key: "1500", credits: 1500, amount_cents: 5499 }],
 };
 const BASE: BillingInfo = {
@@ -25,41 +25,38 @@ const BASE: BillingInfo = {
   entries: [{ id: 1, delta: -3, pool: "pack", kind: "reserve", video_id: 7, video_title: "Ma vidéo", note: null,
               created_at: "2026-10-03T10:00:00+00:00" }],
 };
-const view = (info: Partial<BillingInfo> = {}, initialPlan: "clippeur" | null = null) => render(
+const view = (info: Partial<BillingInfo> = {}) => render(
   <NextIntlClientProvider locale="fr" messages={fr} timeZone="Europe/Paris">
-    <BillingPanel initial={{ ...BASE, ...info }} initialPlan={initialPlan} />
+    <BillingPanel initial={{ ...BASE, ...info }} />
   </NextIntlClientProvider>);
+const card = (name: string) => screen.getByRole("heading", { name }).closest("li") as HTMLElement;
 
-it("sans formule : soldes, historique, « Choisir une formule » puis Checkout", async () => {
+it("sans formule : soldes, packs réservés aux abonnés, formules et Checkout, historique en bas", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ url: "https://checkout.stripe.test/cs_1" }))));
   view();
   expect(screen.getByText("Aucune formule")).toBeTruthy();
   expect(screen.getByTestId("balance-pack").textContent).toBe("40");
   expect(screen.getByTestId("balance-total").textContent).toBe("40");
   expect(screen.getByRole("cell", { name: /Vidéo ajoutée/ }).textContent).toContain("Ma vidéo");
-  expect(screen.queryByRole("button", { name: "Acheter des crédits" })).toBeNull();      // packs : abonnés seulement
-  fireEvent.click(screen.getByRole("button", { name: "Choisir une formule" }));
-  const card = screen.getByRole("heading", { name: "Clippeur" }).closest("li") as HTMLElement;
-  expect(within(card).getByText("29 €")).toBeTruthy();
-  fireEvent.click(within(card).getByRole("button", { name: "S'abonner" }));
+  expect(screen.queryByRole("button", { name: "Gérer l'abonnement" })).toBeNull();      // pas de client Stripe
+  expect(screen.getAllByRole("button", { name: "Réservé aux abonnés" })).toHaveLength(3);
+  expect(screen.queryByRole("button", { name: "Acheter" })).toBeNull();
+  // ordre : packs, formules, historique
+  const order = ["Acheter des crédits", "Formules", "Historique"].map((n) => screen.getByRole("heading", { name: n }));
+  order.slice(1).forEach((h, i) => expect(order[i].compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+  fireEvent.click(within(card("Clippeur")).getByRole("button", { name: "S'abonner" }));
   await waitFor(() => expect(go).toHaveBeenCalledWith("https://checkout.stripe.test/cs_1"));
-});
-
-it("formule demandée depuis la page des tarifs : formules ouvertes", () => {
-  view({}, "clippeur");
-  expect(screen.getByRole("heading", { name: "Clippeur" })).toBeTruthy();
 });
 
 it("abonné : renouvellement, passage prévu, portail et packs", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ url: "https://billing.stripe.test/p" }))));
   view({ plan: "pro", status: "active", current_period_end: "2026-11-03T10:00:00+00:00", pending_plan: "decouverte" });
-  expect(screen.getByText("Pro")).toBeTruthy();
+  expect(within(card("Pro")).getByRole("button", { name: "Formule actuelle" })).toBeTruthy();
   expect(screen.getByText("Active")).toBeTruthy();
   expect(screen.getByText(/Renouvellement le 3 novembre 2026/)).toBeTruthy();
   expect(screen.getByText(/Passage à Découverte le 3 novembre 2026/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Choisir une formule" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Acheter des crédits" }));
-  expect(screen.getByText("500 crédits")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Réservé aux abonnés" })).toBeNull();
+  expect(within(card("500 crédits")).getByRole("button", { name: "Acheter" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Gérer l'abonnement" }));
   await waitFor(() => expect(go).toHaveBeenCalledWith("https://billing.stripe.test/p"));
 });
@@ -77,14 +74,11 @@ it("résiliation prévue, paiement en échec, compte sans limite", () => {
 
 it("Stripe indisponible : message à la place des formules ; erreur de Checkout traduite", async () => {
   view({ catalog: null });
-  fireEvent.click(screen.getByRole("button", { name: "Choisir une formule" }));
   expect(screen.getByText("Le paiement est indisponible pour le moment. Réessaie plus tard.")).toBeTruthy();
   cleanup();
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: { code: "already_subscribed" } }), { status: 409 })));
   view();
-  fireEvent.click(screen.getByRole("button", { name: "Choisir une formule" }));
-  fireEvent.click(within(screen.getByRole("heading", { name: "Pro" }).closest("li") as HTMLElement)
-    .getByRole("button", { name: "S'abonner" }));
+  fireEvent.click(within(card("Pro")).getByRole("button", { name: "S'abonner" }));
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Tu as déjà une formule : change-la depuis « Gérer l'abonnement »."));
 });
 

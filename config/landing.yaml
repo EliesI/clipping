@@ -1,7 +1,12 @@
 # Page d'accueil : clips montrés en démo (ids, avec rendu) ; formules affichées (les montants facturés et les crédits
-# accordés viennent des prix Stripe : garder ces valeurs identiques)
+# accordés viennent des prix Stripe : garder ces valeurs identiques) ; `popular: true` : carte « Le plus populaire »
+# (pages Tarifs et Abonnement)
 demo_clips: [12, 13, 16]
 plans:
   - {key: decouverte, name: Découverte, price_eur: 9, credits: 120}
-  - {key: clippeur, name: Clippeur, price_eur: 29, credits: 600}
+  - {key: clippeur, name: Clippeur, price_eur: 29, credits: 600, popular: true}
   - {key: pro, name: Pro, price_eur: 79, credits: 2000}
+packs:
+  - {key: "100"}
+  - {key: "500", popular: true}
+  - {key: "1500"}

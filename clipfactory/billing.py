@@ -227,7 +227,8 @@ def checkout_terms(locale: str) -> str:
 
 
 def billing_url(user: AppUser) -> str:
-    return f"{_site()}/{_locale(user)}/app/settings?onglet=billing"
+    loc = _locale(user)
+    return f"{_site()}/{loc}/app/{'abonnement' if loc == 'fr' else 'subscription'}"
 
 
 def ensure_customer(s: Session, user: AppUser) -> Subscription:
@@ -266,8 +267,6 @@ def checkout_url(s: Session, user: AppUser, *, plan: str | None = None, pack: st
         params["subscription_data"] = {"metadata": {"user_id": str(user.id)}}
     else:
         params["invoice_creation"] = {"enabled": True, "invoice_data": {"footer": FOOTER}}
-        # carte seulement : un moyen différé (prélèvement SEPA…) finirait la session sans paiement, donc sans crédits
-        params["payment_method_types"] = ["card"]
     return api.create_checkout(params)["url"]
 
 
@@ -454,6 +453,8 @@ def _on_payment_failed(s: Session, event: dict) -> None:
 
 HANDLERS = {
     "checkout.session.completed": _on_checkout_completed,
+    # moyen de paiement différé (prélèvement SEPA…) : la session finit « unpaid », le pack est crédité à l'encaissement
+    "checkout.session.async_payment_succeeded": _on_checkout_completed,
     "invoice.paid": _on_invoice_paid,
     "customer.subscription.updated": _on_subscription_updated,
     "customer.subscription.deleted": _on_subscription_deleted,
@@ -483,7 +484,7 @@ def portal_params() -> dict:
         products.setdefault(p.product, []).append(p.id)
     return {
         "business_profile": {"headline": "Clipy : ton abonnement"},
-        "default_return_url": f"{_site()}/fr/app/settings?onglet=billing",
+        "default_return_url": f"{_site()}/fr/app/abonnement",
         "metadata": PORTAL_TAG,
         "features": {
             "customer_update": {"enabled": False},

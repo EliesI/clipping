@@ -2,12 +2,12 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
+import { getPathname, Link } from "@/i18n/navigation";
 import { navigation } from "@/lib/api";
 import { BillingError, isPlan, startCheckout } from "@/lib/billing";
 
-/** Visiteur : inscription puis Facturation avec la formule choisie. Connecté : Stripe Checkout (déjà abonné :
- *  Facturation, d'où l'on change de formule par le portail). */
+/** Visiteur : inscription puis page Abonnement. Connecté : Stripe Checkout (déjà abonné : page Abonnement, d'où
+ *  l'on change de formule par le portail). */
 export default function SubscribeButton({ plan, signedIn, featured }: { plan: string; signedIn: boolean; featured: boolean }) {
   const t = useTranslations("landing.pricing");
   const tb = useTranslations("billing.errors");
@@ -15,12 +15,11 @@ export default function SubscribeButton({ plan, signedIn, featured }: { plan: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const variant = featured ? "primary" : "outline";
-  const billingPath = `/${locale}/app/settings?onglet=billing`;
+  const billingPath = getPathname({ href: "/app/subscription", locale: locale as "fr" | "en" });
   if (!signedIn || !isPlan(plan)) {
-    const suite = isPlan(plan) ? `${billingPath}&formule=${plan}` : billingPath;
     return (
       <Button asChild variant={variant} className="mt-8 w-full">
-        <Link href={{ pathname: "/inscription", query: { suite } }}>{t("subscribe")}</Link>
+        <Link href={{ pathname: "/inscription", query: { suite: billingPath } }}>{t("subscribe")}</Link>
       </Button>
     );
   }
