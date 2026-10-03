@@ -199,9 +199,10 @@ Relecture finale (avant l'essai manuel en mode test, qui n'a pas encore eu lieu)
   l'abonnement (`current_period_start`, `current_period_end`). Sans ces dates, ou si l'événement tombe hors de la
   période, toute la différence est accordée. À vérifier pendant l'essai manuel avec une horloge de test (date des
   événements sous horloge).
-- **Packs payés par carte seulement** : la session Checkout d'un pack porte `payment_method_types=["card"]`. Un moyen
-  de paiement différé (prélèvement SEPA…) aurait fini la session `unpaid` sans jamais créditer le pack
-  (`checkout.session.async_payment_succeeded` n'est pas traité).
+- **Packs : tous les moyens de paiement actifs dans Stripe** (corrigé à l'essai manuel : Stripe refuse désormais
+  `payment_method_types`, les moyens se règlent dans le tableau de bord). Un paiement différé (prélèvement SEPA…)
+  finit la session `unpaid` ; le pack est crédité à `checkout.session.async_payment_succeeded`, une seule fois (même
+  référence que la session).
 - **Échec définitif de la sélection remboursé** (précise le §3). Une panne de la sélection des moments (cerveau en
   erreur répétée) rend les crédits, comme l'ingestion et la transcription ; une sélection réussie mais pauvre
   (`no_clips`, peu de clips) ne l'est toujours pas.
