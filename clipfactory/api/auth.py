@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from clipfactory import ratelimit
 from clipfactory.accounts import (
     COOKIE, SESSION_DAYS, clear_failures, close_session, hash_password, normalize_email, open_session,
     record_failure, too_many_attempts, valid_email, verify_password,
@@ -51,7 +52,8 @@ def _me(user: AppUser) -> dict:
 
 
 @router.get("/username-available")
-def username_available(username: str, s: SessionDep) -> dict:
+def username_available(username: str, request: Request, s: SessionDep) -> dict:
+    ratelimit.enforce(s, "username_ip", ratelimit.client_ip(request))
     name = normalize_username(username)
     problem = username_problem(name)
     if problem is not None:
@@ -62,7 +64,8 @@ def username_available(username: str, s: SessionDep) -> dict:
 
 
 @router.post("/signup", status_code=201)
-def signup(body: SignupIn, s: SessionDep, response: Response) -> dict:
+def signup(body: SignupIn, request: Request, s: SessionDep, response: Response) -> dict:
+    ratelimit.enforce(s, "signup_ip", ratelimit.client_ip(request))
     if s.scalar(select(AppUser).where(AppUser.email == body.email)) is not None:
         raise HTTPException(409, {"code": "email_taken"})
     if s.scalar(select(AppUser.id).where(AppUser.username == body.username)) is not None:
@@ -81,9 +84,10 @@ def signup(body: SignupIn, s: SessionDep, response: Response) -> dict:
 
 
 @router.post("/login")
-def login(body: Credentials, s: SessionDep, response: Response) -> dict:
+def login(body: Credentials, request: Request, s: SessionDep, response: Response) -> dict:
+    ratelimit.enforce(s, "login_ip", ratelimit.client_ip(request))
     if too_many_attempts(s, body.email):
-        raise HTTPException(429, "Trop de tentatives, réessaie dans quelques minutes")
+        raise ratelimit.too_many("login_ip")
     user = s.scalar(select(AppUser).where(AppUser.email == body.email))
     if user is None or not verify_password(user.password_hash, body.password):
         record_failure(s, body.email)

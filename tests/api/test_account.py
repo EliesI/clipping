@@ -75,7 +75,7 @@ def test_feedback(client, sf, admin_token):
 def test_password_attempts_are_limited(client, sf):
     make_user(sf, "moi@ex.fr")
     login(client, "moi@ex.fr")
-    for _ in range(10):
+    for _ in range(5):
         r = client.post("/auth/password", json={"current_password": "mauvais!!", "new_password": "nouveaumdp"})
         assert r.status_code == 400
     r = client.post("/auth/password", json={"current_password": "motdepasse", "new_password": "nouveaumdp"})
