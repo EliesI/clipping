@@ -3,20 +3,20 @@ from clipfactory.landing import Landing, load_landing
 
 def test_defaults_when_missing(tmp_path):
     l = load_landing(tmp_path)
-    assert l.demo_clips == [] and len(l.plans) == 3
+    assert l.demos == [] and len(l.plans) == 3
 
 
 def test_invalid_file_falls_back(tmp_path, caplog):
-    (tmp_path / "landing.yaml").write_text("demo_clips: pas-une-liste\n")
-    assert load_landing(tmp_path).demo_clips == []
+    (tmp_path / "landing.yaml").write_text("demos: pas-une-liste\n")
+    assert load_landing(tmp_path).demos == []
     assert "landing.yaml" in caplog.text
 
 
 def test_reads_file(tmp_path):
     (tmp_path / "landing.yaml").write_text(
-        "demo_clips: [3, 4]\nplans:\n  - {name: Solo, price_eur: 5, credits: 60}\n")
+        "demos:\n  - {key: landing/a.mp4, title: A, duration: 12.5}\nplans:\n  - {name: Solo, price_eur: 5, credits: 60}\n")
     l = load_landing(tmp_path)
-    assert (l.demo_clips, l.plans[0].credits) == ([3, 4], 60)
+    assert (l.demos[0].key, l.plans[0].credits) == ("landing/a.mp4", 60)
 
 
 def test_shipped_plans_carry_their_stripe_key():

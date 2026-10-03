@@ -108,23 +108,11 @@ def _make_thumb(render_key: str, key: str) -> None:
     raise HTTPException(404, "miniature indisponible")
 
 
-def _demo(s: Session) -> list[tuple[Clip, Render]]:
-    out = []
-    for cid in load_landing(get_settings().config_dir).demo_clips:
-        clip = s.get(Clip, cid)
-        if clip is None:
-            continue
-        _, row = current_render(s, clip)
-        if row is not None:
-            out.append((clip, row))
-    return out
-
-
 @router.get("/landing")
-def landing(s: SessionDep) -> dict:
+def landing() -> dict:
     cfg = load_landing(get_settings().config_dir)
     return {"plans": [p.model_dump() for p in cfg.plans],
-            "demo": [{"id": c.id, "title": _title(c), "duration": round(c.end_s - c.start_s, 2)} for c, _ in _demo(s)]}
+            "demo": [{"id": n, "title": d.title, "duration": d.duration} for n, d in enumerate(cfg.demos, 1)]}
 
 
 @router.get("/legal")
@@ -133,9 +121,9 @@ def legal() -> dict:
     return load_legal(get_settings().config_dir).model_dump()
 
 
-@router.get("/landing/clips/{clip_id}/video")
-def landing_video(clip_id: int, s: SessionDep) -> RedirectResponse:
-    row = next((r for c, r in _demo(s) if c.id == clip_id), None)
-    if row is None:
-        raise HTTPException(404, "clip introuvable")
-    return signed_redirect(row.path, "clip introuvable", content_type="video/mp4")
+@router.get("/landing/demos/{n}/video")
+def landing_video(n: int) -> RedirectResponse:
+    demos = load_landing(get_settings().config_dir).demos
+    if not 1 <= n <= len(demos):
+        raise HTTPException(404, "démo introuvable")
+    return signed_redirect(demos[n - 1].key, "démo introuvable", content_type="video/mp4")

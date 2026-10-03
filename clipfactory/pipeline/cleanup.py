@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory import blobstore
 from clipfactory.db.models import OPEN_TASK_STATES, Clip, Render, Task, TaskKind, Video, VideoState
-from clipfactory.landing import load_landing
 from clipfactory.queue import enqueue, utcnow
 from clipfactory.settings import get_settings
 from clipfactory.storage import clip_prefix, source_key, speakers_key, transcript_key
@@ -73,7 +72,6 @@ def cleanup(s: Session, task: Task) -> None:
     stale_clips = (select(Clip).join(Video, Clip.video_id == Video.id)
                    .outerjoin(last_render, last_render.c.clip_id == Clip.id)
                    .where(Clip.files_expired_at.is_(None),
-                          Clip.id.not_in(load_landing(settings.config_dir).demo_clips),   # démos de la page d'accueil
                           func.coalesce(last_render.c.at, Video.created_at)
                           < now - timedelta(days=settings.clip_retention_days)))
     clips = 0

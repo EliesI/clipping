@@ -22,8 +22,14 @@ class Pack(BaseModel):
     popular: bool = False
 
 
+class Demo(BaseModel):
+    key: str            # fichier du stockage, hors comptes (préfixe landing/) : jamais purgé
+    title: str
+    duration: float
+
+
 class Landing(BaseModel):
-    demo_clips: list[int] = []
+    demos: list[Demo] = []
     plans: list[Plan] = [Plan(key="decouverte", name="Découverte", price_eur=9, credits=120),
                          Plan(key="clippeur", name="Clippeur", price_eur=29, credits=600, popular=True),
                          Plan(key="pro", name="Pro", price_eur=79, credits=2000)]
