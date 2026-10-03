@@ -183,3 +183,11 @@ def test_no_brief_no_extra_section(session, video, data_dir):
     brain = FakeBrain([{"moments": []}])
     run(session, video, brain)
     assert "Consignes de ce compte" not in brain.prompts[0] and "$brief" not in brain.prompts[0]
+
+
+def test_short_source_keeps_best_moment_even_below_threshold():
+    rules = ProfileRules(min_score=5, max_duration_s=90)
+    cs = [cand(2, 27, 4), cand(0, 20, 2)]
+    kept = retain(cs, rules, short_source=True)
+    assert [(c.start, c.end, c.score) for c in kept] == [(2, 27, 4)]          # ses bornes, pas la vidéo entière
+    assert retain([cand(2, 27, 4)], rules) == []                                # source longue : seuil appliqué

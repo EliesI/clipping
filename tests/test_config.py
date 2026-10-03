@@ -108,7 +108,7 @@ def test_repository_templates_and_twitch_profile():
     assert (g.title_bar.box_color, g.title_bar.text_color, g.title_bar.size) == ("#000000", "#FFFFFF", 76)
     twitch = load_profiles(config_dir, templates)["twitch"]
     assert twitch.template == "gaming" and twitch.platforms == ["tiktok", "youtube", "instagram"]
-    assert (twitch.rules.min_duration_s, twitch.rules.min_score, twitch.rules.max_duration_s) == (10, 5, 90)
+    assert (twitch.rules.min_duration_s, twitch.rules.min_score, twitch.rules.max_duration_s) == (10, 3, 90)
 
 
 def test_shipped_profiles_have_no_clip_cap():
