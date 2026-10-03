@@ -4,7 +4,7 @@ import AppShell from "@/components/app/AppShell";
 import type { Locale } from "@/i18n/routing";
 import { SIDEBAR_COOKIE } from "@/lib/navigation";
 import { guardPath } from "@/lib/nav";
-import { requireUser } from "@/lib/session";
+import { getBalance, requireUser } from "@/lib/session";
 import { THEME_COOKIE, type ThemeChoice } from "@/lib/theme";
 
 const THEMES: ThemeChoice[] = ["light", "dark", "system"];
@@ -19,11 +19,12 @@ export default async function AppLayout({ children, params }: {
   setRequestLocale(locale);
   const path = guardPath((await headers()).get("x-pathname"), locale);
   const user = await requireUser(path, locale);
+  const balance = await getBalance();
   const jar = await cookies();
   const theme = THEMES.find((x) => x === jar.get(THEME_COOKIE)?.value) ?? "system";
   return (
     // barre dépliée par défaut ; repliée seulement si le cookie de shadcn vaut « false »
-    <AppShell user={user} theme={theme} defaultOpen={jar.get(SIDEBAR_COOKIE)?.value !== "false"}>
+    <AppShell user={user} balance={balance} theme={theme} defaultOpen={jar.get(SIDEBAR_COOKIE)?.value !== "false"}>
       {children}
     </AppShell>
   );

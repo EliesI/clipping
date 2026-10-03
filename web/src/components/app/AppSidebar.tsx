@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Coins } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { BRAND } from "@/config/brand";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -9,6 +10,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Link, usePathname } from "@/i18n/navigation";
 import { activeItem, NAV_GROUPS, NAV_ITEMS, type NavItem } from "@/lib/navigation";
+import type { Balance } from "@/lib/billing";
 import type { Identity } from "@/lib/username";
 import Logo from "./Logo";
 import NavUser from "./NavUser";
@@ -46,7 +48,7 @@ function LinkItem({ item, href, label, active }: {
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={label}
         className="text-ink-muted hover:text-ink data-[active=true]:text-ink">
-        <Link href={href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}>
+        <Link href={item.query ? { pathname: href, query: item.query } : href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}>
           <Icon aria-hidden="true" />
           <span>{label}</span>
         </Link>
@@ -55,9 +57,29 @@ function LinkItem({ item, href, label, active }: {
   );
 }
 
+/** Solde de crédits, toujours visible (icône seule quand la barre est repliée), lien vers la facturation. */
+function CreditsItem({ balance }: { balance: Balance }) {
+  const t = useTranslations("billing.sidebar");
+  const { setOpenMobile } = useSidebar();
+  const label = balance.unlimited ? t("unlimited") : t("credits", { count: balance.total });
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton asChild tooltip={label} className="text-ink-muted hover:text-ink">
+          <Link href={{ pathname: "/app/settings", query: { onglet: "billing" } }} aria-label={t("label", { balance: label })}
+            onClick={() => setOpenMobile(false)}>
+            <Coins aria-hidden="true" />
+            <span className="tabular-nums">{label}</span>
+          </Link>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
 /** Barre latérale du backoffice (bloc shadcn sidebar-07) : marque, groupes générés depuis NAV_ITEMS, compte en pied.
  *  Repliable en icônes (≥ 768 px), tiroir en dessous. */
-export default function AppSidebar({ user }: { user: Identity }) {
+export default function AppSidebar({ user, balance = null }: { user: Identity; balance?: Balance | null }) {
   const t = useTranslations("nav");
   const { setOpenMobile } = useSidebar();
   const active = activeItem(usePathname());
@@ -97,6 +119,7 @@ export default function AppSidebar({ user }: { user: Identity }) {
         </nav>
       </SidebarContent>
       <SidebarFooter>
+        {balance && <CreditsItem balance={balance} />}
         <NavUser user={user} />
       </SidebarFooter>
       <SidebarRail label={t("toggleSidebar")} />

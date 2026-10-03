@@ -9,22 +9,23 @@ import en from "../../../messages/en.json";
 const nav = vi.hoisted(() => ({ pathname: "/app/clips/[id]" }));
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => nav.pathname,
-  Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
+  Link: ({ href, children, ...rest }: { href: string | { pathname: string; query?: Record<string, string> }; children: React.ReactNode }) => <a href={typeof href === "string" ? href : `${href.pathname}?${new URLSearchParams(href.query)}`} {...rest}>{children}</a>,
 }));
 const go = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ BACKEND: "/backend", navigation: { go } }));
 
 import AppSidebar from "./AppSidebar";
 import type { Identity } from "@/lib/username";
+import type { Balance } from "@/lib/billing";
 
 afterEach(() => { cleanup(); nav.pathname = "/app/clips/[id]"; vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 const ME: Identity = { email: "moi@ex.fr", username: "moi", display_name: null };
 
-function renderSidebar({ open = true, messages = fr, locale = "fr" as "fr" | "en", user = ME } = {}) {
+function renderSidebar({ open = true, messages = fr, locale = "fr" as "fr" | "en", user = ME, balance = null as Balance | null } = {}) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <SidebarProvider defaultOpen={open}><AppSidebar user={user} /></SidebarProvider>
+      <SidebarProvider defaultOpen={open}><AppSidebar user={user} balance={balance} /></SidebarProvider>
     </NextIntlClientProvider>);
 }
 
@@ -57,7 +58,9 @@ it("navigation déclarée : toutes les entrées de NAV_ITEMS, groupes Principal 
   expect(screen.getByText("Main")).toBeTruthy();
   expect(screen.getByText("Account")).toBeTruthy();
   for (const name of ["Dashboard", "My clips", "Settings", "Help"]) expect(screen.getByRole("link", { name })).toBeTruthy();
-  for (const name of [/New video/, /Campaigns/, /Twitch/, /Plan & credits/]) expect(screen.getByRole("button", { name })).toBeTruthy();
+  for (const name of [/Campaigns/, /Twitch/]) expect(screen.getByRole("button", { name })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "New video" }).getAttribute("href")).toBe("/app/clips?ajouter=1");
+  expect(screen.getByRole("link", { name: "Plan & credits" }).getAttribute("href")).toBe("/app/settings?onglet=billing");
 });
 
 it("marque : lien vers l'accueil du backoffice nommé d'après config/brand.ts, mot-logo et initiale", () => {
@@ -99,4 +102,17 @@ it("menu du compte : nom affiché + @pseudo, e-mail tronqué, Paramètres, Aide 
   fireEvent.click(screen.getByRole("menuitem", { name: "Se déconnecter" }));
   await waitFor(() => expect(go).toHaveBeenCalledWith("/fr"));
   expect(fetchMock).toHaveBeenCalledWith("/backend/auth/logout", expect.objectContaining({ method: "POST" }));
+});
+
+it("solde toujours visible : lien vers la facturation, « Sans limite » pour un compte bêta", () => {
+  renderSidebar({ balance: { monthly: 100, pack: 20, total: 120, unlimited: false } });
+  const link = screen.getByRole("link", { name: "Solde : 120 crédits, voir la facturation" });
+  expect(link.getAttribute("href")).toBe("/app/settings?onglet=billing");
+  expect(link.textContent).toContain("120 crédits");
+  cleanup();
+  renderSidebar({ balance: { monthly: 0, pack: 0, total: 0, unlimited: true } });
+  expect(screen.getByRole("link", { name: "Solde : Sans limite, voir la facturation" })).toBeTruthy();
+  cleanup();
+  renderSidebar({ balance: null });
+  expect(screen.queryByRole("link", { name: /Solde/ })).toBeNull();
 });

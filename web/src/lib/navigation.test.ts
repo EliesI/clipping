@@ -13,6 +13,13 @@ it("entrée active : la plus précise pour le chemin", () => {
 
 it("les entrées « bientôt » n'ont pas d'adresse, les autres en ont une", () => {
   for (const i of NAV_ITEMS) expect(i.soon ? i.href === null : i.href !== null).toBe(true);
+  expect(NAV_ITEMS.find((i) => i.key === "newVideo")).toMatchObject({ href: "/app/clips", query: { ajouter: "1" } });
+  expect(NAV_ITEMS.find((i) => i.key === "billing")).toMatchObject({ href: "/app/settings", query: { onglet: "billing" } });
+});
+
+it("une entrée avec paramètre n'est jamais l'entrée active (Mes clips, Paramètres le restent)", () => {
+  expect(activeItem("/app/clips")?.key).toBe("clips");
+  expect(activeItem("/app/settings")?.key).toBe("settings");
 });
 
 it.each([["fr", fr], ["en", en]] as const)("chaque entrée a son libellé nav.<key> (%s)", (_l, m) => {
