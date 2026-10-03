@@ -187,3 +187,18 @@ def test_cam_needs_four_values_or_clear(api):
     assert runner.invoke(cli.app, ["cam", "4", "1", "2", "3", "4", "--clear"]).exit_code != 0
     assert runner.invoke(cli.app, ["cam", "4", "--none", "--clear"]).exit_code != 0
     assert api == []
+
+
+def test_storage_cors_prints_rules_when_not_allowed(monkeypatch):
+    from botocore.exceptions import ClientError
+
+    from clipfactory import blobstore
+
+    def denied():
+        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "no"}}, "PutBucketCors")
+
+    monkeypatch.setattr(blobstore, "set_cors", denied)
+    result = runner.invoke(cli.app, ["storage", "cors"])
+    assert result.exit_code == 0
+    assert "Cloudflare" in result.output
+    assert json.loads(result.output.split(":\n", 1)[1]) == blobstore.CORS_RULES["CORSRules"]

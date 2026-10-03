@@ -153,3 +153,50 @@ def storage_init() -> None:
     blobstore.ensure_bucket()
     blobstore.set_cors()
     typer.echo(f"bucket {get_settings().s3_bucket} prêt")
+
+
+@storage_app.command("migrate")
+def storage_migrate(dry_run: bool = typer.Option(False, "--dry-run", help="affiche sans rien copier ni modifier"),
+                    with_debug: bool = typer.Option(False, "--with-debug", help="copie aussi les vidéos de debug")) -> None:
+    """Copie data/videos dans le stockage et convertit les chemins de la base en clés (relançable, data/ intact)."""
+    from clipfactory.db.session import session_factory
+    from clipfactory.storage_admin import migrate
+    with session_factory()() as s:
+        r = migrate(s, get_settings().data_dir, dry_run=dry_run, with_debug=with_debug)
+    typer.echo(f"{'à copier' if dry_run else 'copiés'} : {r.copied} — déjà présents : {r.skipped} — "
+               f"chemins convertis : {r.converted}")
+    for key in r.missing:
+        typer.echo(f"manquant dans le stockage : {key}", err=True)
+    if r.missing:
+        raise typer.Exit(1)
+
+
+@storage_app.command("cors")
+def storage_cors() -> None:
+    """Applique la règle CORS du bucket (R2) ; sans le droit, affiche le JSON à coller dans Cloudflare."""
+    import json
+
+    from botocore.exceptions import ClientError
+
+    from clipfactory import blobstore
+    try:
+        blobstore.set_cors()
+        typer.echo(f"règle CORS appliquée au bucket {get_settings().s3_bucket}")
+    except ClientError:
+        typer.echo("la clé n'a pas le droit de modifier le bucket : coller cette règle dans Cloudflare "
+                   "(R2 > bucket > Settings > CORS policy) :")
+        typer.echo(json.dumps(blobstore.CORS_RULES["CORSRules"], indent=2))
+
+
+@storage_app.command("lifecycle")
+def storage_lifecycle(days: int = typer.Option(120, help="âge maximal d'un objet, en jours")) -> None:
+    """Filet de sécurité (R2) : le stockage supprime tout objet plus vieux que DAYS jours."""
+    from botocore.exceptions import ClientError
+
+    from clipfactory import blobstore
+    try:
+        blobstore.set_expiration(days)
+        typer.echo(f"expiration à {days} jours appliquée au bucket {get_settings().s3_bucket}")
+    except ClientError:
+        typer.echo(f"la clé n'a pas le droit de modifier le bucket : dans Cloudflare (R2 > bucket > Settings > "
+                   f"Object lifecycle rules), ajouter une règle « supprimer les objets après {days} jours »")
