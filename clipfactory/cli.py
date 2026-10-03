@@ -1,4 +1,5 @@
 """Commande `clip` : passe par l'API (docker compose exec api clip …)."""
+import json
 import shutil
 from collections import defaultdict
 from datetime import date
@@ -221,6 +222,36 @@ def credits(target: str = typer.Argument(..., help="e-mail du compte, ou « chec
         extra = f" vidéo {e['video_id']}" if e["video_id"] else ""
         typer.echo(f"  {e['created_at'][:16]}  {e['delta']:>+6}  {e['pool']:<7} {e['kind']:<15}{extra}  "
                    f"{_sans_controle(e['note'] or '')}")
+
+
+@app.command("moments")
+def moments_cmd(source: str = typer.Argument(..., help="Lien (rediff Twitch, YouTube…) ou fichier vidéo"),
+                aveugle: bool = typer.Option(False, "--aveugle", help="Sans les clips des spectateurs"),
+                sans_ia: bool = typer.Option(False, "--sans-ia", help="Signaux seuls, sans Opus (gratuit)"),
+                en_json: bool = typer.Option(False, "--json", help="Sortie JSON brute")) -> None:
+    """Moments forts proposés pour une vidéo (E1, sans compte). À lancer dans le conteneur worker-gpu."""
+    import hashlib
+    from dataclasses import asdict
+
+    from clipfactory.moments.config import load_config
+    from clipfactory.moments.detect import detect, parse_source
+    from clipfactory.moments.propose import hms
+    from clipfactory.settings import get_settings
+    st = get_settings()
+    src = parse_source(source)
+    cache = st.data_dir / "moments" / (src.ref if src.kind == "twitch_vod"
+                                       else hashlib.sha1(src.ref.encode()).hexdigest()[:16])
+    det = detect(src, cache, load_config(st.config_dir), blind=aveugle, use_ai=not sans_ia)
+    if en_json:
+        typer.echo(json.dumps(asdict(det), ensure_ascii=False, indent=2))
+        return
+    for p in det.proposals:
+        typer.echo(f"{'[x]' if p.prechecked else '[ ]'} {hms(p.start)}–{hms(p.end)}  {p.score:4.1f}  {p.title}"
+                   f"  ({', '.join(p.reasons) or p.reason})")
+    typer.echo(f"\n{len(det.proposals)} moments · {sum(p.prechecked for p in det.proposals)} pré-cochés · "
+               f"IA {det.brain_eur:.2f} €")
+    for why in det.missing:
+        typer.echo(f"absent : {why}")
 
 
 storage_app = typer.Typer(help="Stockage objet (RustFS en local, R2 en ligne) ; à lancer dans le conteneur api : "

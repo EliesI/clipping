@@ -1,0 +1,158 @@
+"""Détection de bout en bout pour une source (rediff Twitch, lien, fichier) avec un cache disque par source : signaux,
+fusion, propositions. Aucune base, aucun compte (E1)."""
+import json
+import re
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Literal
+
+from clipfactory.brain.base import Brain
+from clipfactory.brain.prompts import load_prompt
+from clipfactory.costs import brain_eur, load_costs
+from clipfactory.moments import audio as audio_sig
+from clipfactory.moments.chat import ChatCounts, chat_peaks, fetch_chat
+from clipfactory.moments.config import MomentsConfig
+from clipfactory.moments.fuse import fuse
+from clipfactory.moments.peaks import Peak
+from clipfactory.moments.propose import Proposal, ask_opus, combine
+from clipfactory.moments.twitch_api import ClipGroup, ClipInfo, TwitchApi, community_peaks, group_clips
+from clipfactory.moments.voice import voice_peaks
+from clipfactory.pipeline.select import MomentOut
+from clipfactory.settings import get_settings
+
+TWITCH_VOD = re.compile(r"twitch\.tv/videos/(\d+)")
+
+
+@dataclass(frozen=True)
+class Source:
+    kind: Literal["twitch_vod", "url", "file"]
+    ref: str
+
+    @property
+    def url(self) -> str:
+        return f"https://www.twitch.tv/videos/{self.ref}" if self.kind == "twitch_vod" else self.ref
+
+
+@dataclass
+class Detection:
+    duration_s: float
+    proposals: list[Proposal]
+    community: list[ClipGroup] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+    brain_eur: float = 0.0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+def parse_source(arg: str) -> Source:
+    if m := TWITCH_VOD.search(arg):
+        return Source("twitch_vod", m.group(1))
+    if re.match(r"https?://", arg):
+        return Source("url", arg)
+    return Source("file", arg)
+
+
+def _cached(path: Path, compute: Callable[[], object]):
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    value = compute()
+    path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+    return value
+
+
+def transcribe_file(audio: Path) -> dict:
+    """Whisper sur un fichier audio (GPU) ; même format que transcript.json du pipeline."""
+    from clipfactory.media import read_audio
+    from clipfactory.pipeline.transcribe import whisper_model
+    from clipfactory.pipeline.words import merge_fragments
+    segments, info = whisper_model(get_settings().whisper_model).transcribe(
+        read_audio(audio), language=None, word_timestamps=True, beam_size=5,
+        vad_filter=True, vad_parameters={"min_silence_duration_ms": 300})
+    segs, raw = [], []
+    for seg in segments:
+        segs.append({"start": seg.start, "end": seg.end, "text": seg.text.strip()})
+        raw += [{"w": w.word, "s": w.start, "e": w.end, "p": round(w.probability, 3)} for w in seg.words or []]
+    return {"language": info.language, "duration": info.duration, "segments": segs, "words": merge_fragments(raw)}
+
+
+def _audio_file(source: Source, cache: Path) -> Path:
+    found = sorted(cache.glob("audio.*"))
+    if found:
+        return found[0]
+    if source.kind == "file":
+        return audio_sig.extract_audio(Path(source.ref), cache / "audio.m4a")
+    return audio_sig.download_audio(source.url, cache / "audio")
+
+
+def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = False, use_ai: bool = True,
+           brain: Brain | None = None, transcribe_fn: Callable[[Path], dict] | None = None,
+           twitch: TwitchApi | None = None, signals_to_opus: bool = True) -> Detection:
+    """`signals_to_opus=False` : référence « Opus seul » du banc (texte sans marqueurs, sans candidats)."""
+    cache.mkdir(parents=True, exist_ok=True)
+    settings = get_settings()
+    missing: list[str] = []
+    peaks: list[Peak] = []
+    groups: list[ClipGroup] = []
+    info: dict = {}
+    if source.kind == "twitch_vod":
+        try:
+            api = twitch or TwitchApi(settings.twitch_client_id, settings.twitch_client_secret)
+            vod = None
+
+            def _info() -> dict:
+                nonlocal vod
+                vod = api.video(source.ref)
+                return {"duration_s": vod.duration_s, "title": vod.title, "login": vod.login,
+                        "created_at": vod.created_at.isoformat()}
+            info = _cached(cache / "info.json", _info)
+
+            def _clips() -> list:
+                return [asdict(c) for c in api.clips(vod or api.video(source.ref))]
+            groups = group_clips([ClipInfo(**c) for c in _cached(cache / "clips.json", _clips)], cfg.fuse.gap_s)
+            peaks += community_peaks(groups)
+        except Exception as e:   # noqa: BLE001 — un signal en panne (API, réseau) ne bloque pas la détection
+            missing.append(f"clips des spectateurs indisponibles : {e}")
+        chat_path, absent = cache / "chat.json", cache / "chat-absent.txt"
+        if not chat_path.exists() and not absent.exists():
+            counts, why = fetch_chat(source.ref, float(info.get("duration_s", 0) or 0), cfg.chat)
+            if counts is None:
+                absent.write_text(why, encoding="utf-8")
+            else:
+                chat_path.write_text(json.dumps(asdict(counts)), encoding="utf-8")
+        if chat_path.exists():
+            peaks += chat_peaks(ChatCounts(**json.loads(chat_path.read_text(encoding="utf-8"))), cfg.chat)
+        else:
+            missing.append(absent.read_text(encoding="utf-8") or "chat indisponible")
+    else:
+        missing += ["clips des spectateurs : source hors Twitch", "chat : source hors Twitch"]
+
+    lufs = _cached(cache / "lufs.json", lambda: audio_sig.loudness(_audio_file(source, cache)))
+    duration = float(info.get("duration_s") or len(lufs))
+    if not (cache / "info.json").exists():
+        (cache / "info.json").write_text(json.dumps({"duration_s": duration}), encoding="utf-8")
+    peaks += audio_sig.audio_peaks(lufs, cfg.audio)
+
+    transcript = _cached(cache / "transcript.json",
+                         lambda: (transcribe_fn or transcribe_file)(_audio_file(source, cache)))
+    peaks += voice_peaks(transcript["words"], cfg.voice)
+
+    candidates = fuse(peaks, cfg.fuse, blind=blind, duration_s=duration) if signals_to_opus else []
+    moments: list[MomentOut] = []
+    tin = tout = 0
+    if use_ai:
+        _, version = load_prompt("propose")
+        key = ("aveugle" if blind else "complet") if signals_to_opus else "texte"
+        opus_path = cache / f"opus-{version.replace('/', '-')}-{key}.json"
+        if opus_path.exists():
+            saved = json.loads(opus_path.read_text(encoding="utf-8"))
+        else:
+            from clipfactory.brain.factory import get_brain
+            found, tin, tout = ask_opus(transcript["segments"], candidates, brain or get_brain(settings),
+                                        transcript["language"], cfg.propose)
+            saved = {"moments": [mo.model_dump() for mo in found], "input_tokens": tin, "output_tokens": tout}
+            opus_path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+        moments = [MomentOut.model_validate(mo) for mo in saved["moments"]]
+        tin, tout = saved["input_tokens"], saved["output_tokens"]
+    cost = brain_eur(load_costs(settings.config_dir), settings.brain_model, tin, tout) if use_ai else 0.0
+    return Detection(duration, combine(moments, candidates, cfg.propose, duration), groups, missing, cost, tin, tout)
