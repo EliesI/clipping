@@ -1,6 +1,7 @@
 import pytest
 
-from clipfactory.db.models import Clip, ClipState, Moment, Task, TaskKind, TaskState, Video, VideoState
+from clipfactory import credits
+from clipfactory.db.models import AppUser, Clip, ClipState, Moment, Task, TaskKind, TaskState, Video, VideoState
 from clipfactory.pipeline.graph import next_tasks, on_final_failure, update_video_state
 from clipfactory.queue import complete, enqueue
 
@@ -177,3 +178,31 @@ def test_analyze_then_render_keeps_render_payload(session, video):
     next_tasks(session, t)
     r = session.query(Task).filter_by(kind="render").one()
     assert r.payload == {"chain": True, "montage": True}
+
+
+def charge(session, video, minutes=2):
+    u = AppUser(email="a@ex.fr", password_hash="x", username="aaa")
+    session.add(u)
+    session.flush()
+    video.owner_id = u.id
+    credits.grant_pack(session, u.id, 10, "cs_1")
+    credits.reserve(session, u, video, minutes)
+    session.flush()
+    return u
+
+
+@pytest.mark.parametrize("kind", [TaskKind.INGEST, TaskKind.TRANSCRIBE])
+def test_final_failure_before_selection_refunds(session, video, kind):
+    u = charge(session, video)
+    t = enqueue(session, kind, video_id=video.id)
+    t.state, t.error = TaskState.FAILED, "boom"
+    on_final_failure(session, t)
+    assert video.state == VideoState.FAILED and credits.balance(session, u.id) == (0, 10)
+
+
+def test_final_failure_at_selection_does_not_refund(session, video):
+    u = charge(session, video)
+    t = enqueue(session, TaskKind.SELECT, video_id=video.id)
+    t.state, t.error = TaskState.FAILED, "boom"
+    on_final_failure(session, t)
+    assert video.state == VideoState.FAILED and credits.balance(session, u.id) == (0, 8)

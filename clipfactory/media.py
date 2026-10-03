@@ -17,7 +17,7 @@ class VideoInfo:
     duration: float
 
 
-def probe(path: Path) -> VideoInfo:
+def probe(path: Path | str) -> VideoInfo:
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                           "stream=width,height,r_frame_rate:format=duration", "-of", "json", str(path)],
                          capture_output=True, text=True, check=True).stdout
@@ -26,8 +26,11 @@ def probe(path: Path) -> VideoInfo:
         raise subprocess.CalledProcessError(1, "ffprobe", output="aucun flux vidéo")
     stream = data["streams"][0]
     num, den = map(int, stream["r_frame_rate"].split("/"))
-    return VideoInfo(int(stream["width"]), int(stream["height"]), num / den, stream["r_frame_rate"],
-                     float(data["format"]["duration"]))
+    try:
+        duration = float(data["format"]["duration"])
+    except (KeyError, TypeError, ValueError):
+        raise subprocess.CalledProcessError(1, "ffprobe", output="durée inconnue") from None
+    return VideoInfo(int(stream["width"]), int(stream["height"]), num / den, stream["r_frame_rate"], duration)
 
 
 def has_audio(path: Path) -> bool:
