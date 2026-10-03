@@ -62,11 +62,11 @@ export default async function ClipPage({ params }: Props) {
             <>
               <video src={src} controls playsInline preload="metadata" aria-label={t("player")}
                 className="aspect-[9/16] w-full rounded-lg border border-border bg-surface-raised" />
-              <Button asChild variant="outline"><a href={src} download><Download aria-hidden="true" />{t("download")}</a></Button>
+              <Button asChild variant="outline"><a href={`${src}&download=1`} download><Download aria-hidden="true" />{t("download")}</a></Button>
             </>
           ) : (
             <div className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong bg-surface-raised text-sm text-ink-muted">
-              <VideoOff className="size-6" aria-hidden="true" />{t("noRender")}
+              <VideoOff className="size-6" aria-hidden="true" />{clip.expired ? t("expired") : t("noRender")}
             </div>
           )}
         </div>
@@ -79,10 +79,12 @@ export default async function ClipPage({ params }: Props) {
                 {[clip.video.title ?? t("video", { id: clip.video.id }), formatDuration(clip.duration)].filter(Boolean).join(" · ")}
               </span>
             </div>
-            <Button asChild className="self-start">
-              {/* chargement complet (en-têtes COEP/COOP de l'éditeur), pas de navigation client */}
-              <EditorLink clipId={clip.id} locale={locale as Locale}><Pencil aria-hidden="true" />{t("edit")}</EditorLink>
-            </Button>
+            {!clip.expired && (
+              <Button asChild className="self-start">
+                {/* chargement complet (en-têtes COEP/COOP de l'éditeur), pas de navigation client */}
+                <EditorLink clipId={clip.id} locale={locale as Locale}><Pencil aria-hidden="true" />{t("edit")}</EditorLink>
+              </Button>
+            )}
           </header>
           {Object.keys(clip.metadata).length > 0 && (
             <section className="flex flex-col gap-4" aria-labelledby="texts-title">

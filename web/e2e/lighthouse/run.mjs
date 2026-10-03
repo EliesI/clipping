@@ -4,6 +4,15 @@ import { launch } from "chrome-launcher";
 import lighthouse from "lighthouse";
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import net from "node:net";
+
+// liens signés du stockage (http://localhost:9000, adresse vue par le navigateur de l'hôte) : relais vers minio
+net.createServer((client) => {
+  const upstream = net.connect(9000, "minio");
+  client.pipe(upstream).pipe(client);
+  client.on("error", () => upstream.destroy());
+  upstream.on("error", () => client.destroy());
+}).listen(9000, "127.0.0.1").unref();
 
 const BASE = process.env.LH_BASE_URL ?? "http://web:3000";
 const API = process.env.LH_API_URL ?? "http://api:8000";

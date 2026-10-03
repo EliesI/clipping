@@ -87,6 +87,9 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
         : /\.(mp4|mov|webm|mkv)$/.test(lower) ? Object.assign(document.createElement("video"), { playsInline: true })
         : new Audio();
       if (!(el instanceof HTMLImageElement)) el.preload = "auto";
+      // fichier servi par le stockage (autre origine, après redirection) : la page est isolée (COEP) et l'aperçu
+      // dessine l'élément dans un canvas, il doit donc être chargé en CORS
+      el.crossOrigin = "anonymous";
       el.src = url;
       media.current[key] = el;
     }
