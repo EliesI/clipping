@@ -139,3 +139,17 @@ def feedback(limit: int = typer.Option(20, help="nombre de retours affichés")) 
     for f in _call("GET", "/admin/feedback", params={"limit": limit}):
         page, message = (_sans_controle(f[k]) for k in ("page", "message"))
         typer.echo(f"{f['created_at'][:16]}  {f['kind']:<4}  {f['email']}  {page}\n    {message}")
+
+
+storage_app = typer.Typer(help="Stockage objet (MinIO en local, R2 en ligne) ; à lancer dans le conteneur api : "
+                               "docker compose exec api clip storage …", no_args_is_help=True)
+app.add_typer(storage_app, name="storage")
+
+
+@storage_app.command("init")
+def storage_init() -> None:
+    """Crée le bucket s'il manque et règle son CORS (service minio-init de Compose)."""
+    from clipfactory import blobstore
+    blobstore.ensure_bucket()
+    blobstore.set_cors()
+    typer.echo(f"bucket {get_settings().s3_bucket} prêt")

@@ -40,7 +40,23 @@ def session(sf):
 
 
 @pytest.fixture
-def data_dir(monkeypatch, tmp_path):
+def store(monkeypatch, tmp_path):
+    """Stockage de test : bucket du service `test` (clipy-test…), vidé avant le test ; dossiers de travail jetables."""
+    monkeypatch.setenv("CF_WORK_DIR", str(tmp_path / "work"))
+    monkeypatch.setenv("CF_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("CF_MIN_FREE_GB", "0")
+    get_settings.cache_clear()
+    from clipfactory import blobstore
+    if not get_settings().s3_bucket.startswith("clipy-test"):
+        pytest.fail(f"bucket {get_settings().s3_bucket} refusé : les tests n'écrivent que dans clipy-test…")
+    blobstore.ensure_bucket()
+    blobstore.delete_prefix("")
+    yield blobstore
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def data_dir(monkeypatch, tmp_path, store):
     monkeypatch.setenv("CF_DATA_DIR", str(tmp_path))
     get_settings.cache_clear()
     yield tmp_path

@@ -1,4 +1,4 @@
-"""Rétention : les vidéos sources (lourdes) sont supprimées après `retention_days` ; plans et rendus sont gardés."""
+"""Rétention : les vidéos sources (lourdes) sont supprimées après `source_retention_days` ; plans et rendus sont gardés."""
 import logging
 import time
 from datetime import datetime, timedelta
@@ -21,7 +21,7 @@ def has_open_tasks(s: Session, video_id: int) -> bool:
 
 
 def cleanup(s: Session, task: Task) -> None:
-    cutoff = utcnow() - timedelta(days=get_settings().retention_days)
+    cutoff = utcnow() - timedelta(days=get_settings().source_retention_days)
     deleted = 0
     for video in s.scalars(select(Video).where(Video.created_at < cutoff)):
         source = video_dir(video.id) / "source.mp4"

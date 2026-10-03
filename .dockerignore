@@ -9,4 +9,5 @@ experiments/
 *.mp4
 core.*
 .env
+.env.*
 **/__pycache__
