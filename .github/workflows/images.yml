@@ -32,7 +32,7 @@ jobs:
           push: true
           tags: |
             ghcr.io/${{ steps.owner.outputs.name }}/clipy-${{ matrix.image }}:${{ github.sha }}
-            ghcr.io/${{ steps.owner.outputs.name }}/clipy-${{ matrix.image }}:latest
+            ${{ github.ref == 'refs/heads/main' && format('ghcr.io/{0}/clipy-{1}:latest', steps.owner.outputs.name, matrix.image) || '' }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

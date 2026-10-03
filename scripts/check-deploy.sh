@@ -8,7 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 cp compose.prod.yaml "$tmp/compose.prod.yaml"
 cp .env.prod.example "$tmp/.env.prod"
 cp deploy/Caddyfile "$tmp/Caddyfile"
-CLIPY_TAG=verification docker compose --project-directory "$tmp" -f "$tmp/compose.prod.yaml" config --quiet
+CLIPY_TAG=verification docker compose --project-directory "$tmp" --env-file "$tmp/.env.prod" -f "$tmp/compose.prod.yaml" config --quiet
 echo "compose.prod.yaml : valide"
 docker run --rm -e CLIPY_DOMAIN=clipy.fr -e ACME_EMAIL=verification@clipy.fr \
   -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2 \

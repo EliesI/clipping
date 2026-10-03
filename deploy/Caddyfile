@@ -28,6 +28,12 @@ www.{$CLIPY_DOMAIN} {
 			roll_keep 10
 			roll_keep_for 720h
 		}
+		format filter {
+			request>uri query {
+				delete jeton
+			}
+			wrap json
+		}
 	}
 	# webhook Stripe : directement vers l'API (corps intact pour la signature, sans le tampon du relais de Next)
 	handle /backend/billing/webhook {

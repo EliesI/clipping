@@ -65,3 +65,21 @@ def test_secrets_never_tracked():
     assert ".env.prod" in ignored and ".env.gpu-prod" in ignored
     docker_ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     assert ".env.*" in docker_ignored and "web/node_modules" in docker_ignored
+
+
+def test_caddy_and_db_get_only_their_own_variables():
+    services = compose()["services"]
+    for name, keys in (("caddy", {"CLIPY_DOMAIN", "ACME_EMAIL"}),
+                       ("db", {"POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"})):
+        assert "env_file" not in services[name] and set(services[name]["environment"]) == keys
+
+
+def test_caddy_access_log_drops_the_token_parameter():
+    text = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    assert re.search(r"format filter \{\s*request>uri query \{\s*delete jeton", text)
+
+
+def test_images_workflow_publishes_latest_only_from_main():
+    text = (ROOT / ".github" / "workflows" / "images.yml").read_text(encoding="utf-8")
+    assert "github.ref == 'refs/heads/main'" in text and ":latest" in text
+    assert not re.search(r"^\s+ghcr\.io/.*:latest\s*$", text, re.M)
