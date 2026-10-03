@@ -33,13 +33,15 @@ def test_deploy_dry_run_latest():
     assert "deploy/Caddyfile clipy@vps:/srv/clipy/Caddyfile" in r.stdout and "TAG=latest" in r.stdout
 
 
-def fake_bin(tmp_path: Path, health_ok: bool) -> Path:
+def fake_bin(tmp_path: Path, health_ok: bool, db_rev: str = "", known_revs: str = "") -> Path:
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "docker").write_text(f"""#!/usr/bin/env bash
 echo "docker $*" >> "{tmp_path}/calls"
 case "$*" in
   *"image inspect"*) echo "{SHA}" ;;
+  *"alembic_version"*) echo "{db_rev}" ;;
+  *"alembic history"*) last="${{*: -1}}"; case " {known_revs} " in *" ${{last%:}} "*) exit 0 ;; *) exit 1 ;; esac ;;
   *"exec -T api curl"*) exit {0 if health_ok else 1} ;;
 esac
 exit 0
@@ -54,11 +56,11 @@ exit {0 if health_ok else 1}
     return bin_
 
 
-def remote(tmp_path: Path, tag: str, health_ok: bool) -> subprocess.CompletedProcess:
+def remote(tmp_path: Path, tag: str, health_ok: bool, db_rev: str = "", known_revs: str = "") -> subprocess.CompletedProcess:
     srv = tmp_path / "srv"
     srv.mkdir(exist_ok=True)
     (srv / "DEPLOYED").write_text(f"{PREV}\n")
-    env = {**os.environ, "PATH": f"{fake_bin(tmp_path, health_ok)}:{os.environ['PATH']}", "TAG": tag,
+    env = {**os.environ, "PATH": f"{fake_bin(tmp_path, health_ok, db_rev, known_revs)}:{os.environ['PATH']}", "TAG": tag,
            "DIR": str(srv), "DOMAIN": "clipy.fr", "CLIPY_HEALTH_TRIES": "2", "CLIPY_HEALTH_DELAY": "0"}
     return subprocess.run(["bash", str(SCRIPTS / "deploy-remote.sh")], capture_output=True, text=True, env=env)
 
@@ -74,6 +76,20 @@ def test_deploy_success_records_tag_and_previous(tmp_path):
                                       "run --rm -T migrate", "up -d --remove-orphans api web worker-io backup caddy",
                                       "caddy reload", "https://clipy.fr/backend/health")]
     assert order == sorted(order)                                       # sauvegarde, migrations, puis redémarrage
+
+
+def test_rollback_skips_migration_when_database_is_newer_than_image(tmp_path):
+    r = remote(tmp_path, PREV, health_ok=True, db_rev="newrev", known_revs="oldrev")
+    assert r.returncode == 0, r.stderr
+    assert "inconnue de cette image" in r.stderr
+    calls = (tmp_path / "calls").read_text()
+    assert "run --rm -T migrate\n" not in calls and "up -d --remove-orphans" in calls    # redémarre quand même
+
+
+def test_deploy_migrates_when_image_knows_the_database_revision(tmp_path):
+    r = remote(tmp_path, SHA, health_ok=True, db_rev="oldrev", known_revs="oldrev")
+    assert r.returncode == 0, r.stderr
+    assert "run --rm -T migrate\n" in (tmp_path / "calls").read_text()
 
 
 def test_deploy_failure_keeps_previous_and_prints_rollback(tmp_path):

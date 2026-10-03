@@ -11,7 +11,10 @@ PREV=$(head -n 1 DEPLOYED 2>/dev/null || true)
 FILES=(-f compose.prod.yaml)
 COMPOSE_FILE_VALUE="compose.prod.yaml"
 if [ -f compose.tunnel.yaml ]; then FILES+=(-f compose.tunnel.yaml); COMPOSE_FILE_VALUE+=":compose.tunnel.yaml"; fi
-dc() { CLIPY_TAG="$TAG" docker compose "${FILES[@]}" "$@"; }
+ENVF=()
+[ -f .env ] && ENVF+=(--env-file .env)
+[ -f .env.prod ] && ENVF+=(--env-file .env.prod)       # CLIPY_DOMAIN, ACME_EMAIL, POSTGRES_* : lus pour caddy et db
+dc() { CLIPY_TAG="$TAG" docker compose "${ENVF[@]}" "${FILES[@]}" "$@"; }
 
 echo "→ images $TAG"
 dc pull --quiet api web
@@ -27,7 +30,12 @@ dc up -d db caddy
 echo "→ sauvegarde avant migration"
 dc run --rm -T backup python -m clipfactory.backup run --label predeploy
 echo "→ migrations"
-dc run --rm -T migrate
+rev=$(dc exec -T db psql -U clip -d clip -tAc "select version_num from alembic_version" 2>/dev/null | tr -d '[:space:]' || true)
+if [ -n "$rev" ] && ! dc run --rm -T migrate alembic history -r "$rev:" >/dev/null 2>&1; then
+  echo "AVERTISSEMENT : la base est à la révision $rev, inconnue de cette image (retour arrière) : migration sautée." >&2
+else
+  dc run --rm -T migrate
+fi
 echo "→ redémarrage"
 dc up -d --remove-orphans api web worker-io backup caddy
 dc exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -46,4 +54,6 @@ if [ "$ok" != 1 ]; then
 fi
 printf '%s\n%s\n' "$TAG" "$PREV" > DEPLOYED
 printf 'CLIPY_TAG=%s\nCOMPOSE_FILE=%s\n' "$TAG" "$COMPOSE_FILE_VALUE" > .env
+# caddy et db ne reçoivent plus .env.prod : leurs variables passent par .env (interpolation de compose.prod.yaml)
+[ -f .env.prod ] && grep -E '^(CLIPY_DOMAIN|ACME_EMAIL|POSTGRES_USER|POSTGRES_PASSWORD|POSTGRES_DB)=' .env.prod >> .env || true
 echo "Production à jour : $TAG (précédente : ${PREV:-aucune})."
