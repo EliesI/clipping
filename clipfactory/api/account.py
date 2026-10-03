@@ -16,13 +16,15 @@ router = APIRouter()
 
 
 def _me(u: AppUser) -> dict:
-    return {"id": u.id, "email": u.email, "locale": u.locale, "username": u.username, "display_name": u.display_name}
+    return {"id": u.id, "email": u.email, "locale": u.locale, "username": u.username, "display_name": u.display_name,
+            "email_verified": u.email_verified_at is not None, "notify_clips_ready": u.notify_clips_ready}
 
 
 class MePatch(BaseModel):
     locale: Literal["fr", "en"] | None = None
     username: str | None = Field(default=None, max_length=64)
     display_name: str | None = Field(default=None, max_length=200)
+    notify_clips_ready: bool | None = None
 
     @field_validator("username")
     @classmethod
@@ -42,7 +44,7 @@ class MePatch(BaseModel):
     @model_validator(mode="after")
     def _no_null_locale_or_username(self):
         # locale/username absents = inchangés ; null explicite refusé (seul display_name peut être effacé)
-        for f in ("locale", "username"):
+        for f in ("locale", "username", "notify_clips_ready"):
             if f in self.model_fields_set and getattr(self, f) is None:
                 raise ValueError(f"{f} ne peut pas être vide")
         return self
@@ -76,6 +78,8 @@ def patch_me(body: MePatch, request: Request, s: SessionDep) -> dict:
         user.username = body.username
     if "display_name" in sent:
         user.display_name = body.display_name
+    if body.notify_clips_ready is not None:
+        user.notify_clips_ready = body.notify_clips_ready
     try:
         s.commit()
     except IntegrityError:      # course avec un autre compte

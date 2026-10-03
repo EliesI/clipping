@@ -1,6 +1,6 @@
 """Routes d'administration de la ligne de commande : rattacher des vidéos à un compte, supprimer un compte,
 corriger la webcam d'une vidéo, crédits, comptes sans limite, coûts, suppression d'une vidéo."""
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -43,6 +43,17 @@ def assign_owner(body: AssignIn, s: SessionDep) -> dict:
         v.owner_id = owner_id
     s.commit()
     return {"video_ids": [v.id for v in videos]}
+
+
+@router.post("/users/{email}/verify", status_code=204)
+def verify_user(email: str, s: SessionDep) -> Response:
+    """Marque l'adresse d'un compte comme confirmée (tests de bout en bout, comptes de la bêta)."""
+    user = s.scalar(select(AppUser).where(AppUser.email == normalize_email(email)))
+    if user is None:
+        raise HTTPException(404, "compte inconnu")
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    s.commit()
+    return Response(status_code=204)
 
 
 @router.delete("/users/{email}", status_code=204)

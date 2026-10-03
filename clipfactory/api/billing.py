@@ -9,7 +9,7 @@ from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 
 from clipfactory import billing, credits
-from clipfactory.api.deps import SessionDep, current_user
+from clipfactory.api.deps import SessionDep, current_user, verified_user
 from clipfactory.db.models import Video
 
 log = logging.getLogger(__name__)
@@ -79,7 +79,7 @@ def get_balance(request: Request, s: SessionDep) -> dict:
 
 @router.post("/checkout")
 def checkout(body: CheckoutIn, request: Request, s: SessionDep) -> dict:
-    user = current_user(request, s)
+    user = verified_user(request, s)
     try:
         url = billing.checkout_url(s, user, plan=body.plan, pack=body.pack)
     except billing.AlreadySubscribed:

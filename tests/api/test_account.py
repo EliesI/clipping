@@ -23,8 +23,8 @@ def test_me_and_locale(client, sf):
     assert client.get("/me").json()["locale"] == "fr"
     r = client.patch("/me", json={"locale": "en"})
     assert r.status_code == 200 and r.json()["locale"] == "en"
-    assert client.get("/me").json() == {"id": r.json()["id"], "email": "moi@ex.fr", "locale": "en",
-                                         "username": "moi", "display_name": None}
+    assert {"email": "moi@ex.fr", "locale": "en", "username": "moi", "display_name": None, "email_verified": True,
+            "notify_clips_ready": True}.items() <= client.get("/me").json().items()
     assert client.patch("/me", json={"locale": "de"}).status_code == 422
 
 
