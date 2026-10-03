@@ -2,6 +2,7 @@
 fusion, propositions. Aucune base, aucun compte (E1)."""
 import json
 import re
+import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -88,8 +89,11 @@ def _audio_file(source: Source, cache: Path) -> Path:
 
 def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = False, use_ai: bool = True,
            brain: Brain | None = None, transcribe_fn: Callable[[Path], dict] | None = None,
-           twitch: TwitchApi | None = None, signals_to_opus: bool = True) -> Detection:
-    """`signals_to_opus=False` : référence « Opus seul » du banc (texte sans marqueurs, sans candidats)."""
+           twitch: TwitchApi | None = None, signals_to_opus: bool = True,
+           window: tuple[float, float] | None = None) -> Detection:
+    """`signals_to_opus=False` : référence « Opus seul » du banc (texte sans marqueurs, sans candidats).
+    `window=(début, fin)` en secondes : seule cette tranche est analysée (banc court) ; les temps rendus sont relatifs
+    au début de la tranche."""
     cache.mkdir(parents=True, exist_ok=True)
     settings = get_settings()
     missing: list[str] = []
@@ -135,14 +139,29 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     else:
         missing += ["clips des spectateurs : source hors Twitch", "chat : source hors Twitch"]
 
-    lufs = _cached(cache / "lufs.json", lambda: audio_sig.loudness(_audio_file(source, cache)))
-    duration = float(info.get("duration_s") or len(lufs))
+    sfx = f"-{int(window[0])}-{int(window[1])}" if window else ""
+
+    def audio_path() -> Path:
+        full = _audio_file(source, cache)
+        if not window:
+            return full
+        part = cache / f"audio{sfx}.m4a"
+        if not part.exists():
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(window[0]), "-t", str(window[1] - window[0]),
+                            "-i", str(full), "-vn", "-ac", "1", "-c:a", "aac", "-b:a", "96k", str(part)], check=True)
+        return part
+
+    if window:
+        a, b = window
+        peaks = [Peak(p.t - a, p.strength, p.kind, p.detail) for p in peaks if a <= p.t < b]
+        groups = [ClipGroup(g.t - a, g.count, g.views, g.titles) for g in groups if a <= g.t < b]
+    lufs = _cached(cache / f"lufs{sfx}.json", lambda: audio_sig.loudness(audio_path()))
     if not (cache / "info.json").exists():
-        (cache / "info.json").write_text(json.dumps({"duration_s": duration}), encoding="utf-8")
+        (cache / "info.json").write_text(json.dumps({"duration_s": float(len(lufs))}), encoding="utf-8")
+    duration = float(window[1] - window[0]) if window else float(info.get("duration_s") or len(lufs))
     peaks += audio_sig.audio_peaks(lufs, cfg.audio)
 
-    transcript = _cached(cache / "transcript.json",
-                         lambda: (transcribe_fn or transcribe_file)(_audio_file(source, cache)))
+    transcript = _cached(cache / f"transcript{sfx}.json", lambda: (transcribe_fn or transcribe_file)(audio_path()))
     peaks += voice_peaks(transcript["words"], cfg.voice)
 
     candidates = fuse(peaks, cfg.fuse, blind=blind, duration_s=duration) if signals_to_opus else []
@@ -151,7 +170,7 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     if use_ai:
         _, version = load_prompt("propose")
         key = ("aveugle" if blind else "complet") if signals_to_opus else "texte"
-        opus_path = cache / f"opus-{version.replace('/', '-')}-{key}.json"
+        opus_path = cache / f"opus-{version.replace('/', '-')}-{key}{sfx}.json"
         if opus_path.exists():
             saved = json.loads(opus_path.read_text(encoding="utf-8"))
         else:

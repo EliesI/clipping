@@ -1,43 +1,43 @@
+# Banc de test de la détection : `clip eval choisir` remplit `rediffs` ; `clip eval lancer` mesure la détection en
+# aveugle sur l'heure la plus clippée de chaque rediff (≈ 5 h d'audio, ~40 min sur le PC).
 chaines:
 - vladede
 - zapokk
 - itachi
 - poach
 - rebeudeter
+fenetre:
+  mode: plus_clippee
+  duree_h: 1
 rediffs:
-- id: '2879277025'
+- id: '2886374510'
+  chaine: vladede
+  titre: Encore bourré de la veille...Prison et 5vs5 mode !midas !dfb !subgoal
+  clips: 3
+  heures: 9.2
+  date: '2026-09-28'
+- id: '2885529855'
   chaine: zapokk
-  titre: 'STREAMER LADDER TOP 3 ET CAST PRO LEAGUE EMEA  !coins #DeltaForce #DeltaForceGame
-    !Holy !discord !builds'
-  heures: 12.9
-  date: '2026-09-20'
+  titre: '5VS5 MODE RANKED GRIND   !coins #DeltaForce #DeltaForceGame !Holy !discord
+    !builds'
+  clips: 5
+  heures: 5.5
+  date: '2026-09-27'
 - id: '2890980431'
   chaine: itachi
   titre: aidez moi j'arrive pas à sortir de la...
-  heures: 5.0
+  clips: 25
+  heures: 5.3
   date: '2026-10-03'
-- id: '2888174799'
-  chaine: itachi
-  titre: ENCORE SUR LE MEILLEUR JEU DE L'HISTOIREEEEEEE
-  heures: 6.7
-  date: '2026-09-30'
 - id: '2888926886'
   chaine: poach
   titre: 'I''M BACK RECAP TIME🔥38% more !coins | code: poach'
+  clips: 10
   heures: 10.1
   date: '2026-10-01'
-- id: '2875994650'
-  chaine: poach
-  titre: 'LAST STREAM UNTIL OCT. !CHINA🔥38% more !coins | code: poach'
-  heures: 11.3
-  date: '2026-09-16'
 - id: '2891057108'
   chaine: rebeudeter
   titre: SILENT HILL TOWNFALL TOP JEU HORREUR MERCI
-  heures: 3.7
+  clips: 17
+  heures: 4.0
   date: '2026-10-03'
-- id: '2889167347'
-  chaine: rebeudeter
-  titre: LIVE HORREUR SILENT HILL TONIGHT BABY
-  heures: 2.7
-  date: '2026-10-01'

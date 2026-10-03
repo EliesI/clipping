@@ -265,9 +265,10 @@ def _eval_file() -> Path:
 
 
 @eval_app.command("choisir")
-def eval_choose(par_chaine: int = typer.Option(2, help="Rediffs par chaîne"),
+def eval_choose(par_chaine: int = typer.Option(1, help="Rediffs par chaîne"),
                 min_heures: float = typer.Option(2.0), min_clips: int = typer.Option(10)) -> None:
-    """Ajoute au banc les dernières rediffs de chaque chaîne (assez longues, assez clippées)."""
+    """Ajoute au banc les dernières rediffs de chaque chaîne (assez longues, assez clippées) ; une petite chaîne sans
+    rediff assez clippée donne sa rediff récente la plus clippée."""
     import yaml
 
     from clipfactory.moments.twitch_api import TwitchApi
@@ -278,20 +279,47 @@ def eval_choose(par_chaine: int = typer.Option(2, help="Rediffs par chaîne"),
     known = {r["id"] for r in data.get("rediffs") or []}
     rediffs = list(data.get("rediffs") or [])
     for login in data["chaines"]:
-        picked = 0
-        for vod in api.archives(login):
+        picked, fallback = 0, []
+        for vod in api.archives(login, first=10):
             if picked >= par_chaine:
                 break
             if vod.id in known or vod.duration_s < min_heures * 3600:
                 continue
-            if len(api.clips(vod, limit=300)) < min_clips:
+            n = len(api.clips(vod, limit=300))
+            if n < min_clips:
+                fallback.append((n, vod))
                 continue
-            rediffs.append({"id": vod.id, "chaine": login, "titre": vod.title,
+            rediffs.append({"id": vod.id, "chaine": login, "titre": vod.title, "clips": n,
+                            "heures": round(vod.duration_s / 3600, 1), "date": vod.created_at.date().isoformat()})
+            picked += 1
+        for n, vod in sorted(fallback, key=lambda x: -x[0])[: par_chaine - picked]:
+            rediffs.append({"id": vod.id, "chaine": login, "titre": vod.title, "clips": n,
                             "heures": round(vod.duration_s / 3600, 1), "date": vod.created_at.date().isoformat()})
             picked += 1
         typer.echo(f"{login} : {picked} rediff(s) ajoutée(s)")
     data["rediffs"] = rediffs
     _eval_file().write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def _eval_window(cache: Path, r: dict, fen: dict, api_cfg) -> tuple[float, float]:
+    """Fenêtre de `duree_h` heures : l'heure la plus clippée par les spectateurs (pas de 15 min), sinon `debut_h`.
+    La détection reste aveugle : la fenêtre place seulement la mesure là où la référence existe."""
+    from dataclasses import asdict
+
+    from clipfactory.moments.twitch_api import ClipInfo, TwitchApi, group_clips
+    span, total = fen.get("duree_h", 1) * 3600, r["heures"] * 3600
+    clips_path = cache / "clips.json"
+    if not clips_path.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        api = TwitchApi(get_settings().twitch_client_id, get_settings().twitch_client_secret)
+        clips_path.write_text(json.dumps([asdict(c) for c in api.clips(api.video(str(r["id"])))]))
+    groups = group_clips([ClipInfo(**c) for c in json.loads(clips_path.read_text())], api_cfg.fuse.gap_s)
+    starts = [s * 900.0 for s in range(int(max(total - span, 0) // 900) + 1)]
+    if fen.get("mode") == "plus_clippee" and groups:
+        start = max(starts, key=lambda s: sum(s <= g.t < s + span for g in groups))
+    else:
+        start = min(fen.get("debut_h", 1) * 3600, starts[-1])
+    return start, min(start + span, total)
 
 
 @eval_app.command("lancer")
@@ -308,19 +336,23 @@ def eval_run(sans_ia: bool = typer.Option(False, "--sans-ia", help="Signaux seul
     from clipfactory.moments.config import load_config
     from clipfactory.moments.detect import Source, detect
     from clipfactory.moments.evaluate import diff, score_vod, summary
-    from clipfactory.moments.twitch_api import ClipInfo, group_clips
+    from clipfactory.moments.twitch_api import ClipGroup, ClipInfo, group_clips
     from clipfactory.settings import get_settings
     st = get_settings()
     cfg = load_config(st.config_dir)
     data = yaml.safe_load(_eval_file().read_text(encoding="utf-8"))
     scores = []
+    fen = data.get("fenetre") or {}
     for r in data.get("rediffs") or []:
         cache = st.data_dir / "eval" / str(r["id"])
+        window = _eval_window(cache, r, fen, api_cfg=cfg) if fen else None
         det = detect(Source("twitch_vod", str(r["id"])), cache, cfg, blind=True, use_ai=not sans_ia,
-                     signals_to_opus=not opus_seul)
+                     signals_to_opus=not opus_seul, window=window)
         clips_path = cache / "clips.json"
         ref = group_clips([ClipInfo(**c) for c in json.loads(clips_path.read_text())], cfg.fuse.gap_s) \
             if clips_path.exists() else []
+        if window:
+            ref = [ClipGroup(g.t - window[0], g.count, g.views, g.titles) for g in ref if window[0] <= g.t < window[1]]
         s = score_vod(str(r["id"]), r["chaine"], det, ref)
         scores.append(s)
         rv = "—" if s.recall_views is None else f"{s.recall_views:.0%}"

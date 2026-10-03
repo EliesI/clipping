@@ -48,3 +48,16 @@ def test_failed_twitch_auth_reason_has_no_url(tmp_path):
         lambda req: httpx.Response(400, json={"message": "invalid client secret"}))))
     det = detect(Source("twitch_vod", "42"), cache, MomentsConfig(), use_ai=False, twitch=api)
     assert not any("s3cret" in w or "http" in w for w in det.missing)
+
+
+def test_window_limits_the_analysis_to_one_slice(tmp_path):
+    cache = tmp_path / "c"
+    cache.mkdir()
+    lufs = [-30.0] * 60
+    lufs[30:32] = [-10.0, -10.0]
+    (cache / "info.json").write_text(json.dumps({"duration_s": 7200}))
+    (cache / "lufs-10-70.json").write_text(json.dumps(lufs))
+    (cache / "transcript-10-70.json").write_text(json.dumps({"language": "fr", "duration": 60, "words": [],
+                                                              "segments": []}))
+    det = detect(Source("file", str(tmp_path / "v.mp4")), cache, MomentsConfig(), use_ai=False, window=(10, 70))
+    assert det.duration_s == 60 and det.proposals and all(0 <= p.start < p.end <= 60 for p in det.proposals)
