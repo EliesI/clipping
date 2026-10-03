@@ -22,12 +22,14 @@ const HEX_ALLOWED: Record<string, string> = {
   "styles/contrast.ts": "blanc de référence du calcul de contraste",
   "lib/panels.ts": "couleurs par défaut des éléments du montage (rendues dans la vidéo)",
   "lib/draw.ts": "fond noir du canevas d'aperçu vidéo",
+  "components/app/auth/GoogleButton.tsx": "logo et bouton Google : couleurs imposées par la charte de Google",
 };
 /** Fond autorisé sous un `text-white` (frontière stricte : pas `bg-accent-soft`, `bg-accent-hover`, `bg-accent/10`). */
 const WHITE_TEXT_OK = /(?<![\w-])(?:bg-accent|bg-danger-solid|bg-scrim)(?![\w/-])|(?<![\w-])from-accent(?![\w-])/;
 const WHITE_TEXT = /(?<![\w-])text-white(?![\w-])/;
 /** Fond blanc/noir : jamais, sauf le visuel décoratif d'AuthVisual (voiles blancs sur le dégradé accent) et l'aperçu vidéo. */
-const WHITE_BLACK_BG_ALLOWED = ["components/app/AuthVisual.tsx", "components/editor/editor.css"];
+const WHITE_BLACK_BG_ALLOWED = ["components/app/AuthVisual.tsx", "components/editor/editor.css",
+  "components/app/auth/GoogleButton.tsx"];   // bouton Google : fond blanc/noir imposé par la charte de Google
 
 /** Retire les commentaires (`//`, `/* *\/`, y compris JSX `{/* *\/}`) en respectant les chaînes : une apostrophe de
  *  commentaire ne doit pas ouvrir une fausse chaîne. `css` : seuls les `/* *\/` sont des commentaires. */
