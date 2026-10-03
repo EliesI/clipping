@@ -51,6 +51,12 @@ Réglages (`clipfactory/settings.py`, préfixe `CF_`) :
 | `CF_DEBUG_VIDEOS` | `false` | vidéos de debug (ancien défaut `true`) |
 
 `CF_RETENTION_DAYS` (ancien) est remplacé par `CF_SOURCE_RETENTION_DAYS` ; `.env.example` et README à jour.
+
+**Environnements** : en local, **rien à mettre dans `.env`** pour le stockage — les identifiants MinIO de
+développement sont définis dans `compose.yaml` (non secrets, limités au conteneur). Les identifiants R2 ne vont
+**jamais** dans `.env` (sinon le local écrirait dans R2) mais dans **`.env.staging`** (ignoré par git, modèle
+`.env.staging.example` commité), lu seulement en mode staging : `CF_ENV_FILE=.env.staging` pour les réglages et
+`docker compose --env-file .env.staging …` ; la commande exacte est documentée dans le README.
 `CF_ALLOWED_ORIGINS` sert aussi à la règle CORS du bucket.
 
 ## 3. Module de stockage (`clipfactory/blobstore.py`)

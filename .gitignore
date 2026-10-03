@@ -38,3 +38,6 @@ web/e2e/lighthouse/node_modules
 web/e2e/.pytest_cache/
 web/tsconfig.tsbuildinfo
 .superpowers/
+
+# Identifiants du stockage de staging (R2)
+.env.staging
