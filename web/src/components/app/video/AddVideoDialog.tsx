@@ -122,7 +122,7 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
   const alert = error ?? (step === "preview" && range && "error" in range ? t(`errors.${range.error}`) : null);
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent closeLabel={t("back")} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent closeLabel={t("close")} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("stepOf", { n: steps.indexOf(step) + 1, name: t(`steps.${step}`) })}</DialogDescription>

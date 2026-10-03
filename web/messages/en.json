@@ -709,6 +709,7 @@
     "uploading": "Uploading: {pct}%",
     "uploadingLabel": "Upload progress",
     "continue": "Continue",
+    "close": "Close",
     "back": "Back",
     "duration": "Duration: {duration}",
     "start": "Start",

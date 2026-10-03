@@ -709,6 +709,7 @@
     "uploading": "Envoi : {pct} %",
     "uploadingLabel": "Progression de l'envoi",
     "continue": "Continuer",
+    "close": "Fermer",
     "back": "Retour",
     "duration": "Durée : {duration}",
     "start": "Début",
