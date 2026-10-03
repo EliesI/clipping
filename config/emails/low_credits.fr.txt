@@ -1,0 +1,8 @@
+Subject: Il te reste $remaining crédits ce mois-ci
+Bonjour $username,
+
+Il te reste $remaining crédits de ta formule sur $quota pour ce mois-ci (plus $pack crédits de packs).
+Ton quota sera renouvelé le $renew_date. Pour continuer d'ici là, tu peux acheter un pack de crédits ou passer à
+une formule supérieure :
+
+$link

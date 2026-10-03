@@ -1,0 +1,7 @@
+Subject: [Clipy] Alerte : $kind
+Alerte de production ($when) — $kind
+
+$text
+
+Au plus une alerte de ce type par heure. Journaux : ssh clipy puis
+cd /srv/clipy && docker compose logs --since 2h api worker-io backup

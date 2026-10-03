@@ -1,0 +1,140 @@
+import re
+
+import httpx
+import pytest
+
+from clipfactory import mailer, site_links
+from clipfactory.db.models import EmailOutbox
+from clipfactory.settings import get_settings
+
+CTX = {
+    "verify_email": {"username": "moi", "link": "https://clipy.fr/fr/confirmer-email?jeton=abc"},
+    "reset_password": {"username": "moi", "link": "https://clipy.fr/fr/nouveau-mot-de-passe?jeton=abc"},
+    "clips_ready": {"username": "moi", "title": "Ma vidéo", "count": 4, "link": "https://clipy.fr/fr/app/clips",
+                    "settings_link": "https://clipy.fr/fr/app/settings?onglet=notifications"},
+    "low_credits": {"username": "moi", "remaining": 9, "quota": 120, "pack": 0, "renew_date": "12/11/2026",
+                    "link": "https://clipy.fr/fr/app/settings?onglet=billing"},
+    "admin_alert": {"kind": "backup", "text": "pg_dump a échoué", "when": "2026-10-03 03:00 UTC"},
+}
+LEFTOVER = re.compile(r"\$\{?[a-z_]+")
+
+
+@pytest.mark.parametrize("template", mailer.TEMPLATES)
+@pytest.mark.parametrize("locale", ["fr", "en"])
+def test_every_template_renders_in_both_languages(template, locale):
+    mail = mailer.render(template, locale, CTX[template])
+    assert mail.subject.strip() and "\n" not in mail.subject
+    for part in (mail.subject, mail.text, mail.html):
+        assert not LEFTOVER.search(part), part
+    if "link" in CTX[template]:
+        assert CTX[template]["link"] in mail.text and CTX[template]["link"] in mail.html
+    expected = "fr" if template == "admin_alert" else locale       # alertes : français seulement
+    assert f'<html lang="{expected}">' in mail.html
+    assert mailer.FOOTER[expected] in mail.text
+
+
+def test_languages_differ():
+    fr = mailer.render("verify_email", "fr", CTX["verify_email"])
+    en = mailer.render("verify_email", "en", CTX["verify_email"])
+    assert fr.subject != en.subject and "Confirme" in fr.subject and "Confirm" in en.subject
+
+
+def test_html_escapes_values_but_text_keeps_them():
+    mail = mailer.render("clips_ready", "fr", {**CTX["clips_ready"], "title": "<script>x</script>"})
+    assert "&lt;script&gt;" in mail.html and "<script>" not in mail.html
+    assert "<script>x</script>" in mail.text
+
+
+def test_unknown_template_or_missing_variable_fails():
+    with pytest.raises(ValueError):
+        mailer.render("inconnu", "fr", {})
+    with pytest.raises(KeyError):
+        mailer.render("verify_email", "fr", {"username": "moi"})
+
+
+def test_queue_then_journal_outside_prod(session, caplog):
+    caplog.set_level("INFO", logger="clipfactory.mail")
+    mailer.queue(session, "moi@ex.fr", "verify_email", "en", **CTX["verify_email"])
+    session.commit()
+    assert mailer.deliver_pending(session) == 1
+    row = session.query(EmailOutbox).one()
+    assert row.sent_at is not None and row.attempts == 1 and row.context["link"].endswith("jeton=abc")
+    assert "Confirm" in caplog.text and CTX["verify_email"]["link"] in caplog.text
+    assert mailer.deliver_pending(session) == 0                    # déjà envoyé
+
+
+def test_queue_checks_variables_at_once(session):
+    with pytest.raises(KeyError):
+        mailer.queue(session, "moi@ex.fr", "verify_email", "fr", username="moi")
+
+
+def test_brevo_payload_and_secret_context_wiped(session, monkeypatch):
+    monkeypatch.setenv("CF_BREVO_API_KEY", "xkeysib-test")
+    get_settings.cache_clear()
+    calls = []
+
+    def fake_post(url, **kw):
+        calls.append((url, kw))
+        return httpx.Response(201, json={"messageId": "<1@brevo>"})
+    monkeypatch.setattr(mailer, "_use_brevo", lambda: True)
+    monkeypatch.setattr(mailer, "_post", fake_post)
+    mailer.queue(session, "moi@ex.fr", "reset_password", "fr", **CTX["reset_password"])
+    session.commit()
+    assert mailer.deliver_pending(session) == 1
+    url, kw = calls[0]
+    assert url == mailer.BREVO_URL and kw["headers"]["api-key"] == "xkeysib-test"
+    body = kw["json"]
+    assert body["sender"] == {"name": "Clipy", "email": "no-reply@clipy.fr"}
+    assert body["to"] == [{"email": "moi@ex.fr"}] and body["subject"]
+    assert CTX["reset_password"]["link"] in body["htmlContent"] and CTX["reset_password"]["link"] in body["textContent"]
+    assert session.query(EmailOutbox).one().context == {}         # lien de réinitialisation effacé une fois parti
+    get_settings.cache_clear()
+
+
+def test_failures_retry_then_give_up(session, monkeypatch):
+    monkeypatch.setattr(mailer, "_use_brevo", lambda: True)
+    monkeypatch.setattr(mailer, "_post", lambda url, **kw: httpx.Response(500, text="panne"))
+    mailer.queue(session, "moi@ex.fr", "verify_email", "fr", **CTX["verify_email"])
+    session.commit()
+    for _ in range(mailer.MAX_ATTEMPTS + 2):
+        assert mailer.deliver_pending(session) == 0
+    row = session.query(EmailOutbox).one()
+    assert row.attempts == mailer.MAX_ATTEMPTS and row.sent_at is None and "500" in row.error
+
+
+def test_site_links(monkeypatch):
+    monkeypatch.setenv("CF_SITE_URL", "https://clipy.fr/")
+    get_settings.cache_clear()
+    assert site_links.link("verify", "en", jeton="a b") == "https://clipy.fr/en/confirm-email?jeton=a+b"
+    assert site_links.link("reset", "fr", jeton="x") == "https://clipy.fr/fr/nouveau-mot-de-passe?jeton=x"
+    assert site_links.link("settings", "de", onglet="billing") == "https://clipy.fr/fr/app/settings?onglet=billing"
+    assert site_links.link("home", "en") == "https://clipy.fr/en"
+    get_settings.cache_clear()
+
+
+def test_admin_mails_route(sf, data_dir, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from clipfactory.api.app import app, get_session
+    admin_token = "test-admin"
+    monkeypatch.setenv("CF_ADMIN_TOKEN", admin_token)
+    get_settings.cache_clear()
+
+    def override():
+        with sf() as s:
+            yield s
+    app.dependency_overrides[get_session] = override
+    try:
+        client = TestClient(app)
+        with sf() as s:
+            mailer.queue(s, "moi@ex.fr", "verify_email", "fr", **CTX["verify_email"])
+            s.commit()
+        assert client.get("/admin/mails", params={"to": "Moi@Ex.fr"}).status_code == 403   # jeton exigé
+        rows = client.get("/admin/mails", params={"to": "Moi@Ex.fr"}, headers={"X-Admin-Token": admin_token}).json()
+        assert [r["template"] for r in rows] == ["verify_email"] and rows[0]["context"]["link"].endswith("abc")
+        monkeypatch.setattr(mailer, "_use_brevo", lambda: True)            # prod : les liens ne sortent jamais
+        r = client.get("/admin/mails", params={"to": "moi@ex.fr"}, headers={"X-Admin-Token": admin_token})
+        assert r.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()

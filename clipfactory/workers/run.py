@@ -149,10 +149,12 @@ def main(role: str) -> None:
     if role == "gpu":
         _loop(sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
         return
+    from clipfactory.mailer import deliver_loop
     from clipfactory.pipeline.cleanup import periodic
 
-    with ThreadPoolExecutor(settings.io_concurrency + 1) as pool:
+    with ThreadPoolExecutor(settings.io_concurrency + 2) as pool:
         pool.submit(periodic, sf)
+        pool.submit(deliver_loop, sf)            # e-mails de la file (Brevo en prod, journaux ailleurs)
         for _ in range(settings.io_concurrency):
             pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
 

@@ -1,0 +1,139 @@
+"""E-mails transactionnels (spec D4 §4). Modèles FR/EN dans config/emails (`<nom>.<langue>.txt` : première ligne
+`Subject: …`, puis le texte ; `<nom>.<langue>.html` : contenu inséré dans layout.html ; variables `$nom`).
+
+Un e-mail est d'abord écrit dans la file `email_outbox`, dans la transaction qui le décide (inscription, vidéo
+terminée…) ; le worker io l'envoie (`deliver_loop`). En prod : API transactionnelle Brevo. Ailleurs (local, tests) :
+le texte est écrit dans les journaux, aucun appel à Brevo. Après un envoi réel, les variables (liens de connexion ou
+de réinitialisation) sont effacées de la file."""
+import html
+import logging
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from string import Template
+
+import httpx
+from sqlalchemy import delete, or_, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from clipfactory.db.models import EmailOutbox
+from clipfactory.settings import get_settings
+
+log = logging.getLogger("clipfactory.mail")
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+TEMPLATES = ("verify_email", "reset_password", "clips_ready", "low_credits", "admin_alert")
+LOCALES = ("fr", "en")
+MAX_ATTEMPTS = 5
+FOOTER = {
+    "fr": "Clipy · clipy.fr — tu reçois cet e-mail parce que tu as un compte Clipy.",
+    "en": "Clipy · clipy.fr — you are receiving this email because you have a Clipy account.",
+}
+
+
+class MailError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Mail:
+    subject: str
+    text: str
+    html: str
+
+
+def _dir():
+    return get_settings().config_dir / "emails"
+
+
+def render(template: str, locale: str, ctx: dict) -> Mail:
+    """Sujet, texte et HTML ; KeyError si une variable manque (vérifié dès la mise en file)."""
+    if template not in TEMPLATES:
+        raise ValueError(f"modèle d'e-mail inconnu : {template}")
+    base = _dir()
+    loc = locale if locale in LOCALES else "fr"
+    if not (base / f"{template}.{loc}.txt").exists():
+        loc = "fr"                                   # alertes de l'administrateur : français seulement
+    values = {k: str(v) for k, v in ctx.items()}
+    first, _, body = (base / f"{template}.{loc}.txt").read_text(encoding="utf-8").partition("\n")
+    if not first.startswith("Subject: "):
+        raise ValueError(f"{template}.{loc}.txt : la première ligne doit être « Subject: … »")
+    subject = Template(first.removeprefix("Subject: ").strip()).substitute(values)
+    text = Template(body.lstrip("\n")).substitute(values).rstrip() + f"\n\n-- \n{FOOTER[loc]}\n"
+    safe = {k: html.escape(v) for k, v in values.items()}
+    inner = Template((base / f"{template}.{loc}.html").read_text(encoding="utf-8")).substitute(safe)
+    page = Template((base / "layout.html").read_text(encoding="utf-8")).substitute(
+        lang=loc, subject=html.escape(subject), content=inner, footer=html.escape(FOOTER[loc]))
+    return Mail(subject, text, page)
+
+
+def queue(s: Session, to: str, template: str, locale: str, **ctx) -> EmailOutbox:
+    render(template, locale, ctx)                    # modèle et variables vérifiés dans la transaction appelante
+    row = EmailOutbox(to_email=to, template=template, locale=locale if locale in LOCALES else "fr",
+                      context={k: str(v) for k, v in ctx.items()})
+    s.add(row)
+    s.flush()
+    return row
+
+
+def _use_brevo() -> bool:
+    return get_settings().env == "prod"
+
+
+def _post(url: str, **kw) -> httpx.Response:
+    return httpx.post(url, **kw)
+
+
+def send(to: str, mail: Mail) -> str:
+    """Envoie tout de suite (Brevo en prod, journaux ailleurs) ; MailError si Brevo refuse."""
+    if not _use_brevo():
+        log.info("e-mail non envoyé (hors prod) à %s — %s\n%s", to, mail.subject, mail.text)
+        return "log"
+    st = get_settings()
+    try:
+        r = _post(BREVO_URL, timeout=15, headers={"api-key": st.brevo_api_key, "accept": "application/json"},
+                  json={"sender": {"name": st.mail_from_name, "email": st.mail_from}, "to": [{"email": to}],
+                        "subject": mail.subject, "htmlContent": mail.html, "textContent": mail.text})
+    except httpx.HTTPError as e:
+        raise MailError(f"Brevo injoignable : {e}") from e
+    if r.status_code >= 300:
+        raise MailError(f"Brevo {r.status_code} : {r.text[:300]}")
+    return "brevo"
+
+
+def deliver_pending(s: Session, limit: int = 20) -> int:
+    """Envoie les e-mails en attente (au plus MAX_ATTEMPTS essais chacun) ; renvoie le nombre envoyés."""
+    rows = s.scalars(select(EmailOutbox)
+                     .where(EmailOutbox.sent_at.is_(None), EmailOutbox.attempts < MAX_ATTEMPTS)
+                     .order_by(EmailOutbox.id).limit(limit).with_for_update(skip_locked=True)).all()
+    sent = 0
+    for row in rows:
+        row.attempts += 1
+        try:
+            how = send(row.to_email, render(row.template, row.locale, row.context))
+        except Exception as e:
+            row.error = str(e)[:2000]
+            log.warning("e-mail %s à %s : échec %s/%s : %s", row.id, row.to_email, row.attempts, MAX_ATTEMPTS, e)
+            continue
+        row.sent_at, row.error = datetime.now(timezone.utc), None
+        if how == "brevo":
+            row.context = {}
+        sent += 1
+    s.commit()
+    return sent
+
+
+def purge_sent(s: Session, days: int = 30) -> int:
+    """Efface les e-mails envoyés (ou abandonnés) depuis plus de `days` jours."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    return s.execute(delete(EmailOutbox).where(EmailOutbox.created_at < cutoff, or_(
+        EmailOutbox.sent_at.is_not(None), EmailOutbox.attempts >= MAX_ATTEMPTS))).rowcount
+
+
+def deliver_loop(sf: sessionmaker[Session], interval_s: float = 10) -> None:
+    while True:
+        try:
+            with sf() as s:
+                deliver_pending(s)
+        except Exception:
+            log.exception("envoi des e-mails")
+        time.sleep(interval_s)
