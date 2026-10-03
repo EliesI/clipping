@@ -1,5 +1,3 @@
-import json
-
 from pathlib import Path
 
 from PIL import Image
@@ -11,8 +9,8 @@ from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
 from clipfactory.pipeline.qa import (ass_em_scale, boundary_ok, contact_sheet, evaluate, font_file, loudness, norm,
                                      overflowing_groups, qa)
 from clipfactory.queue import enqueue
-from clipfactory.storage import clip_dir, video_dir
-from tests.helpers import make_test_video
+from clipfactory.storage import plan_key, qa_key, render_key, source_key, transcript_key
+from tests.helpers import make_test_video, put_json, put_test_video
 
 pytestmark = pytest.mark.video
 
@@ -74,35 +72,33 @@ def test_loudness_and_contact_sheet(tmp_path):
 QUIET_EDGES = "volume=enable='lt(t,0.2)+gt(t,2.8)':volume=0"
 
 
-def _prepare_clip(session, video, audio_filter=QUIET_EDGES, start=0.0, end=3.0):
-    make_test_video(video_dir(video.id) / "source.mp4", seconds=3, size="640x360", audio_filter=audio_filter)
+def _prepare_clip(session, video, data_dir, audio_filter=QUIET_EDGES, start=0.0, end=3.0):
+    put_test_video(source_key(video.id), data_dir, seconds=3, size="640x360", audio_filter=audio_filter)
     video.language, video.fps_str = "fr", "25/1"
     words = [{"w": " salut", "s": 0.2, "e": 0.8, "p": 1}, {"w": " toi", "s": 2.0, "e": 2.6, "p": 1}]
-    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": words}))
+    put_json(transcript_key(video.id), {"words": words})
     m = Moment(video_id=video.id, start_s=0, end_s=3, score=8, hook="", reason="", title_idea="T", flags=[],
                selected=True, prompt_version="select/v1")
     clip = Clip(video_id=video.id, moment=m, start_s=start, end_s=end)
     session.add(clip)
     session.flush()
-    cdir = clip_dir(video.id, clip.id)
     plan = ClipPlan(start=0, end=3, fps=25, fps_str="25/1", src_w=640, src_h=360, frames=75,
                     shots=[ShotPlan(a=0, b=75, layout=["S0"] * 75, x=[0.5] * 75, zoom=[360] * 75)])
-    (cdir / "renders").mkdir(parents=True)
-    (cdir / "plan.json").write_text(plan.model_dump_json())
-    clip.plan_path = str(cdir / "plan.json")
-    out = make_test_video(cdir / "renders" / "classic.mp4", seconds=3, size="1080x1920")
+    put_json(plan_key(video.id, clip.id), plan.model_dump())
+    clip.plan_path = plan_key(video.id, clip.id)
+    put_test_video(render_key(video.id, clip.id, "classic"), data_dir, seconds=3, size="1080x1920")
     tpl = session.query(Template).filter_by(name="classic").one()
-    session.add(Render(clip_id=clip.id, template_id=tpl.id, path=str(out), duration_s=3.0, size_bytes=1))
+    session.add(Render(clip_id=clip.id, template_id=tpl.id, path=render_key(video.id, clip.id, "classic"), duration_s=3.0, size_bytes=1))
     session.flush()
-    return clip, cdir
+    return clip
 
 
-def test_qa_handler_with_fake_hearing(session, video, data_dir):
-    clip, cdir = _prepare_clip(session, video)
+def test_qa_handler_with_fake_hearing(session, video, data_dir, store):
+    clip = _prepare_clip(session, video, data_dir)
     heard = iter([["salut", "toi"], ["salut", "toi"]])
     qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: next(heard))
     assert clip.state == ClipState.TO_REVIEW and clip.qa_report["blocking"] == []
-    assert (cdir / "qa.png").exists() and clip.qa_score >= 9
+    assert store.exists(qa_key(video.id, clip.id)) and clip.qa_score >= 9
 
 
 def _run_qa(session, clip):
@@ -112,7 +108,7 @@ def _run_qa(session, clip):
 
 def test_qa_hearing_mismatch_alone_does_not_reject(session, video, data_dir):
     # retranscription de 3 s sans contexte (« monstre » pour « monstrueux ») : informative seulement
-    clip, cdir = _prepare_clip(session, video)
+    clip = _prepare_clip(session, video, data_dir)
     heard = iter([["salut", "toi"], ["salut", "quoi"]])
     qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: next(heard))
     d = clip.qa_report["details"]
@@ -121,7 +117,7 @@ def test_qa_hearing_mismatch_alone_does_not_reject(session, video, data_dir):
 
 
 def test_qa_cut_end_in_silence_is_ok(session, video, data_dir):
-    clip, _ = _prepare_clip(session, video, audio_filter="volume=enable='lt(t,0.5)+gt(t,2.3)':volume=0",
+    clip = _prepare_clip(session, video, data_dir, audio_filter="volume=enable='lt(t,0.5)+gt(t,2.3)':volume=0",
                             start=0.4, end=2.6)
     report = _run_qa(session, clip)
     d = report["details"]
@@ -129,31 +125,31 @@ def test_qa_cut_end_in_silence_is_ok(session, video, data_dir):
     assert d["edge_db_end"] < d["speech_db"] - 18 and d["edge_db_start"] < d["speech_db"] - 18
 
 
-def test_qa_rejects_cut_end_in_continuous_sound(session, video, data_dir):
+def test_qa_rejects_cut_end_in_continuous_sound(session, video, data_dir, store):
     # pause assez longue dans le clip : le bruit de fond mesuré est le silence, pas le son continu
-    clip, cdir = _prepare_clip(session, video, audio_filter="volume=enable='between(t,0.8,1.3)':volume=0",
+    clip = _prepare_clip(session, video, data_dir, audio_filter="volume=enable='between(t,0.8,1.3)':volume=0",
                                start=0.9, end=2.5)
     report = _run_qa(session, clip)
     assert clip.state == ClipState.AUTO_REJECTED and report["blocking"] == ["cut_end"]
-    assert report["checks"]["cut_start"] and clip.qa_score < 9 and (cdir / "qa.png").exists()
+    assert report["checks"]["cut_start"] and clip.qa_score < 9 and store.exists(qa_key(video.id, clip.id))
 
 
 def test_qa_rejects_cut_start_in_continuous_sound(session, video, data_dir):
     # son continu du début à 2,5 s : un début à 1,0 s tombe en plein son, la fin (2,8 s) dans le silence
-    clip, _ = _prepare_clip(session, video, audio_filter="volume=enable='gt(t,2.5)':volume=0", start=1.0, end=2.8)
+    clip = _prepare_clip(session, video, data_dir, audio_filter="volume=enable='gt(t,2.5)':volume=0", start=1.0, end=2.8)
     report = _run_qa(session, clip)
     assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]
 
 
 def test_qa_cut_start_in_silence_is_ok(session, video, data_dir):
-    clip, _ = _prepare_clip(session, video, audio_filter="volume=enable='between(t,0.8,1.2)+gt(t,2.8)':volume=0",
+    clip = _prepare_clip(session, video, data_dir, audio_filter="volume=enable='between(t,0.8,1.2)+gt(t,2.8)':volume=0",
                             start=1.0, end=2.9)
     report = _run_qa(session, clip)
     assert report["checks"]["cut_start"] and report["checks"]["cut_end"] and report["blocking"] == []
 
 
 def test_qa_silent_clip_cuts_are_ok(session, video, data_dir):
-    clip, _ = _prepare_clip(session, video, audio_filter="volume=0")
+    clip = _prepare_clip(session, video, data_dir, audio_filter="volume=0")
     report = _run_qa(session, clip)
     assert report["checks"]["cut_start"] and report["checks"]["cut_end"]
     assert report["details"]["speech_db"] < -60
@@ -165,8 +161,8 @@ def test_evaluate_no_words_blocks_alone():
 
 
 def test_qa_handler_rejects_without_words(session, video, data_dir):
-    clip, cdir = _prepare_clip(session, video)
-    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": []}))
+    clip = _prepare_clip(session, video, data_dir)
+    put_json(transcript_key(video.id), {"words": []})
     calls = []
     qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: calls.append(1) or [])
     assert clip.state == ClipState.AUTO_REJECTED and clip.qa_report["blocking"] == ["no_words"] and calls == []
@@ -174,12 +170,12 @@ def test_qa_handler_rejects_without_words(session, video, data_dir):
 
 def test_qa_source_edges_are_not_cuts(session, video, data_dir):
     # son continu partout : début et fin de la source ne sont pas des coupes (rien avant, rien après)
-    clip, _ = _prepare_clip(session, video, audio_filter=None)
+    clip = _prepare_clip(session, video, data_dir, audio_filter=None)
     report = _run_qa(session, clip)
     assert report["checks"]["cut_start"] and report["checks"]["cut_end"] and report["blocking"] == []
     clip.start_s, clip.end_s = 0.5, 2.5  # coupes à l'intérieur de la source, en plein son (pause au milieu)
-    make_test_video(video_dir(video.id) / "source.mp4", seconds=3, size="640x360",
-                    audio_filter="volume=enable='between(t,1.2,1.7)':volume=0")
+    put_test_video(source_key(video.id), data_dir, seconds=3, size="640x360",
+                   audio_filter="volume=enable='between(t,1.2,1.7)':volume=0")
     report = _run_qa(session, clip)
     assert report["blocking"] == ["cut_end", "cut_start"]
 
@@ -189,7 +185,7 @@ NOISY_ROOM = "volume=enable='lt(t,0.5)+between(t,1.2,1.5)+gt(t,2.3)':volume=0.2"
 
 
 def test_qa_cut_in_pause_at_noise_floor_is_ok(session, video, data_dir):
-    clip, _ = _prepare_clip(session, video, audio_filter=NOISY_ROOM, start=0.4, end=2.6)
+    clip = _prepare_clip(session, video, data_dir, audio_filter=NOISY_ROOM, start=0.4, end=2.6)
     report = _run_qa(session, clip)
     d = report["details"]
     assert d["speech_db"] - 18 < d["edge_db_start"] and d["speech_db"] - 18 < d["edge_db_end"]  # 18 dB non atteints
@@ -198,14 +194,14 @@ def test_qa_cut_in_pause_at_noise_floor_is_ok(session, video, data_dir):
 
 
 def test_qa_cut_in_tone_fails_despite_noise_floor(session, video, data_dir):
-    clip, _ = _prepare_clip(session, video, audio_filter=NOISY_ROOM, start=0.8, end=2.6)
+    clip = _prepare_clip(session, video, data_dir, audio_filter=NOISY_ROOM, start=0.8, end=2.6)
     report = _run_qa(session, clip)
     assert report["blocking"] == ["cut_start"] and report["checks"]["cut_end"]
 
 
 def test_qa_cut_in_continuous_sound_without_pause_fails(session, video, data_dir):
     # aucune pause : le bruit de fond mesuré vaut le niveau du son, il ne doit pas tout laisser passer
-    clip, _ = _prepare_clip(session, video, audio_filter=None, start=0.5)
+    clip = _prepare_clip(session, video, data_dir, audio_filter=None, start=0.5)
     report = _run_qa(session, clip)
     d = report["details"]
     assert abs(d["noise_floor_db"] - d["speech_db"]) < 3
@@ -224,7 +220,7 @@ def test_qa_montage_cut_start_is_a_warning_only(session, video, data_dir):
     # clip monté : l'utilisateur a choisi ses bornes, la coupe en plein son est signalée sans rejeter le clip
     from clipfactory.montage.model import Montage
     from clipfactory.montage.store import save_montage
-    clip, _ = _prepare_clip(session, video, audio_filter="volume=enable='gt(t,2.5)':volume=0", start=1.0, end=2.8)
+    clip = _prepare_clip(session, video, data_dir, audio_filter="volume=enable='gt(t,2.5)':volume=0", start=1.0, end=2.8)
     save_montage(session, clip.id, Montage.model_validate(
         {"trim": {"start": clip.start_s, "end": clip.end_s}, "style": {"template": "classic"}}), expected_version=0)
     _run_qa(session, clip)
@@ -242,7 +238,7 @@ def _camsplit_profile(session, video):
 
 def test_qa_warns_when_the_webcam_was_not_found(session, video, data_dir):
     _camsplit_profile(session, video)
-    clip, cdir = _prepare_clip(session, video)
+    clip = _prepare_clip(session, video, data_dir)
     render_row = session.query(Render).one()
     render_row.template_id = session.query(Template).filter_by(name="gaming").one().id
     session.flush()
@@ -253,7 +249,7 @@ def test_qa_warns_when_the_webcam_was_not_found(session, video, data_dir):
 
 def test_qa_camsplit_with_webcam_has_no_warning(session, video, data_dir):
     _camsplit_profile(session, video)
-    clip, cdir = _prepare_clip(session, video)
+    clip = _prepare_clip(session, video, data_dir)
     session.query(Render).one().template_id = session.query(Template).filter_by(name="gaming").one().id
     video.cam_box = [5, 89, 101, 56]
     session.flush()
