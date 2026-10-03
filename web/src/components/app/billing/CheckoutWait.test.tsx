@@ -41,3 +41,19 @@ it("sans session : introuvable, aucun appel", () => {
   expect(screen.getByRole("status").textContent).toContain("Session de paiement introuvable");
   expect(billing.checkoutDone).not.toHaveBeenCalled();
 });
+
+it("session pas encore lisible au retour de Stripe : réessaie, puis confirme", async () => {
+  const { BillingError } = await import("@/lib/billing");
+  billing.checkoutDone.mockRejectedValueOnce(new BillingError("unknown_session")).mockResolvedValueOnce(true);
+  view("cs_1");
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByRole("status").textContent).toContain("Paiement confirmé");
+});
+
+it("session toujours inconnue après 30 s : introuvable", async () => {
+  const { BillingError } = await import("@/lib/billing");
+  billing.checkoutDone.mockRejectedValue(new BillingError("unknown_session"));
+  view("cs_1");
+  await act(async () => { await vi.advanceTimersByTimeAsync(32_000); });
+  expect(screen.getByRole("status").textContent).toContain("Session de paiement introuvable");
+});

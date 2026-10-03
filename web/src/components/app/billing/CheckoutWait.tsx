@@ -26,7 +26,8 @@ export default function CheckoutWait({ sessionId }: { sessionId: string | null }
           return;
         }
       } catch (e) {
-        if (e instanceof BillingError && e.code === "unknown_session") {
+        // juste après le retour de Stripe, la session peut ne pas encore être lisible : on réessaie 30 s
+        if (e instanceof BillingError && e.code === "unknown_session" && Date.now() - started >= SLOW_MS) {
           if (!stopped) setState("missing");
           return;
         }
