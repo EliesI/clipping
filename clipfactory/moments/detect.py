@@ -78,7 +78,7 @@ def transcribe_file(audio: Path) -> dict:
 
 
 def _audio_file(source: Source, cache: Path) -> Path:
-    found = sorted(cache.glob("audio.*"))
+    found = sorted(f for f in cache.glob("audio.*") if not f.name.endswith(".part"))   # téléchargement interrompu
     if found:
         return found[0]
     if source.kind == "file":

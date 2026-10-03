@@ -2,8 +2,11 @@
 du niveau habituel du streamer (médiane glissante, silences exclus)."""
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urljoin
 
+import httpx
 import numpy as np
 import yt_dlp
 
@@ -13,12 +16,38 @@ from clipfactory.moments.peaks import AUDIO, Peak, rolling_median, runs
 M_LINE = re.compile(r"t:\s*([\d.]+)\s+TARGET.*?M:\s*(-?[\d.]+)")
 
 
+def download_hls(playlist_url: str, dest: Path, http: httpx.Client | None = None, workers: int = 16) -> Path:
+    """Télécharge une playlist HLS de VOD morceau par morceau en parallèle et les met bout à bout (TS concaténable).
+    yt-dlp traite les VOD Twitch (`PLAYLIST-TYPE:EVENT`) comme des directs et les lit en temps réel."""
+    http = http or httpx.Client(timeout=30, follow_redirects=True)
+    text = http.get(playlist_url).raise_for_status().text
+    urls = [urljoin(playlist_url, line.strip()) for line in text.splitlines() if line.strip() and not line.startswith("#")]
+
+    def fetch(url: str) -> bytes:
+        for attempt in range(3):
+            try:
+                return http.get(url).raise_for_status().content
+            except httpx.HTTPError:
+                if attempt == 2:
+                    raise
+        raise AssertionError
+
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    with ThreadPoolExecutor(workers) as pool, tmp.open("wb") as f:
+        for chunk in pool.map(fetch, urls):          # map garde l'ordre des morceaux
+            f.write(chunk)
+    tmp.rename(dest)
+    return dest
+
+
 def download_audio(url: str, dest: Path) -> Path:
-    # morceaux HLS en parallèle : un par un, une rediff de 3 h prend ~3 h à télécharger
-    # Twitch : « Audio_Only » ; sinon la plus petite vidéo (jamais la source en 1080p pour n'écouter que le son)
-    opts = {"format": "Audio_Only/audio_only/bestaudio[vcodec=none]/worst",
-            "outtmpl": str(dest.with_suffix(".%(ext)s")), "quiet": True,
-            "noprogress": True, "concurrent_fragment_downloads": 16}
+    """Piste audio seule : Twitch → playlist « Audio_Only » téléchargée en parallèle ; ailleurs → yt-dlp."""
+    if "twitch.tv" in url:
+        with yt_dlp.YoutubeDL({"quiet": True, "format": "Audio_Only/audio_only/worst"}) as ydl:
+            info = ydl.extract_info(url, download=False)
+        return download_hls(info["url"], dest.with_suffix(".ts"))
+    opts = {"format": "bestaudio[vcodec=none]/worst", "outtmpl": str(dest.with_suffix(".%(ext)s")), "quiet": True,
+            "noprogress": True}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
         return Path(ydl.prepare_filename(info))
