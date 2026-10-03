@@ -17,6 +17,7 @@ def _fill_signup(page, email: str, username: str) -> None:
     page.get_by_label("E-mail").fill(email)
     page.get_by_label("Pseudo").fill(username)
     page.get_by_label("Mot de passe", exact=True).fill(PASSWORD)
+    page.get_by_role("checkbox").check()
 
 
 def test_signup_gives_empty_dashboard_then_username_taken():
@@ -33,6 +34,7 @@ def test_signup_gives_empty_dashboard_then_username_taken():
             expect(page.get_by_text(f"@{username} est disponible")).to_be_visible(timeout=10000)
             page.get_by_role("button", name="Créer mon compte").click()
             page.wait_for_url(f"{BASE}/fr/app", timeout=20000)    # cookie posé à travers le relais /backend
+            expect(page.get_by_text("Confirme ton adresse e-mail pour payer")).to_be_visible()
             expect(page.get_by_text("Aucun clip pour l'instant").first).to_be_visible()
             expect(page.get_by_role("heading", name=f"Bonjour @{username}")).to_be_visible()
 
