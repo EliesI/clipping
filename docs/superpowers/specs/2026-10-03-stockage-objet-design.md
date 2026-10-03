@@ -1,4 +1,4 @@
-# D1 — Stockage objet (MinIO en local, Cloudflare R2 en staging/production) — conception
+# D1 — Stockage objet (RustFS en local, Cloudflare R2 en staging/production) — conception
 
 Date : 2026-10-03 · Branche : `feat/stockage-objet` (tirée de `develop`, PR vers `develop`)
 
@@ -6,25 +6,25 @@ Date : 2026-10-03 · Branche : `feat/stockage-objet` (tirée de `develop`, PR ve
 
 Premier chantier du socle SaaS (D). Les fichiers (vidéos sources, transcriptions, plans, rendus, miniatures,
 sous-titres, éléments importés) quittent le dossier local `data/` pour un **stockage objet compatible S3** :
-- **MinIO** (conteneur Docker) pour le développement local et les tests automatiques ;
+- **RustFS** (conteneur Docker ; remplace MinIO, qui n'est plus distribué. Le service Compose garde le nom `minio`) pour le développement local et les tests automatiques ;
 - **Cloudflare R2**, bucket `clipy-staging`, pour les vrais essais (accessible depuis RunPod au chantier D2) ;
 - un bucket de production (ex. `clipy-prod`) sera créé au chantier D4 (un bucket et une clé par environnement).
 
 C'est le prérequis du calcul distant (D2 : RunPod n'a pas de disque partagé) et de la mise en ligne (D4).
 
 Décisions de l'utilisateur :
-- MinIO en local + R2 staging (les tests ne touchent jamais le bucket R2) ;
+- RustFS en local + R2 staging (les tests ne touchent jamais le bucket R2) ;
 - conservation : **source 30 jours, clips 90 jours** ;
-- migration des 4 vidéos / 17 clips / montages existants **vers MinIO** ; `data/` reste en sauvegarde ;
+- migration des 4 vidéos / 17 clips / montages existants **vers RustFS** ; `data/` reste en sauvegarde ;
 - approche : **stockage objet comme référence + copie de travail locale** dans les workers ; le serveur ne garde
   rien durablement, le navigateur lit les fichiers directement dans le stockage par liens signés.
 
 Critères de réussite :
-1. Une vidéo ajoutée (lien ou fichier) traverse tout le pipeline (ingestion → contrôle qualité) avec MinIO, sans
+1. Une vidéo ajoutée (lien ou fichier) traverse tout le pipeline (ingestion → contrôle qualité) avec RustFS, sans
    aucun fichier durable sur le disque local hormis les dossiers de travail temporaires et le cache borné.
 2. Le site lit et télécharge les clips, l'éditeur charge la source et affiche l'aperçu, depuis le stockage
    (liens signés), avec les mêmes droits qu'aujourd'hui.
-3. Les données existantes sont migrées dans MinIO et tout fonctionne comme avant (clips, montages, éditeur).
+3. Les données existantes sont migrées dans RustFS et tout fonctionne comme avant (clips, montages, éditeur).
 4. Le même code fonctionne sur R2 staging en changeant seulement la configuration (vérification manuelle).
 5. La conservation 30 j / 90 j est appliquée ; aucune vidéo de debug n'est produite par défaut.
 
@@ -36,11 +36,11 @@ Réglages (`clipfactory/settings.py`, préfixe `CF_`) :
 
 | Réglage | Défaut | Rôle |
 |---|---|---|
-| `CF_S3_ENDPOINT` | `http://minio:9000` | point d'accès S3 (MinIO en local ; `https://<compte>.r2.cloudflarestorage.com` pour R2) |
-| `CF_S3_PUBLIC_ENDPOINT` | `http://localhost:9000` | point d'accès utilisé dans les **liens signés** donnés au navigateur (MinIO : l'adresse vue depuis le navigateur ; R2 : identique à `CF_S3_ENDPOINT`) |
+| `CF_S3_ENDPOINT` | `http://minio:9000` | point d'accès S3 (RustFS en local ; `https://<compte>.r2.cloudflarestorage.com` pour R2) |
+| `CF_S3_PUBLIC_ENDPOINT` | `http://localhost:9000` | point d'accès utilisé dans les **liens signés** donnés au navigateur (RustFS : l'adresse vue depuis le navigateur ; R2 : identique à `CF_S3_ENDPOINT`) |
 | `CF_S3_BUCKET` | `clipy-dev` | bucket |
-| `CF_S3_REGION` | `us-east-1` | région de signature (MinIO l'accepte sans réglage ; R2 : `auto`, dans `.env.staging`) |
-| `CF_S3_ACCESS_KEY_ID` / `CF_S3_SECRET_ACCESS_KEY` | identifiants MinIO de dev | identifiants (ceux de R2 jamais commités : dans `.env.staging`) |
+| `CF_S3_REGION` | `us-east-1` | région de signature (RustFS l'accepte sans réglage ; R2 : `auto`, dans `.env.staging`) |
+| `CF_S3_ACCESS_KEY_ID` / `CF_S3_SECRET_ACCESS_KEY` | identifiants RustFS de dev | identifiants (ceux de R2 jamais commités : dans `.env.staging`) |
 | `CF_SIGNED_URL_TTL_S` | `14400` | durée de validité des liens signés (4 h : après une redirection, le lecteur vidéo redemande des morceaux à l'adresse signée tant que la page reste ouverte) |
 | `CF_WORK_DIR` | `/tmp/clipfactory/work` | dossiers de travail des tâches |
 | `CF_CACHE_DIR` | `/tmp/clipfactory/cache` | cache des gros fichiers téléchargés |
@@ -53,7 +53,7 @@ Réglages (`clipfactory/settings.py`, préfixe `CF_`) :
 
 `CF_RETENTION_DAYS` (ancien) est remplacé par `CF_SOURCE_RETENTION_DAYS` ; `.env.example` et README à jour.
 
-**Environnements** : en local, **rien à mettre dans `.env`** pour le stockage — les identifiants MinIO de
+**Environnements** : en local, **rien à mettre dans `.env`** pour le stockage — les identifiants RustFS de
 développement sont définis dans `compose.yaml` (non secrets, limités au conteneur). Les identifiants R2 ne vont
 **jamais** dans `.env` (sinon le local écrirait dans R2) mais dans **`.env.staging`** (ignoré par git, modèle
 `.env.staging.example` commité), lu seulement en mode staging : Compose ajoute aux conteneurs le fichier désigné
@@ -63,7 +63,7 @@ priment sur `.env`. La commande exacte est documentée dans le README.
 ## 3. Module de stockage (`clipfactory/blobstore.py`)
 
 Seul endroit qui parle au stockage (boto3, client S3 configuré par les réglages ; signature v4 ; adressage par
-chemin pour MinIO). Interface :
+chemin pour RustFS). Interface :
 
 ```python
 put_file(key: str, path: Path, content_type: str | None = None) -> None
@@ -77,7 +77,7 @@ delete_prefix(prefix: str) -> int                 # nombre d'objets supprimés
 list_keys(prefix: str) -> Iterator[str]
 signed_url(key: str, *, download_name: str | None = None, content_type: str | None = None,
            internal: bool = False) -> str
-ensure_bucket() -> None                           # crée le bucket s'il manque (MinIO)
+ensure_bucket() -> None                           # crée le bucket s'il manque (serveur local)
 set_cors() -> None / set_expiration(days: int) -> None   # règles du bucket (R2)
 ```
 
@@ -144,8 +144,8 @@ videos/<vidéo>/clips/<clip>/debug-<modèle>.mp4   (seulement si CF_DEBUG_VIDEOS
   (`crossOrigin = "anonymous"`, exigé par l'isolation COEP de la page). Règle CORS du bucket : `GET`/`HEAD` depuis
   **toute origine** (`*`) — une redirection de l'API vers le stockage fait envoyer `Origin: null` par le navigateur,
   et la protection vient des signatures, pas de CORS —, en-tête `Range` accepté, `Content-Length`/`Content-Range`/
-  `Accept-Ranges`/`ETag` exposés. MinIO : `MINIO_API_CORS_ALLOW_ORIGIN=*` dans Compose ; R2 : commande
-  `clip storage cors` qui l'applique par l'API S3 (si la clé le permet) ou affiche le JSON à coller dans Cloudflare.
+  `Accept-Ranges`/`ETag` exposés. Local et R2 : `clip storage init` (au démarrage de Compose) pose la règle par l'API S3, sans erreur si la clé
+  n'en a pas le droit ; sur R2 : `clip storage cors` qui l'applique par l'API S3 (si la clé le permet) ou affiche le JSON à coller dans Cloudflare.
 - Fichier absent (expiré ou jamais produit) : 404 ; le site affiche « Pas encore de rendu » ou, si
   `files_expired_at`/`source_expired_at` est posé, « Clip expiré » / « Source expirée : retouche impossible »
   (clés FR et EN) ; source expirée : l'éditeur passe en lecture seule avec ce message ; clip expiré : le bouton
@@ -160,12 +160,15 @@ videos/<vidéo>/clips/<clip>/debug-<modèle>.mp4   (seulement si CF_DEBUG_VIDEOS
     (`video.source_expired_at` posé) ;
   - fichiers d'un clip (`videos/<v>/clips/<c>/`) supprimés quand la date du dernier rendu + `CF_CLIP_RETENTION_DAYS`
     est dépassée (`clip.files_expired_at` posé) ; la fiche du clip, ses textes et son montage restent en base.
-- Filet de sécurité : règle d'expiration du bucket (ex. 120 jours) documentée pour R2 (appliquée par
-  `clip storage lifecycle` si la clé le permet, sinon instructions) ; non appliquée sur MinIO de test.
+- La tâche de nettoyage est le **seul mécanisme** pour `videos/` ; les clips de démo de la page d'accueil
+  (`demo_clips` de `config/landing.yaml`) en sont exclus.
+- Filet de sécurité : règle d'expiration du bucket (ex. 120 jours) limitée au préfixe `uploads/` (jamais `videos/`,
+  sinon les démos disparaîtraient) ; appliquée par `clip storage lifecycle` si la clé le permet, sinon instructions ;
+  non appliquée sur RustFS de test.
 
 ## 8. Docker Compose
 
-- Service `minio` (image officielle, volume `miniodata`, ports 127.0.0.1:9000 (S3) et 127.0.0.1:9001 (console)).
+- Service `minio` (image RustFS épinglée, volume `miniodata`, ports 127.0.0.1:9000 (S3) et 127.0.0.1:9001 (console)).
 - Service `minio-init` (image de l'API, commande `clip storage init`) : crée le bucket s'il manque, puis s'arrête ;
   `api`/workers en dépendent.
 - Tests : bucket `clipy-test` (`clipy-test-gpu` pour les tests GPU), créé par la fixture et **vidé avant chaque
@@ -185,12 +188,12 @@ Commande `clip storage migrate [--dry-run]` (via une route admin ou exécutée d
 
 ## 10. Tests
 
-- **blobstore** (sur MinIO de test) : envoi/lecture/existence/suppression, `delete_prefix`, `signed_url` valide
+- **blobstore** (sur RustFS de test) : envoi/lecture/existence/suppression, `delete_prefix`, `signed_url` valide
   (téléchargement réel par HTTP, en-tête `Content-Disposition` avec `download_name`, expiration), erreurs
   `StorageNotFound`/`StorageUnavailable` (point d'accès injoignable).
 - **workspace** : nettoyage même en cas d'exception, cache (réutilisation, éviction au-delà de la taille,
   invalidation sur changement d'etag), garde-fou disque (tâche reportée), publication atomique.
-- **Pipeline** : les tests existants passent sur MinIO (les fixtures écrivent dans le stockage au lieu de
+- **Pipeline** : les tests existants passent sur RustFS (les fixtures écrivent dans le stockage au lieu de
   `data/`) ; un test de bout en bout ingestion → contrôle qualité vérifie qu'aucun fichier durable ne reste hors
   du cache et du stockage.
 - **API** : chaque route de fichier → 307 vers un lien signé pour le propriétaire (le lien fonctionne), 404 autre
@@ -198,7 +201,13 @@ Commande `clip storage migrate [--dry-run]` (via une route admin ou exécutée d
 - **Nettoyage** : délais 30 j / 90 j (dates simulées), marqueurs `*_expired_at`, fiche du clip conservée.
 - **Migration** : copie, relance sans recopie, conversion des chemins, liste des manquants ; migration Alembic
   aller-retour.
-- **Site / e2e** : lecture et téléchargement d'un clip par lien signé ; l'éditeur charge la source depuis MinIO en
+- **Site / e2e** : lecture et téléchargement d'un clip par lien signé ; l'éditeur charge la source depuis RustFS en
   CORS et affiche l'aperçu ; messages « Clip expiré » / « Source expirée » ; matrice et Lighthouse inchangés.
 - **Vérification manuelle R2 staging** (après que l'utilisateur a mis sa clé dans `.env.staging`) : ajout d'une courte
   vidéo, clip, lecture et téléchargement depuis R2, règle CORS appliquée.
+
+## Écarts constatés à la réalisation
+
+- RustFS à la place de MinIO ; la règle CORS est posée par `clip storage init` (et non par une variable
+  d'environnement), qui n'échoue pas si la clé R2 n'en a pas le droit (avertissement, `clip storage cors`).
+- Filet d'expiration limité à `uploads/` ; clips de démo exclus du nettoyage.

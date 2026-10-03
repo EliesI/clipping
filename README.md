@@ -39,7 +39,7 @@ Les clips sont dans le stockage objet (clés `videos/<vidéo>/clips/<clip>/rende
 - L'API renvoie une redirection vers un lien signé valable 4 h ; le navigateur doit joindre `CF_S3_PUBLIC_ENDPOINT`
   (`http://localhost:9000` en local).
 - Conservation : source et transcription 30 jours, fichiers d'un clip 90 jours après son dernier rendu, nettoyés par
-  une tâche quotidienne. Ensuite le site affiche « Clip expiré » ou « Source expirée : retouche impossible ».
+  une tâche quotidienne (les clips de démo de la page d'accueil, `config/landing.yaml`, ne sont jamais expirés). Ensuite le site affiche « Clip expiré » ou « Source expirée : retouche impossible ».
 - Migration des données existantes : `docker compose exec api clip storage migrate [--dry-run] [--with-debug]`
   (relançable, liste les fichiers manquants).
 - R2 staging : copier `.env.staging.example` en `.env.staging` (ignoré par git, jeton R2 limité au bucket), puis
