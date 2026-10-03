@@ -34,3 +34,35 @@ def test_atomic_path_leaves_nothing_on_error(data_dir):
             raise RuntimeError("boom")
     assert not dest.exists()
     assert list(data_dir.iterdir()) == []
+
+
+from clipfactory import storage
+
+
+def test_keys():
+    assert storage.source_key(3) == "videos/3/source.mp4"
+    assert storage.transcript_key(3) == "videos/3/transcript.json"
+    assert storage.speakers_key(3) == "videos/3/speakers.npy"
+    assert storage.video_prefix(3) == "videos/3/"
+    assert storage.clip_prefix(3, 13) == "videos/3/clips/13/"
+    assert storage.plan_key(3, 13) == "videos/3/clips/13/plan.json"
+    assert storage.render_key(3, 13, "classic") == "videos/3/clips/13/renders/classic.mp4"
+    assert storage.subs_key(3, 13, "classic") == "videos/3/clips/13/subs-classic.ass"
+    assert storage.qa_key(3, 13) == "videos/3/clips/13/qa.png"
+    assert storage.thumb_key(3, 13) == "videos/3/clips/13/thumb.jpg"
+    assert storage.debug_key(3, 13, "classic") == "videos/3/clips/13/debug-classic.mp4"
+    assert storage.assets_prefix(3, 13) == "videos/3/clips/13/assets/"
+    assert storage.asset_key(3, 13, "a.png") == "videos/3/clips/13/assets/a.png"
+
+
+def test_read_transcript_follows_object_changes(store):
+    storage.put_json(storage.transcript_key(5), '{"words": [1]}')
+    assert storage.read_transcript(5) == {"words": [1]}
+    storage.put_json(storage.transcript_key(5), '{"words": [2]}')
+    assert storage.read_transcript(5) == {"words": [2]}          # cache invalidé par l'etag
+
+
+def test_read_plan(store):
+    class C:
+        plan_path = None
+    assert storage.read_plan(C()) is None

@@ -75,6 +75,7 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
                 s.commit()
             return True
         except QuotaExceeded as e:
+            log.warning("tâche %s reportée jusqu'à %s : %s", task_id, e.until.isoformat(), e)
             with sf() as s:
                 task = lock_if_owned(s, task_id, attempts)
                 if task is None:

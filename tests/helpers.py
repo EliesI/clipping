@@ -52,3 +52,18 @@ def make_vfr_video(path: Path, size: str = "160x120", seconds: float = 2.0) -> P
     for p in [*parts, listing]:
         p.unlink()
     return path
+
+
+def put_json(key: str, data) -> None:
+    """Écrit un JSON dans le stockage de test (fixture `store`)."""
+    import json
+    from clipfactory import blobstore
+    blobstore.put_bytes(key, json.dumps(data, ensure_ascii=False).encode(), "application/json")
+
+
+def put_test_video(key: str, tmp_dir: Path, **kwargs) -> Path:
+    """Vidéo de test envoyée dans le stockage sous `key` ; renvoie la copie locale (pour sonder sa durée, etc.)."""
+    from clipfactory import blobstore
+    path = make_test_video(tmp_dir / key.replace("/", "_"), **kwargs)
+    blobstore.put_file(key, path)
+    return path

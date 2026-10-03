@@ -18,5 +18,9 @@ class QuotaExceeded(Exception):
         self.until = until
 
 
+class LowDisk(QuotaExceeded):
+    """Disque de travail presque plein : la tâche est reportée sans compter de tentative."""
+
+
 class InvalidBrainResponse(PermanentError):
     """Réponse du cerveau hors schéma, même après la relance."""

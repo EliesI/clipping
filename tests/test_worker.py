@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from clipfactory.db.models import Task, TaskKind, TaskState, Video, VideoState
-from clipfactory.errors import PermanentError, QuotaExceeded
+from clipfactory.errors import LowDisk, PermanentError, QuotaExceeded
 from clipfactory.queue import MAX_ATTEMPTS, enqueue, utcnow
 from clipfactory.workers.run import process_one
 
@@ -75,6 +75,18 @@ def test_quota_puts_task_on_hold(sf, video):
     process_one(sf, {TaskKind.SELECT}, {TaskKind.SELECT: quota}, lease_s=60)
     t = state(sf, tid)
     assert t.state == TaskState.WAITING_QUOTA and abs((t.not_before - until).total_seconds()) < 1
+
+
+def test_low_disk_postpones_without_attempt(sf, video):
+    tid = setup_task(sf, video, TaskKind.SELECT)
+
+    def low(s, t):
+        raise LowDisk(utcnow() + timedelta(minutes=5), "espace disque insuffisant")
+
+    process_one(sf, {TaskKind.SELECT}, {TaskKind.SELECT: low}, lease_s=60)
+    t = state(sf, tid)
+    assert t.state == TaskState.WAITING_QUOTA and t.attempts == 0
+    assert 240 < (t.not_before - utcnow()).total_seconds() < 301
 
 
 def test_registry_covers_each_role():
