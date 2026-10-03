@@ -83,3 +83,30 @@ def test_cors_rules_allow_any_origin_for_media():
     rule = CORS_RULES["CORSRules"][0]
     assert rule["AllowedOrigins"] == ["*"] and set(rule["AllowedMethods"]) == {"GET", "HEAD"}
     assert {"Content-Range", "Accept-Ranges", "Content-Length"} <= set(rule["ExposeHeaders"])
+
+
+class FakeS3:
+    def __init__(self, errors):
+        self.errors, self.rules = errors, None
+
+    def delete_objects(self, **kw):
+        return {"Errors": self.errors} if self.errors else {}
+
+    def put_bucket_lifecycle_configuration(self, **kw):
+        self.rules = kw["LifecycleConfiguration"]["Rules"]
+
+
+def test_delete_prefix_fails_on_partial_error(store, monkeypatch):
+    from clipfactory import blobstore
+    monkeypatch.setattr(blobstore, "list_keys", lambda prefix: iter(["videos/9/a.txt"]))
+    monkeypatch.setattr(blobstore, "_s3", lambda public=False: FakeS3([{"Key": "videos/9/a.txt", "Code": "InternalError"}]))
+    with pytest.raises(blobstore.StorageUnavailable):
+        blobstore.delete_prefix("videos/9/")
+
+
+def test_expiration_rule_covers_uploads_only(monkeypatch):
+    from clipfactory import blobstore
+    fake = FakeS3([])
+    monkeypatch.setattr(blobstore, "_s3", lambda public=False: fake)
+    blobstore.set_expiration(120)
+    assert [r["Filter"]["Prefix"] for r in fake.rules] == ["uploads/"]

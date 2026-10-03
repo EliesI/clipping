@@ -30,8 +30,16 @@ def _cache_files(cache: Path) -> list[Path]:
 def evict(cache: Path, max_bytes: float) -> None:
     """Supprime les fichiers du cache les moins récemment utilisés tant que le total dépasse `max_bytes`, sauf ceux
     qu'une tâche utilise encore."""
-    files = sorted(_cache_files(cache), key=lambda p: p.stat().st_mtime)
-    total = sum(p.stat().st_size for p in files)
+    sized = []
+    for p in _cache_files(cache):
+        try:
+            st = p.stat()
+        except FileNotFoundError:            # supprimé entre la liste et le stat par un autre fil
+            continue
+        sized.append((st.st_mtime, st.st_size, p))
+    sized.sort(key=lambda t: t[0])
+    files = [p for _, _, p in sized]
+    total = sum(size for _, size, _ in sized)
     for p in files:
         if total <= max_bytes:
             return
@@ -40,7 +48,10 @@ def evict(cache: Path, max_bytes: float) -> None:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 continue                     # utilisé par une tâche en cours
-            size = p.stat().st_size
+            try:
+                size = p.stat().st_size
+            except FileNotFoundError:
+                continue
             p.unlink(missing_ok=True)
             total -= size
 

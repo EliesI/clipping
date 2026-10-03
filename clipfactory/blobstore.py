@@ -1,4 +1,4 @@
-"""Stockage objet compatible S3 (MinIO en local, Cloudflare R2 en ligne) : seul module qui lui parle.
+"""Stockage objet compatible S3 (RustFS en local, Cloudflare R2 en ligne) : seul module qui lui parle.
 
 Clés : voir clipfactory/storage.py. Les erreurs passagères deviennent StorageUnavailable (tâche réessayée, API 503),
 un objet absent StorageNotFound (API 404).
@@ -140,8 +140,11 @@ def delete_prefix(prefix: str) -> int:
     keys = list(list_keys(prefix))
     for i in range(0, len(keys), 1000):
         with _errors(prefix):
-            _s3().delete_objects(Bucket=_bucket(), Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]],
-                                                           "Quiet": True})
+            done = _s3().delete_objects(Bucket=_bucket(), Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]],
+                                                                  "Quiet": True})
+        if done.get("Errors"):
+            raise StorageUnavailable(f"{len(done['Errors'])} suppressions refusées sous {prefix} : "
+                                     f"{done['Errors'][0].get('Code')}")
     return len(keys)
 
 
@@ -159,7 +162,7 @@ def signed_url(key: str, *, download_name: str | None = None, content_type: str 
 
 
 def ensure_bucket() -> None:
-    """Crée le bucket s'il manque (MinIO) ; sur R2 il existe déjà et la clé n'a pas le droit d'en créer."""
+    """Crée le bucket s'il manque (serveur local) ; sur R2 il existe déjà et la clé n'a pas le droit d'en créer."""
     try:
         with _errors(_bucket()):
             _s3().head_bucket(Bucket=_bucket())
@@ -174,8 +177,9 @@ def set_cors() -> None:
 
 
 def set_expiration(days: int) -> None:
-    """Filet de sécurité : le stockage supprime tout objet plus vieux que `days` jours."""
+    """Filet de sécurité : le stockage supprime les objets de `uploads/` plus vieux que `days` jours. Pas `videos/` :
+    seule la tâche de nettoyage y touche (les clips de démo de la page d'accueil en sont exclus)."""
     with _errors(_bucket()):
         _s3().put_bucket_lifecycle_configuration(Bucket=_bucket(), LifecycleConfiguration={"Rules": [{
-            "ID": f"expiration-{days}j", "Status": "Enabled", "Filter": {"Prefix": ""},
+            "ID": f"expiration-{days}j", "Status": "Enabled", "Filter": {"Prefix": "uploads/"},
             "Expiration": {"Days": days}}]})

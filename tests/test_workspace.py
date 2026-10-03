@@ -80,3 +80,13 @@ def test_publish_sends_file(store):
         out.write_bytes(b"rendu")
         ws.publish(out, "videos/1/clips/2/renders/classic.mp4")
     assert store.get_bytes("videos/1/clips/2/renders/classic.mp4") == b"rendu"
+
+
+def test_evict_tolerates_file_removed_meanwhile(tmp_path, monkeypatch):
+    a, b = tmp_path / "a.bin", tmp_path / "b.bin"
+    a.write_bytes(b"x" * 10)
+    b.write_bytes(b"y" * 10)
+    real = workspace._cache_files
+    monkeypatch.setattr(workspace, "_cache_files", lambda c: (lambda fs: (a.unlink(), fs)[1])(real(c)))
+    workspace.evict(tmp_path, 5)
+    assert not b.exists()
