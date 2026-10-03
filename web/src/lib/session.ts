@@ -22,7 +22,7 @@ export interface LegalHost { id: "hostinger" | "cloudflare" | "runpod"; nom: str
 export interface Legal {
   version: string;
   editeur: { denomination: string; forme: string; siren: string; siret: string; adresse: string;
-             email_contact: string; directeur_publication: string; tva: string; };
+             email_contact: string; telephone: string; directeur_publication: string; tva: string; };
   hebergeurs: LegalHost[];
   mediateur: { nom: string | null; site: string | null };
 }

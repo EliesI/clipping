@@ -16,6 +16,7 @@ def test_shipped_legal_file_is_complete():
     assert re.fullmatch(r"\d{9}", siren) and e.siret.replace(" ", "").startswith(siren)
     assert len(e.siret.replace(" ", "")) == 14
     assert "@" in e.email_contact and e.adresse and e.directeur_publication and e.denomination
+    assert e.email_contact == "elieshariate@outlook.fr" and e.telephone == "07 86 88 19 09"
     assert "293 B" in e.tva
     assert {h.id for h in info.hebergeurs} == {"hostinger", "cloudflare", "runpod"}
 
@@ -35,3 +36,4 @@ def test_legal_route(sf, data_dir):
     body = TestClient(app).get("/legal").json()
     assert body["editeur"]["siren"] == load_legal(CONFIG).editeur.siren
     assert body["version"] and {h["id"] for h in body["hebergeurs"]} == {"hostinger", "cloudflare", "runpod"}
+    assert body["editeur"]["telephone"] == "07 86 88 19 09"

@@ -36,6 +36,7 @@ LIMITS: dict[str, Limit] = {
     "resend_user": Limit(3, _H),
     "feedback_user": Limit(10, _H),
     "username_ip": Limit(60, _M),
+    "csp_ip": Limit(60, _M),                      # rapports de violation CSP (POST /csp-report)
     "video_user": Limit(30, _H),
     "video_ip": Limit(60, _H),
     "probe_user": Limit(60, _H),

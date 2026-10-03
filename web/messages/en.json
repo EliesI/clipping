@@ -822,6 +822,7 @@
     }
   },
   "legal": {
+    "phone": "Phone",
     "links": {
       "aria": "Legal information",
       "mentions": "Legal notice",

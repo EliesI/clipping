@@ -11,6 +11,7 @@ cp deploy/Caddyfile "$tmp/Caddyfile"
 CLIPY_TAG=verification docker compose --project-directory "$tmp" --env-file "$tmp/.env.prod" -f "$tmp/compose.prod.yaml" config --quiet
 echo "compose.prod.yaml : valide"
 docker run --rm -e CLIPY_DOMAIN=clipy.fr -e ACME_EMAIL=verification@clipy.fr \
+  -e CSP_STORAGE=https://verification.eu.r2.cloudflarestorage.com \
   -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2 \
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 echo "Caddyfile : valide"

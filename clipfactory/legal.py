@@ -14,6 +14,7 @@ class Editeur(BaseModel):
     siret: str = Field(pattern=r"^\d{3} ?\d{3} ?\d{3} ?\d{5}$")
     adresse: str = Field(min_length=1)
     email_contact: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    telephone: str = Field(pattern=r"^0\d( ?\d{2}){4}$")   # format français : 07 86 88 19 09
     directeur_publication: str = Field(min_length=1)
     tva: str = Field(min_length=1)
 
