@@ -206,3 +206,14 @@ def test_failed_metadata_after_selection_does_not_refund(session, video):
     t.state, t.error = TaskState.FAILED, "boom"
     on_final_failure(session, t)
     assert video.state == VideoState.FAILED and credits.balance(session, u.id) == (0, 8)
+
+
+def test_ingest_remote_chains_like_ingest(session, video):
+    finish(session, TaskKind.INGEST_REMOTE, video_id=video.id)
+    assert kinds(session) == [("transcribe", video.id, None)]
+
+
+def test_ingest_remote_duplicate_stops_the_chain(session, video):
+    video.state = VideoState.DUPLICATE
+    finish(session, TaskKind.INGEST_REMOTE, video_id=video.id)
+    assert kinds(session) == []

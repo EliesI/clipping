@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     # Adresse de retour à déclarer chez Google : {site_url}/backend/auth/google/callback
     google_client_id: str = ""
     google_client_secret: str = ""
+    # YouTube bloque l'IP du VPS : aperçu via l'API YouTube Data v3 (clé vide = yt-dlp), téléchargement sur le PC
+    youtube_api_key: str = ""
+    youtube_ingest_on_gpu: bool = False
     gpu_eur_per_hour: float = 0.64            # coût GPU estimé (≈ L4 RunPod), remplacé par le coût réel en D2
 
     # environnement (spec D4 §2) : local (PC), staging (plus tard), prod (VPS). En prod : cookie Secure, e-mails par

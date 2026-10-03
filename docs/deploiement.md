@@ -132,7 +132,10 @@ nc -zv -w 3 clipy.fr 5432                          # base fermée depuis Interne
    `docker run --rm --gpus all --network host --env-file .env.gpu-prod -e NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
    -v "$PWD:/app" -v clipping_model-cache:/root/.cache clipping-worker-gpu python -m clipfactory.workers.run gpu`
    (image construite par `docker compose build worker-gpu`).
-4. Fin : supprimer `/srv/clipy/compose.tunnel.yaml` et redéployer quand D2 prend le relais.
+4. YouTube bloque l'IP du VPS : renseigner `CF_YOUTUBE_API_KEY` (clé YouTube Data API v3, aperçu des liens) et
+   `CF_YOUTUBE_INGEST_ON_GPU=true` (téléchargement par le worker GPU) ; le PC doit donc tourner pour YouTube, jusqu'au
+   chantier « téléchargement YouTube autonome ».
+5. Fin : supprimer `/srv/clipy/compose.tunnel.yaml` et redéployer quand D2 prend le relais.
 
 ## 12. Pages légales
 

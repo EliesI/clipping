@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from clipfactory.db.models import GPU_KINDS, AppUser, Clip, ClipState, CreditEntry, UsageCost, Video
+from clipfactory.db.models import GPU_BILLED_KINDS, AppUser, Clip, ClipState, CreditEntry, UsageCost, Video
 
 TOTAL_KEYS = ("minutes", "reserved", "refunded", "unlimited_minutes", "clips", "gpu_s", "gpu_eur", "brain_eur", "total_eur")
 
@@ -24,7 +24,7 @@ def video_rows(s: Session, user_id: int, since: date | None = None) -> list[dict
         ledger.setdefault(vid, {})[kind] = int(total)
     clips = dict(s.execute(select(Clip.video_id, func.count()).where(
         Clip.video_id.in_(ids), Clip.state != ClipState.AUTO_REJECTED).group_by(Clip.video_id)).all())
-    gpu_kinds = [k.value for k in GPU_KINDS]
+    gpu_kinds = [k.value for k in GPU_BILLED_KINDS]
     costs: dict[int, tuple[float, float, float]] = {}
     for vid, gpu_ms, gpu_eur, brain_eur in s.execute(
             select(UsageCost.video_id,

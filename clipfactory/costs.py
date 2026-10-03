@@ -10,7 +10,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from clipfactory.db.models import GPU_KINDS, BrainCall, Clip, Task, TaskKind, UsageCost, Video
+from clipfactory.db.models import GPU_BILLED_KINDS, BrainCall, Clip, Task, TaskKind, UsageCost, Video
 from clipfactory.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ def record_usage(s: Session, task: Task, duration_ms: int) -> UsageCost:
         video_id = clip.video_id if clip is not None else None
     video = s.get(Video, video_id) if video_id is not None else None
     calls = s.scalars(select(BrainCall).where(BrainCall.task_id == task.id)).all()
-    gpu = TaskKind(task.kind) in GPU_KINDS
+    gpu = TaskKind(task.kind) in GPU_BILLED_KINDS
     row = UsageCost(
         task_id=task.id, user_id=video.owner_id if video is not None else None, video_id=video_id,
         clip_id=task.clip_id, kind=task.kind, duration_ms=duration_ms, worker=WORKER,
