@@ -99,8 +99,15 @@ def overlap_ratio(a0: float, a1: float, b0: float, b1: float) -> float:
     return inter / max(1e-9, min(a1 - a0, b1 - b0))
 
 
-def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
-    """Applique durée, note et drapeaux, puis garde tous les meilleurs sans chevauchement."""
+# Source courte (clip Twitch, extrait déjà choisi) : un clip est attendu, avec ses vraies bornes
+SHORT_SOURCE = ("Cette vidéo est déjà un extrait court choisi par l'utilisateur : renvoie au moins son moment "
+                "principal, avec son vrai début et sa vraie fin (coupe ce qui traîne avant et après), même si tu le "
+                "notes bas.\n")
+
+
+def retain(cands: list[Candidate], rules: ProfileRules, short_source: bool = False) -> list[Candidate]:
+    """Applique durée, note et drapeaux, puis garde tous les meilleurs sans chevauchement. Source courte (un clip
+    déjà choisi par l'utilisateur) : le meilleur moment écarté seulement pour sa note est gardé quand même."""
     for c in cands:
         if c.rejection:
             continue
@@ -117,6 +124,12 @@ def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
             c.rejection = "overlap"
         else:
             selected.append(c)
+    if short_source and not selected:
+        low = [c for c in cands if c.rejection == "score"]
+        if low:
+            best = max(low, key=lambda c: c.score)
+            best.rejection = None
+            selected.append(best)
     return selected
 
 
@@ -126,15 +139,16 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     transcript = read_transcript(video.id)
     words: list[Word] = transcript["words"]
     rules = profile_config(s, video.profile_id).rules
+    short_source = video.duration_s is not None and video.duration_s <= rules.max_duration_s
     template, version = load_prompt("select")
     cands: list[Candidate] = []
     for chunk in chunk_segments(transcript["segments"]):
         brain = brain or get_brain(settings)
+        brief = (f"Consignes de ce compte, prioritaires sur les critères ci-dessus :\n{rules.brief.strip()}\n"
+                 if rules.brief.strip() else "") + (SHORT_SOURCE if short_source else "")
         prompt = Template(template).safe_substitute(
             language=transcript["language"], min_duration=int(rules.min_duration_s),
-            max_duration=int(rules.max_duration_s),
-            brief=f"Consignes de ce compte, prioritaires sur les critères ci-dessus :\n{rules.brief.strip()}\n"
-            if rules.brief.strip() else "",
+            max_duration=int(rules.max_duration_s), brief=brief,
             transcript=format_transcript(chunk))
         out = ask_validated(s, task, brain, stage="select", prompt=prompt, prompt_version=version,
                             model=RawSelectOut, limit_per_hour=settings.brain_max_calls_per_hour,
@@ -146,7 +160,7 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
             else:
                 c.start, c.end = words[snapped[0]]["s"], words[snapped[1]]["e"]
             cands.append(c)
-    selected = retain(cands, rules)
+    selected = retain(cands, rules, short_source)
     for c in cands:
         row = Moment(video_id=video.id, start_s=c.start, end_s=c.end, score=c.score, hook=c.hook,
                      reason=c.reason, title_idea=c.title_idea, flags=c.flags, selected=c in selected,

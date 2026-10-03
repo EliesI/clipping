@@ -4,13 +4,19 @@ platforms: [tiktok, youtube, instagram]
 rules:
   min_duration_s: 10
   max_duration_s: 90
-  min_score: 5
+  min_score: 3          # repérer tous les moments possibles : les clips restent classés par note
   excluded_flags: [sponsor, sensitive]
   required_hashtags: []
   required_mentions: []
   caption_suffix: ""
   brief: |
-    Ce compte publie des clips de streams de jeux vidéo (webcam du streamer + jeu). Cherche avant tout :
-    une action marquante (élimination, retournement, échec spectaculaire), une réaction forte ou drôle du
-    streamer, une réplique qui fait rire, un moment qui se comprend sans connaître le stream.
-    Les moments courts et intenses sont bons : inutile d'attendre une longue explication.
+    Ce compte publie des clips de streams de jeux vidéo (webcam du streamer + jeu). Le texte ne montre ni le ton
+    ni l'écran : en stream, la RÉACTION du streamer fait le clip, pas une chute écrite.
+    Grille de notation pour ce compte :
+    - 7 à 10 : action marquante ou retournement commenté, fou rire, cri, rage, engueulade, réplique culte.
+    - 5 à 6 : réaction nette (indignation, surprise, moquerie, « c'est pas fairplay », « il m'a eu »), échange
+      vif avec le chat ou un coéquipier, même sans chute ni conclusion.
+    - 3 à 4 : moment calme mais compréhensible seul (explication, anecdote courte).
+    - 0 à 2 : bruit de fond, attente, chargement, rien ne se passe.
+    Les moments courts et intenses sont bons : inutile d'attendre une longue explication. Mieux vaut proposer un
+    moment moyen que rater une vraie réaction.
