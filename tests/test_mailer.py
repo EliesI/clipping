@@ -30,7 +30,7 @@ def test_every_template_renders_in_both_languages(template, locale):
         assert CTX[template]["link"] in mail.text and CTX[template]["link"] in mail.html
     expected = "fr" if template == "admin_alert" else locale       # alertes : français seulement
     assert f'<html lang="{expected}">' in mail.html
-    assert mailer.FOOTER[expected] in mail.text
+    assert mailer.TEAM[expected] in mail.text and "@" in mail.text.split("-- ")[-1]
 
 
 def test_languages_differ():
@@ -163,3 +163,13 @@ def test_admin_mails_route(sf, data_dir, monkeypatch):
     finally:
         app.dependency_overrides.clear()
         get_settings.cache_clear()
+
+
+def test_design_logo_button_fallback_and_unsubscribe():
+    m = mailer.render("clips_ready", "fr", CTX["clips_ready"])
+    assert 'src="http' in m.html and "/email/logo.png" in m.html and 'bgcolor="#7C3AED"' in m.html
+    assert "Copie ce lien" in m.html and "Se désabonner" in m.html and "Se désabonner" in m.text
+    v = mailer.render("verify_email", "en", CTX["verify_email"])
+    assert "Unsubscribe" not in v.html and "Button not working?" in v.html
+    a = mailer.render("admin_alert", "fr", CTX["admin_alert"])
+    assert "#7C3AED\" style=\"background" not in a.html and "Copie ce lien" not in a.html
