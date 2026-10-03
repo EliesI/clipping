@@ -6,6 +6,8 @@ import pytest
 from clipfactory.media import probe, read_audio, read_frames
 from tests.helpers import make_test_video, make_vfr_video
 
+pytestmark = pytest.mark.video
+
 
 @pytest.fixture
 def clip(tmp_path):

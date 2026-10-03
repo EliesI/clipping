@@ -4,6 +4,7 @@ Lancement : E2E_CLIP_ID=13 docker compose --profile tools run --rm e2e
 import re
 import time
 
+import pytest
 from playwright.sync_api import expect, sync_playwright
 
 from helpers import BASE, CLIP, account_owning_clip, api, log_in
@@ -24,6 +25,7 @@ def _remettre_a_l_automatique() -> None:
         "rendu automatique du nettoyage en échec"
 
 
+@pytest.mark.video
 def test_edit_save_reload_render():
     try:
         with account_owning_clip() as email, sync_playwright() as p:

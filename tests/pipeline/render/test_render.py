@@ -12,6 +12,8 @@ from clipfactory.queue import enqueue
 from clipfactory.storage import clip_dir, video_dir
 from tests.helpers import make_test_video, make_vfr_video
 
+pytestmark = pytest.mark.video
+
 
 def plan_for(n=75, w=640, h=360):
     half = n // 2

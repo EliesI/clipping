@@ -3,9 +3,12 @@ import wave
 
 import numpy as np
 
+import pytest
 from clipfactory.config import Hook
 from clipfactory.pipeline.render.hook import glitch_switches
 from clipfactory.pipeline.render.sfx import SR, build_sfx, write_wav
+
+pytestmark = pytest.mark.video
 
 HK = Hook(enabled=True, sfx=True, tick_gain=0.5)
 

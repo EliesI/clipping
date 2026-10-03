@@ -13,6 +13,8 @@ from clipfactory.storage import clip_dir, video_dir
 from tests.helpers import make_test_video
 from tests.pipeline.render.test_render import plan_for
 
+pytestmark = pytest.mark.video
+
 
 @pytest.fixture
 def client(sf, profile, data_dir, admin_token):

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
+import pytest
 from clipfactory.config import TemplateConfig, load_templates
 from clipfactory.db.models import Clip, ClipState, Moment, Render, TaskKind, Template
 from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
@@ -12,6 +13,8 @@ from clipfactory.pipeline.qa import (ass_em_scale, boundary_ok, contact_sheet, e
 from clipfactory.queue import enqueue
 from clipfactory.storage import clip_dir, video_dir
 from tests.helpers import make_test_video
+
+pytestmark = pytest.mark.video
 
 
 def test_norm_and_boundary():

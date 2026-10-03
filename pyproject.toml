@@ -39,5 +39,6 @@ include = ["clipfactory*"]
 testpaths = ["tests"]
 markers = [
   "gpu: nécessite l'image GPU et les modèles",
+  "video: décode, analyse, compose ou rend de la vidéo/audio (lent) ; `pytest -m 'not video'` les saute",
 ]
 addopts = "-m 'not gpu' --timeout=300"

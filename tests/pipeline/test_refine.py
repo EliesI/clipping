@@ -10,6 +10,8 @@ from clipfactory.queue import enqueue
 from clipfactory.storage import video_dir
 from tests.helpers import make_test_video
 
+pytestmark = pytest.mark.video
+
 SR = 16000
 
 
