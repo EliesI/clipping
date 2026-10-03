@@ -13,7 +13,8 @@ def admin_token(monkeypatch):
     get_settings.cache_clear()
 
 
-def make_user(sf, email: str, password: str = "motdepasse", username: str | None = None, verified: bool = True):
+def make_user(sf, email: str, password: str | None = "motdepasse", username: str | None = None, verified: bool = True,
+              terms: bool = True, google_sub: str | None = None):
     from datetime import datetime, timezone
     from clipfactory.accounts import hash_password
     from clipfactory.db.models import AppUser
@@ -22,8 +23,10 @@ def make_user(sf, email: str, password: str = "motdepasse", username: str | None
         if username is None:
             username = suggest_username(email.split("@")[0],
                                         lambda n: s.query(AppUser).filter_by(username=n).first() is not None)
-        u = AppUser(email=email, password_hash=hash_password(password), username=username,
-                    email_verified_at=datetime.now(timezone.utc) if verified else None)
+        now = datetime.now(timezone.utc)
+        u = AppUser(email=email, password_hash=hash_password(password) if password is not None else None,
+                    username=username, email_verified_at=now if verified else None, google_sub=google_sub,
+                    terms_accepted_at=now if terms else None, terms_version="2026-01-01" if terms else None)
         s.add(u)
         s.commit()
         return u

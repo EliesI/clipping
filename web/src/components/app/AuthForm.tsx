@@ -15,8 +15,14 @@ import { BACKEND, invalidFields } from "@/lib/api";
 import { withLocale } from "@/lib/nav";
 import { useHydrated } from "@/lib/useHydrated";
 import { applyCleanUsername, usernameSchema } from "@/lib/username";
+import GoogleButton from "./auth/GoogleButton";
 import Logo from "./Logo";
 import UsernameField from "./UsernameField";
+
+/** Codes `?erreur=` posés par l'API au retour de Google (clipfactory/api/google.py). */
+export const GOOGLE_ERRORS = ["google_denied", "google_state", "google_failed", "google_unverified", "google_conflict",
+  "rate_limited"] as const;
+export type GoogleError = (typeof GOOGLE_ERRORS)[number];
 
 const STATUS_KEY = { 401: "badCredentials", 429: "tooManyAttempts" } as const;
 type ErrorKey = "emailInvalid" | "emailTooLong" | "passwordTooShort" | "passwordTooLong" | "usernameInvalid"
@@ -59,15 +65,16 @@ async function errorCode(r: Response): Promise<string | null> {
 /** Formulaire du bloc shadcn login-04 / signup-04. `suite` : chemin de retour déjà filtré par safeNext.
  *  Sécurité : `method="post"` (sans `action` : la page elle-même) et bouton désactivé tant que la page n'est pas
  *  hydratée. Un envoi natif avant hydratation ne met donc jamais l'e-mail ni le mot de passe dans l'adresse. */
-export default function AuthForm({ mode, suite, onDone = (url) => location.assign(url) }: {
-  mode: "signup" | "login"; suite: string; onDone?: (url: string) => void;
+export default function AuthForm({ mode, suite, google = false, initialError = null, onDone = (url) => location.assign(url) }: {
+  mode: "signup" | "login"; suite: string; google?: boolean; initialError?: GoogleError | null;
+  onDone?: (url: string) => void;
 }) {
   const t = useTranslations("auth");
   const te = useTranslations("errors");
   const tc = useTranslations("common");
   const locale = useLocale();
   const hydrated = useHydrated();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError ? te(initialError) : null);
   const signup = mode === "signup";
   const { register, control, handleSubmit, watch, setError: setFieldError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(signup ? signupSchema : loginSchema), defaultValues: { email: "", password: "", confirm: "", username: "", terms: false },
@@ -118,6 +125,7 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
         }
         return fail(te("generic"));
       }
+      if (!signup && r.status === 401 && (await errorCode(r)) === "google_account") return fail(te("googleAccount"));
       return fail(te(STATUS_KEY[r.status as keyof typeof STATUS_KEY] ?? "generic"));
     }
     let target = suite;
@@ -151,6 +159,14 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
           <h1 className="font-heading text-2xl font-bold text-ink">{signup ? t("signupTitle") : t("loginHeading")}</h1>
           <p className="text-sm text-balance text-ink-muted">{signup ? t("signupSubtitle") : t("loginSubtitle")}</p>
         </div>
+        {google && (
+          <>
+            <GoogleButton suite={suite} locale={locale} label={t("google")} />
+            <div className="flex items-center gap-3 text-sm text-ink-muted" aria-hidden="true">
+              <span className="h-px flex-1 bg-border" />{t("or")}<span className="h-px flex-1 bg-border" />
+            </div>
+          </>
+        )}
         <Field data-invalid={emailError ? true : undefined}>
           <FieldLabel htmlFor="auth-email">{t("email")}</FieldLabel>
           <Input id="auth-email" type="email" autoComplete="email" inputMode="email" maxLength={254}

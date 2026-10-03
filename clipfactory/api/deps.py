@@ -45,9 +45,12 @@ def current_user(request: Request, s: Session) -> AppUser:
 
 
 def require_verified(user: AppUser) -> AppUser:
-    """Paiement et ajout de vidéo : adresse e-mail confirmée exigée (le tableau de bord reste accessible)."""
+    """Paiement et ajout de vidéo : adresse e-mail confirmée et CGU/CGV acceptées exigées (le tableau de bord reste
+    accessible ; le site renvoie vers l'écran des CGU un compte qui ne les a pas acceptées)."""
     if user.email_verified_at is None:
         raise HTTPException(403, {"code": "email_unverified", "message": "Confirme ton adresse e-mail"})
+    if user.terms_accepted_at is None:
+        raise HTTPException(403, {"code": "terms_required", "message": "Accepte les CGU/CGV"})
     return user
 
 

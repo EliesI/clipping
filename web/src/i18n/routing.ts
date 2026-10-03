@@ -19,6 +19,7 @@ export const routing = defineRouting({
     "/mot-de-passe-oublie": { fr: "/mot-de-passe-oublie", en: "/forgot-password" },
     "/nouveau-mot-de-passe": { fr: "/nouveau-mot-de-passe", en: "/reset-password" },
     "/confirmer-email": { fr: "/confirmer-email", en: "/confirm-email" },
+    "/accepter-conditions": { fr: "/accepter-conditions", en: "/accept-terms" },
     "/app": "/app",
     "/app/clips": "/app/clips",
     "/app/clips/[id]": "/app/clips/[id]",

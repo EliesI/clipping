@@ -9,7 +9,7 @@ import { BACKEND, navigation } from "@/lib/api";
 import { useHydrated } from "@/lib/useHydrated";
 
 /** Suppression définitive du compte, confirmée par le mot de passe (DELETE /me), puis retour à l'accueil. */
-export default function DeleteAccountForm() {
+export default function DeleteAccountForm({ hasPassword = true }: { hasPassword?: boolean }) {
   const t = useTranslations("settings.account");
   const te = useTranslations("errors");
   const locale = useLocale();
@@ -43,7 +43,7 @@ export default function DeleteAccountForm() {
       return;
     }
     setBusy(false);
-    fail(te(r.status === 400 ? "passwordWrong" : r.status === 409 ? "videosProcessing"
+    fail(te(r.status === 400 && !hasPassword ? "noPasswordToDelete" : r.status === 400 ? "passwordWrong" : r.status === 409 ? "videosProcessing"
       : r.status === 429 ? "tooManyAttempts" : r.status === 503 ? "unreachable" : "generic"));
   }
 
@@ -51,10 +51,11 @@ export default function DeleteAccountForm() {
     <form method="post" onSubmit={submit} className="flex max-w-md flex-col gap-4 rounded-lg border border-danger-ink/40 p-4">
       <h3 className="font-medium text-ink">{t("deleteTitle")}</h3>
       <p className="text-sm text-ink-muted">{t("deleteText")}</p>
+      {!hasPassword && <p className="text-sm text-ink">{te("noPasswordToDelete")}</p>}
       <div className="flex flex-col gap-2">
         <Label htmlFor="delete-password">{t("password")}</Label>
         <Input id="delete-password" type="password" autoComplete="current-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} />
+          disabled={!hasPassword} onChange={(e) => setPassword(e.target.value)} />
       </div>
       <Button type="submit" variant="destructive" disabled={!hydrated || busy || !password} className="w-full sm:w-fit">
         {t("submit")}
