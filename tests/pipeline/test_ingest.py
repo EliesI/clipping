@@ -13,7 +13,7 @@ from clipfactory.media import probe
 from clipfactory.queue import enqueue
 from clipfactory.settings import get_settings
 from clipfactory.storage import source_key, upload_key, upload_meta_key
-from tests.helpers import make_test_video, put_test_video
+from tests.helpers import make_disguised_video, make_test_video, put_test_video
 
 pytestmark = pytest.mark.video
 
@@ -410,3 +410,12 @@ def test_source_longer_than_paid_is_permanent(monkeypatch, session, profile, dat
         v = paid_video(session, profile, u, url="https://x.y/v", minutes=1)
     with pytest.raises(PermanentError, match="dépasse"):
         run(session, v)
+
+
+@pytest.mark.parametrize("kind", ["hls", "flv"])
+def test_upload_outside_allowed_formats_is_permanent(session, profile, data_dir, store, tmp_path, kind):
+    u = owner(session)
+    key = upload_key(u.id, "6" * 32 + ".mp4")
+    store.put_file(key, make_disguised_video(tmp_path / "faux.mp4", kind))
+    with pytest.raises(PermanentError, match="illisible"):
+        run(session, paid_video(session, profile, u, source_path=key))

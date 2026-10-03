@@ -8,7 +8,7 @@ from clipfactory.api.app import app, get_session
 from clipfactory.db.models import AppUser, CreditEntry, Task, Video
 from clipfactory.storage import upload_key, upload_meta_key
 from tests.api.conftest import ORIGIN, login, make_user
-from tests.helpers import make_test_video
+from tests.helpers import make_disguised_video, make_test_video
 
 YT = "https://www.youtube.com/watch?v=abc"
 INFO = {"title": "Vegas", "channel": "Sara", "duration": 600.0, "thumbnail": "https://i.ytimg.com/x.jpg"}
@@ -244,6 +244,16 @@ def test_unreadable_upload_is_415_and_deleted(client, sf, store, tmp_path):
     assert done.status_code == 415 and done.json()["detail"]["code"] == "unreadable"
     key = upload_key(u.id, upload_id)
     assert not store.exists(key) and not store.exists(upload_meta_key(key))
+
+
+@pytest.mark.video
+@pytest.mark.parametrize("kind", ["hls", "flv"])
+def test_upload_outside_allowed_formats_is_415(client, sf, store, tmp_path, kind):
+    # le format est détecté d'après le contenu : une liste HLS ferait lire ses segments (réseau interne)
+    u = account(sf, client)
+    upload_id, done = upload(client, make_disguised_video(tmp_path / "faux.mp4", kind))
+    assert done.status_code == 415 and done.json()["detail"]["code"] == "unreadable"
+    assert not store.exists(upload_key(u.id, upload_id))
 
 
 def test_profiles_login_and_origin(client, sf):

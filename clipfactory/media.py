@@ -17,8 +17,23 @@ class VideoInfo:
     duration: float
 
 
-def probe(path: Path | str) -> VideoInfo:
-    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+# fichiers envoyés par les comptes : le format est détecté d'après le contenu, pas l'extension. Seuls les
+# démultiplexeurs des extensions acceptées (mp4/mov, mkv/webm) sont permis : une liste HLS ou un ffconcat déguisés
+# feraient lire à ffmpeg les adresses qu'ils contiennent (réseau interne).
+UPLOAD_FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm"
+LOCAL_ONLY = "file"
+INTERNAL_HTTP = "http,https,tcp,tls"   # lien signé interne vers le stockage, lu par ffprobe dans l'API
+
+
+def untrusted_input(protocols: str = LOCAL_ONLY) -> list[str]:
+    """Options d'entrée de ffmpeg/ffprobe pour un fichier envoyé (à placer avant `-i` ou le chemin)."""
+    return ["-protocol_whitelist", protocols, "-format_whitelist", UPLOAD_FORMATS]
+
+
+def probe(path: Path | str, *, untrusted: str | None = None) -> VideoInfo:
+    """`untrusted` : fichier envoyé, avec les protocoles permis (LOCAL_ONLY, ou INTERNAL_HTTP pour un lien signé)."""
+    guard = untrusted_input(untrusted) if untrusted else []
+    out = subprocess.run(["ffprobe", "-v", "error", *guard, "-select_streams", "v:0", "-show_entries",
                           "stream=width,height,r_frame_rate:format=duration", "-of", "json", str(path)],
                          capture_output=True, text=True, check=True).stdout
     data = json.loads(out)

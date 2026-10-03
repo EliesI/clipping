@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 from clipfactory import blobstore, credits
 from clipfactory.api.deps import SessionDep, current_user
 from clipfactory.db.models import Profile, TaskKind, Video, VideoState
-from clipfactory.media import probe
+from clipfactory.media import INTERNAL_HTTP, probe
 from clipfactory.queue import enqueue
 from clipfactory.storage import UPLOAD_EXTS, UPLOAD_ID_RE, put_json, upload_key, upload_meta_key
 from clipfactory.pipeline.ingest import ALLOWED_EXTRACTORS
@@ -166,7 +166,8 @@ def complete_upload(upload_id: str, request: Request, s: SessionDep) -> dict:
             raise _err(409, "missing_parts")
         blobstore.multipart_complete(key, meta["multipart"])
         try:
-            meta["duration_s"] = probe(blobstore.signed_url(key, internal=True)).duration
+            # lien signé interne (http vers le stockage) : formats des envois seulement, aucun autre protocole
+            meta["duration_s"] = probe(blobstore.signed_url(key, internal=True), untrusted=INTERNAL_HTTP).duration
         except subprocess.CalledProcessError:
             blobstore.delete(key)
             blobstore.delete(upload_meta_key(key))

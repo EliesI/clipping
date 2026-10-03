@@ -69,3 +69,19 @@ def put_test_video(key: str, tmp_dir: Path, **kwargs) -> Path:
     path = make_test_video(tmp_dir / key.replace("/", "_"), **kwargs)
     blobstore.put_file(key, path)
     return path
+
+
+HLS_PLAYLIST = (b"#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nhttp://minio:9000/clipy/secret.ts\n"
+                b"#EXT-X-ENDLIST\n")
+
+
+def make_disguised_video(path: Path, kind: str) -> Path:
+    """Faux fichier envoyé sous une extension acceptée : liste de lecture HLS (« hls ») ou vidéo H.264 en FLV
+    (« flv », que le MP4 accepterait sans réencodage)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "hls":
+        path.write_bytes(HLS_PLAYLIST)
+    else:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10:duration=2",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "flv", str(path)], check=True)
+    return path

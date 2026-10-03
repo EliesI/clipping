@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from clipfactory import blobstore, credits
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
-from clipfactory.media import probe
+from clipfactory.media import LOCAL_ONLY, probe, untrusted_input
 from clipfactory.settings import get_settings
 from clipfactory.storage import is_upload_key, source_key, upload_meta_key
 from clipfactory.workspace import workspace
@@ -67,8 +67,8 @@ def cut(src: Path, dest: Path, start: float | None, max_s: float | None) -> None
         cmd += ["-ss", f"{start:.3f}"]
     if max_s is not None:
         cmd += ["-t", f"{max_s:.3f}"]
-    cmd += ["-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-avoid_negative_ts", "make_zero",
-            "-movflags", "+faststart", str(dest)]
+    cmd += [*untrusted_input(), "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
+            "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", str(dest)]
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0 or not dest.exists() or dest.stat().st_size == 0:
         raise PermanentError(f"fichier vidéo illisible : {done.stderr.strip()[-500:]}")
@@ -148,7 +148,7 @@ def ingest(s: Session, task: Task) -> None:
             credits.refund(s, video, f"doublon de la vidéo {original.id}")
             return
         try:
-            info = probe(path)
+            info = probe(path, untrusted=LOCAL_ONLY if upload else None)
         except subprocess.CalledProcessError as e:
             raise PermanentError(f"fichier vidéo illisible : {e}") from e
         # durée réelle au-delà de ce qui a été payé (durée annoncée fausse) : échec définitif, crédits rendus
