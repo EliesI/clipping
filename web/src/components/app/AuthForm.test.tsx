@@ -8,8 +8,8 @@ import en from "../../../messages/en.json";
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/i18n/navigation", () => ({
-  Link: ({ href, children, className }: { href: { pathname: string; query?: Record<string, string> }; children: React.ReactNode; className?: string }) =>
-    <a href={`${href.pathname}?${new URLSearchParams(href.query)}`} className={className}>{children}</a>,
+  Link: ({ href, children, className }: { href: string | { pathname: string; query?: Record<string, string> }; children: React.ReactNode; className?: string }) =>
+    <a href={typeof href === "string" ? href : `${href.pathname}?${new URLSearchParams(href.query)}`} className={className}>{children}</a>,
 }));
 
 import AuthForm from "./AuthForm";
@@ -25,9 +25,11 @@ function renderForm(props: Partial<React.ComponentProps<typeof AuthForm>> = {}, 
     </NextIntlClientProvider>);
 }
 
-function fill(email: string, password: string, labels = ["E-mail", "Mot de passe"]) {
+function fill(email: string, password: string, labels = ["E-mail", "Mot de passe"], skipTerms = false) {
   fireEvent.change(screen.getByLabelText(labels[0]), { target: { value: email } });
   fireEvent.change(screen.getByLabelText(labels[1]), { target: { value: password } });
+  const terms = screen.queryByRole("checkbox");
+  if (terms && !skipTerms) fireEvent.click(terms);
   fireEvent.click(screen.getByRole("button"));
 }
 
@@ -81,7 +83,7 @@ describe("AuthForm", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Incorrect email or password"));
   });
 
-  it("inscription : appelle l'API avec le pseudo, enregistre la langue du compte puis navigue vers la suite", async () => {
+  it("inscription : envoie pseudo, CGU et langue (sans PATCH /me) puis navigue vers la suite", async () => {
     const fetchMock = vi.fn(async (url: string) =>
       url.includes("username-available") ? json({ available: true, reason: null }) : json({}, 201));
     vi.stubGlobal("fetch", fetchMock);
@@ -91,9 +93,29 @@ describe("AuthForm", () => {
     fill(" Moi@Ex.fr ", "motdepasse", ["Email", "Password"]);
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("/en/app/clips/2"));
     expect(fetchMock).toHaveBeenCalledWith("/backend/auth/signup", expect.objectContaining({
-      method: "POST", body: JSON.stringify({ email: "moi@ex.fr", password: "motdepasse", username: "moi_42" }) }));
-    expect(fetchMock).toHaveBeenCalledWith("/backend/me", expect.objectContaining({
-      method: "PATCH", body: JSON.stringify({ locale: "en" }) }));
+      method: "POST", body: JSON.stringify({ email: "moi@ex.fr", password: "motdepasse", username: "moi_42",
+        accept_terms: true, locale: "en" }) }));
+    expect(fetchMock).not.toHaveBeenCalledWith("/backend/me", expect.anything());
+  });
+
+  it("inscription : case CGU obligatoire, liens vers les CGU et la confidentialité", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderForm({ mode: "signup" });
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "a@b.fr" } });
+    fireEvent.change(screen.getByLabelText("Pseudo"), { target: { value: "pseudo" } });
+    fireEvent.change(screen.getByLabelText("Mot de passe"), { target: { value: "motdepasse" } });
+    fireEvent.click(screen.getByRole("button", { name: "Créer mon compte" }));
+    await waitFor(() => expect(screen.getByText("Accepte les CGU/CGV pour créer ton compte")).toBeTruthy());
+    expect(fetchMock).not.toHaveBeenCalledWith("/backend/auth/signup", expect.anything());
+    expect(screen.getByRole("link", { name: "CGU/CGV" }).getAttribute("href")).toContain("/cgv");
+    expect(screen.getByRole("link", { name: "politique de confidentialité" }).getAttribute("href")).toContain("/confidentialite");
+  });
+
+  it("connexion : lien « Mot de passe oublié ? »", () => {
+    renderForm();
+    expect(screen.getByRole("link", { name: "Mot de passe oublié ?" }).getAttribute("href")).toContain("/mot-de-passe-oublie");
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("connexion sans cookie de langue : applique la langue du compte", async () => {
