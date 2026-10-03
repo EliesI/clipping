@@ -105,6 +105,10 @@ class AppUser(Base):
     locale: Mapped[str] = mapped_column(String(2), default="fr", server_default="fr")
     username: Mapped[str] = mapped_column(String(24), unique=True)          # minuscules, voir clipfactory/usernames.py
     display_name: Mapped[str | None] = mapped_column(String(50), default=None)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # None : adresse à confirmer
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # CGU/CGV acceptées (inscription)
+    terms_version: Mapped[str | None] = mapped_column(String(20))                         # version de config/legal.yaml
+    notify_clips_ready: Mapped[bool] = mapped_column(default=True, server_default="true")  # e-mail « clips prêts »
     unlimited: Mapped[bool] = mapped_column(default=False, server_default="false")   # bêta : aucun débit, tout est tracé
     created_at: Mapped[datetime] = _now_col()
 
@@ -126,6 +130,45 @@ class LoginAttempt(Base):
     __table_args__ = (Index("ix_login_attempt_email_at", "email", "at"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = _now_col()
+
+
+class EmailToken(Base):
+    """Jeton d'un lien envoyé par e-mail (confirmation d'adresse, mot de passe oublié) : seul son SHA-256 est gardé."""
+    __tablename__ = "email_token"
+    __table_args__ = (Index("ix_email_token_user_purpose", "user_id", "purpose"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(String(10))                 # verify | reset
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_col()
+    user: Mapped[AppUser] = relationship()
+
+
+class EmailOutbox(Base):
+    """E-mail à envoyer, écrit dans la transaction qui le décide ; envoyé par le worker io (clipfactory/mailer.py)."""
+    __tablename__ = "email_outbox"
+    __table_args__ = (Index("ix_email_outbox_pending", "sent_at", "id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    to_email: Mapped[str] = mapped_column(Text)
+    template: Mapped[str] = mapped_column(String(40))
+    locale: Mapped[str] = mapped_column(String(2))
+    context: Mapped[dict[str, Any]] = mapped_column(default=dict)    # vidé après un envoi réel (liens secrets)
+    created_at: Mapped[datetime] = _now_col()
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+
+
+class RateHit(Base):
+    """Une action comptée par une limite de débit (clipfactory/ratelimit.py) ; purgée après un jour."""
+    __tablename__ = "rate_hit"
+    __table_args__ = (Index("ix_rate_hit_bucket_key_at", "bucket", "key", "at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bucket: Mapped[str] = mapped_column(String(30))
+    key: Mapped[str] = mapped_column(Text)                           # adresse IP, « u<id> » ou e-mail
     at: Mapped[datetime] = _now_col()
 
 
@@ -168,6 +211,7 @@ class Video(Base):
     # détectée à l'analyse ou corrigée à la main, [] = pas de webcam (détection sans résultat ou forcé)
     cam_box: Mapped[list[int] | None] = mapped_column(JSONB)
     source_expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # source supprimée (rétention)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # « clips prêts » traité (une fois)
     # plage demandée à l'ajout (secondes de la vidéo d'origine) ; None/None : vidéo entière
     range_start_s: Mapped[float | None]
     range_end_s: Mapped[float | None]
@@ -320,6 +364,7 @@ class Subscription(Base):
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pending_plan: Mapped[str | None] = mapped_column(String(20))    # formule inférieure prévue en fin de période
     cancel_at_period_end: Mapped[bool] = mapped_column(default=False, server_default="false")
+    low_credits_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # « crédits bas » envoyé
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())
 
