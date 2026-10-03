@@ -1,0 +1,6 @@
+# PROVISOIRE, jusqu'à D2 (calcul GPU distant) : publie PostgreSQL sur la boucle locale du VPS seulement, pour que le
+# worker GPU du PC s'y connecte par un tunnel SSH (docs/deploiement.md, « Worker GPU provisoire »). Rien n'est
+# exposé sur Internet. Activer : copier ce fichier dans /srv/clipy puis relancer deploy.sh ; retirer : le supprimer.
+services:
+  db:
+    ports: ["127.0.0.1:5432:5432"]

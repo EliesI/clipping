@@ -1,0 +1,96 @@
+"""Scripts du VPS : syntaxe, refus des mauvais arguments, et logique de deploy-remote.sh avec de faux docker/curl."""
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+pytestmark = pytest.mark.skipif(not (SCRIPTS / "deploy.sh").exists(), reason="scripts/ absent de l'image")
+SHA = "a" * 40
+PREV = "b" * 40
+
+
+@pytest.mark.parametrize("name", ["deploy.sh", "deploy-remote.sh", "vps-setup.sh", "restore.sh"])
+def test_syntax(name):
+    assert subprocess.run(["bash", "-n", str(SCRIPTS / name)]).returncode == 0
+
+
+@pytest.mark.parametrize("arg", ["", "v1.2", "zzzzzzz", "--force"])
+def test_deploy_refuses_bad_tags(arg):
+    r = subprocess.run(["bash", str(SCRIPTS / "deploy.sh"), *([arg] if arg else [])], capture_output=True, text=True,
+                       env={**os.environ, "DEPLOY_DRY_RUN": "1"})
+    assert r.returncode == 2
+
+
+def test_deploy_dry_run_latest():
+    r = subprocess.run(["bash", str(SCRIPTS / "deploy.sh"), "latest"], capture_output=True, text=True,
+                       env={**os.environ, "DEPLOY_DRY_RUN": "1", "CLIPY_SSH": "clipy@vps"})
+    assert r.returncode == 0, r.stderr
+    assert "scp -q compose.prod.yaml clipy@vps:/srv/clipy/compose.prod.yaml" in r.stdout
+    assert "deploy/Caddyfile clipy@vps:/srv/clipy/Caddyfile" in r.stdout and "TAG=latest" in r.stdout
+
+
+def fake_bin(tmp_path: Path, health_ok: bool) -> Path:
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "docker").write_text(f"""#!/usr/bin/env bash
+echo "docker $*" >> "{tmp_path}/calls"
+case "$*" in
+  *"image inspect"*) echo "{SHA}" ;;
+  *"exec -T api curl"*) exit {0 if health_ok else 1} ;;
+esac
+exit 0
+""")
+    (bin_ / "curl").write_text(f"""#!/usr/bin/env bash
+echo "curl $*" >> "{tmp_path}/calls"
+exit {0 if health_ok else 1}
+""")
+    (bin_ / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n")
+    for f in bin_.iterdir():
+        f.chmod(f.stat().st_mode | stat.S_IEXEC)
+    return bin_
+
+
+def remote(tmp_path: Path, tag: str, health_ok: bool) -> subprocess.CompletedProcess:
+    srv = tmp_path / "srv"
+    srv.mkdir(exist_ok=True)
+    (srv / "DEPLOYED").write_text(f"{PREV}\n")
+    env = {**os.environ, "PATH": f"{fake_bin(tmp_path, health_ok)}:{os.environ['PATH']}", "TAG": tag,
+           "DIR": str(srv), "DOMAIN": "clipy.fr", "CLIPY_HEALTH_TRIES": "2", "CLIPY_HEALTH_DELAY": "0"}
+    return subprocess.run(["bash", str(SCRIPTS / "deploy-remote.sh")], capture_output=True, text=True, env=env)
+
+
+def test_deploy_success_records_tag_and_previous(tmp_path):
+    r = remote(tmp_path, "latest", health_ok=True)
+    assert r.returncode == 0, r.stderr
+    srv = tmp_path / "srv"
+    assert (srv / "DEPLOYED").read_text().split() == [SHA, PREV]          # latest résolu en SHA
+    assert f"CLIPY_TAG={SHA}" in (srv / ".env").read_text()
+    calls = (tmp_path / "calls").read_text()
+    order = [calls.index(s) for s in ("pull", "backup python -m clipfactory.backup run --label predeploy",
+                                      "run --rm -T migrate", "up -d --remove-orphans api web worker-io backup caddy",
+                                      "caddy reload", "https://clipy.fr/backend/health")]
+    assert order == sorted(order)                                       # sauvegarde, migrations, puis redémarrage
+
+
+def test_deploy_failure_keeps_previous_and_prints_rollback(tmp_path):
+    r = remote(tmp_path, SHA, health_ok=False)
+    assert r.returncode == 1
+    assert (tmp_path / "srv" / "DEPLOYED").read_text().split() == [PREV]
+    assert f"./scripts/deploy.sh {PREV}" in r.stderr
+
+
+def test_vps_setup_settings():
+    text = (SCRIPTS / "vps-setup.sh").read_text(encoding="utf-8")
+    for expected in ("PasswordAuthentication no", "PermitRootLogin no", "maxretry = 5", "findtime = 10m",
+                     "ufw allow 22/tcp", "ufw allow 80/tcp", "ufw allow 443/tcp", "unattended-upgrades",
+                     '"max-size": "20m"', "sshd -t", "/srv/clipy"):
+        assert expected in text, expected
+
+
+def test_tunnel_override_binds_loopback_only():
+    text = (ROOT / "deploy" / "compose.tunnel.yaml").read_text(encoding="utf-8")
+    assert '"127.0.0.1:5432:5432"' in text
