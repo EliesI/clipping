@@ -49,6 +49,10 @@ class SignupIn(Credentials):
         return v
 
 
+class TermsIn(BaseModel):
+    accept_terms: Literal[True]
+
+
 class TokenIn(BaseModel):
     token: str = Field(min_length=10, max_length=200)
 
@@ -61,7 +65,8 @@ class ResetIn(TokenIn):
     new_password: str = Field(min_length=8, max_length=128)
 
 
-def _set_cookie(response: Response, token: str) -> None:
+def set_session_cookie(response: Response, token: str) -> None:
+    """Cookie de session (aussi posé au retour de Google, clipfactory/api/google.py)."""
     response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", path="/",
                         secure=get_settings().secure_cookie)
 
@@ -74,6 +79,21 @@ def _send_verification(s, user: AppUser) -> None:
     token = issue_token(s, user, "verify")
     mailer.queue(s, user.email, "verify_email", user.locale, username=user.username,
                  link=site_links.link("verify", user.locale, jeton=token))
+
+
+@router.get("/providers")
+def providers() -> dict:
+    """Moyens de connexion proposés en plus de l'e-mail (bouton Google affiché seulement s'il est configuré)."""
+    return {"google": get_settings().google_enabled}
+
+
+@router.post("/terms", status_code=204)
+def accept_terms(body: TermsIn, request: Request, s: SessionDep) -> None:
+    """Acceptation des CGU/CGV par un compte connecté qui ne les a pas acceptées (compte créé par Google)."""
+    user = current_user(request, s)
+    user.terms_accepted_at = datetime.now(timezone.utc)
+    user.terms_version = load_legal(get_settings().config_dir).version
+    s.commit()
 
 
 @router.get("/username-available")
@@ -106,7 +126,7 @@ def signup(body: SignupIn, request: Request, s: SessionDep, response: Response) 
         taken = s.scalar(select(AppUser.id).where(AppUser.email == body.email)) is not None
         raise HTTPException(409, {"code": "email_taken" if taken else "username_taken"})
     _send_verification(s, user)
-    _set_cookie(response, open_session(s, user))
+    set_session_cookie(response, open_session(s, user))
     s.commit()
     return _me(user)
 
@@ -117,12 +137,15 @@ def login(body: Credentials, request: Request, s: SessionDep, response: Response
     if too_many_attempts(s, body.email):
         raise ratelimit.too_many("login_ip")
     user = s.scalar(select(AppUser).where(AppUser.email == body.email))
+    if user is not None and user.password_hash is None:
+        # compte créé par Google, sans mot de passe : « Continuer avec Google » ou « Mot de passe oublié »
+        raise HTTPException(401, {"code": "google_account", "message": "Ce compte se connecte avec Google"})
     if user is None or not verify_password(user.password_hash, body.password):
         record_failure(s, body.email)
         s.commit()
         raise HTTPException(401, "E-mail ou mot de passe incorrect")
     clear_failures(s, body.email)
-    _set_cookie(response, open_session(s, user))
+    set_session_cookie(response, open_session(s, user))
     s.commit()
     return _me(user)
 

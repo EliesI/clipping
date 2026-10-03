@@ -35,6 +35,8 @@ www.{$CLIPY_DOMAIN} {
 		format filter {
 			request>uri query {
 				delete jeton
+				delete code
+				delete state
 			}
 			wrap json
 		}

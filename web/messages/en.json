@@ -234,6 +234,14 @@
       "text": "Confirm your email address to pay and add videos: a link was sent to {email}.",
       "resend": "Resend the link",
       "sent": "Link sent. Remember to check your spam folder."
+    },
+    "google": "Continue with Google",
+    "or": "or",
+    "acceptTerms": {
+      "title": "One more step",
+      "subtitle": "To use {product}, please accept the terms.",
+      "submit": "Continue",
+      "logout": "Sign out"
     }
   },
   "dashboard": {
@@ -559,7 +567,11 @@
       "newHint": "8 to 128 characters",
       "confirm": "Confirm new password",
       "submit": "Change password",
-      "done": "Password changed. Your other sessions were signed out."
+      "done": "Password changed. Your other sessions were signed out.",
+      "setTitle": "Set a password",
+      "setText": "Your account signs in with Google. A password also lets you sign in with your email.",
+      "setSubmit": "Set the password",
+      "setDone": "Password set."
     },
     "appearance": {
       "title": "Appearance",
@@ -652,7 +664,15 @@
     "passwordWrong": "Wrong password",
     "invalidToken": "This link is no longer valid: it has already been used or a newer link replaced it.",
     "expiredToken": "This link has expired. Ask for a new one.",
-    "videosProcessing": "Wait until your videos have finished processing before deleting your account."
+    "videosProcessing": "Wait until your videos have finished processing before deleting your account.",
+    "googleAccount": "This account signs in with Google: use “Continue with Google”, or “Forgot your password” to set a password.",
+    "google_denied": "Google sign-in was cancelled.",
+    "google_state": "The Google sign-in expired or is invalid. Please try again.",
+    "google_failed": "Google sign-in failed. Please try again.",
+    "google_unverified": "Google has not verified this email address: sign-in refused.",
+    "google_conflict": "This address is already linked to another Google account.",
+    "rate_limited": "Too many attempts, try again in a few minutes.",
+    "noPasswordToDelete": "Set a password first (Password tab) to confirm the deletion."
   },
   "status": {
     "to_review": "To review",

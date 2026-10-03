@@ -36,10 +36,10 @@ export default async function Settings({ params, searchParams }: Props) {
       <PageHeader title={t("title")} description={t("subtitle")} />
       <SettingsTabs tab={tab} panels={{
         profile: <ProfileForm email={user.email} username={user.username} displayName={user.display_name} />,
-        security: <PasswordForm />,
+        security: <PasswordForm hasPassword={user.has_password} />,
         notifications: <NotificationsForm initial={user.notify_clips_ready} />,
         appearance: <AppearanceForm initial={theme} />,
-        account: <DeleteAccountForm />,
+        account: <DeleteAccountForm hasPassword={user.has_password} />,
       }} />
     </div>
   );

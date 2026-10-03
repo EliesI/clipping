@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     stripe_test_clock: str = ""               # essais manuels seulement : horloge de test Stripe des nouveaux clients
     site_url: str = "http://localhost:3010"   # adresse publique du site : retours de Checkout et du portail Stripe
+    # connexion avec Google (OAuth) : identifiant client du projet Google Cloud ; vides = bouton masqué et routes 404.
+    # Adresse de retour à déclarer chez Google : {site_url}/backend/auth/google/callback
+    google_client_id: str = ""
+    google_client_secret: str = ""
     gpu_eur_per_hour: float = 0.64            # coût GPU estimé (≈ L4 RunPod), remplacé par le coût réel en D2
 
     # environnement (spec D4 §2) : local (PC), staging (plus tard), prod (VPS). En prod : cookie Secure, e-mails par
@@ -80,6 +84,10 @@ class Settings(BaseSettings):
     @property
     def origins(self) -> set[str]:
         return {o.strip() for o in self.allowed_origins.split(",") if o.strip()}
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret)
 
     @property
     def secure_cookie(self) -> bool:

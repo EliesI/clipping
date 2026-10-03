@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({
   getUser: vi.fn(async () => null as null | { id: number }),
+  getProviders: vi.fn(async () => ({ google: false })),
 }));
 const redirect = vi.hoisted(() => vi.fn((url: string) => { throw new Error(`redirect ${url}`); }));
 vi.mock("@/lib/session", () => session);
@@ -11,7 +12,7 @@ vi.mock("next-intl/server", () => ({
   getTranslations: vi.fn(async () => (k: string) => k),
 }));
 vi.mock("@/i18n/navigation", () => ({ Link: () => null }));
-vi.mock("@/components/app/AuthForm", () => ({ default: () => null }));
+vi.mock("@/components/app/AuthForm", () => ({ default: () => null, GOOGLE_ERRORS: ["google_denied"] }));
 
 import AuthForm from "@/components/app/AuthForm";
 import AuthScreen from "./AuthScreen";
@@ -40,7 +41,7 @@ it.each([
   ["en", "//evil.com", "/en/app"],
 ])("page %s, suite %j → AuthForm navigue vers %s (langue choisie = langue de la page)", async (locale, suite, expected) => {
   for (const mode of ["login", "signup"] as const) {
-    expect(authFormProps(await render(locale, suite, mode))).toEqual({ mode, suite: expected });
+    expect(authFormProps(await render(locale, suite, mode))).toEqual({ mode, suite: expected, google: false, initialError: null });
   }
 });
 

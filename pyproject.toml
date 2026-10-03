@@ -26,6 +26,8 @@ dependencies = [
   "boto3>=1.35",
   "stripe>=16,<17",
   "tzdata>=2024.1",
+  "google-auth>=2.30",   # vérification des id_token de la connexion Google (clés publiques de Google)
+  "cryptography>=42",    # signature RSA rapide pour google-auth (sinon le module pur Python rsa)
 ]
 
 [project.optional-dependencies]
