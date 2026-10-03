@@ -14,8 +14,9 @@ M_LINE = re.compile(r"t:\s*([\d.]+)\s+TARGET.*?M:\s*(-?[\d.]+)")
 
 
 def download_audio(url: str, dest: Path) -> Path:
+    # morceaux HLS en parallèle : un par un, une rediff de 3 h prend ~3 h à télécharger
     opts = {"format": "audio_only/bestaudio", "outtmpl": str(dest.with_suffix(".%(ext)s")), "quiet": True,
-            "noprogress": True}
+            "noprogress": True, "concurrent_fragment_downloads": 16}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
         return Path(ydl.prepare_filename(info))
