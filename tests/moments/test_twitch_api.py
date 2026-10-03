@@ -34,3 +34,16 @@ def test_vod_and_its_clips_only():
 
 def test_parse_duration():
     assert parse_duration("1h0m5s") == 3605 and parse_duration("45m") == 2700 and parse_duration("12s") == 12
+
+
+def test_secret_never_in_url_and_clip_window_ends_after_the_vod():
+    seen = []
+
+    def handler(req):
+        seen.append(req)
+        return fake_twitch(req)
+    api = TwitchApi("cid", "s3cret", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    api.clips(api.video("42"))
+    assert all("s3cret" not in str(r.url) for r in seen)
+    ended = [r.url.params["ended_at"] for r in seen if r.url.path == "/helix/clips"][0]
+    assert ended.startswith("2026-10-0")                         # fin de VOD + quelques jours, pas « maintenant »

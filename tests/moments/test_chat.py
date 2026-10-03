@@ -41,3 +41,11 @@ def test_chat_is_paged_by_offset_without_cursor():
 
     counts, why = fetch_chat("123", 120, ChatCfg(), http=httpx.Client(transport=httpx.MockTransport(answer)))
     assert why == "" and sum(counts.messages) == 3 and counts.emotes[40] == 1
+
+
+def test_transient_failure_is_flagged_and_unknown_duration_keeps_comments():
+    def boom(req):
+        raise httpx.ConnectTimeout("lent")
+    counts, why = fetch_chat("1", 600, ChatCfg(), http=httpx.Client(transport=httpx.MockTransport(boom)))
+    assert counts is None and why.startswith("chat temporairement indisponible")
+    assert sum(count_chat([(10.0, "a"), (500.0, "b")], 0, ChatCfg()).messages) == 2

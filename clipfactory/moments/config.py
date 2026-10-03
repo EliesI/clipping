@@ -37,6 +37,7 @@ class VoiceCfg(BaseModel):
 class FuseCfg(BaseModel):
     gap_s: float = 30
     pad_s: float = 15
+    max_span_s: float = 60       # un candidat ne couvre jamais plus (sinon un stream agité devient un seul bloc)
     weights: dict[str, float] = {COMMUNITY: 1.0, CHAT: 0.8, AUDIO: 0.5, VOICE: 1.0}
 
 

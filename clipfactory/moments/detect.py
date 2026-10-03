@@ -16,7 +16,8 @@ from clipfactory.moments.config import MomentsConfig
 from clipfactory.moments.fuse import fuse
 from clipfactory.moments.peaks import Peak
 from clipfactory.moments.propose import Proposal, ask_opus, combine
-from clipfactory.moments.twitch_api import ClipGroup, ClipInfo, TwitchApi, community_peaks, group_clips
+from clipfactory.moments.twitch_api import (ClipGroup, ClipInfo, TwitchApi, TwitchUnavailable, community_peaks,
+                                            group_clips)
 from clipfactory.moments.voice import voice_peaks
 from clipfactory.pipeline.select import MomentOut
 from clipfactory.settings import get_settings
@@ -111,18 +112,25 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
                 return [asdict(c) for c in api.clips(vod or api.video(source.ref))]
             groups = group_clips([ClipInfo(**c) for c in _cached(cache / "clips.json", _clips)], cfg.fuse.gap_s)
             peaks += community_peaks(groups)
-        except Exception as e:   # noqa: BLE001 — un signal en panne (API, réseau) ne bloque pas la détection
+        except TwitchUnavailable as e:
             missing.append(f"clips des spectateurs indisponibles : {e}")
+        except Exception as e:   # noqa: BLE001 — un signal en panne ne bloque pas la détection ; jamais le texte brut
+            # (une erreur HTTP contient l'URL de la requête)
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            missing.append(f"clips des spectateurs indisponibles : {type(e).__name__}"
+                           + (f" (HTTP {status})" if status else ""))
         chat_path, absent = cache / "chat.json", cache / "chat-absent.txt"
         if not chat_path.exists() and not absent.exists():
             counts, why = fetch_chat(source.ref, float(info.get("duration_s", 0) or 0), cfg.chat)
-            if counts is None:
+            if counts is None and why.startswith("chat temporairement"):
+                missing.append(why)                     # panne passagère : pas mise en cache, retentée au prochain passage
+            elif counts is None:
                 absent.write_text(why, encoding="utf-8")
             else:
                 chat_path.write_text(json.dumps(asdict(counts)), encoding="utf-8")
         if chat_path.exists():
             peaks += chat_peaks(ChatCounts(**json.loads(chat_path.read_text(encoding="utf-8"))), cfg.chat)
-        else:
+        elif absent.exists():
             missing.append(absent.read_text(encoding="utf-8") or "chat indisponible")
     else:
         missing += ["clips des spectateurs : source hors Twitch", "chat : source hors Twitch"]

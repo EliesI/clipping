@@ -8,7 +8,8 @@ from clipfactory.brain.prompts import load_prompt
 from clipfactory.moments.config import ProposeCfg
 from clipfactory.moments.fuse import Candidate
 from clipfactory.moments.peaks import COMMUNITY
-from clipfactory.pipeline.select import MomentOut, RawSelectOut, SelectOut, chunk_segments, parse_moments
+from clipfactory.pipeline.select import (MAX_OVERLAP, MomentOut, RawSelectOut, SelectOut, chunk_segments,
+                                         overlap_ratio, parse_moments)
 
 
 @dataclass
@@ -46,6 +47,8 @@ def ask_opus(segments: list[dict], candidates: list[Candidate], brain: Brain, la
     template, _ = load_prompt("propose")
     moments, tin, tout = [], 0, 0
     for chunk in chunk_segments(segments):
+        if not chunk:                       # 40 min sans parole (pause, musique) : rien à lire
+            continue
         lo, hi = chunk[0]["start"], chunk[-1]["end"]
         inside = [c for c in candidates if lo <= (c.start + c.end) / 2 < hi]
         prompt = Template(template).safe_substitute(language=language, min_duration=cfg.min_duration_s,
@@ -67,7 +70,7 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
     used: set[int] = set()
     out: list[Proposal] = []
     for mo in moments:
-        if not (0 <= mo.start < mo.end <= duration_s):
+        if not (0 <= mo.start < mo.end <= duration_s) or mo.end - mo.start > cfg.max_duration_s * 1.2:
             continue
         near = [i for i, c in enumerate(candidates) if _overlaps(mo.start, mo.end, c)]
         used.update(near)
@@ -85,6 +88,11 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
                             community=any(p.kind == COMMUNITY for p in c.peaks)))
     out = [p for p in out if p.score >= cfg.min_score or p.community]
     out.sort(key=lambda p: -p.score)
+    kept: list[Proposal] = []                # fenêtres d'Opus qui se recouvrent : un moment proposé une seule fois
+    for p in out:
+        if all(overlap_ratio(p.start, p.end, k.start, k.end) <= MAX_OVERLAP for k in kept):
+            kept.append(p)
+    out = kept
     hours = max(duration_s / 3600, 1.0)
     out = out[: max(1, round(cfg.max_per_hour * hours))]
     budget = max(1, round(cfg.precheck_per_hour * hours))

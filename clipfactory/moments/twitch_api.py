@@ -66,7 +66,7 @@ class TwitchApi:
         self._token: str | None = None
 
     def _auth(self) -> str:
-        r = self.http.post(TOKEN_URL, params={"client_id": self.client_id, "client_secret": self.secret,
+        r = self.http.post(TOKEN_URL, data={"client_id": self.client_id, "client_secret": self.secret,
                                               "grant_type": "client_credentials"})
         r.raise_for_status()
         return r.json()["access_token"]
@@ -92,7 +92,10 @@ class TwitchApi:
     def clips(self, vod: VodInfo, limit: int = 1000) -> list[ClipInfo]:
         params = {"broadcaster_id": vod.user_id, "first": 100,
                   "started_at": vod.created_at.isoformat().replace("+00:00", "Z"),
-                  "ended_at": (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat().replace("+00:00", "Z")}
+                  # fin de la VOD + 7 jours (clips faits depuis la rediff) : sans borne, les clips des streams
+                  # suivants rempliraient les 1 000 résultats triés par vues
+                  "ended_at": min(vod.created_at + timedelta(seconds=vod.duration_s, days=7),
+                                  datetime.now(timezone.utc)).isoformat().replace("+00:00", "Z")}
         out: list[ClipInfo] = []
         seen = 0
         while seen < limit:

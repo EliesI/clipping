@@ -24,3 +24,21 @@ def test_combine_scores_prechecks_and_fills_uncovered_candidates():
     first, second = out
     assert (first.start, round(first.score, 1), first.prechecked, first.reasons) == (95, 8.0, True, ["chat ×6"])
     assert second.start == 900 and second.title.startswith("Moment à 0:15") and second.prechecked
+
+
+def test_too_long_and_duplicate_moments_are_dropped():
+    cfg = ProposeCfg(min_score=0, max_duration_s=90)
+    out = combine([m(100, 160, 8), m(105, 165, 6), m(1000, 2200, 9)], [], cfg, duration_s=3600)
+    assert [(p.start, p.end) for p in out] == [(100, 160)]
+
+
+def test_empty_transcript_window_is_skipped(monkeypatch):
+    from clipfactory.brain.base import BrainResult
+    from clipfactory.moments import propose
+
+    class Brain:
+        def complete_json(self, prompt, schema):
+            return BrainResult({"moments": []}, "m", 1, 1, 1)
+    segs = [{"start": 0, "end": 10, "text": "a"}]
+    monkeypatch.setattr(propose, "chunk_segments", lambda s: [[], segs])
+    assert propose.ask_opus(segs, [], Brain(), "fr", ProposeCfg())[0] == []

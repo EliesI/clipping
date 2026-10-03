@@ -31,3 +31,9 @@ def test_invalid_config_falls_back(tmp_path, caplog):
     (tmp_path / "moments.yaml").write_text("fuse: pas-un-objet\n")
     assert load_config(tmp_path).fuse.gap_s == 30
     assert "moments.yaml" in caplog.text
+
+
+def test_candidates_never_span_more_than_max_span():
+    cfg = FuseCfg(gap_s=30, pad_s=0, max_span_s=60)
+    out = fuse([Peak(t, 0.5, CHAT, "c") for t in range(0, 200, 20)], cfg)
+    assert all(c.end - c.start <= 60 for c in out) and len(out) >= 3

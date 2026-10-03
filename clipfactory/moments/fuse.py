@@ -20,7 +20,7 @@ def fuse(peaks: list[Peak], cfg: FuseCfg, blind: bool = False, duration_s: float
     ps = sorted((p for p in peaks if not (blind and p.kind == COMMUNITY)), key=lambda p: p.t)
     groups: list[list[Peak]] = []
     for p in ps:
-        if groups and p.t - groups[-1][-1].t <= cfg.gap_s:
+        if groups and p.t - groups[-1][-1].t <= cfg.gap_s and p.t - groups[-1][0].t <= cfg.max_span_s:
             groups[-1].append(p)
         else:
             groups.append([p])

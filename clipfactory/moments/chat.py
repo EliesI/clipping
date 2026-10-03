@@ -27,7 +27,9 @@ class ChatCounts:
 
 
 def count_chat(comments: Iterable[tuple[float, str]], duration_s: float, cfg: ChatCfg) -> ChatCounts:
-    n = int(duration_s) + 1
+    """`duration_s` inconnue (0) : la longueur suit le dernier message."""
+    comments = list(comments)
+    n = int(max(duration_s, max((o for o, _ in comments), default=0))) + 1
     msgs, emo, clp = [0] * n, [0] * n, [0] * n
     emotes = set(cfg.emotes)
     for offset, text in comments:
@@ -89,7 +91,7 @@ def fetch_chat(vod_id: str, duration_s: float, cfg: ChatCfg,
     comments: list[tuple[float, str]] = []
     offset = 0
     try:
-        while offset <= duration_s:
+        while duration_s <= 0 or offset <= duration_s:
             page, more = _page(http, vod_id, offset)
             fresh = [(t, text) for cid, t, text in page if cid not in seen]
             seen.update(cid for cid, _, _ in page)
@@ -98,7 +100,10 @@ def fetch_chat(vod_id: str, duration_s: float, cfg: ChatCfg,
                 break
             offset = max(offset, int(max(t for _, t, _ in page))) + 1
             time.sleep(0.05)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as e:
+    except httpx.HTTPError as e:
+        log.warning("chat de la VOD %s temporairement indisponible : %s", vod_id, type(e).__name__)
+        return None, f"chat temporairement indisponible : {type(e).__name__}"
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
         log.warning("chat de la VOD %s indisponible : %s", vod_id, e)
         return None, f"chat indisponible : {e}"
     return count_chat(comments, duration_s, cfg), ""

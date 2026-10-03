@@ -33,3 +33,18 @@ def test_file_source_without_chat_or_clips_still_gives_moments(tmp_path):
     assert det.proposals[0].title == "Il hurle" and det.proposals[0].reasons
     assert "clips des spectateurs" in " ".join(det.missing) and "chat" in " ".join(det.missing)
     assert det.input_tokens == 1000 and det.brain_eur > 0
+
+
+def test_failed_twitch_auth_reason_has_no_url(tmp_path):
+    import httpx
+
+    from clipfactory.moments.twitch_api import TwitchApi
+    cache = tmp_path / "c"
+    cache.mkdir()
+    (cache / "lufs.json").write_text(json.dumps([-30.0] * 60))
+    (cache / "chat-absent.txt").write_text("chat indisponible : test")
+    (cache / "transcript.json").write_text(json.dumps({"language": "fr", "duration": 60, "words": [], "segments": []}))
+    api = TwitchApi("cid", "s3cret", http=httpx.Client(transport=httpx.MockTransport(
+        lambda req: httpx.Response(400, json={"message": "invalid client secret"}))))
+    det = detect(Source("twitch_vod", "42"), cache, MomentsConfig(), use_ai=False, twitch=api)
+    assert not any("s3cret" in w or "http" in w for w in det.missing)
