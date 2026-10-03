@@ -1,12 +1,11 @@
 import { useTranslations } from "next-intl";
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Link } from "@/i18n/navigation";
 import type { Landing } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import SectionHeading from "./SectionHeading";
+import SubscribeButton from "./SubscribeButton";
 
 const INCLUDES = ["auto", "editor", "export"] as const;
 
@@ -52,9 +51,7 @@ export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; 
                       </li>
                     ))}
                   </ul>
-                  <Button asChild variant={top ? "primary" : "outline"} className="mt-8 w-full">
-                    {signedIn ? <Link href="/app">{t("open")}</Link> : <Link href="/inscription">{t("cta")}</Link>}
-                  </Button>
+                  <SubscribeButton plan={p.key ?? planKey(p.name)} signedIn={signedIn} featured={top} />
                 </Card>
               </li>
             );

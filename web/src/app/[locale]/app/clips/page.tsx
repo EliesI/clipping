@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Film, SearchX } from "lucide-react";
+import AddVideoButton from "@/components/app/video/AddVideoButton";
 import ClipCard from "@/components/app/ClipCard";
 import EmptyState from "@/components/app/EmptyState";
 import PageHeader from "@/components/app/PageHeader";
@@ -12,7 +13,7 @@ import { CLIP_FILTERS, countByFilter, filterClips, parseFilter } from "@/lib/cli
 import { apiGet } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ etat?: string | string[] }> };
+type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ etat?: string | string[]; ajouter?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslations({ locale: (await params).locale as Locale, namespace: "clips" });
@@ -22,16 +23,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // session vérifiée à chaque navigation par apiGet / sessionUser (la garde de app/layout.tsx ne tourne qu'au chargement)
 export default async function MyClips({ params, searchParams }: Props) {
   setRequestLocale((await params).locale as Locale);
-  const filter = parseFilter((await searchParams).etat);
+  const sp = await searchParams;
+  const filter = parseFilter(sp.etat);
+  const ajouter = Array.isArray(sp.ajouter) ? sp.ajouter[0] : sp.ajouter;
   const [{ data }, t, ts] = await Promise.all([apiGet<MeVideo[]>("/me/videos"), getTranslations("clips"), getTranslations("status")]);
   const videos = data ?? [];
   const counts = countByFilter(videos);
   const shown = filterClips(videos, filter);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("title")} description={t("subtitle", { count: counts.all })} />
+      <PageHeader title={t("title")} description={t("subtitle", { count: counts.all })} actions={<AddVideoButton defaultOpen={ajouter === "1"} />} />
       {videos.length === 0 ? (
-        <EmptyState icon={Film} title={t("emptyTitle")} description={t("emptyText")} />
+        <EmptyState icon={Film} title={t("emptyTitle")} description={t("emptyText")} action={<AddVideoButton />} />
       ) : (
         <>
           {/* filtres : contrôle segmenté au style des Tabs shadcn ; ce sont des liens (état dans l'adresse, ?etat=) */}

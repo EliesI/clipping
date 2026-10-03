@@ -73,7 +73,7 @@ def test_owner_flow_and_logout():
         expect(page.locator("canvas.preview-frame")).to_be_visible(timeout=20000)
 
         page.goto(f"{BASE}/fr/app", wait_until="load")
-        page.locator("[data-sidebar=footer] [data-sidebar=menu-button]").click()
+        page.locator("[data-sidebar=footer] button[data-sidebar=menu-button]").click()
         page.get_by_role("menuitem", name="Se déconnecter").click()
         page.wait_for_url(f"{BASE}/fr", timeout=20000)
         page.goto(f"{BASE}{edit}", wait_until="load")

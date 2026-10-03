@@ -31,6 +31,8 @@ const PAGES = [
   { locale: "fr", path: `/fr/app/clips/${CLIP}/edit`, auth: true },
   { locale: "en", path: "/en", auth: false },
   { locale: "en", path: "/en/app", auth: true },
+  { locale: "fr", path: "/fr/app/settings?onglet=billing", auth: true },
+  { locale: "en", path: "/en/app/billing/success", auth: true },
 ];
 const THEMES = ["light", "dark"];
 
@@ -205,7 +207,8 @@ try {
         formFactor: "desktop",
         screenEmulation: { disabled: true },
       });
-      if (new URL(lhr.finalDisplayedUrl).pathname !== path) {
+      const shown = new URL(lhr.finalDisplayedUrl);
+      if (shown.pathname + shown.search !== path) {
         throw new Error(`${path} redirigée vers ${lhr.finalDisplayedUrl} (session ou page invalide)`);
       }
       const score = lhr.categories.accessibility.score;

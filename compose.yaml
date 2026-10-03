@@ -106,6 +106,7 @@ services:
       E2E_ADMIN_TOKEN: ${CF_ADMIN_TOKEN:-}
       E2E_DATABASE_URL: postgresql://clip:clip@db:5432/clip   # remise exacte des données du clip après la matrice
       E2E_PYTEST_ARGS: ${E2E_PYTEST_ARGS:-}
+      E2E_STRIPE: ${E2E_STRIPE:-0}
     # tout par défaut (matrice comprise) ; E2E_PYTEST_ARGS restreint la sélection, ex.
     # `E2E_PYTEST_ARGS='-m "not video"' docker compose --profile tools run --rm e2e` (ou `-m "not matrix"` pour les seuls parcours)
     command: sh -c "pip install -q --break-system-packages playwright==1.49.0 pytest axe-playwright-python 'psycopg[binary]' && eval pytest -q $${E2E_PYTEST_ARGS}"
@@ -123,6 +124,22 @@ services:
       LH_ADMIN_TOKEN: ${CF_ADMIN_TOKEN:-}
     command: sh -c "npm ci --no-audit --no-fund && exec node run.mjs"
     depends_on: [web, api, minio]
+
+  # relais des webhooks Stripe du mode test vers l'API (clé sk_test_… lue dans .env par Compose).
+  # Secret de signature à copier une fois dans .env (CF_STRIPE_WEBHOOK_SECRET) :
+  #   docker compose --profile tools run --rm stripe-cli listen --print-secret
+  # puis : docker compose --profile tools up -d stripe-cli && docker compose up -d api worker-io
+  # (ne jamais lire `docker compose logs stripe-cli` : le secret y apparaît)
+  stripe-cli:
+    image: stripe/stripe-cli:v1.53.0
+    profiles: ["tools"]
+    environment:
+      STRIPE_API_KEY: ${CF_STRIPE_SECRET_KEY:-}
+    command: >-
+      listen --forward-to http://api:8000/billing/webhook
+      --events checkout.session.completed,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted
+    depends_on: [api]
+    restart: unless-stopped
 
   test:
     <<: *app

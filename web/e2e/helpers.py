@@ -129,3 +129,17 @@ def wait_hydrated(page, selector: str = "main") -> None:
     page.wait_for_function(
         "s => { const el = document.querySelector(s); return !!el && Object.keys(el).some(k => k.startsWith('__react')); }",
         arg=selector, timeout=20000)
+
+
+def give_credits(email: str, delta: int) -> dict:
+    """Ajuste les crédits (pool des packs) d'un compte jetable par l'administration."""
+    return api("POST", f"/admin/credits/{urllib.parse.quote(email)}", {"delta": delta, "pool": "pack", "note": "e2e"})
+
+
+def delete_video(video_id: int) -> None:
+    """Supprime une vidéo ajoutée par un test (le pipeline ne la traite pas jusqu'au bout)."""
+    try:
+        api("DELETE", f"/admin/videos/{video_id}")
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise

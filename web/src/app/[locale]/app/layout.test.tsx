@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 const session = vi.hoisted(() => ({
   requireUser: vi.fn<(path: string, locale: string) => Promise<{ id: number; email: string; locale: string; username: string; display_name: string | null }>>(
     async (path) => { throw new Error(`redirection vers la connexion (${path})`); }),
+  getBalance: vi.fn(async () => ({ monthly: 5, pack: 0, total: 5, unlimited: false }) as { monthly: number; pack: number; total: number; unlimited: boolean } | null),
 }));
 const hdrs = vi.hoisted(() => ({ pathname: null as string | null, cookies: {} as Record<string, string> }));
 vi.mock("@/lib/session", () => session);
@@ -35,7 +36,8 @@ it("avec session : cadre avec le compte (e-mail, pseudo, nom affiché), le thèm
   session.requireUser.mockResolvedValueOnce({ id: 1, email: "moi@ex.fr", locale: "fr", username: "moi", display_name: null });
   hdrs.cookies = { theme: "dark", sidebar_state: "false" };
   const el = (await AppLayout({ children: "contenu", params: params("fr") })) as unknown as { props: Record<string, unknown> };
-  expect(el.props).toMatchObject({ user: { email: "moi@ex.fr", username: "moi", display_name: null }, theme: "dark", defaultOpen: false, children: "contenu" });
+  expect(el.props).toMatchObject({ user: { email: "moi@ex.fr", username: "moi", display_name: null }, theme: "dark", defaultOpen: false, children: "contenu",
+    balance: { monthly: 5, pack: 0, total: 5, unlimited: false } });
   expect(el.props).not.toHaveProperty("productName");
 });
 

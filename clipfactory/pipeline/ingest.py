@@ -1,5 +1,6 @@
-"""Étape ingest : récupère la vidéo (URL via yt-dlp, ou fichier de data/inbox, supprimé après
-l'envoi de la source dans le stockage), la décrit, détecte les doublons."""
+"""Étape ingest : récupère la vidéo — lien (yt-dlp, seulement la plage demandée), fichier envoyé depuis
+le site (uploads/…, découpé sans réencodage) ou fichier de data/inbox (administration) —, envoie la source dans le
+stockage, la décrit et détecte les doublons parmi les vidéos du même compte (doublon : crédits remboursés)."""
 import hashlib
 import subprocess
 from pathlib import Path
@@ -8,15 +9,15 @@ import yt_dlp
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore
+from clipfactory import blobstore, credits
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
-from clipfactory.media import probe
+from clipfactory.media import LOCAL_ONLY, probe, untrusted_input
 from clipfactory.settings import get_settings
-from clipfactory.storage import source_key
+from clipfactory.storage import is_upload_key, source_key, upload_meta_key
 from clipfactory.workspace import workspace
 
-_PERMANENT = ("private video", "video unavailable", "has been removed", "unsupported url",
+_PERMANENT = ("private video", "no suitable extractor", "video unavailable", "has been removed", "unsupported url",
               "account associated with this video has been terminated", "not available in your country",
               "members-only")
 
@@ -34,10 +35,18 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def download(url: str, dest_dir: Path) -> tuple[Path, dict]:
+# liens des comptes : extracteurs connus seulement ; le générique lirait n'importe quelle adresse (y compris les
+# services internes : api, minio, métadonnées du VPS) et en renverrait le titre
+ALLOWED_EXTRACTORS = ["default", "-generic"]
+
+
+def download(url: str, dest_dir: Path, section: tuple[float, float] | None = None) -> tuple[Path, dict]:
     opts = {"format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b",
             "merge_output_format": "mp4", "outtmpl": str(dest_dir / "dl.%(ext)s"),
-            "quiet": True, "noprogress": True}
+            "quiet": True, "noprogress": True, "allowed_extractors": ALLOWED_EXTRACTORS}
+    if section is not None:
+        # seule la plage est téléchargée (coupe aux images clés : quelques secondes de marge possibles)
+        opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [section])
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
     # le conteneur réel peut différer de mp4 (formats de repli) : on prend le fichier effectivement écrit
@@ -50,21 +59,65 @@ def download(url: str, dest_dir: Path) -> tuple[Path, dict]:
     return found[0], info
 
 
+def cut(src: Path, dest: Path, start: float | None, max_s: float | None) -> None:
+    """Extrait au plus `max_s` secondes à partir de `start` (ou tout) sans réencodage et les remet en MP4 (mov, mkv,
+    webm acceptés en entrée)."""
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    if start:
+        cmd += ["-ss", f"{start:.3f}"]
+    if max_s is not None:
+        cmd += ["-t", f"{max_s:.3f}"]
+    cmd += [*untrusted_input(), "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
+            "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", str(dest)]
+    done = subprocess.run(cmd, capture_output=True, text=True)
+    if done.returncode != 0 or not dest.exists() or dest.stat().st_size == 0:
+        raise PermanentError(f"fichier vidéo illisible : {done.stderr.strip()[-500:]}")
+
+
+def section_of(video: Video) -> tuple[float, float] | None:
+    if video.range_start_s is None or video.range_end_s is None:
+        return None
+    return video.range_start_s, video.range_end_s
+
+
+def _drop_upload(key: str) -> None:
+    blobstore.delete(key)
+    blobstore.delete(upload_meta_key(key))
+
+
 def ingest(s: Session, task: Task) -> None:
     video = s.get(Video, task.video_id)
     video.state = VideoState.PROCESSING
     key = source_key(video.id)
-    inbox_file = None
+    section = section_of(video)
+    inbox_file = upload = None
     with workspace(task) as ws:
         if video.url:
             try:
-                path, info = download(video.url, ws.dir)
+                path, info = download(video.url, ws.dir, section)
             except yt_dlp.utils.DownloadError as e:
                 if is_permanent_download_error(str(e)):
                     raise PermanentError(str(e)) from e
                 raise
             video.title = info.get("title") or video.title
             video.channel = info.get("channel") or info.get("uploader")
+        elif is_upload_key(video.source_path):
+            upload = video.source_path
+            if blobstore.exists(key):     # reprise : source déjà découpée et envoyée par une tentative précédente
+                path = ws.fetch(key)
+            else:
+                try:
+                    src = ws.fetch(upload)
+                except blobstore.StorageNotFound:
+                    raise PermanentError("fichier envoyé introuvable (supprimé après 24 h ?) : "
+                                         "ajoute-le à nouveau") from None
+                path = ws.path("source.mp4")
+                # jamais plus que les minutes payées, même si le conteneur annonçait une durée plus courte
+                paid_s = video.credits_reserved * 60 if video.credits_reserved else None
+                length = None if section is None else section[1] - section[0]
+                if paid_s is not None:
+                    length = paid_s if length is None else min(length, paid_s)
+                cut(src, path, section[0] if section else None, length)
         else:
             src = Path(video.source_path)
             inbox = (get_settings().data_dir / "inbox").resolve()
@@ -77,7 +130,8 @@ def ingest(s: Session, task: Task) -> None:
             video.title = video.title or src.stem
 
         digest = sha256_file(path)
-        original = s.scalar(select(Video).where(Video.sha256 == digest, Video.id != video.id))
+        same_owner = Video.owner_id.is_(None) if video.owner_id is None else Video.owner_id == video.owner_id
+        original = s.scalar(select(Video).where(Video.sha256 == digest, Video.id != video.id, same_owner))
         if original is not None and original.state == VideoState.FAILED:
             # l'original a échoué : la nouvelle vidéo reprend son empreinte au lieu d'être un doublon
             original.sha256 = None
@@ -89,14 +143,23 @@ def ingest(s: Session, task: Task) -> None:
             blobstore.delete(key)         # envoyée par une tentative précédente
             if inbox_file is not None:
                 inbox_file.unlink(missing_ok=True)
+            if upload is not None:
+                _drop_upload(upload)
+            credits.refund(s, video, f"doublon de la vidéo {original.id}")
             return
         try:
-            info = probe(path)
+            info = probe(path, untrusted=LOCAL_ONLY if upload else None)
         except subprocess.CalledProcessError as e:
             raise PermanentError(f"fichier vidéo illisible : {e}") from e
+        # durée réelle au-delà de ce qui a été payé (durée annoncée fausse) : échec définitif, crédits rendus
+        if video.credits_reserved and credits.minutes_for(info.duration) > video.credits_reserved + 1:
+            raise PermanentError(f"durée réelle ({info.duration:.0f} s) qui dépasse les {video.credits_reserved} "
+                                 "minutes payées")
         ws.publish(path, key, "video/mp4")
     video.sha256 = digest
     video.width, video.height = info.width, info.height
     video.fps, video.fps_str, video.duration_s = info.fps, info.fps_str, info.duration
     if inbox_file is not None:
         inbox_file.unlink(missing_ok=True)
+    if upload is not None:
+        _drop_upload(upload)

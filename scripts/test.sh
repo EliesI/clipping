@@ -35,7 +35,7 @@ WEB=0
 E2E=none     # none | novideo | full
 WHY_PY=""; WHY_WEB=""; WHY_E2E=""
 API=0; WHY_API=""
-API_RE='^(clipfactory/api/|clipfactory/accounts\.py$|clipfactory/usernames\.py$|clipfactory/db/|clipfactory/migrations/)'
+API_RE='^(clipfactory/api/|clipfactory/accounts\.py$|clipfactory/usernames\.py$|clipfactory/credits\.py$|clipfactory/billing\.py$|clipfactory/urls\.py$|clipfactory/db/|clipfactory/migrations/)'
 VIDEO_RE='^(clipfactory/pipeline/|clipfactory/blobstore\.py$|clipfactory/workspace\.py$|clipfactory/storage\.py$|clipfactory/media\.py$|config/templates/|config/profiles/|config/grades/|config/framing\.yaml$|docker/|tests/helpers\.py$)'
 
 while IFS= read -r f; do

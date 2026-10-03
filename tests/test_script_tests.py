@@ -85,3 +85,8 @@ def test_sans_e2e_drops_e2e():
 def test_unknown_option_fails():
     r = subprocess.run(["bash", str(SCRIPT), "--nimporte"], capture_output=True, text=True, cwd=SCRIPT.parents[1])
     assert r.returncode == 2
+
+
+@pytest.mark.parametrize("f", ["clipfactory/credits.py", "clipfactory/billing.py", "clipfactory/urls.py"])
+def test_billing_change_runs_access_tests(f):
+    assert "pytest -q tests/api" in plan(f)

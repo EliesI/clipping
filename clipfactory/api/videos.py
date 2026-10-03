@@ -1,0 +1,262 @@
+"""Ajout de vidéo depuis le site : aperçu d'un lien (yt-dlp sans téléchargement), envoi de fichier en parties vers
+le stockage, création de la vidéo et réservation des crédits dans la même transaction.
+
+L'envoi passe par le relais /backend de Next.js, qui garde chaque requête en mémoire (210 Mo au plus) : le fichier
+part donc en parties de 16 Mio (envoi S3 en plusieurs parties, toutes de même taille sauf la dernière, comme l'exige
+R2). La fiche uploads/<compte>/<id>.json garde le nom, la taille, l'envoi en cours et, une fois complet, la durée.
+"""
+import json
+import subprocess
+import time
+import uuid
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import yt_dlp
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import func, select
+
+from clipfactory import blobstore, credits
+from clipfactory.api.deps import SessionDep, current_user
+from clipfactory.db.models import Profile, TaskKind, Video, VideoState
+from clipfactory.media import INTERNAL_HTTP, probe
+from clipfactory.queue import enqueue
+from clipfactory.storage import UPLOAD_EXTS, UPLOAD_ID_RE, put_json, upload_key, upload_meta_key
+from clipfactory.pipeline.ingest import ALLOWED_EXTRACTORS
+from clipfactory.urls import normalize_url
+
+router = APIRouter()
+
+PART_SIZE = 16 * 1024 * 1024
+MAX_UPLOAD = 4 * 1024 ** 3        # bêta : 4 Go
+MIN_RANGE_S = 10
+MAX_BUSY = 3                      # vidéos en file ou en traitement par compte (sauf compte sans limite)
+DURATION_SLACK_S = 1.0            # durée de yt-dlp arrondie : une fin un peu au-delà est ramenée à la durée
+PROBE_TTL_S = 1800
+CONTENT_TYPES = {"mp4": "video/mp4", "mov": "video/quicktime", "mkv": "video/x-matroska", "webm": "video/webm"}
+_PROBES: dict[tuple[int, str], tuple[float, dict]] = {}
+
+
+def _err(status: int, code: str, **extra) -> HTTPException:
+    return HTTPException(status, {"code": code, **extra})
+
+
+def guess_profile(url: str) -> str:
+    host = urlsplit(url).netloc.lower().split(":")[0]
+    return "twitch" if host == "twitch.tv" or host.endswith(".twitch.tv") else "default"
+
+
+def probe_url(url: str) -> dict:
+    """Infos d'un lien sans téléchargement (yt-dlp)."""
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
+            "allowed_extractors": ALLOWED_EXTRACTORS}   # pas d'extracteur générique (adresses internes)
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        return ydl.extract_info(url, download=False)
+
+
+def _http_url(raw: str) -> str:
+    raw = raw.strip()
+    if not raw.lower().startswith(("http://", "https://")) or not urlsplit(raw).netloc:
+        raise _err(422, "bad_url")
+    return normalize_url(raw)
+
+
+def _probe(user_id: int, url: str) -> dict:
+    """Aperçu d'un lien, gardé 30 min par compte : l'ajout qui suit ne relance pas yt-dlp."""
+    hit = _PROBES.get((user_id, url))
+    if hit is not None and time.monotonic() - hit[0] < PROBE_TTL_S:
+        return hit[1]
+    try:
+        info = probe_url(url)
+    except yt_dlp.utils.DownloadError as e:
+        raise _err(422, "private" if "private" in str(e).lower() else "unavailable") from e
+    if info.get("_type") == "playlist" or info.get("entries") is not None:
+        raise _err(422, "playlist")
+    if not info.get("duration") or info.get("is_live"):
+        raise _err(422, "no_duration")
+    out = {"url": url, "title": info.get("title"), "channel": info.get("channel") or info.get("uploader"),
+           "duration_s": float(info["duration"]), "thumbnail": info.get("thumbnail"), "profile": guess_profile(url)}
+    _PROBES[(user_id, url)] = (time.monotonic(), out)
+    return out
+
+
+class ProbeIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/me/videos/probe")
+def probe_link(body: ProbeIn, request: Request, s: SessionDep) -> dict:
+    user = current_user(request, s)
+    return _probe(user.id, _http_url(body.url))
+
+
+@router.get("/me/profiles")
+def list_profiles(request: Request, s: SessionDep) -> list[str]:
+    current_user(request, s)
+    return list(s.scalars(select(Profile.name).order_by(Profile.name)))
+
+
+# --- envoi de fichier -----------------------------------------------------------------------------------------
+
+class UploadIn(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    size: int = Field(gt=0)
+
+
+def _own_upload(user_id: int, upload_id: str) -> str:
+    if not UPLOAD_ID_RE.match(upload_id):
+        raise _err(404, "unknown_upload")
+    return upload_key(user_id, upload_id)
+
+
+def _meta(key: str) -> dict:
+    try:
+        return json.loads(blobstore.get_bytes(upload_meta_key(key)))
+    except blobstore.StorageNotFound:
+        raise _err(404, "unknown_upload") from None
+
+
+def _parts(size: int) -> int:
+    return max(1, -(-size // PART_SIZE))
+
+
+@router.post("/me/uploads", status_code=201)
+def start_upload(body: UploadIn, request: Request, s: SessionDep) -> dict:
+    user = current_user(request, s)
+    ext = Path(body.filename).suffix.lower().lstrip(".")
+    if ext not in UPLOAD_EXTS:
+        raise _err(415, "bad_format")
+    if body.size > MAX_UPLOAD:
+        raise _err(413, "too_big")
+    upload_id = f"{uuid.uuid4().hex}.{ext}"
+    key = upload_key(user.id, upload_id)
+    multipart = blobstore.multipart_start(key, CONTENT_TYPES[ext])
+    put_json(upload_meta_key(key), json.dumps({"filename": Path(body.filename).name, "size": body.size,
+                                               "multipart": multipart, "parts": _parts(body.size),
+                                               "duration_s": None}))
+    return {"upload_id": upload_id, "part_size": PART_SIZE, "parts": _parts(body.size)}
+
+
+@router.put("/me/uploads/{upload_id}/parts/{number}", status_code=204)
+async def upload_part(upload_id: str, number: int, request: Request, s: SessionDep) -> Response:
+    user = current_user(request, s)
+    key = _own_upload(user.id, upload_id)
+    meta = await run_in_threadpool(_meta, key)
+    if meta["duration_s"] is not None:
+        raise _err(409, "upload_complete")
+    if not 1 <= number <= meta["parts"]:
+        raise _err(400, "bad_part")
+    expected = PART_SIZE if number < meta["parts"] else meta["size"] - PART_SIZE * (meta["parts"] - 1)
+    data = await request.body()
+    if len(data) != expected:
+        raise _err(400, "bad_part")
+    await run_in_threadpool(blobstore.multipart_put, key, meta["multipart"], number, data)
+    return Response(status_code=204)
+
+
+@router.post("/me/uploads/{upload_id}/complete")
+def complete_upload(upload_id: str, request: Request, s: SessionDep) -> dict:
+    user = current_user(request, s)
+    key = _own_upload(user.id, upload_id)
+    meta = _meta(key)
+    if meta["duration_s"] is None:
+        if len(blobstore.multipart_parts(key, meta["multipart"])) != meta["parts"]:
+            raise _err(409, "missing_parts")
+        blobstore.multipart_complete(key, meta["multipart"])
+        try:
+            # lien signé interne (http vers le stockage) : formats des envois seulement, aucun autre protocole
+            meta["duration_s"] = probe(blobstore.signed_url(key, internal=True), untrusted=INTERNAL_HTTP).duration
+        except subprocess.CalledProcessError:
+            blobstore.delete(key)
+            blobstore.delete(upload_meta_key(key))
+            raise _err(415, "unreadable") from None
+        put_json(upload_meta_key(key), json.dumps(meta))
+    return {"upload_id": upload_id, "filename": meta["filename"], "duration_s": meta["duration_s"]}
+
+
+# --- ajout ----------------------------------------------------------------------------------------------------
+
+class AddVideoIn(BaseModel):
+    url: str | None = Field(None, max_length=2000)
+    upload_id: str | None = Field(None, max_length=64)
+    profile: str = Field("default", max_length=100)
+    start_s: float | None = Field(None, ge=0)
+    end_s: float | None = Field(None, gt=0)
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "AddVideoIn":
+        self.url = self.url.strip() if self.url and self.url.strip() else None
+        if (self.url is None) == (self.upload_id is None):
+            raise ValueError("donner soit `url`, soit `upload_id`")
+        return self
+
+
+def _same(column, value):
+    return column.is_(None) if value is None else column == value
+
+
+def _out(v: Video, existing: bool = False) -> dict:
+    return {"id": v.id, "state": v.state, "title": v.title, "existing": existing,
+            "credits_reserved": v.credits_reserved}
+
+
+@router.post("/me/videos", status_code=201)
+def add_video(body: AddVideoIn, request: Request, response: Response, s: SessionDep) -> dict:
+    user = current_user(request, s)
+    profile = s.scalar(select(Profile).where(Profile.name == body.profile))
+    if profile is None:
+        raise _err(422, "bad_profile")
+    url = None
+    if body.url is not None:
+        url = _http_url(body.url)
+        info = _probe(user.id, url)    # yt-dlp (parfois lent) avant de prendre le verrou du solde
+        source, duration, title, channel = {"url": url}, info["duration_s"], info["title"], info["channel"]
+    credits.lock_balance(s, user.id)   # verrou par compte : deux ajouts simultanés passent l'un après l'autre
+    if body.upload_id is not None:
+        key = _own_upload(user.id, body.upload_id)
+        existing = s.scalar(select(Video).where(Video.owner_id == user.id, Video.source_path == key))
+        if existing is not None:
+            response.status_code = 200
+            return _out(existing, existing=True)
+        meta = _meta(key)
+        if meta["duration_s"] is None:
+            raise _err(409, "upload_incomplete")
+        source, duration = {"source_path": key}, float(meta["duration_s"])
+        title, channel = Path(meta["filename"]).stem, None
+    start = body.start_s or 0.0
+    if body.end_s is not None and body.end_s > duration + DURATION_SLACK_S:
+        raise _err(422, "bad_range")
+    end = duration if body.end_s is None else min(body.end_s, duration)
+    if start >= end or end - start < MIN_RANGE_S:
+        raise _err(422, "bad_range")
+    partial = start > 0 or end < duration
+    range_start, range_end = (start, end) if partial else (None, None)
+    if url is not None:
+        # même lien et même plage (ou les deux sans plage) : vidéo existante, sans débit ; autre plage : nouvelle
+        # vidéo (plusieurs passages d'une longue rediff)
+        existing = s.scalar(select(Video).where(
+            Video.owner_id == user.id, Video.url == url, Video.state != VideoState.FAILED,
+            _same(Video.range_start_s, range_start), _same(Video.range_end_s, range_end)).order_by(Video.id.desc()))
+        if existing is not None:
+            response.status_code = 200
+            return _out(existing, existing=True)
+    minutes = credits.minutes_for(end - start)
+    if not user.unlimited:
+        busy = s.scalar(select(func.count()).select_from(Video).where(
+            Video.owner_id == user.id, Video.state.in_((VideoState.QUEUED, VideoState.PROCESSING))))
+        if busy >= MAX_BUSY:
+            raise HTTPException(429, {"code": "too_many", "message": "Attends la fin d'un traitement"})
+    video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
+                  range_start_s=range_start, range_end_s=range_end, credits_reserved=minutes)
+    s.add(video)
+    s.flush()
+    try:
+        credits.reserve(s, user, video, minutes)
+    except credits.InsufficientCredits as e:
+        s.rollback()
+        raise _err(402, "insufficient_credits", needed=e.needed, available=e.available) from None
+    enqueue(s, TaskKind.INGEST, video_id=video.id)
+    s.commit()
+    return _out(video)

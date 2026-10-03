@@ -1,7 +1,9 @@
 """Commande `clip` : passe par l'API (docker compose exec api clip …)."""
 import shutil
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 import typer
@@ -141,6 +143,86 @@ def feedback(limit: int = typer.Option(20, help="nombre de retours affichés")) 
         typer.echo(f"{f['created_at'][:16]}  {f['kind']:<4}  {f['email']}  {page}\n    {message}")
 
 
+def _check_date(value: str | None) -> None:
+    if value is None:
+        return
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        typer.echo(f"date invalide : {value} (format AAAA-MM-JJ)", err=True)
+        raise typer.Exit(2)
+
+
+USAGE_HEAD = (f"{'min':>5} {'payés':>6} {'rendus':>6} {'illim.':>6} {'clips':>5} {'GPU':>9} {'GPU €':>7} "
+              f"{'cerveau €':>9} {'total €':>8}")
+
+
+def _usage_cols(r: dict) -> str:
+    return (f"{r['minutes']:>5} {r['reserved']:>6} {r['refunded']:>6} {r['unlimited_minutes']:>6} {r['clips']:>5} "
+            f"{r['gpu_s'] / 60:>7.1f}mn {r['gpu_eur']:>7.2f} {r['brain_eur']:>9.2f} {r['total_eur']:>8.2f}")
+
+
+@app.command()
+def usage(email: str | None = typer.Argument(None, help="compte (e-mail)"),
+          depuis: str | None = typer.Option(None, "--depuis", help="vidéos ajoutées depuis AAAA-MM-JJ"),
+          tous: bool = typer.Option(False, "--tous", help="un total par compte")) -> None:
+    """Minutes, crédits (payés, rendus, sans limite), clips, temps GPU, coût du cerveau et coût total."""
+    _check_date(depuis)
+    since = {"since": depuis} if depuis else {}
+    if tous:
+        res = _call("GET", "/admin/usage", params={"all": "true", **since})
+        typer.echo(f"{'compte':<34} {'vidéos':>6} {USAGE_HEAD}")
+        for a in res["accounts"]:
+            label = f"{a['email']}{' (illimité)' if a['is_unlimited'] else ''}"
+            typer.echo(f"{label:<34} {a['videos']:>6} {_usage_cols(a)}")
+        return
+    if not email:
+        typer.echo("indiquer un e-mail, ou --tous", err=True)
+        raise typer.Exit(2)
+    res = _call("GET", "/admin/usage", params={"email": email, **since})
+    typer.echo(f"{'vidéo':>6} {'ajoutée':<10} {USAGE_HEAD}  titre")
+    for r in res["videos"]:
+        typer.echo(f"{r['video_id']:>6} {r['created_at'][:10]:<10} {_usage_cols(r)}  {_sans_controle(r['title'])[:60]}")
+    typer.echo(f"{'total':>6} {'':<10} {_usage_cols(res['totals'])}")
+
+
+@app.command()
+def unlimited(email: str, off: bool = typer.Option(False, "--off", help="retire l'accès sans limite")) -> None:
+    """Compte sans limite (bêta) : aucun débit, tout reste tracé."""
+    res = _call("PUT", f"/admin/users/{quote(email)}/unlimited", json={"unlimited": not off})
+    typer.echo(f"{res['email']} : {'sans limite' if res['unlimited'] else 'crédits normaux'}")
+
+
+@app.command()
+def credits(target: str = typer.Argument(..., help="e-mail du compte, ou « check » (soldes = registre)"),
+            ajuster: int | None = typer.Option(None, "--ajuster", help="crédits ajoutés (ou retirés si négatif)"),
+            note: str = typer.Option("", "--note", help="raison de l'ajustement (obligatoire avec --ajuster)"),
+            pool: str = typer.Option("pack", "--pool", help="pack (jamais remis à zéro) ou monthly")) -> None:
+    """Solde et derniers mouvements d'un compte ; ajustement manuel ; contrôle des soldes."""
+    if target == "check":
+        res = _call("GET", "/admin/credits-check")
+        if res["ok"]:
+            typer.echo("soldes conformes au registre")
+            return
+        for m in res["mismatches"]:
+            typer.echo(f"{m['email']} (#{m['user_id']}) : solde {m['stored']} ≠ registre {m['ledger']} "
+                       "(mois, packs)")
+        raise typer.Exit(1)
+    if ajuster is not None:
+        if not note.strip():
+            typer.echo("--note obligatoire avec --ajuster", err=True)
+            raise typer.Exit(2)
+        _call("POST", f"/admin/credits/{quote(target)}", json={"delta": ajuster, "pool": pool, "note": note})
+    res = _call("GET", f"/admin/credits/{quote(target)}")
+    b = res["balance"]
+    typer.echo(f"{res['email']}{' (sans limite)' if res['unlimited'] else ''} : {b['total']} crédits "
+               f"(mois {b['monthly']}, packs {b['pack']})")
+    for e in res["entries"]:
+        extra = f" vidéo {e['video_id']}" if e["video_id"] else ""
+        typer.echo(f"  {e['created_at'][:16]}  {e['delta']:>+6}  {e['pool']:<7} {e['kind']:<15}{extra}  "
+                   f"{_sans_controle(e['note'] or '')}")
+
+
 storage_app = typer.Typer(help="Stockage objet (RustFS en local, R2 en ligne) ; à lancer dans le conteneur api : "
                                "docker compose exec api clip storage …", no_args_is_help=True)
 app.add_typer(storage_app, name="storage")
@@ -205,3 +287,22 @@ def storage_lifecycle(days: int = typer.Option(120, help="âge maximal d'un obje
     except ClientError:
         typer.echo(f"la clé n'a pas le droit de modifier le bucket : dans Cloudflare (R2 > bucket > Settings > "
                    f"Object lifecycle rules), ajouter une règle « supprimer les objets du préfixe uploads/ après {days} jours »")
+
+
+billing_app = typer.Typer(help="Stripe ; à lancer dans le conteneur api : docker compose exec api clip billing …",
+                          no_args_is_help=True)
+app.add_typer(billing_app, name="billing")
+
+
+@billing_app.command("portal-setup")
+def billing_portal_setup() -> None:
+    """Règle le portail client Stripe : formule supérieure immédiate au prorata, formule inférieure et résiliation à
+    la fin de la période."""
+    from clipfactory import billing
+    try:
+        conf_id = billing.setup_portal()
+    except (billing.BillingUnavailable, billing.BillingError) as e:
+        typer.echo(f"impossible de régler le portail : {e}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"portail client Stripe réglé ({conf_id}) : formule supérieure immédiate au prorata, formule "
+               "inférieure et résiliation à la fin de la période")

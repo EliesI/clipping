@@ -217,3 +217,92 @@ def test_storage_init_survives_cors_denied(monkeypatch):
     result = runner.invoke(cli.app, ["storage", "init"])
     assert result.exit_code == 0
     assert "clip storage cors" in result.output
+
+
+@pytest.fixture
+def admin_api(monkeypatch):
+    calls = []
+    row = {"video_id": 4, "title": "Vegas", "created_at": "2026-10-03T10:00:00+00:00", "state": "done", "minutes": 12,
+           "reserved": 12, "refunded": 0, "unlimited_minutes": 7, "clips": 5, "gpu_s": 750.0, "gpu_eur": 0.13,
+           "brain_eur": 0.21, "total_eur": 0.34}
+    totals = {k: row[k] for k in ("minutes", "reserved", "refunded", "unlimited_minutes", "clips", "gpu_s", "gpu_eur",
+                                  "brain_eur", "total_eur")}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path, dict(request.url.params),
+                      json.loads(request.content or b"null")))
+        path = request.url.path
+        if path == "/admin/usage" and request.url.params.get("all") == "true":
+            return httpx.Response(200, json={"accounts": [{"email": "a@b.fr", "videos": 1,
+                                                           **totals, "is_unlimited": True}]})
+        if path == "/admin/usage":
+            return httpx.Response(200, json={"email": "a@b.fr", "videos": [row], "totals": totals})
+        if path.endswith("/unlimited"):
+            return httpx.Response(200, json={"email": "a@b.fr", "unlimited": json.loads(request.content)["unlimited"]})
+        if path == "/admin/credits-check":
+            return httpx.Response(200, json={"ok": False, "mismatches": [
+                {"user_id": 3, "email": "a@b.fr", "stored": [0, 99], "ledger": [0, 50]}]})
+        if path.startswith("/admin/credits/"):
+            return httpx.Response(200, json={"email": "a@b.fr", "unlimited": False,
+                                             "balance": {"monthly": 120, "pack": 50, "total": 170},
+                                             "entries": [{"id": 1, "delta": 50, "pool": "pack", "kind": "adjust",
+                                                          "video_id": None, "note": "geste",
+                                                          "created_at": "2026-10-03T10:00:00+00:00"}]})
+        return httpx.Response(404, json={"detail": "?"})
+
+    monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
+                                                            base_url="http://test"))
+    return calls
+
+
+def test_usage_per_video(admin_api):
+    r = runner.invoke(cli.app, ["usage", "a@b.fr", "--depuis", "2026-10-01"])
+    assert r.exit_code == 0 and "Vegas" in r.output and "0.34" in r.output and "total" in r.output
+    assert admin_api[0][2] == {"email": "a@b.fr", "since": "2026-10-01"}
+
+
+def test_usage_all_accounts(admin_api):
+    r = runner.invoke(cli.app, ["usage", "--tous"])
+    assert r.exit_code == 0 and "a@b.fr" in r.output and "illimité" in r.output
+    assert r.output.splitlines()[1].split()[6] == "7"       # minutes sans débit
+    assert admin_api[0][2] == {"all": "true"}
+
+
+def test_usage_needs_email_or_all_and_a_valid_date(admin_api):
+    assert runner.invoke(cli.app, ["usage"]).exit_code == 2
+    assert runner.invoke(cli.app, ["usage", "a@b.fr", "--depuis", "hier"]).exit_code == 2
+    assert admin_api == []
+
+
+def test_unlimited_on_and_off(admin_api):
+    assert "sans limite" in runner.invoke(cli.app, ["unlimited", "a@b.fr"]).output
+    runner.invoke(cli.app, ["unlimited", "a@b.fr", "--off"])
+    assert [c[3] for c in admin_api] == [{"unlimited": True}, {"unlimited": False}]
+
+
+def test_credits_show_and_adjust(admin_api):
+    r = runner.invoke(cli.app, ["credits", "a@b.fr"])
+    assert r.exit_code == 0 and "170" in r.output and "geste" in r.output
+    assert runner.invoke(cli.app, ["credits", "a@b.fr", "--ajuster", "50"]).exit_code == 2     # --note obligatoire
+    r = runner.invoke(cli.app, ["credits", "a@b.fr", "--ajuster", "-20", "--note", "correction"])
+    assert r.exit_code == 0
+    assert admin_api[-2][:2] == ("POST", "/admin/credits/a@b.fr")
+    assert admin_api[-2][3] == {"delta": -20, "pool": "pack", "note": "correction"}
+
+
+def test_credits_check_reports_mismatch(admin_api):
+    r = runner.invoke(cli.app, ["credits", "check"])
+    assert r.exit_code == 1 and "a@b.fr" in r.output and "99" in r.output
+
+
+def test_billing_portal_setup(monkeypatch):
+    from clipfactory import billing
+    monkeypatch.setattr(billing, "setup_portal", lambda: "bpc_1")
+    r = runner.invoke(cli.app, ["billing", "portal-setup"])
+    assert r.exit_code == 0 and "bpc_1" in r.output
+
+    def unavailable():
+        raise billing.BillingUnavailable("CF_STRIPE_SECRET_KEY absent de .env")
+    monkeypatch.setattr(billing, "setup_portal", unavailable)
+    r = runner.invoke(cli.app, ["billing", "portal-setup"])
+    assert r.exit_code == 1 and "CF_STRIPE_SECRET_KEY" in r.output

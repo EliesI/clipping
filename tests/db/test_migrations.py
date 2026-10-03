@@ -64,6 +64,27 @@ def test_paths_become_keys_and_back(scratch_url):
     assert _sql(scratch_url, "SELECT path FROM render")[0][0] == "videos/3/clips/13/renders/classic.mp4"
     assert _sql(scratch_url, "SELECT plan_path, files_expired_at FROM clip")[0] == ("videos/3/clips/13/plan.json", None)
     assert _sql(scratch_url, "SELECT source_expired_at FROM video")[0][0] is None
-    down = alembic(scratch_url, "downgrade", "-1")
+    down = alembic(scratch_url, "downgrade", "a7d3b1c9e5f2")
     assert down.returncode == 0, down.stderr
     assert _sql(scratch_url, "SELECT path FROM render")[0][0] == "/app/data/videos/3/clips/13/renders/classic.mp4"
+
+
+def test_sha256_unique_per_owner_and_back(scratch_url):
+    assert alembic(scratch_url, "upgrade", "b8e4d2f6a9c1").returncode == 0
+    _sql(scratch_url, "INSERT INTO template (id, name, config) VALUES (1, 'classic', '{}')")
+    _sql(scratch_url, "INSERT INTO profile (id, name, template_id, platforms, rules) VALUES (1, 'default', 1, '{}', '{}')")
+    _sql(scratch_url, "INSERT INTO app_user (id, email, password_hash, locale, username, created_at) VALUES "
+                      "(1, 'a@ex.fr', 'x', 'fr', 'aaa', now()), (2, 'b@ex.fr', 'x', 'fr', 'bbb', now())")
+    _sql(scratch_url, "INSERT INTO video (id, profile_id, state, owner_id, sha256, created_at) VALUES "
+                      "(1, 1, 'done', 1, 'h1', now())")
+    up = alembic(scratch_url, "upgrade", "head")
+    assert up.returncode == 0, up.stderr
+    assert _sql(scratch_url, "SELECT credits_reserved, range_start_s FROM video")[0] == (0, None)
+    assert _sql(scratch_url, "SELECT unlimited FROM app_user WHERE id = 1")[0][0] is False
+    # même empreinte pour un autre compte : accepté désormais
+    _sql(scratch_url, "INSERT INTO video (id, profile_id, state, owner_id, sha256, created_at) VALUES "
+                      "(2, 1, 'done', 2, 'h1', now())")
+    down = alembic(scratch_url, "downgrade", "b8e4d2f6a9c1")
+    assert down.returncode == 0, down.stderr
+    # retour à l'unicité globale : la seconde vidéo perd son empreinte (la plus ancienne la garde)
+    assert _sql(scratch_url, "SELECT id, sha256 FROM video ORDER BY id") == [(1, "h1"), (2, None)]

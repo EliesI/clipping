@@ -18,6 +18,8 @@ def test_defaults():
     assert s.source_retention_days == 30 and s.clip_retention_days == 90 and s.debug_videos is False
     assert s.lease_seconds == 600
     assert s.config_dir == Path("/app/config")
+    assert s.stripe_secret_key == "" and s.stripe_webhook_secret == "" and s.stripe_test_clock == ""
+    assert s.site_url == "http://localhost:3010" and s.gpu_eur_per_hour == 0.64
 
 
 def test_get_settings_is_cached():

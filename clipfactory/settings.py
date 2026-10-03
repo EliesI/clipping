@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     min_free_gb: float = 5          # en dessous, une tâche est reportée
     product_slug: str = "clipy"     # nom des fichiers téléchargés : clipy-clip-<id>.mp4
 
+    # paiement Stripe (mode test en local) : clés dans .env, remplies par l'utilisateur ; vides dans les tests
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_test_clock: str = ""               # essais manuels seulement : horloge de test Stripe des nouveaux clients
+    site_url: str = "http://localhost:3010"   # adresse publique du site : retours de Checkout et du portail Stripe
+    gpu_eur_per_hour: float = 0.64            # coût GPU estimé (≈ L4 RunPod), remplacé par le coût réel en D2
+
     brain_backend: Literal["claude_code", "anthropic_api"] = "claude_code"
     brain_model: str = "claude-opus-5-5"
     brain_max_calls_per_hour: int = 30

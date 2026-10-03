@@ -70,7 +70,7 @@ def _errors(key: str) -> Iterator[None]:
         status = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
         if code == "NoSuchBucket":
             raise StorageUnavailable(f"bucket {_bucket()} absent") from e
-        if code in ("404", "NoSuchKey", "NotFound") or status == 404:
+        if code in ("404", "NoSuchKey", "NotFound", "NoSuchUpload") or status == 404:
             raise StorageNotFound(key) from e
         if status >= 500 or code in ("SlowDown", "ServiceUnavailable", "InternalError", "RequestTimeout"):
             raise StorageUnavailable(f"{code or status} sur {key}") from e
@@ -148,6 +148,49 @@ def delete_prefix(prefix: str) -> int:
     return len(keys)
 
 
+def list_objects(prefix: str) -> Iterator[tuple[str, ObjectInfo]]:
+    with _errors(prefix):
+        for page in _s3().get_paginator("list_objects_v2").paginate(Bucket=_bucket(), Prefix=prefix):
+            for obj in page.get("Contents", []):
+                yield obj["Key"], ObjectInfo(size=obj["Size"], etag=obj["ETag"].strip('"'),
+                                             last_modified=obj["LastModified"])
+
+
+# Envoi en plusieurs parties (fichiers envoyés depuis le site) : visible seulement après multipart_complete.
+def multipart_start(key: str, content_type: str | None = None) -> str:
+    with _errors(key):
+        return _s3().create_multipart_upload(Bucket=_bucket(), Key=key,
+                                             ContentType=_type(key, content_type))["UploadId"]
+
+
+def multipart_put(key: str, upload_id: str, number: int, data: bytes) -> None:
+    with _errors(key):
+        _s3().upload_part(Bucket=_bucket(), Key=key, UploadId=upload_id, PartNumber=number, Body=data)
+
+
+def multipart_parts(key: str, upload_id: str) -> list[dict]:
+    parts = []
+    with _errors(key):
+        for page in _s3().get_paginator("list_parts").paginate(Bucket=_bucket(), Key=key, UploadId=upload_id):
+            parts += [{"PartNumber": p["PartNumber"], "ETag": p["ETag"]} for p in page.get("Parts", [])]
+    return sorted(parts, key=lambda p: p["PartNumber"])
+
+
+def multipart_complete(key: str, upload_id: str) -> None:
+    parts = multipart_parts(key, upload_id)
+    with _errors(key):
+        _s3().complete_multipart_upload(Bucket=_bucket(), Key=key, UploadId=upload_id,
+                                        MultipartUpload={"Parts": parts})
+
+
+def multipart_abort(key: str, upload_id: str) -> None:
+    try:
+        with _errors(key):
+            _s3().abort_multipart_upload(Bucket=_bucket(), Key=key, UploadId=upload_id)
+    except StorageNotFound:
+        pass
+
+
 def signed_url(key: str, *, download_name: str | None = None, content_type: str | None = None,
                internal: bool = False) -> str:
     """Lien de lecture signé, valable CF_SIGNED_URL_TTL_S. Calculé localement (aucun appel au stockage).
@@ -182,4 +225,6 @@ def set_expiration(days: int) -> None:
     with _errors(_bucket()):
         _s3().put_bucket_lifecycle_configuration(Bucket=_bucket(), LifecycleConfiguration={"Rules": [{
             "ID": f"expiration-{days}j", "Status": "Enabled", "Filter": {"Prefix": "uploads/"},
-            "Expiration": {"Days": days}}]})
+            "Expiration": {"Days": days}},
+            {"ID": "envois-abandonnes", "Status": "Enabled", "Filter": {"Prefix": "uploads/"},
+             "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}}]})

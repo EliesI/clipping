@@ -25,25 +25,51 @@ Python, Docker Compose, Caddy 2, GitHub Actions + GHCR, ufw, fail2ban, unattende
 ## Contraintes globales
 
 - Branche `feat/mise-en-ligne`, tirée de `develop` **après la fusion de D1 (stockage objet) et de D3 (crédits,
-  Stripe)**. Le plan suppose en place : `clipfactory.blobstore` (`_client(endpoint, region, key_id, secret)`,
-  `delete_prefix`, `put_bytes`, `list_keys`, `StorageUnavailable`, `CORS_RULES`), `clipfactory.storage.upload_key`,
-  fixture `store` ; de D3 : `clipfactory.billing` (`api`, `StripeApi._call`, `checkout_url`, `subscription_of`,
-  `BillingUnavailable`, `handle_event`), `clipfactory.credits` (`reserve`, `renew`, `upgrade`), modèles
-  `Subscription`, `CreditEntry`, `CreditKind`, `CreditBalance`, `UsageCost`, `AppUser.unlimited`, réglages
-  `stripe_secret_key`, `stripe_webhook_secret`, `site_url`, routes `/billing/*` (`clipfactory/api/billing.py`),
-  `POST /me/videos`, `POST /me/videos/probe`, `PUT /me/uploads`, `tests/stripe_fakes.py` (`FakeStripe`, fixture
-  `fake_stripe`, `event`, `signed`), service Compose `stripe-cli`, onglet `billing` des paramètres. **Tête Alembic au
-  départ : `c4d8e2a6f1b9`** (vérifier : `docker compose run --rm api alembic heads` ; si D3 a ajouté une autre
-  migration, mettre sa révision dans `down_revision` à la tâche 2 et dans le test de migration).
+  Stripe)**. Au 2026-10-03, D1 et D3 sont sur `feat/credits-stripe` et **pas encore dans `develop`** : fusion à faire
+  avec l'accord de l'utilisateur (sinon, tirer `feat/mise-en-ligne` de `feat/credits-stripe`).
+- Code réel de D1/D3 sur lequel s'appuie ce plan (relu le 2026-10-03, ne pas le recréer) :
+  - `clipfactory.blobstore` : `_client(endpoint, region, key_id, secret)` (mis en cache), `_s3()`, `_bucket()`,
+    `put_bytes`, `put_file`, `get_bytes`, `delete`, `delete_prefix`, `list_keys`, `ensure_bucket`, `set_cors`,
+    `set_expiration`, `StorageUnavailable`, `StorageNotFound` ; `clipfactory.storage` : `video_prefix(id)`
+    (`videos/<id>/`), `upload_key(user_id, upload_id)` (`uploads/<compte>/<id>`) ; serveur S3 local : RustFS, service
+    Compose nommé `minio` (`http://minio:9000`), bucket de test `clipy-test`.
+  - `clipfactory.billing` : `api` (instance de `StripeApi`, méthodes `_call`, `create_checkout`,
+    `cancel_subscription` — **existe déjà**), `catalog`, `checkout_url(s, user, *, plan, pack)` (dictionnaire
+    `params`, variable `loc`, fonction `_site()`), `subscription_of`, `cancel_for_deletion(s, user_id)` (**existe
+    déjà**, utilisée par `DELETE /admin/users/{email}`), `construct`, `handle_event`, `BillingUnavailable`,
+    `BillingError` ; `clipfactory.credits` : `lock_balance`, `reserve(s, user, video, minutes)`, `renew`,
+    `upgrade(s, user_id, old, new, ref, *, remaining_s, period_s)`, `refund`.
+  - Routes : `clipfactory/api/billing.py` (préfixe `/billing` : `GET ""`, `GET /balance`, `POST /checkout`,
+    `POST /portal`, `GET /checkout-status`, `POST /webhook` avec la fonction interne `process`) ;
+    `clipfactory/api/videos.py` (`POST /me/videos/probe`, `GET /me/profiles`, `POST /me/uploads`,
+    `PUT /me/uploads/{id}/parts/{n}`, `POST /me/uploads/{id}/complete`, `POST /me/videos` — corps `url` ou
+    `upload_id`, `profile`, `start_s`, `end_s`) ; `clipfactory/api/me.py` (`/me/videos` en lecture, `/landing`) ;
+    `clipfactory/api/account.py` (`/me`, `/auth/password`, `/feedback`) ; `clipfactory/api/admin.py`.
+  - Tests : `tests/conftest.py` (`engine`, `sf`, `session`, `store`, `data_dir`, `profile`, `video`) ;
+    `tests/api/conftest.py` (`ORIGIN`, `admin_token`, `make_user(sf, email, password="motdepasse", username=None)`,
+    `login`, `follow_signed`) ; `tests/stripe_fakes.py` (`FakeStripe` avec `calls` et `sessions`, fixture
+    `fake_stripe`, et des **fonctions** `event(type_, obj, event_id=None, created=None)`, `signed(payload)`,
+    `subscription`, `invoice`, `checkout_session`) ; `tests/test_billing.py` : aide `make_user(s, name="moi",
+    locale="fr")`.
+  - Site : `@/lib/billing` (`BillingError(code)`, messages `billing.errors.<code>`), `@/lib/videos`
+    (`AddVideoError(code)`, messages `addVideo.errors.<code>` affichés par `AddVideoDialog`), `SETTINGS_TABS =
+    ["profile", "security", "appearance", "billing"]`, `@/lib/session` (`User`, `Landing`, `fetchApi`,
+    `ServiceUnavailable`), relais `/backend` par `rewrites` de `web/next.config.ts`.
+  - Compose : service `stripe-cli` (profil `tools`), service `test` (`CF_ENV_FILE=""`, base `clip_test`, bucket
+    `clipy-test`). **Tête Alembic au départ : `c4d8e2a6f1b9`** (vérifié : `ls clipfactory/migrations/versions`).
 - Tout dans Docker : tests Python `docker compose run --rm test pytest …` ; site `docker compose run --rm web npm
   test` et `docker compose run --rm web npx tsc --noEmit` ; e2e `docker compose --profile tools run --rm e2e`.
   Après une modification Python, les conteneurs en marche ne la voient qu'après `docker compose restart api
   worker-io worker-gpu`. Après la tâche 9b (client PostgreSQL 16, `tzdata`) : `docker compose build api worker-io
-  test` (une fois).
+  test minio-init` (une fois).
+- **Un seul `pytest` à la fois** : tous les tests Python partagent la base `clip_test` (vidée avant chaque test), le
+  bucket `clipy-test` (vidé par la fixture `store`) et les bases jetables `clip_migr_test`, `clip_backup_*` ; deux
+  `pytest` simultanés s'effacent mutuellement. Les tâches qui lancent `pytest` s'exécutent donc **l'une après
+  l'autre** (voir « Ordre et parallélisme »). Seules les tâches du site (Vitest, sans base) tournent en parallèle.
 - Commits en français, conventional commits, messages courts, **aucune mention de Claude**, **jamais de `git push`
   ni de fusion sans l'accord explicite de l'utilisateur, à chaque fois**. Chaque tâche ne commite **que ses propres
   fichiers** (`git add <fichiers>` explicites, jamais `git add -A`) : des tâches tournent en parallèle dans le même
-  dépôt.
+  dépôt ; si `.git/index.lock` existe, attendre quelques secondes et recommencer (ne jamais le supprimer).
 - **Ne jamais lire, afficher ni modifier `.env`, `.env.staging`, `.env.prod`, `.env.gpu-prod`.** Aucun secret dans le
   dépôt : `.env.prod` n'existe que sur le VPS (modèle `.env.prod.example`, valeurs vides). Les tests n'appellent ni
   Brevo, ni Stripe, ni R2 (Brevo simulé, `FakeStripe`, RustFS local).
@@ -60,7 +86,9 @@ Python, Docker Compose, Caddy 2, GitHub Actions + GHCR, ufw, fail2ban, unattende
   passe 1 h à usage unique, « crédits bas » sous 10 % du quota du mois (une fois par période), alerte au-delà de
   5 tâches en échec définitif en une heure, fail2ban : 5 échecs en 10 min, webhook
   `https://clipy.fr/backend/billing/webhook`, message 403 `Confirme ton adresse e-mail` (code `email_unverified`),
-  message 429 `Trop de tentatives, réessaie dans quelques minutes`.
+  limites de débit : 429 `{"code": "rate_limited", "message": "Trop de tentatives, réessaie dans quelques minutes"}`
+  avec `Retry-After` (objet et non texte : le site affiche les codes de `addVideo.errors` ; les écrans qui ne lisent
+  que le statut 429 restent inchangés).
 
 ## Review Focus
 
@@ -72,9 +100,10 @@ Python, Docker Compose, Caddy 2, GitHub Actions + GHCR, ufw, fail2ban, unattende
    `test_client_ip_trusts_forwarded_only_from_private_peers` (tâche 3), plus contrôle sur le VPS (tâche 22).
 3. **Démarrage en prod sans secret** : chaque réglage manquant est nommé, aucune valeur n'apparaît dans l'erreur
    (journaux) — `test_prod_refuses_missing_secrets_without_leaking_values` (tâche 1).
-4. **Suppression du compte** : Stripe d'abord (en échec, rien n'est supprimé), puis fichiers, puis base ; les données
-   et fichiers d'un autre compte restent intacts ; les coûts sont anonymisés — `test_delete_account_removes_only_own_data`
-   et `test_delete_account_stripe_failure_keeps_everything` (tâche 8).
+4. **Suppression du compte** : refusée tant qu'une tâche tourne sur une vidéo du compte ; Stripe d'abord (en échec,
+   rien n'est supprimé), puis fichiers, puis base ; les données et fichiers d'un autre compte restent intacts ; les
+   coûts sont anonymisés — `test_delete_account_removes_only_own_data`, `test_delete_account_stripe_failure_keeps_everything`
+   et `test_delete_account_refused_while_a_video_is_processing` (tâche 8).
 5. **E-mails une seule fois** : « clips prêts » n'est pas renvoyé après un nouveau rendu ; « crédits bas » part une
    fois par période et de nouveau à la période suivante — `test_clips_ready_sent_once_even_after_rerender` et
    `test_low_credits_once_per_period` (tâche 6).
@@ -84,16 +113,21 @@ Python, Docker Compose, Caddy 2, GitHub Actions + GHCR, ufw, fail2ban, unattende
 Partie A : tâches de code (agents, testées en local). Partie B : actions avec l'utilisateur (VPS, DNS, Brevo, R2,
 Stripe, UptimeRobot) ; l'agent guide, l'utilisateur saisit lui-même les secrets.
 
-| Vague | Tâches (fichiers disjoints : peuvent tourner en parallèle) |
+Deux files tournent en même temps ; à l'intérieur de la file Python, **une seule tâche à la fois** (chaque tâche
+Python lance `pytest`, qui partage la base `clip_test`, le bucket `clipy-test` et les bases jetables).
+
+| File | Tâches, dans l'ordre |
 |---|---|
-| 1 | T1 (réglages) ‖ T2 (base) ‖ T7 (identité légale, case Checkout) ‖ T16 (scripts du VPS) ‖ **T19 (utilisateur : valider l'identité légale)** |
-| 2 | T3 (limites de débit) ‖ T4 (e-mails) ‖ T9a (/health) ‖ T14 (images, compose.prod, Caddy) ‖ T10 (site : textes et routes) — après T1, T2 (T10 après T7) |
-| 3 | T5 (confirmation, mot de passe oublié) ‖ T15 (CI) ‖ T11 (pages légales) ‖ T12 (écrans d'authentification) ‖ T13 (paramètres, bandeau, noindex) — T5 après T3, T4, T7 ; T15 après T14, T16 ; T11–T13 après T10 |
-| 4 | T6 (notifications, alertes) ‖ T8 (suppression du compte) — après T5 |
-| 5 | T9b (sauvegardes) — après T6 |
-| 6 | T17 (e2e, matrice, Lighthouse) — après toutes les précédentes |
-| 7 | T18 (documentation, `./scripts/test.sh --tout`) |
-| 8 | **T20 → T21 → T22 (utilisateur : services, VPS, mise en ligne et vérification)** ; **T23 (utilisateur : Stripe réel, plus tard)** |
+| **Python (séquentielle)** | T1 (réglages) → T2 (base) → T7 (identité légale, case Checkout) → T3 (limites de débit) → T4 (e-mails) → T9a (`/health`) → T5 (confirmation, mot de passe oublié, CGU) → T6 (notifications, alertes) → T8 (suppression du compte) → T9b (sauvegardes) → T14 (images, compose.prod, Caddy) → T16 (scripts du VPS) → T15 (CI, sélection des tests) |
+| **Site (parallèle à la file Python)** | T10 (textes, adresses, types) → puis T11 (pages légales) ‖ T12 (écrans d'authentification) ‖ T13 (paramètres, bandeau, noindex) en parallèle → point de synchronisation : `docker compose run --rm web npm test` et `npx tsc --noEmit` complets, verts |
+| **Fin (séquentielle)** | T17 (e2e, matrice, Lighthouse ; après les deux files) → T18 (documentation, `tests/test_site_links.py`, `./scripts/test.sh --tout`) |
+| **Utilisateur** | T20 (services externes) : à tout moment. T19 (identité légale) : questions à tout moment ; sa modification de `config/legal.yaml` et son `pytest` seulement **entre deux tâches de la file Python** (file en pause) ou après T15. Puis T21 → T22 après T18 ; T23 plus tard (Stripe réel). |
+
+Règles de la file du site : les tâches T11, T12 et T13 touchent des fichiers disjoints ; pendant qu'elles tournent
+ensemble, chacune ne lance que **ses** fichiers de test (`npm test -- <chemins>`) et ignore les erreurs de `tsc`
+situées dans les fichiers des deux autres ; la suite complète et `tsc` passent au point de synchronisation. Aucune
+tâche du site ne lance `pytest`. Les contrats d'API des tâches Python sont fixés dans ce plan : la file du site n'a pas
+besoin d'attendre la file Python (seul le contrôle manuel `curl` de T11 suppose T7 faite).
 
 ## Écarts assumés par rapport à la spec
 
@@ -110,6 +144,14 @@ Stripe, UptimeRobot) ; l'agent guide, l'utilisateur saisit lui-même les secrets
 - **Vidéos déjà finies** : la migration les marque « notifiées » (pas d'e-mail « clips prêts » au prochain rendu).
 - **Worker GPU** : jusqu'à D2, pont provisoire facultatif (tunnel SSH vers PostgreSQL publié sur la boucle locale du
   VPS, `deploy/compose.tunnel.yaml`) pour vérifier le parcours complet en prod.
+- **Suppression du compte refusée pendant un traitement** (409 `videos_processing`) : une tâche en cours écrirait
+  des fichiers dans `videos/<id>/` après la suppression, fichiers que plus rien ne nettoierait.
+- **Limite aussi sur le début d'un envoi de fichier** (`POST /me/uploads`, 30/h par compte) : chaque appel ouvre un
+  envoi en plusieurs parties dans le stockage.
+- **Routes d'administration fermées depuis Internet** : Caddy répond 404 sur `/backend/admin*` et `/backend/tasks*`
+  (la ligne de commande passe par `docker compose exec api clip …`, sur le VPS).
+- **DNS sans enregistrement AAAA** tant que Docker n'a pas l'IPv6 : les visiteurs IPv6 passeraient par le relais de
+  Docker et arriveraient tous avec la même adresse privée, donc le même compteur de limites.
 
 ---
 
@@ -117,7 +159,7 @@ Stripe, UptimeRobot) ; l'agent guide, l'utilisateur saisit lui-même les secrets
 
 ### Tâche 1 : réglages par environnement (`CF_ENV`), secrets exigés en prod, cookie Secure
 
-**Dépend de :** rien. **Parallèle avec :** T2, T7, T16.
+**Dépend de :** rien (1ʳᵉ tâche de la file Python). **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Modifier : `clipfactory/settings.py`, `clipfactory/api/app.py`, `clipfactory/api/auth.py`, `.env.example`,
@@ -360,7 +402,7 @@ git commit -m "feat(config): environnement prod et secrets exigés au démarrage
 
 ### Tâche 2 : base — jetons des liens, file d'e-mails, limites de débit, consentements
 
-**Dépend de :** rien. **Parallèle avec :** T1, T7, T16.
+**Dépend de :** T1. **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `clipfactory/migrations/versions/d6f1a3c8e2b7_mise_en_ligne.py`
@@ -617,22 +659,23 @@ git commit -m "feat(base): jetons des liens, file d'e-mails et limites de débit
 ---
 ### Tâche 3 : limites de débit (`clipfactory/ratelimit.py`) et compteurs séparés
 
-**Dépend de :** T1, T2. **Parallèle avec :** T4, T9a, T14, T10.
+**Dépend de :** T1, T2, T7 (ordre de la file). **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `clipfactory/ratelimit.py`, `tests/test_ratelimit.py`, `tests/api/test_rate_limits.py`
-- Modifier : `clipfactory/api/auth.py`, `clipfactory/api/account.py`, le module de D3 qui définit
-  `POST /me/videos` et `POST /me/videos/probe` (le trouver : `grep -rn '"/me/videos' clipfactory/api`),
-  `tests/api/test_account.py`
+- Modifier : `clipfactory/api/auth.py`, `clipfactory/api/account.py`, `clipfactory/api/videos.py` (D3 :
+  `POST /me/videos`, `POST /me/videos/probe`, `POST /me/uploads`), `tests/api/test_account.py`
 
 **Interfaces :**
 - Produit (`clipfactory.ratelimit`) : `MESSAGE`, `Limit(max, window)`, `LIMITS: dict[str, Limit]`,
   `client_ip(request) -> str`, `over(s, bucket, key) -> bool`, `record(s, bucket, key)`, `clear(s, bucket, key)`,
-  `enforce(s, bucket, key)` (compte, valide, lève 429), `too_many(bucket) -> HTTPException`, `purge(s) -> int`,
-  `_is_prod() -> bool` (remplaçable dans les tests).
+  `enforce(s, bucket, key)` (compte, valide, lève 429), `too_many(bucket) -> HTTPException` (détail
+  `{"code": "rate_limited", "message": MESSAGE}`, en-tête `Retry-After`), `purge(s) -> int`, `_is_prod() -> bool`
+  (remplaçable dans les tests).
 - Seaux : `signup_ip` 5/h, `login_ip` 30/15 min, `forgot_ip` 5/h, `forgot_email` 3/h, `reset_ip` 10/h,
   `verify_ip` 20/h, `resend_user` 3/h, `feedback_user` 10/h, `username_ip` 60/min, `video_user` 30/h,
-  `video_ip` 60/h, `probe_user` 60/h, `password_change_user` 5 échecs/15 min, `account_delete_user` 5 échecs/15 min.
+  `video_ip` 60/h, `probe_user` 60/h, `upload_user` 30/h (début d'un envoi de fichier), `password_change_user`
+  5 échecs/15 min, `account_delete_user` 5 échecs/15 min.
   Hors prod, les seaux `*_ip` ne limitent pas les adresses privées (réseau Docker : e2e, Lighthouse).
 
 - [ ] **Étape 1 : tests du module (ils échouent)** — `tests/test_ratelimit.py` :
@@ -668,7 +711,8 @@ def test_window_retry_after_and_separate_buckets(session):
         ratelimit.enforce(session, "signup_ip", "203.0.113.7")
     with pytest.raises(HTTPException) as e:
         ratelimit.enforce(session, "signup_ip", "203.0.113.7")
-    assert e.value.status_code == 429 and e.value.detail == ratelimit.MESSAGE
+    assert e.value.status_code == 429
+    assert e.value.detail == {"code": "rate_limited", "message": ratelimit.MESSAGE}
     assert e.value.headers == {"Retry-After": "3600"}
     ratelimit.enforce(session, "signup_ip", "203.0.113.8")       # autre adresse
     ratelimit.enforce(session, "login_ip", "203.0.113.7")        # autre compteur
@@ -734,12 +778,16 @@ def test_username_available_limited(client):
 
 
 def test_signup_limited_per_ip(client):
+    # accept_terms : ignoré tant que la tâche 5 n'est pas faite (champ inconnu), exigé ensuite
     for i in range(5):
-        r = client.post("/auth/signup", json={"email": f"n{i}@ex.fr", "password": "motdepasse", "username": f"nouveau{i}"})
+        r = client.post("/auth/signup", json={"email": f"n{i}@ex.fr", "password": "motdepasse",
+                                              "username": f"nouveau{i}", "accept_terms": True})
         assert r.status_code == 201, r.text
         client.cookies.clear()
-    r = client.post("/auth/signup", json={"email": "n9@ex.fr", "password": "motdepasse", "username": "nouveau9"})
+    r = client.post("/auth/signup", json={"email": "n9@ex.fr", "password": "motdepasse", "username": "nouveau9",
+                                          "accept_terms": True})
     assert r.status_code == 429 and r.headers["retry-after"] == "3600"
+    assert r.json()["detail"]["code"] == "rate_limited"
 
 
 def test_login_limited_per_ip(client):
@@ -777,9 +825,18 @@ def test_add_video_limited_per_account(client, sf):
     make_user(sf, "moi@ex.fr")
     login(client, "moi@ex.fr")
     body = {"url": "https://www.youtube.com/watch?v=abcdefghijk", "profile": "profil-inconnu"}
-    for _ in range(30):   # refusé pour une autre raison (profil inconnu, solde…), mais compté
+    for _ in range(30):   # refusé pour une autre raison (profil inconnu, 422), mais compté
         assert client.post("/me/videos", json=body).status_code != 429
     assert client.post("/me/videos", json=body).status_code == 429
+
+
+def test_upload_start_limited_per_account(client, sf):
+    make_user(sf, "moi@ex.fr")
+    login(client, "moi@ex.fr")
+    body = {"filename": "notes.txt", "size": 10}
+    for _ in range(30):   # format refusé (415), mais compté : rien n'est ouvert dans le stockage
+        assert client.post("/me/uploads", json=body).status_code == 415
+    assert client.post("/me/uploads", json=body).status_code == 429
 ```
 
 Dans `tests/api/test_account.py`, `test_password_attempts_are_limited` : remplacer toute référence à
@@ -835,6 +892,7 @@ LIMITS: dict[str, Limit] = {
     "video_user": Limit(30, _H),
     "video_ip": Limit(60, _H),
     "probe_user": Limit(60, _H),
+    "upload_user": Limit(30, _H),                 # début d'un envoi de fichier (POST /me/uploads)
     "password_change_user": Limit(5, 15 * _M),    # échecs seulement (record à chaque mauvais mot de passe)
     "account_delete_user": Limit(5, 15 * _M),     # idem
 }
@@ -889,7 +947,7 @@ def clear(s: Session, bucket: str, key: str) -> None:
 
 def too_many(bucket: str) -> HTTPException:
     seconds = int(LIMITS[bucket].window.total_seconds())
-    return HTTPException(429, MESSAGE, headers={"Retry-After": str(seconds)})
+    return HTTPException(429, {"code": "rate_limited", "message": MESSAGE}, headers={"Retry-After": str(seconds)})
 
 
 def enforce(s: Session, bucket: str, key: str) -> None:
@@ -937,17 +995,18 @@ def purge(s: Session, older_than: timedelta = timedelta(days=1)) -> int:
 - `send_feedback` : après `user = current_user(request, s)`, ajouter
   `ratelimit.enforce(s, "feedback_user", f"u{user.id}")`.
 
-Route d'ajout de vidéo de D3 (`POST /me/videos`) : juste après la ligne qui obtient le compte connecté (`user =
-current_user(request, s)`), ajouter
+`clipfactory/api/videos.py` (`from clipfactory import blobstore, credits, ratelimit`) : dans `add_video`, juste
+après `user = current_user(request, s)`, ajouter
 
 ```python
     ratelimit.enforce(s, "video_user", f"u{user.id}")
     ratelimit.enforce(s, "video_ip", ratelimit.client_ip(request))
 ```
 
-et dans `POST /me/videos/probe`, au même endroit, `ratelimit.enforce(s, "probe_user", f"u{user.id}")` (avec
-`from clipfactory import ratelimit` ; ajouter `request: Request` à la signature si la route ne l'a pas). Les envois
-`PUT /me/uploads` (plusieurs parties par fichier) ne sont pas limités.
+dans `probe_link`, au même endroit, `ratelimit.enforce(s, "probe_user", f"u{user.id}")` ; dans `start_upload`
+(`POST /me/uploads`), au même endroit, `ratelimit.enforce(s, "upload_user", f"u{user.id}")` (toutes ces routes ont
+déjà `request: Request`). Les parties (`PUT /me/uploads/{id}/parts/{n}`) et `…/complete` ne sont pas limitées : elles
+ne servent qu'à un envoi déjà ouvert par le compte.
 
 - [ ] **Étape 5 : lancer les tests**
 
@@ -956,7 +1015,7 @@ et dans `POST /me/videos/probe`, au même endroit, `ratelimit.enforce(s, "probe_
 - [ ] **Étape 6 : commit**
 
 ```bash
-git add clipfactory/ratelimit.py clipfactory/api/auth.py clipfactory/api/account.py <module des routes /me/videos> \
+git add clipfactory/ratelimit.py clipfactory/api/auth.py clipfactory/api/account.py clipfactory/api/videos.py \
   tests/test_ratelimit.py tests/api/test_rate_limits.py tests/api/test_account.py
 git commit -m "feat(securite): limites de débit par IP et par compte"
 ```
@@ -965,7 +1024,7 @@ git commit -m "feat(securite): limites de débit par IP et par compte"
 
 ### Tâche 4 : e-mails — modèles FR/EN, file d'envoi, Brevo
 
-**Dépend de :** T1, T2. **Parallèle avec :** T3, T9a, T14, T10.
+**Dépend de :** T1, T2, T3. **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `clipfactory/mailer.py`, `clipfactory/site_links.py`, `config/emails/layout.html`,
@@ -1571,15 +1630,15 @@ git commit -m "feat(emails): modèles FR/EN, file d'envoi et Brevo"
 ---
 ### Tâche 5 : confirmation d'adresse, mot de passe oublié, CGU à l'inscription, comptes non confirmés bloqués
 
-**Dépend de :** T3 (limites), T4 (file d'e-mails, `site_links`), T7 (`load_legal`). **Parallèle avec :** T15, T11,
-T12, T13.
+**Dépend de :** T3 (limites), T4 (file d'e-mails, `site_links`), T7 (`load_legal`), T9a (ordre de la file).
+**File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `tests/api/test_email_flows.py`
 - Modifier : `clipfactory/accounts.py`, `clipfactory/api/auth.py`, `clipfactory/api/deps.py`,
-  `clipfactory/api/account.py`, `clipfactory/api/admin.py`, `clipfactory/api/billing.py` (D3), le module des
-  routes `/me/videos` et `/me/uploads` (D3), `tests/api/conftest.py`, `tests/api/test_auth.py`,
-  `tests/api/test_account.py`, tout fichier de `tests/` qui appelle `/auth/signup`
+  `clipfactory/api/account.py`, `clipfactory/api/admin.py`, `clipfactory/api/billing.py` (D3),
+  `clipfactory/api/videos.py` (D3), `tests/api/conftest.py`, `tests/api/test_auth.py`, `tests/api/test_account.py`,
+  tout fichier de `tests/` qui appelle `/auth/signup`
 
 **Interfaces :**
 - Produit (`clipfactory.accounts`) : `VERIFY_TTL = 48 h`, `RESET_TTL = 1 h`, `TokenError(code)` (codes
@@ -1589,17 +1648,19 @@ T12, T13.
   "message": "Confirme ton adresse e-mail"}`), `verified_user(request, s) -> AppUser`.
 - Produit (routes) :
   - `POST /auth/signup {email, password, username, accept_terms: true, locale?: "fr"|"en"}` → 201 `{"id", "email",
-    "email_verified": false}` ; `accept_terms` absent ou faux → 422 (champ `accept_terms`) ; e-mail de confirmation
+    "email_verified": false}` ; `accept_terms` absent ou faux → 422 (champ `accept_terms`, type `Literal[True]` :
+    un booléen avec valeur par défaut ne serait jamais validé quand il manque) ; e-mail de confirmation
     mis en file dans la langue choisie ; `terms_accepted_at` et `terms_version` enregistrés ;
   - `POST /auth/verify {token}` → 200 `{"verified": true}` ; 400 `{"code": "invalid_token" | "expired_token"}` ;
   - `POST /auth/verify/resend` (session) → 204 ; 409 `{"code": "already_verified"}` ; 429 ;
   - `POST /auth/password/forgot {email}` → 202 `{"sent": true}` (même réponse que le compte existe ou non) ; 429 ;
-  - `POST /auth/password/reset {token, new_password}` → 204, toutes les sessions fermées, cookie effacé ; 400 ;
+  - `POST /auth/password/reset {token, new_password}` → 204, toutes les sessions fermées, cookie effacé, adresse
+    considérée comme confirmée (le lien est arrivé dans la boîte) ; 400 ;
   - `GET /me` ajoute `email_verified: bool` et `notify_clips_ready: bool` ; `PATCH /me` accepte
     `notify_clips_ready: bool` ;
   - `POST /admin/users/{email}/verify` (jeton d'administration) → 204 (tests e2e, comptes de la bêta).
-- Blocage : `POST /billing/checkout`, `POST /me/videos`, `POST /me/videos/probe`, `PUT /me/uploads` utilisent
-  `verified_user`.
+- Blocage : `POST /billing/checkout`, `POST /me/videos`, `POST /me/videos/probe`, `POST /me/uploads` (début d'un
+  envoi) utilisent `verified_user` ; les parties et `…/complete` ne servent qu'à un envoi déjà ouvert.
 - Fixture de test : `tests.api.conftest.make_user(..., verified=True)`.
 
 - [ ] **Étape 1 : adapter les tests existants**
@@ -1610,9 +1671,13 @@ T12, T13.
 2. Les inscriptions des tests reçoivent `"accept_terms": True` :
 
 ```bash
-grep -rln '/auth/signup' tests | xargs sed -i -E 's/("username": ?"[^"]*")\}/\1, "accept_terms": True}/g'
-grep -rn '/auth/signup' tests | grep -v accept_terms   # doit ne rien afficher ; sinon corriger à la main
+grep -rln '/auth/signup' tests | xargs sed -i -E 's/("username": ?("[^"]*"|[a-z_]+))\}/\1, "accept_terms": True}/g'
+grep -rn '/auth/signup' tests | grep -v accept_terms   # à corriger à la main, sauf l'inscription sans pseudo
 ```
+
+(La regex couvre `"username": "Moi_1"}` et `"username": username}` de `_signup` dans `tests/api/test_auth.py` ;
+la ligne de `test_signup_invalid_or_reserved_username` sans pseudo reste telle quelle, elle attend 422. Les
+inscriptions de `tests/api/test_rate_limits.py` envoient déjà `accept_terms`.)
 
 3. `tests/api/test_account.py`, `test_me_and_locale` : la comparaison exacte du `GET /me` devient
    `assert {"email": "moi@ex.fr", "locale": "en", "username": "moi", "display_name": None, "email_verified": True,
@@ -1708,7 +1773,8 @@ def test_unverified_account_blocked_from_checkout_and_videos(client, sf, fake_st
     for method, path, body in [("POST", "/billing/checkout", {"plan": "clippeur"}),
                                ("POST", "/me/videos", {"url": "https://www.youtube.com/watch?v=abcdefghijk",
                                                        "profile": "default"}),
-                               ("POST", "/me/videos/probe", {"url": "https://www.youtube.com/watch?v=abcdefghijk"})]:
+                               ("POST", "/me/videos/probe", {"url": "https://www.youtube.com/watch?v=abcdefghijk"}),
+                               ("POST", "/me/uploads", {"filename": "a.mp4", "size": 10})]:
         r = client.request(method, path, json=body)
         assert r.status_code == 403, path
         assert r.json()["detail"] == {"code": "email_unverified", "message": "Confirme ton adresse e-mail"}
@@ -1846,10 +1912,10 @@ def verified_user(request: Request, s: Session) -> AppUser:
     return require_verified(current_user(request, s))
 ```
 
-Dans `clipfactory/api/billing.py` (route `checkout`) et dans les routes `POST /me/videos`, `POST /me/videos/probe`,
-`PUT /me/uploads` de D3 : remplacer `user = current_user(request, s)` par `user = verified_user(request, s)` (import
-depuis `clipfactory.api.deps`). Dans les routes où la tâche 3 a placé `ratelimit.enforce` juste après, l'ordre
-devient : compte confirmé, puis limite.
+Dans `clipfactory/api/billing.py` (route `checkout`) et dans `clipfactory/api/videos.py` (`add_video`,
+`probe_link`, `start_upload`) : remplacer `user = current_user(request, s)` par `user = verified_user(request, s)`
+(import depuis `clipfactory.api.deps`). La tâche 3 a placé `ratelimit.enforce` juste après : l'ordre devient compte
+confirmé, puis limite.
 
 - [ ] **Étape 6 : routes d'authentification** — dans `clipfactory/api/auth.py` :
 
@@ -1862,7 +1928,7 @@ Remplacer `SignupIn` et `_me` par :
 ```python
 class SignupIn(Credentials):
     username: str = Field(max_length=64)
-    accept_terms: bool = False
+    accept_terms: Literal[True]          # absent ou faux : 422 sur le champ accept_terms
     locale: Literal["fr", "en"] = "fr"
 
     @field_validator("username")
@@ -1871,13 +1937,6 @@ class SignupIn(Credentials):
         v = normalize_username(v)
         if username_problem(v) is not None:
             raise ValueError("pseudo invalide ou réservé")
-        return v
-
-    @field_validator("accept_terms")
-    @classmethod
-    def _terms(cls, v: bool) -> bool:
-        if not v:
-            raise ValueError("acceptation des CGU/CGV requise")
         return v
 
 
@@ -1961,6 +2020,7 @@ def reset_password(body: ResetIn, request: Request, s: SessionDep, response: Res
     except TokenError as e:
         raise HTTPException(400, {"code": e.code})
     user.password_hash = hash_password(body.new_password)
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)   # le lien est arrivé
     close_other_sessions(s, user, None)          # toutes les sessions, y compris celle de ce navigateur
     clear_failures(s, user.email)
     s.commit()
@@ -2001,7 +2061,7 @@ def verify_user(email: str, s: SessionDep) -> Response:
 
 ```bash
 git add clipfactory/accounts.py clipfactory/api/auth.py clipfactory/api/deps.py clipfactory/api/account.py \
-  clipfactory/api/admin.py clipfactory/api/billing.py <module des routes /me/videos> tests/api
+  clipfactory/api/admin.py clipfactory/api/billing.py clipfactory/api/videos.py tests/api
 git commit -m "feat(comptes): confirmation d'adresse, mot de passe oublié et CGU"
 ```
 
@@ -2009,7 +2069,7 @@ git commit -m "feat(comptes): confirmation d'adresse, mot de passe oublié et CG
 
 ### Tâche 6 : notifications « clips prêts » et « crédits bas », alertes de l'administrateur
 
-**Dépend de :** T4, T5 (fichier `clipfactory/api/billing.py`). **Parallèle avec :** T8.
+**Dépend de :** T4, T5. **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `clipfactory/notifications.py`, `clipfactory/alerts.py`, `tests/test_notifications.py`,
@@ -2205,8 +2265,8 @@ def test_webhook_error_alerts_admin(sf, data_dir, admin_email, fake_stripe, monk
         assert mail.context["kind"] == "stripe_webhook" and "invoice.paid" in mail.context["text"]
 ```
 
-Si la signature de `tests.stripe_fakes.event` diffère (voir D3), adapter l'appel pour construire un événement
-`invoice.paid` minimal ; ne pas changer `stripe_fakes.py`.
+(`event(type_, obj)` et `signed(payload) -> (corps, en-tête)` sont les fonctions de `tests/stripe_fakes.py` ; la
+fixture `fake_stripe` règle `CF_STRIPE_WEBHOOK_SECRET=whsec_test`. Ne pas modifier `stripe_fakes.py` ici.)
 
 - [ ] **Étape 2 : lancer pour voir échouer**
 
@@ -2403,7 +2463,7 @@ git commit -m "feat(emails): clips prêts, crédits bas et alertes de l'administ
 ---
 ### Tâche 7 : identité légale (`config/legal.yaml`, `GET /legal`) et case de renonciation au Checkout
 
-**Dépend de :** rien (D3 fusionnée). **Parallèle avec :** T1, T2, T16.
+**Dépend de :** T2 (ordre de la file). **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `config/legal.yaml`, `clipfactory/legal.py`, `tests/test_legal.py`
@@ -2479,7 +2539,8 @@ def test_checkout_requires_terms_and_waiver(session, fake_stripe, locale, waiver
     assert waiver in message and link in message
 ```
 
-(`make_user` est l'aide de `tests/test_billing.py` de D3 ; si son nom diffère, utiliser celle du fichier.)
+(`make_user(s, name="moi", locale="fr")` est l'aide de `tests/test_billing.py` ; `fake_stripe.sessions[id]` garde
+les paramètres de `create_checkout`.)
 
 - [ ] **Étape 2 : lancer pour voir échouer**
 
@@ -2625,29 +2686,33 @@ git commit -m "feat(legal): identité de l'éditeur et renonciation au Checkout"
 
 ### Tâche 8 : suppression du compte depuis les paramètres
 
-**Dépend de :** T3, T5 (fichier `account.py`). **Parallèle avec :** T6.
+**Dépend de :** T3, T5, T6. **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `clipfactory/account_deletion.py`, `tests/api/test_delete_account.py`
-- Modifier : `clipfactory/api/account.py`, `clipfactory/billing.py`, `tests/stripe_fakes.py`
+- Modifier : `clipfactory/api/account.py`, `tests/stripe_fakes.py`
 
 **Interfaces :**
-- Produit (`clipfactory.billing.StripeApi`) : `cancel_subscription(subscription_id) -> dict` (résiliation
-  immédiate) ; `FakeStripe.cancel_subscription` (appel noté ; `fail_cancel = True` → `BillingUnavailable`).
-- Produit (`clipfactory.account_deletion`) : `delete_account(s, user) -> None` (ne valide pas ; lève
-  `billing.BillingUnavailable` ou `blobstore.StorageUnavailable` avant toute suppression en base).
+- Consomme (D3, déjà en place) : `billing.cancel_for_deletion(s, user_id)` (résilie tout de suite l'abonnement
+  `active`/`past_due` par `api.cancel_subscription` ; lève `BillingUnavailable` si Stripe ne répond pas),
+  `FakeStripe.cancel_subscription` (appel noté dans `calls`).
+- Produit (`tests.stripe_fakes.FakeStripe`) : attribut `fail_cancel = False` (vrai → `BillingUnavailable`).
+- Produit (`clipfactory.account_deletion`) : `busy(s, user_id) -> bool` (une tâche ouverte sur une vidéo ou un clip
+  du compte), `delete_account(s, user) -> None` (ne valide pas ; lève `billing.BillingUnavailable` ou
+  `blobstore.StorageUnavailable` avant toute suppression en base).
 - Produit (route) : `DELETE /me {password}` → 204 (cookie effacé) ; 400 `Mot de passe incorrect` ; 429 après 5
-  échecs en 15 min ; 503 `{"code": "billing_unavailable"}` ou `Stockage indisponible, réessaie dans un instant`.
+  échecs en 15 min ; 409 `{"code": "videos_processing"}` tant qu'une vidéo est en traitement ; 503
+  `{"code": "billing_unavailable"}` ou `Stockage indisponible, réessaie dans un instant`.
+- `DELETE /admin/users/{email}` (D3) reste inchangée.
 
 - [ ] **Étape 1 : faux Stripe** — dans `tests/stripe_fakes.py`, classe `FakeStripe` : ajouter
-  `self.fail_cancel = False` dans `__init__` et la méthode
+  `self.fail_cancel = False` dans `__init__` et compléter la méthode **existante** `cancel_subscription` :
 
 ```python
     def cancel_subscription(self, subscription_id):
         self.calls.append(("cancel_subscription", subscription_id))
         if self.fail_cancel:
             raise billing.BillingUnavailable("Stripe : panne simulée")
-        return {"id": subscription_id, "status": "canceled"}
 ```
 
 - [ ] **Étape 2 : tests (ils échouent)** — `tests/api/test_delete_account.py` :
@@ -2657,7 +2722,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clipfactory.api.app import app, get_session
-from clipfactory.db.models import AppUser, Clip, Moment, Subscription, UsageCost, UserSession, Video
+from clipfactory.db.models import AppUser, Clip, Moment, Subscription, Task, UsageCost, UserSession, Video
 from tests.api.conftest import ORIGIN, login, make_user
 from tests.stripe_fakes import fake_stripe  # noqa: F401
 
@@ -2737,6 +2802,21 @@ def test_delete_account_stripe_failure_keeps_everything(client, sf, store, profi
     assert client.get("/me").status_code == 200
 
 
+def test_delete_account_refused_while_a_video_is_processing(client, sf, store, profile, fake_stripe):
+    make_user(sf, "moi@ex.fr")
+    mine = owned_video(sf, store, profile.id, "moi@ex.fr")
+    with sf() as s:
+        clip_id = s.query(Clip).filter_by(video_id=mine).one().id
+        s.add(Task(kind="render", clip_id=clip_id, payload={"chain": False}))      # rendu lancé depuis l'éditeur
+        s.commit()
+    login(client, "moi@ex.fr")
+    r = client.request("DELETE", "/me", json={"password": "motdepasse"})
+    assert r.status_code == 409 and r.json()["detail"] == {"code": "videos_processing"}
+    with sf() as s:
+        assert s.query(AppUser).count() == 1 and s.query(Video).count() == 1
+    assert len(list(store.list_keys(f"videos/{mine}/"))) == 2 and fake_stripe.calls == []
+
+
 def test_delete_account_without_subscription_and_limits(client, sf, store, fake_stripe):
     make_user(sf, "moi@ex.fr")
     login(client, "moi@ex.fr")
@@ -2753,47 +2833,46 @@ def test_delete_account_without_subscription_and_limits(client, sf, store, fake_
 
 - [ ] **Étape 4 : code**
 
-`clipfactory/billing.py`, classe `StripeApi`, ajouter :
-
-```python
-    def cancel_subscription(self, subscription_id: str) -> dict:
-        """Résiliation immédiate (suppression du compte) ; les factures restent chez Stripe."""
-        return self._call(stripe.Subscription.cancel, subscription_id)
-```
+(`StripeApi.cancel_subscription` et `billing.cancel_for_deletion` existent déjà dans D3 : ne pas les recréer.)
 
 `clipfactory/account_deletion.py` :
 
 ```python
-"""Suppression d'un compte par son titulaire (spec D4 §5). Ordre : abonnement résilié chez Stripe (en échec, rien
-n'est supprimé), fichiers du stockage (vidéos du compte, envois), puis base (vidéos, puis compte : sessions, retours,
+"""Suppression d'un compte par son titulaire (spec D4 §5). Refusée tant qu'une tâche tourne sur une vidéo du compte
+(elle écrirait des fichiers après la suppression). Ordre : abonnement résilié chez Stripe (en échec, rien n'est
+supprimé), fichiers du stockage (vidéos du compte, envois), puis base (vidéos, puis compte : sessions, retours,
 jetons, crédits, abonnement suivent en cascade). Restent : factures chez Stripe (obligation légale) et coûts par
 tâche, anonymisés. L'appelant valide la transaction."""
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from clipfactory import billing, blobstore
-from clipfactory.db.models import AppUser, EmailOutbox, UsageCost, Video
-from clipfactory.storage import upload_key
+from clipfactory.db.models import AppUser, EmailOutbox, LoginAttempt, UsageCost, Video
+from clipfactory.pipeline.cleanup import has_open_tasks
+from clipfactory.storage import upload_key, video_prefix
+
+
+def busy(s: Session, user_id: int) -> bool:
+    return any(has_open_tasks(s, vid) for vid in s.scalars(select(Video.id).where(Video.owner_id == user_id)))
 
 
 def delete_account(s: Session, user: AppUser) -> None:
-    sub = billing.subscription_of(s, user.id)
-    if sub is not None and sub.stripe_subscription_id and sub.status in ("active", "past_due"):
-        billing.api.cancel_subscription(sub.stripe_subscription_id)
+    billing.cancel_for_deletion(s, user.id)          # Stripe d'abord : en échec, BillingUnavailable, rien de supprimé
     video_ids = list(s.scalars(select(Video.id).where(Video.owner_id == user.id)))
     for video_id in video_ids:
-        blobstore.delete_prefix(f"videos/{video_id}/")
+        blobstore.delete_prefix(video_prefix(video_id))
     blobstore.delete_prefix(upload_key(user.id, ""))
     s.execute(update(UsageCost).where(UsageCost.user_id == user.id).values(user_id=None))
     if video_ids:
         s.execute(update(Video).where(Video.duplicate_of.in_(video_ids)).values(duplicate_of=None))
         s.execute(delete(Video).where(Video.id.in_(video_ids)))      # moments, clips, rendus, tâches en cascade
     s.execute(delete(EmailOutbox).where(EmailOutbox.to_email == user.email))
+    s.execute(delete(LoginAttempt).where(LoginAttempt.email == user.email))
     s.delete(user)
 ```
 
 `clipfactory/api/account.py` : imports `from fastapi import APIRouter, HTTPException, Request, Response`, `from
-clipfactory import billing, blobstore` et `from clipfactory.account_deletion import delete_account`, puis :
+clipfactory import billing, blobstore` et `from clipfactory.account_deletion import busy, delete_account`, puis :
 
 ```python
 class DeleteIn(BaseModel):
@@ -2811,6 +2890,8 @@ def delete_me(body: DeleteIn, request: Request, s: SessionDep, response: Respons
         ratelimit.record(s, "account_delete_user", key)
         s.commit()
         raise HTTPException(400, "Mot de passe incorrect")
+    if busy(s, user.id):
+        raise HTTPException(409, {"code": "videos_processing"})
     try:
         delete_account(s, user)
     except billing.BillingUnavailable:
@@ -2830,7 +2911,7 @@ def delete_me(body: DeleteIn, request: Request, s: SessionDep, response: Respons
 - [ ] **Étape 6 : commit**
 
 ```bash
-git add clipfactory/account_deletion.py clipfactory/api/account.py clipfactory/billing.py tests/stripe_fakes.py \
+git add clipfactory/account_deletion.py clipfactory/api/account.py tests/stripe_fakes.py \
   tests/api/test_delete_account.py
 git commit -m "feat(comptes): suppression du compte par son titulaire"
 ```
@@ -2839,7 +2920,7 @@ git commit -m "feat(comptes): suppression du compte par son titulaire"
 
 ### Tâche 9a : route `GET /health`
 
-**Dépend de :** T1 (fichier `app.py`). **Parallèle avec :** T3, T4, T14, T10.
+**Dépend de :** T1, T4 (ordre de la file). **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `clipfactory/api/health.py`, `tests/api/test_health.py`
@@ -2969,7 +3050,7 @@ git commit -m "feat(api): route /health pour la surveillance"
 
 ### Tâche 9b : sauvegarde nocturne de la base vers R2, restauration
 
-**Dépend de :** T1, T6 (`alerts.admin_alert`). **Parallèle avec :** rien (modifie `docker/app.Dockerfile`).
+**Dépend de :** T1, T6 (`alerts.admin_alert`), T8. **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `clipfactory/backup.py`, `scripts/restore.sh`, `tests/test_backup.py`
@@ -3002,7 +3083,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
     && rm -rf /var/lib/apt/lists/*
 ```
 
-Puis `docker compose build api worker-io test` et vérifier : `docker compose run --rm test pg_dump --version` →
+Puis `docker compose build api worker-io test minio-init` et vérifier : `docker compose run --rm test pg_dump --version` →
 `pg_dump (PostgreSQL) 16.x`.
 
 - [ ] **Étape 2 : tests (ils échouent)** — `tests/test_backup.py` :
@@ -3420,12 +3501,11 @@ git commit -m "feat(sauvegarde): pg_dump nocturne vers R2 et restauration"
 ---
 ### Tâche 10 : site — textes FR/EN de D4, adresses localisées, liens légaux, types de session
 
-**Dépend de :** T7 (contrat `GET /legal`) ; contrats d'API de T5, T8 (déjà fixés ci-dessus). **Parallèle avec :**
-T3, T4, T9a, T14.
+**Dépend de :** rien (contrats d'API fixés dans ce plan). **File du site (1ʳᵉ tâche)** : tourne en même temps que la
+file Python ; ne lance aucun `pytest`.
 
 **Fichiers :**
-- Créer : `web/src/components/legal/LegalLinks.tsx`, `web/src/components/legal/LegalLinks.test.tsx`,
-  `tests/test_site_links.py`
+- Créer : `web/src/components/legal/LegalLinks.tsx`, `web/src/components/legal/LegalLinks.test.tsx`
 - Modifier : `web/messages/fr.json`, `web/messages/en.json`, `web/src/i18n/messages.test.ts`,
   `web/src/i18n/routing.ts`, `web/src/lib/session.ts`
 
@@ -3436,35 +3516,18 @@ T3, T4, T9a, T14.
 - Produit (messages) : espace de noms `legal` ; clés `auth.terms`, `auth.forgotLink`, `auth.forgot.*`,
   `auth.reset.*`, `auth.confirm.*`, `auth.verifyBanner.*`, `settings.tabs.notifications`, `settings.tabs.account`,
   `settings.notifications.*`, `settings.account.*`, `errors.termsRequired`, `errors.emailUnverified`,
-  `errors.passwordWrong`, `errors.invalidToken`, `errors.expiredToken`.
+  `errors.passwordWrong`, `errors.invalidToken`, `errors.expiredToken`, `errors.videosProcessing` ; codes d'API
+  affichés par les écrans de D3 : `billing.errors.email_unverified` (Checkout), `addVideo.errors.email_unverified`
+  et `addVideo.errors.rate_limited` (aperçu, envoi, ajout). Les écrans de D3 lisent déjà `billing.errors.<code>` et
+  `addVideo.errors.<code>` : ces clés suffisent, sans modifier leurs composants.
 - Produit (`@/lib/session`) : `User.email_verified: boolean`, `User.notify_clips_ready: boolean` ; types `Legal`,
   `LegalHost` ; `getLegal(): Promise<Legal>` (lève `ServiceUnavailable` si l'API ne répond pas).
 - Produit (composant) : `LegalLinks({ className? })` — trois liens (mentions, CGU/CGV, confidentialité).
 
 - [ ] **Étape 1 : tests (ils échouent)**
 
-`tests/test_site_links.py` :
-
-```python
-"""Les liens des e-mails (clipfactory/site_links.py) suivent les adresses localisées du site (routing.ts)."""
-import re
-from pathlib import Path
-
-import pytest
-
-from clipfactory.site_links import PATHS
-
-ROUTING = Path(__file__).resolve().parents[1] / "web" / "src" / "i18n" / "routing.ts"
-pytestmark = pytest.mark.skipif(not ROUTING.exists(), reason="web/ absent de l'image")
-
-
-def test_paths_match_web_routing():
-    text = ROUTING.read_text(encoding="utf-8")
-    routes = {m[0]: {"fr": m[1], "en": m[2]}
-              for m in re.findall(r'"(/[^"]+)":\s*\{\s*fr:\s*"([^"]+)",\s*en:\s*"([^"]+)"\s*\}', text)}
-    for kind in ("verify", "reset", "terms", "privacy"):
-        assert PATHS[kind] in routes.values(), kind
-```
+(Le contrôle croisé Python « liens des e-mails = adresses du site », `tests/test_site_links.py`, est écrit à la
+tâche 18 : cette tâche du site ne lance aucun `pytest`.)
 
 `web/src/components/legal/LegalLinks.test.tsx` :
 
@@ -3498,9 +3561,8 @@ it.each([["fr", fr, ["Mentions légales", "CGU / CGV", "Confidentialité"]],
 
 - [ ] **Étape 2 : lancer pour voir échouer**
 
-`docker compose run --rm test pytest -q tests/test_site_links.py` et `docker compose run --rm web npm test --
-src/components/legal src/i18n` — attendu : échecs (adresses absentes, module absent, espace de noms `legal`
-manquant).
+`docker compose run --rm --no-deps web npm test -- src/components/legal src/i18n` — attendu : échecs (module
+absent, espace de noms `legal` manquant).
 
 - [ ] **Étape 3 : adresses** — `web/src/i18n/routing.ts`, dans `pathnames`, ajouter :
 
@@ -3596,7 +3658,17 @@ Les textes contiennent des variables ICU (`{name}`…) : ne jamais placer une ap
     "emailUnverified": "Confirme ton adresse e-mail",
     "passwordWrong": "Mot de passe incorrect",
     "invalidToken": "Ce lien n'est plus valable : il a déjà servi ou un lien plus récent l'a remplacé.",
-    "expiredToken": "Ce lien a expiré. Demandes-en un nouveau."
+    "expiredToken": "Ce lien a expiré. Demandes-en un nouveau.",
+    "videosProcessing": "Attends la fin du traitement de tes vidéos avant de supprimer ton compte."
+  },
+  "billing": {
+    "errors": { "email_unverified": "Confirme ton adresse e-mail avant de choisir une formule : un lien t'a été envoyé." }
+  },
+  "addVideo": {
+    "errors": {
+      "email_unverified": "Confirme ton adresse e-mail avant d'ajouter une vidéo : un lien t'a été envoyé.",
+      "rate_limited": "Trop de tentatives, réessaie dans quelques minutes."
+    }
   },
   "legal": {
     "links": { "aria": "Informations légales", "mentions": "Mentions légales", "terms": "CGU / CGV", "privacy": "Confidentialité" },
@@ -3722,7 +3794,17 @@ Les textes contiennent des variables ICU (`{name}`…) : ne jamais placer une ap
     "emailUnverified": "Confirm your email address",
     "passwordWrong": "Wrong password",
     "invalidToken": "This link is no longer valid: it has already been used or a newer link replaced it.",
-    "expiredToken": "This link has expired. Ask for a new one."
+    "expiredToken": "This link has expired. Ask for a new one.",
+    "videosProcessing": "Wait until your videos have finished processing before deleting your account."
+  },
+  "billing": {
+    "errors": { "email_unverified": "Confirm your email address before choosing a plan: a link was sent to you." }
+  },
+  "addVideo": {
+    "errors": {
+      "email_unverified": "Confirm your email address before adding a video: a link was sent to you.",
+      "rate_limited": "Too many attempts, try again in a few minutes."
+    }
   },
   "legal": {
     "links": { "aria": "Legal information", "mentions": "Legal notice", "terms": "Terms", "privacy": "Privacy" },
@@ -3785,7 +3867,8 @@ Les textes contiennent des variables ICU (`{name}`…) : ne jamais placer une ap
 }
 ```
 
-(Le texte EN de `vat` vient de `config/legal.yaml`, en français ; la parenthèse « VAT not applicable » le traduit.)
+(Le texte EN de `vat` vient de `config/legal.yaml`, en français ; la parenthèse « VAT not applicable » le traduit.
+Si `billing.errors` ou `addVideo.errors` contient déjà une de ces clés, le script de fusion s'arrête : le signaler.)
 
 - [ ] **Étape 5 : composant et types**
 
@@ -3851,21 +3934,21 @@ notify_clips_ready: true` si `tsc` le demande.
 
 - [ ] **Étape 6 : lancer les tests**
 
-`docker compose run --rm web npm test` ; `docker compose run --rm web npx tsc --noEmit` ;
-`docker compose run --rm test pytest -q tests/test_site_links.py` — attendu : tout passe.
+`docker compose run --rm --no-deps web npm test` ; `docker compose run --rm --no-deps web npx tsc --noEmit` —
+attendu : tout passe (T10 tourne seule dans la file du site : la suite complète est valable ici).
 
 - [ ] **Étape 7 : commit**
 
 ```bash
 git add web/messages/fr.json web/messages/en.json web/src/i18n/messages.test.ts web/src/i18n/routing.ts \
-  web/src/lib/session.ts web/src/components/legal tests/test_site_links.py
+  web/src/lib/session.ts web/src/components/legal
 git commit -m "feat(site): textes FR/EN de la mise en ligne et liens légaux"
 ```
 
 ---
 ### Tâche 11 : pages légales FR/EN et liens au pied des pages publiques
 
-**Dépend de :** T10. **Parallèle avec :** T12, T13 (et T5, T15).
+**Dépend de :** T10. **File du site, parallèle avec :** T12, T13 (et la file Python).
 
 **Fichiers :**
 - Créer : `web/src/app/[locale]/(legal)/layout.tsx`, `web/src/app/[locale]/(legal)/mentions-legales/page.tsx`,
@@ -4122,9 +4205,11 @@ barre du bas, remplacer `<span>{t("footer.copyright", …)}</span>` par
 
 - [ ] **Étape 4 : lancer les tests**
 
-`docker compose run --rm web npm test` et `docker compose run --rm web npx tsc --noEmit` — attendu : tout passe.
-Contrôle visuel rapide : `curl -s http://localhost:3010/fr/cgv | grep -c "Droit de rétractation"` → `1` (après
-`docker compose restart api`, pour `GET /legal`).
+`docker compose run --rm --no-deps web npm test -- src/lib/legal src/components/legal src/components/landing
+"src/app/[locale]/(auth)"` et `docker compose run --rm --no-deps web npx tsc --noEmit` (ignorer les erreurs dans les
+fichiers de T12/T13 en cours) — attendu : vert. Contrôle visuel rapide, si T7 est faite :
+`curl -s http://localhost:3010/fr/cgv | grep -c "Droit de rétractation"` → `1` (après `docker compose restart api`,
+pour `GET /legal`).
 
 - [ ] **Étape 5 : commit**
 
@@ -4139,7 +4224,7 @@ git commit -m "feat(site): pages légales FR/EN et liens en pied de page"
 
 ### Tâche 12 : écrans d'authentification — case CGU, mot de passe oublié, nouveau mot de passe, confirmation
 
-**Dépend de :** T10. **Parallèle avec :** T11, T13.
+**Dépend de :** T10. **File du site, parallèle avec :** T11, T13 (et la file Python).
 
 **Fichiers :**
 - Créer : `web/src/components/app/auth/AuthCard.tsx`, `web/src/components/app/auth/ForgotPasswordForm.tsx`,
@@ -4631,7 +4716,9 @@ export default async function ResetPasswordPage({ params, searchParams }: Props)
 
 - [ ] **Étape 5 : lancer les tests**
 
-`docker compose run --rm web npm test` et `docker compose run --rm web npx tsc --noEmit` — attendu : tout passe.
+`docker compose run --rm --no-deps web npm test -- src/components/app/AuthForm src/components/app/auth` et
+`docker compose run --rm --no-deps web npx tsc --noEmit` (ignorer les erreurs dans les fichiers de T11/T13 en cours)
+— attendu : vert.
 
 - [ ] **Étape 6 : commit**
 
@@ -4646,7 +4733,7 @@ git commit -m "feat(site): CGU à l'inscription, mot de passe oublié et confirm
 
 ### Tâche 13 : paramètres (notifications, suppression du compte), bandeau « adresse à confirmer », noindex hors prod
 
-**Dépend de :** T10. **Parallèle avec :** T11, T12.
+**Dépend de :** T10. **File du site, parallèle avec :** T11, T12 (et la file Python).
 
 **Fichiers :**
 - Créer : `web/src/components/app/VerifyBanner.tsx`, `web/src/components/app/VerifyBanner.test.tsx`,
@@ -4655,16 +4742,18 @@ git commit -m "feat(site): CGU à l'inscription, mot de passe oublié et confirm
   `web/src/app/robots.ts`
 - Modifier : `web/src/lib/settings.ts`, `web/src/app/[locale]/app/settings/page.tsx`,
   `web/src/components/app/AppShell.tsx`, `web/src/app/[locale]/app/layout.tsx`,
-  `web/src/app/[locale]/app/layout.test.tsx`, `web/src/app/[locale]/layout.tsx`, `web/src/lib/api.ts`,
-  `web/src/lib/api.test.ts`, les composants de D3 qui appellent `/billing/checkout` et `/me/videos`
-  (`grep -rln "billing/checkout\|/me/videos" web/src --include=*.tsx`)
+  `web/src/app/[locale]/app/layout.test.tsx`, `web/src/app/[locale]/layout.tsx`,
+  `web/src/components/landing/SubscribeButton.tsx`
 
 **Interfaces :**
 - Produit : onglets `notifications` et `account` dans `SETTINGS_TABS` (en plus de ceux de D3) ;
   `NotificationsForm({ initial })`, `DeleteAccountForm()`, `VerifyBanner({ email })` ;
   `AppShell` reçoit `unverifiedEmail?: string | null` (bandeau) et affiche `LegalLinks` en pied de page (sauf
-  éditeur plein écran) ; `robotsFor(env) -> Metadata["robots"]` ; `/robots.txt` dynamique ;
-  `isEmailUnverified(r: Response): Promise<boolean>` dans `@/lib/api`.
+  éditeur plein écran) ; `robotsFor(env) -> Metadata["robots"]` ; `/robots.txt` dynamique.
+- Refus « adresse à confirmer » dans les écrans de D3 : `BillingPanel` et `AddVideoDialog` affichent déjà
+  `billing.errors.<code>` / `addVideo.errors.<code>` (clés `email_unverified`, `rate_limited` ajoutées par T10) ;
+  seul `SubscribeButton` (accueil, compte connecté) ne connaît que deux codes : il affiche aussi
+  `email_unverified`.
 
 - [ ] **Étape 1 : tests (ils échouent)**
 
@@ -4768,6 +4857,10 @@ it("suppression : mot de passe exigé, erreurs, puis retour à l'accueil", async
   await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
   fireEvent.click(button);
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Mot de passe incorrect"));
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: { code: "videos_processing" } }), { status: 409 }));
+  fireEvent.click(button);
+  await waitFor(() => expect(screen.getByRole("alert").textContent)
+    .toBe("Attends la fin du traitement de tes vidéos avant de supprimer ton compte."));
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
   fireEvent.click(button);
   await waitFor(() => expect(nav.go).toHaveBeenCalledWith("/fr"));
@@ -4775,19 +4868,6 @@ it("suppression : mot de passe exigé, erreurs, puis retour à l'accueil", async
     method: "DELETE", body: JSON.stringify({ password: "mauvais!!" }) }));
 });
 ```
-
-`web/src/lib/api.test.ts`, ajouter :
-
-```ts
-it("isEmailUnverified reconnaît le refus « adresse à confirmer »", async () => {
-  const body = (detail: unknown) => new Response(JSON.stringify({ detail }), { status: 403 });
-  expect(await isEmailUnverified(body({ code: "email_unverified", message: "Confirme ton adresse e-mail" }))).toBe(true);
-  expect(await isEmailUnverified(body("origine non autorisée"))).toBe(false);
-  expect(await isEmailUnverified(new Response("pas du json", { status: 403 }))).toBe(false);
-});
-```
-
-(importer `isEmailUnverified` avec les autres exports de `./api`).
 
 `web/src/app/[locale]/app/layout.test.tsx` : le compte simulé reçoit `email_verified: true, notify_clips_ready:
 true` ; ajouter un test : avec `email_verified: false`, `el.props.unverifiedEmail` vaut l'e-mail ; avec `true`, il
@@ -4829,31 +4909,15 @@ robotsFor(process.env.CF_ENV) }` (import `robotsFor`) et ajouter `export const d
 si `next build` fige la valeur (vérifier à la tâche 14 : `docker run -e CF_ENV=prod … curl / | grep robots` ne doit
 rien trouver).
 
-`web/src/lib/api.ts`, après `invalidFields` :
-
-```ts
-/** 403 « Confirme ton adresse e-mail » (paiement, ajout de vidéo avec un compte non confirmé). */
-export async function isEmailUnverified(r: Response): Promise<boolean> {
-  try {
-    return (await r.json())?.detail?.code === "email_unverified";
-  } catch {
-    return false;
-  }
-}
-```
-
-Composants de D3 qui appellent `POST /billing/checkout` et `POST /me/videos` (ou `/me/videos/probe`, `/me/uploads`) :
-dans la branche d'erreur de chaque appel, avant le traitement des autres statuts, ajouter
+`web/src/components/landing/SubscribeButton.tsx`, dans `subscribe`, la ligne `setError(…)` devient :
 
 ```tsx
-    if (r.status === 403 && await isEmailUnverified(r.clone())) {
-      toast.error(te("emailUnverified"));   // te = useTranslations("errors")
-      return;
-    }
+      const code = e instanceof BillingError ? e.code : "generic";
+      setError(code === "billing_unavailable" || code === "email_unverified" ? tb(code) : tb("generic"));
 ```
 
-(adapter à la forme du composant : si l'erreur passe par une exception `ApiError`, tester `status === 403` et le
-code avant de l'afficher). Le bandeau du backoffice explique la marche à suivre.
+(`BillingPanel` et `AddVideoDialog` n'ont rien à changer : ils affichent le message du code reçu.) Le bandeau du
+backoffice explique la marche à suivre.
 
 `web/src/lib/settings.ts` : ajouter `"notifications"` avant `"appearance"` et `"account"` en dernier dans
 `SETTINGS_TABS`, sans toucher aux autres onglets (D3 a ajouté `billing`).
@@ -4957,8 +5021,8 @@ export default function DeleteAccountForm() {
       return;
     }
     setBusy(false);
-    fail(te(r.status === 400 ? "passwordWrong" : r.status === 429 ? "tooManyAttempts"
-      : r.status === 503 ? "unreachable" : "generic"));
+    fail(te(r.status === 400 ? "passwordWrong" : r.status === 409 ? "videosProcessing"
+      : r.status === 429 ? "tooManyAttempts" : r.status === 503 ? "unreachable" : "generic"));
   }
 
   return (
@@ -5035,8 +5099,10 @@ plein écran n'a pas de pied de page : il occupe toute la hauteur).
 
 - [ ] **Étape 4 : lancer les tests**
 
-`docker compose run --rm web npm test` et `docker compose run --rm web npx tsc --noEmit` — attendu : tout passe.
-Vérifier : `curl -s http://localhost:3010/robots.txt` → `Disallow: /` ; `curl -s http://localhost:3010/fr | grep -o
+`docker compose run --rm --no-deps web npm test -- src/lib/seo src/components/app/VerifyBanner
+src/components/app/settings src/components/app/AppShell src/components/landing "src/app/[locale]/app"` et
+`docker compose run --rm --no-deps web npx tsc --noEmit` (ignorer les erreurs dans les fichiers de T11/T12 en cours)
+— attendu : vert. Vérifier : `curl -s http://localhost:3010/robots.txt` → `Disallow: /` ; `curl -s http://localhost:3010/fr | grep -o
 '<meta name="robots"[^>]*>'` → `noindex, nofollow`.
 
 - [ ] **Étape 5 : commit**
@@ -5047,14 +5113,14 @@ git add web/src/components/app/VerifyBanner.tsx web/src/components/app/VerifyBan
   web/src/components/app/settings/account-forms.test.tsx web/src/lib/seo.ts web/src/lib/seo.test.ts \
   web/src/app/robots.ts web/src/lib/settings.ts "web/src/app/[locale]/app/settings/page.tsx" \
   web/src/components/app/AppShell.tsx "web/src/app/[locale]/app/layout.tsx" "web/src/app/[locale]/app/layout.test.tsx" \
-  "web/src/app/[locale]/layout.tsx" web/src/lib/api.ts web/src/lib/api.test.ts <composants D3 modifiés>
+  "web/src/app/[locale]/layout.tsx" web/src/components/landing/SubscribeButton.tsx
 git commit -m "feat(site): notifications, suppression du compte, bandeau de confirmation et noindex"
 ```
 
 ---
 ### Tâche 14 : images de production, `compose.prod.yaml`, Caddy, modèle `.env.prod.example`
 
-**Dépend de :** T1 (noms des réglages). **Parallèle avec :** T3, T4, T9a, T10.
+**Dépend de :** T1, T9b (ordre de la file). **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `docker/api.prod.Dockerfile`, `docker/web.prod.Dockerfile`, `compose.prod.yaml`, `deploy/Caddyfile`,
@@ -5069,8 +5135,11 @@ git commit -m "feat(site): notifications, suppression du compte, bandeau de conf
   `migrate` (profil `tools`) ; images `${CLIPY_REGISTRY:-ghcr.io/eliesi}/clipy-{api,web}:${CLIPY_TAG}` ; secrets lus
   dans `.env.prod` ; seuls ports publiés : 80, 443 (et 443/udp) par Caddy.
 - Produit (`deploy/Caddyfile`) : `{$CLIPY_DOMAIN}` → `web:3000`, `/backend/billing/webhook` → `api:8000/billing/
-  webhook` (corps intact pour la signature Stripe), `www.{$CLIPY_DOMAIN}` → redirection permanente, en-têtes HSTS,
-  `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, journal d'accès tourné.
+  webhook` (corps intact pour la signature Stripe), `/backend/admin*` et `/backend/tasks*` → 404 (routes de la ligne
+  de commande, jamais depuis Internet), `www.{$CLIPY_DOMAIN}` → redirection permanente, en-têtes HSTS,
+  `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, journal d'accès tourné. Caddy (≥ 2.5) ignore le
+  `X-Forwarded-For` envoyé par le client et pose l'adresse réelle ; le relais `/backend` de Next la transmet à l'API
+  (base de `ratelimit.client_ip`).
 - Produit : `scripts/check-deploy.sh [--images]` (valide `compose.prod.yaml` et le Caddyfile, construit les images
   avec `--images`).
 
@@ -5134,6 +5203,8 @@ def test_caddyfile_headers_redirect_and_webhook():
         assert header in text
     assert "www.{$CLIPY_DOMAIN}" in text and "redir https://{$CLIPY_DOMAIN}{uri} permanent" in text
     assert "reverse_proxy web:3000" in text and "handle /backend/billing/webhook" in text
+    assert "handle /backend/admin*" in text and "handle /backend/tasks*" in text   # routes de la ligne de commande
+    assert "trusted_proxies" not in text        # jamais d'X-Forwarded-For client accepté
     assert "Cross-Origin" not in text           # COOP/COEP de l'éditeur : posés par Next, inchangés
 
 
@@ -5218,9 +5289,10 @@ web/tsconfig.tsbuildinfo
 tests/
 ```
 
-`.gitignore`, sous `.env.staging` : ajouter
+`.gitignore`, dans la section `# Secrets`, sous la ligne `.env` (seule présente aujourd'hui) : ajouter
 
 ```
+.env.staging
 # Secrets de production (sur le VPS seulement) et du worker GPU branché sur la prod (PC, provisoire jusqu'à D2)
 .env.prod
 .env.gpu-prod
@@ -5356,6 +5428,13 @@ www.{$CLIPY_DOMAIN} {
 		rewrite * /billing/webhook
 		reverse_proxy api:8000
 	}
+	# routes de la ligne de commande (jeton d'administration) : seulement depuis le VPS (docker compose exec api clip …)
+	handle /backend/admin* {
+		respond 404
+	}
+	handle /backend/tasks* {
+		respond 404
+	}
 	# tout le reste, /backend/* compris, passe par le site (relais /backend de Next, comme en local)
 	handle {
 		reverse_proxy web:3000
@@ -5464,7 +5543,7 @@ git commit -m "build(prod): images, compose de production et Caddy"
 
 ### Tâche 15 : intégration continue (GitHub Actions) et sélection des tests
 
-**Dépend de :** T14 (`check-deploy.sh`), T16 (tests des scripts). **Parallèle avec :** T5, T11, T12, T13.
+**Dépend de :** T14 (`check-deploy.sh`), T16 (tests des scripts). **File Python : une tâche à la fois ; parallèle seulement avec la file du site.** (dernière tâche de la file)
 
 **Fichiers :**
 - Créer : `.github/workflows/ci.yml`, `.github/workflows/images.yml`
@@ -5639,7 +5718,7 @@ git commit -m "ci: tests sur les PR et images publiées sur GHCR"
 
 ### Tâche 16 : scripts du VPS — `deploy.sh`, `deploy-remote.sh`, `vps-setup.sh`, pont provisoire du worker GPU
 
-**Dépend de :** rien. **Parallèle avec :** T1, T2, T7.
+**Dépend de :** T9b (`scripts/restore.sh`), T14. **File Python : une tâche à la fois ; parallèle seulement avec la file du site.**
 
 **Fichiers :**
 - Créer : `scripts/deploy.sh`, `scripts/deploy-remote.sh`, `scripts/vps-setup.sh`, `deploy/compose.tunnel.yaml`,
@@ -5737,7 +5816,7 @@ def test_deploy_success_records_tag_and_previous(tmp_path):
     assert f"CLIPY_TAG={SHA}" in (srv / ".env").read_text()
     calls = (tmp_path / "calls").read_text()
     order = [calls.index(s) for s in ("pull", "backup python -m clipfactory.backup run --label predeploy",
-                                      "run --rm migrate", "up -d --remove-orphans api web worker-io backup caddy",
+                                      "run --rm -T migrate", "up -d --remove-orphans api web worker-io backup caddy",
                                       "caddy reload", "https://clipy.fr/backend/health")]
     assert order == sorted(order)                                       # sauvegarde, migrations, puis redémarrage
 
@@ -5967,9 +6046,8 @@ services:
 
 - [ ] **Étape 7 : lancer les tests**
 
-`docker compose run --rm test pytest -q tests/test_deploy_scripts.py` — attendu : tout passe (le test de syntaxe
-de `restore.sh` passe une fois T9b faite ; avant, il est le seul en échec : le noter et ne pas créer `restore.sh`
-ici).
+`docker compose run --rm test pytest -q tests/test_deploy_scripts.py` — attendu : tout passe (`restore.sh` existe
+déjà : T9b précède cette tâche dans la file Python ; ne pas le recréer ici).
 
 - [ ] **Étape 8 : commit**
 
@@ -5982,7 +6060,7 @@ git commit -m "feat(deploiement): deploy.sh, préparation du VPS et retour arri�
 ---
 ### Tâche 17 : tests de bout en bout, matrice responsive et Lighthouse
 
-**Dépend de :** toutes les tâches de code précédentes. **Parallèle avec :** rien.
+**Dépend de :** les deux files terminées (T1–T16, point de synchronisation du site). **Parallèle avec :** rien.
 
 **Fichiers :**
 - Créer : `web/e2e/test_launch.py`
@@ -6210,8 +6288,35 @@ git commit -m "test(e2e): confirmation, mot de passe oublié, pages légales et 
 **Dépend de :** T1–T17. **Parallèle avec :** rien.
 
 **Fichiers :**
-- Créer : `docs/deploiement.md`
+- Créer : `docs/deploiement.md`, `tests/test_site_links.py`
 - Modifier : `README.md`, `.env.prod.example` (relecture seulement si un réglage a changé)
+
+- [ ] **Étape 0 : contrôle croisé des adresses** — `tests/test_site_links.py` (les liens des e-mails de T4 suivent
+les adresses localisées du site de T10 ; écrit ici car les deux files sont alors terminées) :
+
+```python
+"""Les liens des e-mails (clipfactory/site_links.py) suivent les adresses localisées du site (routing.ts)."""
+import re
+from pathlib import Path
+
+import pytest
+
+from clipfactory.site_links import PATHS
+
+ROUTING = Path(__file__).resolve().parents[1] / "web" / "src" / "i18n" / "routing.ts"
+pytestmark = pytest.mark.skipif(not ROUTING.exists(), reason="web/ absent de l'image")
+
+
+def test_paths_match_web_routing():
+    text = ROUTING.read_text(encoding="utf-8")
+    routes = {m[0]: {"fr": m[1], "en": m[2]}
+              for m in re.findall(r'"(/[^"]+)":\s*\{\s*fr:\s*"([^"]+)",\s*en:\s*"([^"]+)"\s*\}', text)}
+    assert len(routes) >= 8                       # la regex lit bien routing.ts (sinon le test n'affirmerait rien)
+    for kind in ("verify", "reset", "terms", "privacy"):
+        assert PATHS[kind] in routes.values(), kind
+```
+
+`docker compose run --rm test pytest -q tests/test_site_links.py` — attendu : vert.
 
 - [ ] **Étape 1 : `docs/deploiement.md`** — rédiger (en français) les sections suivantes, avec les commandes exactes
 de ce plan :
@@ -6275,7 +6380,7 @@ Attendu : « Tout est passé. » et les deux images construites. En cas d'échec
 - [ ] **Étape 4 : commit**
 
 ```bash
-git add docs/deploiement.md README.md
+git add docs/deploiement.md README.md tests/test_site_links.py
 git commit -m "docs: mise en ligne, déploiement et sauvegardes"
 ```
 
@@ -6290,7 +6395,8 @@ explicite, demandé à chaque fois.
 
 ### Tâche 19 : valider l'identité légale de l'éditeur (avec l'utilisateur)
 
-**Dépend de :** T7. **Parallèle avec :** toute la partie A. **À finir avant :** T22.
+**Dépend de :** T7. **Questions : à tout moment ; modification et `pytest` : entre deux tâches de la file Python
+(file en pause) ou après T15.** **À finir avant :** T22.
 
 Valeurs relevées sur la fiche société.com (SIREN 102 574 902) et mises dans `config/legal.yaml` : dénomination
 « MONSIEUR ELIES HARIATE » (affichée « Elies Hariate EI »), SIRET 102 574 902 00015, adresse 45 rue Léon Gambetta,
@@ -6326,7 +6432,9 @@ registraire de `clipy.fr`, comptes Brevo, Cloudflare, Stripe, Anthropic, UptimeR
 dans `.env.prod` à la tâche 21.
 
 - [ ] **A. DNS (registraire de clipy.fr)** : `A @ → <IP du VPS>`, `A www → <IP du VPS>` (ou `CNAME www → clipy.fr`),
-  `AAAA` seulement si le VPS a une IPv6 utilisée ; TTL 300. Vérifier depuis le PC : `dig +short clipy.fr` et
+  **pas d'enregistrement `AAAA`** (supprimer celui que le registraire aurait créé) : sans IPv6 configurée dans
+  Docker, les visiteurs IPv6 passeraient par le relais de Docker et partageraient tous la même adresse privée, donc
+  les mêmes limites de débit ; TTL 300. Vérifier depuis le PC : `dig +short clipy.fr` et
   `dig +short www.clipy.fr` → l'IP du VPS. Ne pas activer de proxy CDN devant le domaine (Caddy obtient lui-même le
   certificat).
 - [ ] **B. Brevo** : *Senders, Domains & Dedicated IPs* → *Domains* → ajouter `clipy.fr` → créer chez le registraire
@@ -6406,7 +6514,9 @@ dans `.env.prod` à la tâche 21.
   `/srv/clipy` (`scp deploy/compose.tunnel.yaml clipy:/srv/clipy/`) puis `CLIPY_SSH=clipy ./scripts/deploy.sh <sha
   déployé>` ; sur le PC, l'utilisateur crée `.env.gpu-prod` (jamais commité, jamais lu par l'agent) avec
   `CF_DATABASE_URL=postgresql+psycopg://clip:<mot de passe>@127.0.0.1:15432/clip`, les quatre réglages `CF_S3_*` de
-  `clipy-prod`, `CF_S3_BUCKET=clipy-prod`, `CF_S3_REGION=auto` ; tunnel : `ssh -N -L 127.0.0.1:15432:127.0.0.1:5432
+  `clipy-prod`, `CF_S3_BUCKET=clipy-prod`, `CF_S3_REGION=auto`, `CF_SITE_URL=https://clipy.fr` (liens des e-mails
+  « clips prêts », mis en file par le worker GPU à la fin du rendu) et `CF_ENV_FILE=` (vide : le `.env` local, monté
+  dans `/app`, n'est pas lu) ; tunnel : `ssh -N -L 127.0.0.1:15432:127.0.0.1:5432
   clipy &` ; worker : `docker run --rm --gpus all --network host --env-file .env.gpu-prod -e
   NVIDIA_DRIVER_CAPABILITIES=compute,video,utility -v "$PWD:/app" -v clipping_model-cache:/root/.cache
   clipping-worker-gpu python -m clipfactory.workers.run gpu` (image construite par `docker compose build
@@ -6415,8 +6525,9 @@ dans `.env.prod` à la tâche 21.
   et redéployer quand D2 prend le relais.
 - [ ] **Étape 7 : critère 3 (e-mails)** : mot de passe oublié depuis `/fr/connexion` → e-mail → nouveau mot de passe
   → l'autre navigateur est déconnecté ; passer le compte en anglais (Paramètres → Profil) puis attendre « Your clips
-  are ready » à la fin du traitement ; crédits bas : `ssh clipy 'cd /srv/clipy && docker compose run --rm api clip
-  credits <adresse de test> --ajuster -110 --note "essai crédits bas"'` puis ajouter une vidéo d'une minute → e-mail
+  are ready » à la fin du traitement ; crédits bas : `ssh clipy 'cd /srv/clipy && docker compose exec api clip
+  credits <adresse de test> --ajuster -110 --note "essai crédits bas"'` (`exec` et non `run` : la commande appelle
+  l'API sur `localhost:8000`, qui n'écoute que dans le conteneur `api` en marche) puis ajouter une vidéo d'une minute → e-mail
   « crédits bas » (une seule fois) ; contrôle : `docker compose exec db psql -U clip -c "select template, locale,
   sent_at is not null as envoye from email_outbox order by id desc limit 10"`.
 - [ ] **Étape 8 : critère 4 (légal)** : pied de page de l'accueil, de la connexion, du tableau de bord et des pages
