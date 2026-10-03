@@ -24,7 +24,7 @@ from clipfactory.settings import get_settings
 
 log = logging.getLogger("clipfactory.mail")
 BREVO_URL = "https://api.brevo.com/v3/smtp/email"
-TEMPLATES = ("verify_email", "reset_password", "clips_ready", "low_credits", "admin_alert")
+TEMPLATES = ("welcome", "verify_email", "reset_password", "clips_ready", "low_credits", "admin_alert")
 LOCALES = ("fr", "en")
 RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2),
                 timedelta(hours=12))                 # attente après le 1er, 2e… échec ; le suivant est le dernier

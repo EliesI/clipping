@@ -1,6 +1,6 @@
 """Routes d'administration de la ligne de commande : rattacher des vidéos à un compte, supprimer un compte,
 corriger la webcam d'une vidéo, crédits, comptes sans limite, coûts, suppression d'une vidéo."""
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import selectinload
 
-from clipfactory import billing, blobstore, credits, mailer, usage
+from clipfactory import billing, blobstore, credits, mailer, notifications, usage
 from clipfactory.accounts import normalize_email
 from clipfactory.api.deps import SessionDep, require_admin
 from clipfactory.db.models import AppUser, EmailOutbox, Feedback, Video
@@ -51,7 +51,7 @@ def verify_user(email: str, s: SessionDep) -> Response:
     user = s.scalar(select(AppUser).where(AppUser.email == normalize_email(email)))
     if user is None:
         raise HTTPException(404, "compte inconnu")
-    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    notifications.email_confirmed(s, user)
     s.commit()
     return Response(status_code=204)
 

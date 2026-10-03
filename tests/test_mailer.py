@@ -8,6 +8,7 @@ from clipfactory.db.models import EmailOutbox
 from clipfactory.settings import get_settings
 
 CTX = {
+    "welcome": {"username": "moi", "link": "https://clipy.fr/fr/app/clips?ajouter=1"},
     "verify_email": {"username": "moi", "link": "https://clipy.fr/fr/confirmer-email?jeton=abc"},
     "reset_password": {"username": "moi", "link": "https://clipy.fr/fr/nouveau-mot-de-passe?jeton=abc"},
     "clips_ready": {"username": "moi", "title": "Ma vidéo", "count": 4, "link": "https://clipy.fr/fr/app/clips",
