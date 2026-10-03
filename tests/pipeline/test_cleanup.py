@@ -72,3 +72,16 @@ def test_daily_cleanup_is_scheduled_once_per_day(session):
     assert ensure_daily_cleanup(session, now) is True
     assert ensure_daily_cleanup(session, now + timedelta(hours=5)) is False
     assert session.query(Task).filter_by(kind="cleanup").count() == 1
+
+
+def test_demo_clips_never_expire(session, profile, store, tmp_path, monkeypatch):
+    from clipfactory.settings import get_settings
+    monkeypatch.setenv("CF_CONFIG_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    v = make_video(session, profile, store, 200)
+    demo = make_clip(session, v, store, render_age_days=200)
+    other = make_clip(session, v, store, render_age_days=200)
+    (get_settings().config_dir / "landing.yaml").write_text(f"demo_clips: [{demo.id}]\n")
+    cleanup(session, enqueue(session, TaskKind.CLEANUP))
+    assert store.exists(demo.plan_path) and demo.files_expired_at is None
+    assert other.files_expired_at is not None
