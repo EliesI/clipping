@@ -1,0 +1,17 @@
+Subject: Bienvenue sur Clipy, $username !
+Preheader: Comment transformer tes vidéos en clips verticaux, en 3 étapes.
+Button: Ajouter ma première vidéo
+
+Salut $username,
+
+Bienvenue sur Clipy ! Ton compte est prêt. Voici comment ça marche.
+
+1. Ajoute une vidéo : un lien YouTube, une rediffusion ou un clip Twitch, ou un fichier depuis ton ordinateur. Tu peux ne garder qu'une partie de la vidéo.
+
+2. Clipy repère les meilleurs moments, les recadre en vertical 9:16 et ajoute les sous-titres. Tu reçois un e-mail dès que tes clips sont prêts.
+
+3. Revois tes clips dans l'éditeur : bornes, cadrage, sous-titres, police, musique. Les retouches sont gratuites. Télécharge-les ensuite pour TikTok, YouTube Shorts ou Instagram Reels.
+
+Les crédits : 1 crédit = 1 minute de vidéo analysée, quel que soit le nombre de clips obtenus. Choisis une formule mensuelle ou un pack de crédits (les packs ne sont jamais remis à zéro) dans la page Abonnement.
+
+Une question ? Écris-nous à l'adresse ci-dessous.

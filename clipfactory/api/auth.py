@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from clipfactory import mailer, ratelimit, site_links
+from clipfactory import mailer, notifications, ratelimit, site_links
 from clipfactory.accounts import (
     COOKIE, SESSION_DAYS, TokenError, clear_failures, close_other_sessions, close_session, consume_token,
     hash_password, issue_token, normalize_email, open_session, record_failure, too_many_attempts, valid_email,
@@ -170,7 +170,7 @@ def verify_email(body: TokenIn, request: Request, s: SessionDep) -> dict:
         user = consume_token(s, body.token, "verify")
     except TokenError as e:
         raise HTTPException(400, {"code": e.code})
-    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    notifications.email_confirmed(s, user)
     s.commit()
     return {"verified": True}
 
@@ -208,7 +208,7 @@ def reset_password(body: ResetIn, request: Request, s: SessionDep, response: Res
     except TokenError as e:
         raise HTTPException(400, {"code": e.code})
     user.password_hash = hash_password(body.new_password)
-    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)   # le lien est arrivé
+    notifications.email_confirmed(s, user)       # le lien est arrivé
     close_other_sessions(s, user, None)          # toutes les sessions, y compris celle de ce navigateur
     clear_failures(s, user.email)
     s.commit()
