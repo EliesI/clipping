@@ -20,7 +20,7 @@ import UsernameField from "./UsernameField";
 
 const STATUS_KEY = { 401: "badCredentials", 429: "tooManyAttempts" } as const;
 type ErrorKey = "emailInvalid" | "emailTooLong" | "passwordTooShort" | "passwordTooLong" | "usernameInvalid"
-  | "usernameTaken" | "usernameRejected" | "passwordRejected" | "termsRequired";
+  | "usernameTaken" | "usernameRejected" | "passwordRejected" | "termsRequired" | "passwordsDontMatch";
 
 const INLINE_LINK = "rounded-sm font-medium text-accent-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
@@ -29,8 +29,9 @@ const base = {
   password: z.string().min(8, "passwordTooShort").max(128, "passwordTooLong"),
 };
 // la connexion se fait par e-mail : le pseudo n'est demandé (et validé) qu'à l'inscription
-const loginSchema = z.object({ ...base, username: z.string(), terms: z.boolean() });
-const signupSchema = z.object({ ...base, username: usernameSchema, terms: z.boolean().refine((v) => v, "termsRequired") });
+const loginSchema = z.object({ ...base, confirm: z.string(), username: z.string(), terms: z.boolean() });
+const signupSchema = z.object({ ...base, confirm: z.string(), username: usernameSchema, terms: z.boolean().refine((v) => v, "termsRequired") })
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "passwordsDontMatch" });
 
 const hasLocaleCookie = () => /(?:^|;\s*)NEXT_LOCALE=/.test(document.cookie);
 
@@ -69,7 +70,7 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
   const [error, setError] = useState<string | null>(null);
   const signup = mode === "signup";
   const { register, control, handleSubmit, watch, setError: setFieldError, formState: { errors, isSubmitting } } = useForm({
-    resolver: zodResolver(signup ? signupSchema : loginSchema), defaultValues: { email: "", password: "", username: "", terms: false },
+    resolver: zodResolver(signup ? signupSchema : loginSchema), defaultValues: { email: "", password: "", confirm: "", username: "", terms: false },
   });
 
   function fail(message: string) {
@@ -134,6 +135,7 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
   const fieldError = (key: string | undefined) => (key ? te(key as ErrorKey) : null);
   const emailError = fieldError(errors.email?.message);
   const passwordError = fieldError(errors.password?.message);
+  const confirmError = fieldError(errors.confirm?.message);
   const usernameError = fieldError(errors.username?.message);
   const termsError = fieldError(errors.terms?.message);
   const username = register("username");
@@ -179,15 +181,25 @@ export default function AuthForm({ mode, suite, onDone = (url) => location.assig
           )}
         </Field>
         {signup && (
-          <Field orientation="horizontal" data-invalid={termsError ? true : undefined}>
+          <Field data-invalid={confirmError ? true : undefined}>
+            <FieldLabel htmlFor="auth-confirm">{t("confirmPassword")}</FieldLabel>
+            <Input id="auth-confirm" type="password" autoComplete="new-password"
+              aria-invalid={confirmError ? true : undefined} aria-describedby={confirmError ? "auth-confirm-error" : undefined}
+              {...register("confirm")} />
+            {confirmError && <FieldError id="auth-confirm-error" role={undefined}>{confirmError}</FieldError>}
+          </Field>
+        )}
+        {signup && (
+          <Field orientation="horizontal" className="items-start" data-invalid={termsError ? true : undefined}>
             <Controller name="terms" control={control} render={({ field }) => (
               <Checkbox id="auth-terms" checked={field.value} onBlur={field.onBlur}
                 onCheckedChange={(v) => field.onChange(v === true)}
+                className="mt-0.5 max-md:after:-inset-3.5"
                 aria-invalid={termsError ? true : undefined}
                 aria-describedby={termsError ? "auth-terms-error" : undefined} />
             )} />
             <div className="flex flex-col gap-1">
-              <FieldLabel htmlFor="auth-terms" className="font-normal leading-snug">
+              <FieldLabel htmlFor="auth-terms" className="block w-full text-sm font-normal leading-snug">
                 {t.rich("terms", {
                   terms: (c) => <Link href="/cgv" target="_blank" className={INLINE_LINK}>{c}</Link>,
                   privacy: (c) => <Link href="/confidentialite" target="_blank" className={INLINE_LINK}>{c}</Link>,

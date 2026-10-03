@@ -28,6 +28,8 @@ function renderForm(props: Partial<React.ComponentProps<typeof AuthForm>> = {}, 
 function fill(email: string, password: string, labels = ["E-mail", "Mot de passe"], skipTerms = false) {
   fireEvent.change(screen.getByLabelText(labels[0]), { target: { value: email } });
   fireEvent.change(screen.getByLabelText(labels[1]), { target: { value: password } });
+  const confirm = screen.queryByLabelText(/^(Confirmer le mot de passe|Confirm password)$/);
+  if (confirm) fireEvent.change(confirm, { target: { value: password } });
   const terms = screen.queryByRole("checkbox");
   if (terms && !skipTerms) fireEvent.click(terms);
   fireEvent.click(screen.getByRole("button"));
@@ -37,6 +39,20 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 describe("AuthForm", () => {
+  it("inscription : refuse des mots de passe différents sans appeler l'API", async () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    renderForm({ mode: "signup" });
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "a@b.fr" } });
+    fireEvent.change(screen.getByLabelText("Pseudo"), { target: { value: "moi_42" } });
+    fireEvent.change(screen.getByLabelText("Mot de passe"), { target: { value: "motdepasse" } });
+    fireEvent.change(screen.getByLabelText("Confirmer le mot de passe"), { target: { value: "autrechose" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Créer mon compte" }));
+    await waitFor(() => expect(screen.getByText("Les mots de passe ne correspondent pas")).toBeTruthy());
+    expect(f).not.toHaveBeenCalled();
+  });
+
   it("refuse un mot de passe court sans appeler l'API", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
