@@ -1,0 +1,95 @@
+"""Propositions : Opus relit la transcription annotée des signaux ; sa note et celle des signaux sont combinées ; les
+candidats forts qu'il n'a pas retenus restent proposés ; pré-cochage des meilleurs (et de tous les clips des spectateurs)."""
+from dataclasses import dataclass, field
+from string import Template
+
+from clipfactory.brain.base import Brain
+from clipfactory.brain.prompts import load_prompt
+from clipfactory.moments.config import ProposeCfg
+from clipfactory.moments.fuse import Candidate
+from clipfactory.moments.peaks import COMMUNITY
+from clipfactory.pipeline.select import MomentOut, RawSelectOut, SelectOut, chunk_segments, parse_moments
+
+
+@dataclass
+class Proposal:
+    start: float
+    end: float
+    score: float                     # 0–10
+    title: str
+    reason: str
+    reasons: list[str] = field(default_factory=list)
+    prechecked: bool = False
+    opus: bool = False
+    community: bool = False
+
+
+def hms(t: float) -> str:
+    t = int(t)
+    return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
+
+
+def annotate(segments: list[dict], candidates: list[Candidate]) -> str:
+    """Transcription au format de `select`, avec une ligne « >>> SIGNAL » avant le segment où tombe chaque candidat."""
+    pending = sorted(candidates, key=lambda c: (c.start + c.end) / 2)
+    lines = []
+    for seg in segments:
+        while pending and (pending[0].start + pending[0].end) / 2 < seg["end"]:
+            c = pending.pop(0)
+            lines.append(f">>> SIGNAL vers {round((c.start + c.end) / 2)} s : {', '.join(c.reasons())}")
+        lines.append(f"[{seg['start']:.1f}-{seg['end']:.1f}] {seg['text']}")
+    return "\n".join(lines)
+
+
+def ask_opus(segments: list[dict], candidates: list[Candidate], brain: Brain, language: str,
+             cfg: ProposeCfg) -> tuple[list[MomentOut], int, int]:
+    template, _ = load_prompt("propose")
+    moments, tin, tout = [], 0, 0
+    for chunk in chunk_segments(segments):
+        lo, hi = chunk[0]["start"], chunk[-1]["end"]
+        inside = [c for c in candidates if lo <= (c.start + c.end) / 2 < hi]
+        prompt = Template(template).safe_substitute(language=language, min_duration=cfg.min_duration_s,
+                                                    max_duration=cfg.max_duration_s,
+                                                    transcript=annotate(chunk, inside))
+        res = brain.complete_json(prompt, SelectOut.model_json_schema())
+        moments += parse_moments(RawSelectOut.model_validate(res.data).moments)
+        tin, tout = tin + (res.input_tokens or 0), tout + (res.output_tokens or 0)
+    return moments, tin, tout
+
+
+def _overlaps(a0: float, a1: float, c: Candidate, margin: float = 15) -> bool:
+    return a0 - margin < c.end and c.start < a1 + margin
+
+
+def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeCfg,
+            duration_s: float) -> list[Proposal]:
+    w = cfg.opus_weight
+    used: set[int] = set()
+    out: list[Proposal] = []
+    for mo in moments:
+        if not (0 <= mo.start < mo.end <= duration_s):
+            continue
+        near = [i for i, c in enumerate(candidates) if _overlaps(mo.start, mo.end, c)]
+        used.update(near)
+        signal = max((candidates[i].score for i in near), default=0.0)
+        reasons = [r for i in near for r in candidates[i].reasons()]
+        out.append(Proposal(mo.start, mo.end, 10 * (w * mo.score / 10 + (1 - w) * signal), mo.title_idea, mo.reason,
+                            reasons, opus=True,
+                            community=any(p.kind == COMMUNITY for i in near for p in candidates[i].peaks)))
+    for i, c in enumerate(candidates):
+        if i in used or c.score < cfg.min_signal:
+            continue
+        mid = (c.start + c.end) / 2
+        out.append(Proposal(c.start, c.end, 10 * (1 - w) * c.score if moments else 10 * c.score,
+                            f"Moment à {hms(mid)}", ", ".join(c.reasons()), c.reasons(),
+                            community=any(p.kind == COMMUNITY for p in c.peaks)))
+    out = [p for p in out if p.score >= cfg.min_score or p.community]
+    out.sort(key=lambda p: -p.score)
+    hours = max(duration_s / 3600, 1.0)
+    out = out[: max(1, round(cfg.max_per_hour * hours))]
+    budget = max(1, round(cfg.precheck_per_hour * hours))
+    for p in out:
+        if p.community or (budget > 0 and p.score >= cfg.precheck_min):
+            p.prechecked = True
+            budget -= 0 if p.community else 1
+    return out
