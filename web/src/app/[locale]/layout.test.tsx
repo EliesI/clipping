@@ -34,6 +34,10 @@ it("polices posées sur <html>", async () => {
   expect(await html()).toEqual(expect.arrayContaining(["f-inter", "f-grotesk", "f-brand"]));
 });
 
-it("titre des pages : nom de la marque de config/brand.ts", async () => {
+it("titre des pages : nom de la marque de config/brand.ts ; noindex hors prod", async () => {
+  vi.stubEnv("CF_ENV", "prod");
   expect(await generateMetadata()).toEqual({ title: { template: `%s · ${BRAND.name}`, default: BRAND.name } });
+  vi.stubEnv("CF_ENV", "local");
+  expect(await generateMetadata()).toMatchObject({ robots: { index: false, follow: false } });
+  vi.unstubAllEnvs();
 });
