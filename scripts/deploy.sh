@@ -2,7 +2,7 @@
 # Met la production à jour depuis le PC, par SSH (images construites par GitHub Actions à chaque fusion sur main) :
 #   ./scripts/deploy.sh <sha>       commit précis (SHA court accepté, résolu par git) — sert aussi au retour arrière
 #   ./scripts/deploy.sh latest      dernière image de main
-# Réglages : CLIPY_SSH (défaut clipy@clipy.fr), CLIPY_DIR (/srv/clipy), CLIPY_DOMAIN (clipy.fr).
+# Réglages : CLIPY_SSH (défaut clipy@clipy.fr), CLIPY_DIR (/srv/clipy), CLIPY_DOMAIN (www.clipy.fr, adresse de vérification).
 # DEPLOY_DRY_RUN=1 : affiche ce qui serait fait, sans rien envoyer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,7 +16,7 @@ case "$1" in
 esac
 SSH="${CLIPY_SSH:-clipy@clipy.fr}"
 DIR="${CLIPY_DIR:-/srv/clipy}"
-DOMAIN="${CLIPY_DOMAIN:-clipy.fr}"
+DOMAIN="${CLIPY_DOMAIN:-www.clipy.fr}"
 run() { if [ "${DEPLOY_DRY_RUN:-0}" = 1 ]; then echo "[essai] $*"; else "$@"; fi; }
 
 echo "Déploiement de $TAG sur $SSH:$DIR"

@@ -48,7 +48,7 @@ Sur le VPS, dans `/srv/clipy` : `compose.prod.yaml`, `Caddyfile`, `restore.sh`, 
 | `CF_S3_ACCESS_KEY_ID`, `CF_S3_SECRET_ACCESS_KEY`, `CF_S3_ENDPOINT` | Cloudflare R2, jeton « Object Read & Write » limité au bucket `clipy-prod` | `https://<compte>.eu.r2.cloudflarestorage.com` |
 | `CF_BACKUP_ACCESS_KEY_ID`, `CF_BACKUP_SECRET_ACCESS_KEY` | R2, second jeton limité à `clipy-backups` | idem |
 | `CF_STRIPE_SECRET_KEY` | Stripe, Developers, clés API | `sk_test_…` puis `sk_live_…` |
-| `CF_STRIPE_WEBHOOK_SECRET` | Stripe, Webhooks, point d'accès `https://clipy.fr/backend/billing/webhook` avec `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted` | `whsec_…` |
+| `CF_STRIPE_WEBHOOK_SECRET` | Stripe, Webhooks, point d'accès `https://www.clipy.fr/backend/billing/webhook` avec `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted` | `whsec_…` |
 | `CF_BREVO_API_KEY` | Brevo, SMTP et API, clé « clipy-prod » | `xkeysib-…` |
 | `ANTHROPIC_API_KEY` | console Anthropic, avec limite de dépense | `sk-ant-…` |
 | `CF_ADMIN_EMAIL` | boîte qui reçoit les alertes | adresse e-mail |
@@ -94,8 +94,8 @@ docker compose run --rm backup python -m clipfactory.backup run     # sauvegarde
 
 ## 8. Surveillance et alertes
 
-- UptimeRobot, toutes les 5 minutes, alerte par e-mail : moniteur mot-clé `https://clipy.fr/backend/health`
-  (mot-clé `"status":"ok"`) et moniteur HTTP(S) `https://clipy.fr/fr`.
+- UptimeRobot, toutes les 5 minutes, alerte par e-mail : moniteur mot-clé `https://www.clipy.fr/backend/health`
+  (mot-clé `"status":"ok"`) et moniteur HTTP(S) `https://www.clipy.fr/fr`.
 - Alertes envoyées à `CF_ADMIN_EMAIL` : plus de 5 tâches en échec définitif en une heure, webhook Stripe en erreur,
   sauvegarde échouée ; une par heure et par sujet.
 - Journaux : `docker compose logs --since 1h api worker-io`.
@@ -126,7 +126,7 @@ nc -zv -w 3 clipy.fr 5432                          # base fermée depuis Interne
    sur la boucle locale du VPS seulement.
 2. Sur le PC, créer `.env.gpu-prod` (jamais commité) : `CF_DATABASE_URL=postgresql+psycopg://clip:<mot de
    passe>@127.0.0.1:15432/clip`, les réglages `CF_S3_*` de `clipy-prod`, `CF_S3_BUCKET=clipy-prod`,
-   `CF_S3_REGION=auto`, `CF_SITE_URL=https://clipy.fr` et `CF_ENV_FILE=` (vide).
+   `CF_S3_REGION=auto`, `CF_SITE_URL=https://www.clipy.fr` et `CF_ENV_FILE=` (vide).
 3. Tunnel : `ssh -N -L 127.0.0.1:15432:127.0.0.1:5432 clipy &`. Arrêter le worker local (`docker compose stop
    worker-gpu`), puis :
    `docker run --rm --gpus all --network host --env-file .env.gpu-prod -e NVIDIA_DRIVER_CAPABILITIES=compute,video,utility

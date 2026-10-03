@@ -46,14 +46,14 @@ def test_env_prod_example_lists_every_required_setting_without_values():
                "CF_S3_SECRET_ACCESS_KEY", "CF_BACKUP_SECRET_ACCESS_KEY", "ANTHROPIC_API_KEY", "POSTGRES_PASSWORD")
     assert all(values[s] == "" for s in secrets)
     assert values["CF_S3_BUCKET"] == "clipy-prod" and values["CF_BACKUP_BUCKET"] == "clipy-backups"
-    assert values["CF_SITE_URL"] == values["CF_ALLOWED_ORIGINS"] == "https://clipy.fr"
+    assert values["CF_SITE_URL"] == values["CF_ALLOWED_ORIGINS"] == "https://www.clipy.fr"
 
 
 def test_caddyfile_headers_redirect_and_webhook():
     text = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
     for header in ("Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy"):
         assert header in text
-    assert "www.{$CLIPY_DOMAIN}" in text and "redir https://{$CLIPY_DOMAIN}{uri} permanent" in text
+    assert "www.{$CLIPY_DOMAIN}" in text and "redir https://www.{$CLIPY_DOMAIN}{uri} permanent" in text
     assert "reverse_proxy web:3000" in text and "handle /backend/billing/webhook" in text
     assert "handle /backend/admin*" in text and "handle /backend/tasks*" in text   # routes de la ligne de commande
     assert "trusted_proxies" not in text        # jamais d'X-Forwarded-For client accepté
