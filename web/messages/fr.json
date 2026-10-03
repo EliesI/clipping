@@ -744,6 +744,11 @@
       "bad_range": "La plage doit commencer avant sa fin et durer au moins 10 secondes.",
       "too_many": "Attends la fin d'un traitement : 3 vidéos sont déjà en cours.",
       "insufficient_credits": "Solde insuffisant pour cette plage.",
+      "unknown_upload": "Envoi introuvable ou expiré : ajoute le fichier à nouveau.",
+      "upload_incomplete": "L'envoi n'est pas terminé : attends la fin ou réessaie.",
+      "bad_profile": "Profil inconnu : choisis-en un dans la liste.",
+      "bad_part": "L'envoi a été interrompu : réessaie.",
+      "upload_complete": "Ce fichier est déjà envoyé.",
       "generic": "Erreur, réessaie dans un instant"
     }
   }

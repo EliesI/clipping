@@ -744,6 +744,11 @@
       "bad_range": "The range must start before it ends and last at least 10 seconds.",
       "too_many": "Wait for a video to finish: 3 are already processing.",
       "insufficient_credits": "Not enough credits for this range.",
+      "unknown_upload": "Upload not found or expired: add the file again.",
+      "upload_incomplete": "The upload is not finished: wait for it or try again.",
+      "bad_profile": "Unknown profile: pick one from the list.",
+      "bad_part": "The upload was interrupted: try again.",
+      "upload_complete": "This file is already uploaded.",
       "generic": "Something went wrong, try again in a moment"
     }
   }
