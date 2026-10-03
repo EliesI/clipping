@@ -1,8 +1,9 @@
 Subject: Il te reste $remaining crédits ce mois-ci
-Bonjour $username,
+Preheader: Ton quota est renouvelé le $renew_date.
+Button: Gérer mes crédits
 
-Il te reste $remaining crédits de ta formule sur $quota pour ce mois-ci (plus $pack crédits de packs).
-Ton quota sera renouvelé le $renew_date. Pour continuer d'ici là, tu peux acheter un pack de crédits ou passer à
-une formule supérieure :
+Salut $username,
 
-$link
+Il te reste $remaining crédits de ta formule sur $quota pour ce mois-ci (plus $pack crédits de packs). Ton quota sera renouvelé le $renew_date.
+
+Pour continuer d'ici là, tu peux acheter un pack de crédits ou passer à une formule supérieure.

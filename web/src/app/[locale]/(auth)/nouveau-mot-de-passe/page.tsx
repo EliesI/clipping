@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { socialMeta } from "@/lib/seo";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import AuthCard from "@/components/app/auth/AuthCard";
 import ResetPasswordForm from "@/components/app/auth/ResetPasswordForm";
@@ -8,8 +9,9 @@ import type { Locale } from "@/i18n/routing";
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ jeton?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const t = await getTranslations({ locale: (await params).locale as Locale, namespace: "auth.reset" });
-  return { title: t("title"), robots: { index: false, follow: false } };
+  const locale = (await params).locale as Locale;
+  const t = await getTranslations({ locale, namespace: "auth.reset" });
+  return socialMeta(locale, "/nouveau-mot-de-passe", { title: t("title"), robots: { index: false, follow: false } });
 }
 
 export default async function ResetPasswordPage({ params, searchParams }: Props) {

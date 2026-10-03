@@ -1,5 +1,6 @@
 """E-mails transactionnels (spec D4 §4). Modèles FR/EN dans config/emails (`<nom>.<langue>.txt` : première ligne
-`Subject: …`, puis le texte ; `<nom>.<langue>.html` : contenu inséré dans layout.html ; variables `$nom`).
+`Subject:`, `Preheader:`, `Button:` (libellé ; lien = variable `link`), ligne vide, puis le texte, source du texte brut et
+du HTML (gabarit commun layout.html) ; variables `$nom`).
 
 Un e-mail est d'abord écrit dans la file `email_outbox`, dans la transaction qui le décide (inscription, vidéo
 terminée…) ; le worker io l'envoie (`deliver_loop`). En prod : API transactionnelle Brevo. Ailleurs (local, tests) :
@@ -16,7 +17,9 @@ import httpx
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from clipfactory import site_links
 from clipfactory.db.models import EmailOutbox
+from clipfactory.legal import load_legal
 from clipfactory.settings import get_settings
 
 log = logging.getLogger("clipfactory.mail")
@@ -26,10 +29,11 @@ LOCALES = ("fr", "en")
 RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2),
                 timedelta(hours=12))                 # attente après le 1er, 2e… échec ; le suivant est le dernier
 MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
-FOOTER = {
-    "fr": "Clipy · clipy.fr — tu reçois cet e-mail parce que tu as un compte Clipy.",
-    "en": "Clipy · clipy.fr — you are receiving this email because you have a Clipy account.",
-}
+UNSUBSCRIBE = {"clips_ready", "low_credits"}        # e-mails de notification : lien de désabonnement dans le pied
+TEAM = {"fr": "L'équipe Clipy", "en": "The Clipy team"}
+HELP = {"fr": "Le bouton ne marche pas ? Copie ce lien :", "en": "Button not working? Copy this link:"}
+UNSUB = {"fr": "Se désabonner de ces notifications", "en": "Unsubscribe from these notifications"}
+FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
 
 class MailError(Exception):
@@ -47,6 +51,20 @@ def _dir():
     return get_settings().config_dir / "emails"
 
 
+def _paragraphs(body: str, esc) -> str:
+    return "\n".join(f'<p style="margin:0 0 16px;">{esc(p).replace(chr(10), "<br>")}</p>'
+                     for p in body.split("\n\n") if p.strip())
+
+
+def _button(label: str, url: str) -> str:
+    """Bouton « bulletproof » (table + fond sur la cellule : tient dans Outlook) et lien de secours."""
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 20px;"><tr>'
+            f'<td align="center" bgcolor="#7C3AED" style="background-color:#7C3AED;border-radius:8px;">'
+            f'<a href="{url}" style="display:inline-block;padding:14px 28px;font-family:{FONT};font-size:16px;'
+            f'font-weight:600;line-height:1;color:#FFFFFF;text-decoration:none;border-radius:8px;">{label}</a>'
+            f'</td></tr></table>')
+
+
 def render(template: str, locale: str, ctx: dict) -> Mail:
     """Sujet, texte et HTML ; KeyError si une variable manque (vérifié dès la mise en file)."""
     if template not in TEMPLATES:
@@ -56,15 +74,42 @@ def render(template: str, locale: str, ctx: dict) -> Mail:
     if not (base / f"{template}.{loc}.txt").exists():
         loc = "fr"                                   # alertes de l'administrateur : français seulement
     values = {k: str(v) for k, v in ctx.items()}
-    first, _, body = (base / f"{template}.{loc}.txt").read_text(encoding="utf-8").partition("\n")
-    if not first.startswith("Subject: "):
+    if "count" in values:
+        n = int(values["count"])
+        values["clips"] = f"{n} clip{'s' if n > 1 else ''}"
+    head, _, body = (base / f"{template}.{loc}.txt").read_text(encoding="utf-8").partition("\n\n")
+    meta = dict(line.split(": ", 1) for line in head.splitlines())
+    if "Subject" not in meta:
         raise ValueError(f"{template}.{loc}.txt : la première ligne doit être « Subject: … »")
-    subject = Template(first.removeprefix("Subject: ").strip()).substitute(values)
-    text = Template(body.lstrip("\n")).substitute(values).rstrip() + f"\n\n-- \n{FOOTER[loc]}\n"
+    sub = lambda t, v: Template(t).substitute(v)    # noqa: E731
+    subject = values.get("subject_prefix", "") + sub(meta["Subject"].strip(), values)   # préfixe : aperçus
+    body = body.strip()
+    site = get_settings().site_url.rstrip("/")
+    settings_link = site_links.link("settings", loc, onglet="notifications")
+    contact = load_legal(get_settings().config_dir).editeur.email_contact
+    unsub = template in UNSUBSCRIBE
+    label, url = meta.get("Button"), values.get("link")
+    # texte brut
+    text = sub(body, values)
+    if label:
+        text += f"\n\n{label} :\n{url}"
+    text += f"\n\n-- \n{TEAM[loc]}\n{contact}\n"
+    if unsub:
+        text += f"{UNSUB[loc]} : {settings_link}\n"
+    # HTML
     safe = {k: html.escape(v) for k, v in values.items()}
-    inner = Template((base / f"{template}.{loc}.html").read_text(encoding="utf-8")).substitute(safe)
+    content = _paragraphs(sub(body, safe), lambda p: p)
+    button = ""
+    if label:
+        button = _button(html.escape(label), safe["link"]) + (
+            f'<p class="muted" style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#8E8E93;">{HELP[loc]}<br>'
+            f'<a href="{safe["link"]}" style="color:#8E8E93;word-break:break-all;">{safe["link"]}</a></p>')
+    footer = f'{html.escape(TEAM[loc])}<br><a href="mailto:{contact}" style="color:#8E8E93;">{html.escape(contact)}</a>'
+    if unsub:
+        footer += f'<br><a href="{html.escape(settings_link)}" style="color:#8E8E93;">{html.escape(UNSUB[loc])}</a>'
     page = Template((base / "layout.html").read_text(encoding="utf-8")).substitute(
-        lang=loc, subject=html.escape(subject), content=inner, footer=html.escape(FOOTER[loc]))
+        lang=loc, subject=html.escape(subject), preheader=html.escape(sub(meta.get("Preheader", ""), values)),
+        site_url=html.escape(site), content=content, button=button, footer=footer)
     return Mail(subject, text, page)
 
 

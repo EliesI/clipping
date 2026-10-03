@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { setRequestLocale } from "next-intl/server";
 import LandingPage from "@/components/landing/LandingPage";
 import type { Locale } from "@/i18n/routing";
+import { socialMeta } from "@/lib/seo";
 import { getLanding, getUser } from "@/lib/session";
 import { THEME_COOKIE, type ThemeChoice } from "@/lib/theme";
 
@@ -11,8 +12,7 @@ type Props = { params: Promise<{ locale: string }> };
 const THEMES: ThemeChoice[] = ["light", "dark", "system"];
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const t = await getTranslations({ locale: (await params).locale as Locale, namespace: "landing" });
-  return { description: t("description") };
+  return socialMeta((await params).locale as Locale, "/");
 }
 
 /** Accueil public : la langue est détectée automatiquement (pas de sélecteur sur cette page). */

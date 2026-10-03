@@ -78,6 +78,7 @@ services:
     environment:
       CF_ENV: prod
       API_URL: http://api:8000
+      SITE_URL: https://www.clipy.fr
     depends_on: [api]
     restart: unless-stopped
     logging: *logging

@@ -306,3 +306,38 @@ def billing_portal_setup() -> None:
         raise typer.Exit(1)
     typer.echo(f"portail client Stripe réglé ({conf_id}) : formule supérieure immédiate au prorata, formule "
                "inférieure et résiliation à la fin de la période")
+
+
+mail_app = typer.Typer(help="E-mails transactionnels", no_args_is_help=True)
+app.add_typer(mail_app, name="mail")
+
+
+@mail_app.command("preview")
+def mail_preview(email: str, locale: str = typer.Option("fr", "--locale", help="fr ou en")) -> None:
+    """Envoie un exemplaire de chaque e-mail (données d'exemple, sujet « [Aperçu] ») par la file normale ; écrit
+    aussi les HTML dans .superpowers/sdd/emails/. À lancer dans le conteneur api."""
+    from clipfactory import mailer, site_links
+    from clipfactory.db.session import session_factory
+    if locale not in mailer.LOCALES:
+        typer.echo("langue : fr ou en", err=True)
+        raise typer.Exit(1)
+    link = lambda kind, **q: site_links.link(kind, locale, **q)  # noqa: E731
+    samples = {
+        "verify_email": {"username": "Alex", "link": link("verify", jeton="exemple")},
+        "reset_password": {"username": "Alex", "link": link("reset", jeton="exemple")},
+        "clips_ready": {"username": "Alex", "title": "Ma rediff du samedi", "count": 6, "link": link("clips"),
+                        "settings_link": link("settings", onglet="notifications")},
+        "low_credits": {"username": "Alex", "remaining": 9, "quota": 120, "pack": 0, "renew_date": "12/11/2026",
+                        "link": link("billing")},
+        "admin_alert": {"kind": "exemple", "text": "Ceci est un aperçu.", "when": "2026-10-03 03:00 UTC"},
+    }
+    out = Path(".superpowers/sdd/emails")
+    out.mkdir(parents=True, exist_ok=True)
+    with session_factory()() as s:
+        for name, ctx in samples.items():
+            ctx = {**ctx, "subject_prefix": "[Aperçu] "}
+            mailer.queue(s, email, name, locale, **ctx)
+            mail = mailer.render(name, locale, ctx)
+            (out / f"preview-{name}-{locale}.html").write_text(mail.html, encoding="utf-8")
+            typer.echo(f"mis en file : {name}")
+        s.commit()

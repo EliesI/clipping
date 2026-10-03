@@ -8,6 +8,12 @@
     "themeDark": "Dark",
     "themeSystem": "System"
   },
+  "seo": {
+    "title": "Turn long videos into subtitled vertical clips",
+    "description": "Paste a YouTube link or a Twitch replay: Clipy finds the best moments and delivers them as subtitled vertical clips, ready for TikTok, Shorts and Reels.",
+    "imageAlt": "Clipy: subtitled vertical clips from your long videos",
+    "slogan": "Long videos into ready-to-post vertical clips"
+  },
   "nav": {
     "dashboard": "Dashboard",
     "clips": "My clips",
