@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from clipfactory.db.models import Task, TaskKind, TaskState, Video, VideoState
-from clipfactory.errors import PermanentError, QuotaExceeded
+from clipfactory.errors import LowDisk, PermanentError, QuotaExceeded
 from clipfactory.queue import MAX_ATTEMPTS, enqueue, utcnow
 from clipfactory.workers.run import process_one
 
@@ -77,6 +77,18 @@ def test_quota_puts_task_on_hold(sf, video):
     assert t.state == TaskState.WAITING_QUOTA and abs((t.not_before - until).total_seconds()) < 1
 
 
+def test_low_disk_postpones_without_attempt(sf, video):
+    tid = setup_task(sf, video, TaskKind.SELECT)
+
+    def low(s, t):
+        raise LowDisk(utcnow() + timedelta(minutes=5), "espace disque insuffisant")
+
+    process_one(sf, {TaskKind.SELECT}, {TaskKind.SELECT: low}, lease_s=60)
+    t = state(sf, tid)
+    assert t.state == TaskState.WAITING_QUOTA and t.attempts == 0
+    assert 240 < (t.not_before - utcnow()).total_seconds() < 301
+
+
 def test_registry_covers_each_role():
     from clipfactory.db.models import GPU_KINDS, IO_KINDS
     from clipfactory.pipeline.registry import handlers_for
@@ -109,3 +121,15 @@ def test_abandoned_task_at_cap_fails_its_video(sf, video):
     assert state(sf, tid).state == TaskState.FAILED
     with sf() as s:
         assert s.get(Video, video.id).state == VideoState.FAILED
+
+
+def test_missing_object_is_permanent(sf, video):
+    from clipfactory.blobstore import StorageNotFound
+    tid = setup_task(sf, video)
+
+    def gone(s, t):
+        raise StorageNotFound("videos/1/source.mp4")
+
+    process_one(sf, {TaskKind.INGEST}, {TaskKind.INGEST: gone}, lease_s=60)
+    t = state(sf, tid)
+    assert t.state == TaskState.FAILED and t.attempts == 1

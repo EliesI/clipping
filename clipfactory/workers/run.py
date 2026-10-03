@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory.db.models import GPU_KINDS, IO_KINDS, Task, TaskKind
+from clipfactory.blobstore import StorageNotFound
 from clipfactory.errors import PermanentError, QuotaExceeded
 from clipfactory.pipeline.graph import next_tasks, on_final_failure
 from clipfactory.pipeline.registry import Handler, handlers_for
@@ -75,6 +76,7 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
                 s.commit()
             return True
         except QuotaExceeded as e:
+            log.warning("tâche %s reportée jusqu'à %s : %s", task_id, e.until.isoformat(), e)
             with sf() as s:
                 task = lock_if_owned(s, task_id, attempts)
                 if task is None:
@@ -85,6 +87,8 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
                     s.commit()
         except PermanentError as e:
             _record_failure(sf, task_id, attempts, str(e), permanent=True)
+        except StorageNotFound as e:   # objet supprimé (source expirée…) : inutile de réessayer
+            _record_failure(sf, task_id, attempts, f"objet introuvable dans le stockage : {e}", permanent=True)
         except Exception:
             _record_failure(sf, task_id, attempts, traceback.format_exc(limit=8), permanent=False)
     return True

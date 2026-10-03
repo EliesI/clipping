@@ -1,5 +1,3 @@
-import json
-
 import pytest
 
 from clipfactory.db.models import Clip, Moment, Render, TaskKind, Template
@@ -8,9 +6,10 @@ from clipfactory.media import probe
 from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
 from clipfactory.pipeline.render.encode import render_clip
 from clipfactory.pipeline.render.handler import render
-from clipfactory.queue import enqueue
-from clipfactory.storage import clip_dir, video_dir
-from tests.helpers import make_test_video, make_vfr_video
+from clipfactory.queue import enqueue, utcnow
+from clipfactory.settings import get_settings
+from clipfactory.storage import debug_key, plan_key, render_key, source_key, subs_key, transcript_key
+from tests.helpers import make_test_video, make_vfr_video, put_json, put_test_video
 
 pytestmark = pytest.mark.video
 
@@ -42,23 +41,21 @@ def test_render_clip_on_vfr_source_writes_every_planned_frame(tmp_path):
 
 
 def setup_clip(session, video, data_dir):
-    make_test_video(video_dir(video.id) / "source.mp4", seconds=3, size="640x360")
+    put_test_video(source_key(video.id), data_dir, seconds=3, size="640x360")
     words = [{"w": " salut", "s": 0.2, "e": 0.8, "p": 1}, {"w": " toi", "s": 0.9, "e": 1.4, "p": 1}]
-    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": words}))
+    put_json(transcript_key(video.id), {"words": words})
     m = Moment(video_id=video.id, start_s=0, end_s=3, score=8, hook="", reason="", title_idea="Titre",
                flags=[], selected=True, prompt_version="select/v1")
     clip = Clip(video_id=video.id, moment=m, start_s=0.0, end_s=3.0)
     session.add(clip)
     session.flush()
-    plan_path = clip_dir(video.id, clip.id) / "plan.json"
-    plan_path.parent.mkdir(parents=True)
-    plan_path.write_text(plan_for().model_dump_json())
-    clip.plan_path = str(plan_path)
+    put_json(plan_key(video.id, clip.id), plan_for().model_dump())
+    clip.plan_path = plan_key(video.id, clip.id)
     session.flush()
     return clip
 
 
-def test_render_handler_default_then_other_template(session, video, data_dir):
+def test_render_handler_default_then_other_template(session, video, data_dir, store):
     clip = setup_clip(session, video, data_dir)
     render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
     session.add(Template(name="bold", config={"highlight": "#00FF00"}))
@@ -67,12 +64,44 @@ def test_render_handler_default_then_other_template(session, video, data_dir):
     rows = session.query(Render).order_by(Render.id).all()
     assert [r.path.split("/")[-1] for r in rows] == ["classic.mp4", "bold.mp4"]
     assert all(r.size_bytes > 0 and abs(r.duration_s - 3.0) < 0.2 for r in rows)
-    assert (clip_dir(video.id, clip.id) / "subs-classic.ass").read_text().count("SALUT") >= 1
+    assert store.get_bytes(subs_key(video.id, clip.id, "classic")).decode().count("SALUT") >= 1
 
 
-def test_render_without_source_is_permanent(session, video, data_dir):
+def _rendered_clip(session, video, data_dir):
     clip = setup_clip(session, video, data_dir)
-    (video_dir(video.id) / "source.mp4").unlink()
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+    return clip
+
+
+def test_render_publishes_files_and_records_key(session, video, data_dir, store):
+    clip = _rendered_clip(session, video, data_dir)
+    row = session.query(Render).one()
+    assert row.path == render_key(video.id, clip.id, "classic")
+    assert store.exists(row.path) and store.exists(subs_key(video.id, clip.id, "classic"))
+    assert not store.exists(debug_key(video.id, clip.id, "classic"))          # CF_DEBUG_VIDEOS=false par défaut
+    assert list(get_settings().work_dir.iterdir()) == []
+    first = row.created_at
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+    assert row.created_at > first                                              # date du dernier rendu
+
+
+def test_render_with_debug_videos(session, video, data_dir, store, monkeypatch):
+    monkeypatch.setenv("CF_DEBUG_VIDEOS", "true")
+    get_settings.cache_clear()
+    clip = _rendered_clip(session, video, data_dir)
+    assert store.exists(debug_key(video.id, clip.id, "classic"))
+
+
+def test_render_refuses_expired_source(session, video, data_dir, store):
+    clip = setup_clip(session, video, data_dir)
+    video.source_expired_at = utcnow()
+    with pytest.raises(PermanentError, match="source supprimée"):
+        render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+
+
+def test_render_without_source_is_permanent(session, video, data_dir, store):
+    clip = setup_clip(session, video, data_dir)
+    store.delete(source_key(video.id))
     with pytest.raises(PermanentError, match="source"):
         render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
 
@@ -138,7 +167,7 @@ def test_render_clip_with_apostrophe_path(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["../x", "a/b", "l'été", "a b"])
-def test_render_invalid_template_name(session, video, data_dir, name):
+def test_render_invalid_template_name(session, video, data_dir, store, name):
     clip = setup_clip(session, video, data_dir)
     with pytest.raises(PermanentError, match="nom de modèle de style invalide"):
         render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id, payload={"template": name}))
@@ -195,7 +224,7 @@ def test_render_clip_camsplit(tmp_path):
     assert (info.width, info.height) == (1080, 1920)
 
 
-def test_render_handler_camsplit_with_webcam(session, video, data_dir):
+def test_render_handler_camsplit_with_webcam(session, video, data_dir, store, tmp_path):
     clip = setup_clip(session, video, data_dir)
     session.add(Template(name="gaming", config={"layout": "camsplit", "subtitles": False,
                                                 "title_bar": {"box_color": "#000000", "text_color": "#FFFFFF"}}))
@@ -203,7 +232,9 @@ def test_render_handler_camsplit_with_webcam(session, video, data_dir):
     session.flush()
     render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id, payload={"template": "gaming", "chain": False}))
     row = session.query(Render).one()
-    assert row.path.endswith("gaming.mp4") and probe(row.path).height == 1920
-    ass = (clip_dir(video.id, clip.id) / "subs-gaming.ass").read_text()
+    assert row.path == render_key(video.id, clip.id, "gaming")
+    store.get_file(row.path, tmp_path / "gaming.mp4")
+    assert probe(tmp_path / "gaming.mp4").height == 1920
+    ass = store.get_bytes(subs_key(video.id, clip.id, "gaming")).decode()
     dialogues = [line for line in ass.splitlines() if line.startswith("Dialogue:")]
     assert len(dialogues) == 1 and dialogues[0].endswith(",TITRE")       # le titre, aucun sous-titre

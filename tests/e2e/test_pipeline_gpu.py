@@ -16,7 +16,8 @@ from clipfactory.pipeline import metadata as metadata_mod
 from clipfactory.pipeline import select as select_mod
 from clipfactory.pipeline.registry import handlers_for
 from clipfactory.queue import enqueue
-from clipfactory.storage import clip_dir
+from clipfactory.settings import get_settings
+from clipfactory.storage import qa_key, read_transcript, render_key
 from clipfactory.workers.run import process_one
 from tests.helpers import FakeBrain
 
@@ -29,9 +30,9 @@ class TranscriptAwareBrain(FakeBrain):
     """Choisit, dans les mots horodatés de la transcription, un passage de 22 s au moins qui finit sur une
     phrase ; renvoie des métadonnées minimales pour chaque clip demandé."""
 
-    def __init__(self, data_dir: Path):
+    def __init__(self):
         super().__init__([])
-        self.data_dir = data_dir
+        self.video_id = None   # renseigné une fois la vidéo créée
 
     def complete_json(self, prompt, schema):
         from clipfactory.brain.base import BrainResult
@@ -42,7 +43,7 @@ class TranscriptAwareBrain(FakeBrain):
             data = {"clips": [{"clip_id": i, **{p: {"title": "Titre", "description": "Légende", "hashtags": ["#ia"]}
                                                  for p in ("tiktok", "youtube", "instagram")}} for i in ids]}
         else:
-            transcript = json.loads(next(self.data_dir.glob("videos/*/transcript.json")).read_text())
+            transcript = read_transcript(self.video_id)
             words = transcript["words"]
             start = words[0]["s"]
             # fin de phrase ponctuée, sinon fin d'un segment Whisper (la transcription de l'extrait n'est pas toujours
@@ -62,9 +63,10 @@ class TranscriptAwareBrain(FakeBrain):
 
 
 @pytest.mark.timeout(1800)
-def test_full_pipeline(sf, data_dir, monkeypatch):
+def test_full_pipeline(sf, data_dir, store, monkeypatch, tmp_path):
+    brain = None
     if os.environ.get("CF_E2E_REAL_BRAIN") != "1":
-        brain = TranscriptAwareBrain(data_dir)
+        brain = TranscriptAwareBrain()
         monkeypatch.setattr(select_mod, "get_brain", lambda settings: brain)
         monkeypatch.setattr(metadata_mod, "get_brain", lambda settings: brain)
     if MODELS.is_dir():  # modèles de détection déjà téléchargés : pas de réseau
@@ -80,6 +82,8 @@ def test_full_pipeline(sf, data_dir, monkeypatch):
         enqueue(s, TaskKind.INGEST, video_id=video.id)
         s.commit()
         video_id = video.id
+        if brain is not None:
+            brain.video_id = video_id
     handlers = {**handlers_for("io"), **handlers_for("gpu")}
     t0 = time.monotonic()
     while process_one(sf, set(handlers), handlers, lease_s=600):
@@ -96,8 +100,13 @@ def test_full_pipeline(sf, data_dir, monkeypatch):
         assert any(c.state == ClipState.TO_REVIEW for c in clips), [c.qa_report for c in clips]  # critère 1
         for clip in clips:
             assert clip.state in (ClipState.TO_REVIEW, ClipState.AUTO_REJECTED), clip.qa_report
-            info = probe(clip_dir(video_id, clip.id) / "renders" / "classic.mp4")
+            assert clip.plan_path and store.exists(clip.plan_path)
+            store.get_file(render_key(video_id, clip.id, "classic"), tmp_path / f"{clip.id}.mp4")
+            info = probe(tmp_path / f"{clip.id}.mp4")
             assert (info.width, info.height) == (1080, 1920)
-            assert (clip_dir(video_id, clip.id) / "qa.png").exists()
+            assert store.exists(qa_key(video_id, clip.id))
             assert s.query(ClipMetadata).filter_by(clip_id=clip.id).count() == 3
             assert clip.qa_report["checks"]["cut_start"] and clip.qa_report["checks"]["cut_end"], clip.qa_report
+    assert not (data_dir / "videos").exists()                             # rien de durable hors du stockage
+    assert not (data_dir / "inbox" / "fr_short.mp4").exists()
+    assert list(get_settings().work_dir.iterdir()) == []

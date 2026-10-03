@@ -15,7 +15,7 @@ def test_defaults():
     s = Settings(_env_file=None)
     assert s.whisper_model == "large-v3"
     assert s.encoder == "x264"
-    assert s.retention_days == 30
+    assert s.source_retention_days == 30 and s.clip_retention_days == 90 and s.debug_videos is False
     assert s.lease_seconds == 600
     assert s.config_dir == Path("/app/config")
 

@@ -13,9 +13,9 @@ from clipfactory.brain.prompts import load_prompt
 from clipfactory.brain.service import ask_validated
 from clipfactory.config import ProfileRules, profile_config
 from clipfactory.db.models import Clip, ClipState, Moment, Task, Video, VideoState
-from clipfactory.pipeline.words import Word, load_transcript
+from clipfactory.pipeline.words import Word
 from clipfactory.settings import get_settings
-from clipfactory.storage import video_dir
+from clipfactory.storage import read_transcript
 
 log = logging.getLogger(__name__)
 
@@ -125,7 +125,7 @@ def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
 def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     settings = get_settings()
     video = s.get(Video, task.video_id)
-    transcript = load_transcript(video_dir(video.id) / "transcript.json")
+    transcript = read_transcript(video.id)
     words: list[Word] = transcript["words"]
     rules = profile_config(s, video.profile_id).rules
     template, version = load_prompt("select")

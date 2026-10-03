@@ -9,8 +9,8 @@ from clipfactory.pipeline.select import (
     Candidate, chunk_segments, format_transcript, overlap_ratio, retain, select_moments, snap_bounds,
 )
 from clipfactory.queue import enqueue
-from clipfactory.storage import video_dir
-from tests.helpers import FakeBrain
+from clipfactory.storage import transcript_key
+from tests.helpers import FakeBrain, put_json
 
 
 def make_words(n=200, step=0.5):
@@ -20,10 +20,7 @@ def make_words(n=200, step=0.5):
 def write_transcript(video, words, language="fr"):
     segs = [{"start": words[i]["s"], "end": words[min(i + 9, len(words) - 1)]["e"],
              "text": " ".join(w["w"].strip() for w in words[i:i + 10])} for i in range(0, len(words), 10)]
-    d = video_dir(video.id)
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "transcript.json").write_text(json.dumps({"language": language, "duration": 100.0,
-                                                   "segments": segs, "words": words}))
+    put_json(transcript_key(video.id), {"language": language, "duration": 100.0, "segments": segs, "words": words})
 
 
 def moment(start, end, score=8, flags=()):
@@ -108,9 +105,7 @@ def test_select_creates_moments_and_clips(session, video, data_dir):
 
 
 def test_select_without_words_gives_no_clips(session, video, data_dir):
-    d = video_dir(video.id)
-    d.mkdir(parents=True)
-    (d / "transcript.json").write_text(json.dumps({"language": "en", "duration": 30.0, "segments": [], "words": []}))
+    put_json(transcript_key(video.id), {"language": "en", "duration": 30.0, "segments": [], "words": []})
     brain = FakeBrain([])
     run(session, video, brain)
     assert video.state == VideoState.NO_CLIPS and brain.prompts == []

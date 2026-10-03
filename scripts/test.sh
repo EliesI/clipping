@@ -4,7 +4,7 @@
 #   ./scripts/test.sh --tout       tout, Lighthouse compris (avant une fusion)
 #   ./scripts/test.sh --sans-e2e   sans e2e ni Lighthouse
 #   ./scripts/test.sh --dry-run    affiche le plan sans rien lancer
-# BASE=main ./scripts/test.sh règle la branche de base (défaut : saas).
+# BASE=main ./scripts/test.sh règle la branche de base (défaut : develop).
 # CHANGED_FILES="a b" court-circuite le calcul git (un fichier par ligne ou séparés par des espaces).
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -20,7 +20,7 @@ for a in "$@"; do
   esac
 done
 
-BASE="${BASE:-saas}"
+BASE="${BASE:-develop}"
 
 if [ -n "${CHANGED_FILES+x}" ]; then
   FILES=$(printf '%s\n' $CHANGED_FILES)
@@ -36,7 +36,7 @@ E2E=none     # none | novideo | full
 WHY_PY=""; WHY_WEB=""; WHY_E2E=""
 API=0; WHY_API=""
 API_RE='^(clipfactory/api/|clipfactory/accounts\.py$|clipfactory/usernames\.py$|clipfactory/db/|clipfactory/migrations/)'
-VIDEO_RE='^(clipfactory/pipeline/|clipfactory/media\.py$|config/templates/|config/profiles/|config/grades/|config/framing\.yaml$|docker/|tests/helpers\.py$)'
+VIDEO_RE='^(clipfactory/pipeline/|clipfactory/blobstore\.py$|clipfactory/workspace\.py$|clipfactory/storage\.py$|clipfactory/media\.py$|config/templates/|config/profiles/|config/grades/|config/framing\.yaml$|docker/|tests/helpers\.py$)'
 
 while IFS= read -r f; do
   [ -z "$f" ] && continue

@@ -10,6 +10,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from clipfactory import blobstore
 from clipfactory.config import TemplateConfig
 from clipfactory.db.models import Clip, ClipState, Render, Task, Template
 from clipfactory.errors import PermanentError
@@ -18,9 +19,10 @@ from clipfactory.montage.store import get_montage
 from clipfactory.pipeline.render.fonts import ass_em_scale, font_file, text_width  # noqa: F401 (réexportés)
 from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
 from clipfactory.pipeline.render.subtitles import group_font_size, group_words, layout_title, title_text
-from clipfactory.pipeline.words import load_transcript, words_between
+from clipfactory.pipeline.words import words_between
 from clipfactory.settings import get_settings
-from clipfactory.storage import clip_dir, video_dir
+from clipfactory.storage import qa_key, read_transcript, source_key
+from clipfactory.workspace import workspace
 
 Hear = Callable[[np.ndarray, str | None], list[str]]
 PENALTIES = {"cut_start": 4, "cut_end": 4, "empty_frames": 3, "subtitle_overflow": 2, "loudness": 1, "format": 5, "no_words": 10}
@@ -162,34 +164,39 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     render_row = s.scalar(select(Render).where(Render.clip_id == clip.id, Render.template_id == tpl_row.id))
     if render_row is None:
         raise PermanentError("aucun rendu du modèle du clip à contrôler")
-    out = Path(render_row.path)
-    info = probe(out)
-    expected = words_between(load_transcript(video_dir(video.id) / "transcript.json")["words"],
-                             start, end)
-    heard_start, heard_end, words_match = [], [], {}
-    first_ok = last_ok = True  # sans mots attendus, les bornes sont sans objet (no_words bloque)
-    levels = {}
-    if expected:
-        source = video_dir(video.id) / "source.mp4"
-        edge_start, edge_end, speech, noise = cut_levels(source, start, end)
-        # Début ou fin de la source : pas une coupe (rien avant, rien après), même si la source y est coupée en plein son.
-        first_ok = start < WINDOW_S or cut_ok(edge_start, speech, noise)
-        last_ok = end > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech, noise)
-        levels = {"edge_db_start": round(edge_start, 1), "edge_db_end": round(edge_end, 1),
-                  "speech_db": round(speech, 1), "noise_floor_db": round(noise, 1)}
-        # Retranscription de 3 s sans contexte : Whisper se trompe souvent (« monstre » pour « monstrueux ») ;
-        # gardée pour information, elle ne décide plus des coupes.
-        heard_start = hear(read_audio(out, 0, EDGE_S), video.language)[:3]
-        heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), video.language)[-3:]
-        words_match = {"words_match_start": boundary_ok(expected[0]["w"], heard_start),
-                       "words_match_end": boundary_ok(expected[-1]["w"], heard_end)}
-    fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == video.fps_str
-    shown = inp.words if montage else expected  # sous-titres affichés (mots corrigés dans l'éditeur)
-    score, report = evaluate(first_ok, last_ok, inp.plan.fallback_ratio(),
-                             overflowing_groups(shown, inp.tpl, title=inp.title), loudness(out), fmt_ok,
-                             has_words=bool(expected))
-    report["details"].update(levels, heard_start=heard_start, heard_end=heard_end, **words_match)
-    contact_sheet(out, clip_dir(video.id, clip.id) / "qa.png")
+    with workspace(task) as ws:
+        try:
+            out = ws.fetch(render_row.path)
+        except blobstore.StorageNotFound as e:
+            raise PermanentError("fichier du rendu introuvable dans le stockage") from e
+        info = probe(out)
+        expected = words_between(read_transcript(video.id)["words"], start, end)
+        heard_start, heard_end, words_match = [], [], {}
+        first_ok = last_ok = True  # sans mots attendus, les bornes sont sans objet (no_words bloque)
+        levels = {}
+        if expected:
+            source = ws.fetch(source_key(video.id))
+            edge_start, edge_end, speech, noise = cut_levels(source, start, end)
+            # Début ou fin de la source : pas une coupe (rien avant, rien après), même si la source y est coupée en plein son.
+            first_ok = start < WINDOW_S or cut_ok(edge_start, speech, noise)
+            last_ok = end > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech, noise)
+            levels = {"edge_db_start": round(edge_start, 1), "edge_db_end": round(edge_end, 1),
+                      "speech_db": round(speech, 1), "noise_floor_db": round(noise, 1)}
+            # Retranscription de 3 s sans contexte : Whisper se trompe souvent (« monstre » pour « monstrueux ») ;
+            # gardée pour information, elle ne décide plus des coupes.
+            heard_start = hear(read_audio(out, 0, EDGE_S), video.language)[:3]
+            heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), video.language)[-3:]
+            words_match = {"words_match_start": boundary_ok(expected[0]["w"], heard_start),
+                           "words_match_end": boundary_ok(expected[-1]["w"], heard_end)}
+        fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == video.fps_str
+        shown = inp.words if montage else expected  # sous-titres affichés (mots corrigés dans l'éditeur)
+        score, report = evaluate(first_ok, last_ok, inp.plan.fallback_ratio(),
+                                 overflowing_groups(shown, inp.tpl, title=inp.title), loudness(out), fmt_ok,
+                                 has_words=bool(expected))
+        report["details"].update(levels, heard_start=heard_start, heard_end=heard_end, **words_match)
+        sheet = ws.path("qa.png")
+        contact_sheet(out, sheet)
+        ws.publish(sheet, qa_key(video.id, clip.id), "image/png")
     if montage is not None:  # clip monté : l'utilisateur a choisi ses bornes, on signale sans rejeter
         report["warnings"], report["blocking"] = report["blocking"], []
     if inp.tpl.layout == "camsplit":

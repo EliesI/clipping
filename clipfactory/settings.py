@@ -23,6 +23,20 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     allowed_origins: str = "http://localhost:3010,http://127.0.0.1:3010,http://web:3000"
 
+    # stockage objet : MinIO de Compose par défaut ; R2 staging : valeurs dans .env.staging (voir README)
+    s3_endpoint: str = "http://minio:9000"
+    s3_public_endpoint: str = "http://localhost:9000"   # adresse des liens signés, vue par le navigateur
+    s3_bucket: str = "clipy-dev"
+    s3_region: str = "us-east-1"                        # MinIO l'accepte sans réglage ; R2 : auto
+    s3_access_key_id: str = "clipy"                     # identifiants MinIO de développement (non secrets)
+    s3_secret_access_key: str = "clipy-dev-secret"
+    signed_url_ttl_s: int = 14400   # 4 h : le lecteur redemande des morceaux à l'adresse signée tant que la page vit
+    work_dir: Path = Path("/tmp/clipfactory/work")      # dossiers de travail des tâches (supprimés à la fin)
+    cache_dir: Path = Path("/tmp/clipfactory/cache")    # gros fichiers téléchargés, réutilisés entre tâches
+    cache_max_gb: float = 20
+    min_free_gb: float = 5          # en dessous, une tâche est reportée
+    product_slug: str = "clipy"     # nom des fichiers téléchargés : clipy-clip-<id>.mp4
+
     brain_backend: Literal["claude_code", "anthropic_api"] = "claude_code"
     brain_model: str = "claude-opus-5-5"
     brain_max_calls_per_hour: int = 30
@@ -30,8 +44,9 @@ class Settings(BaseSettings):
 
     whisper_model: str = "large-v3"
     encoder: Literal["x264", "nvenc"] = "x264"
-    debug_videos: bool = True    # debug-<modèle>.mp4 dans le dossier du clip (cadrage annoté + rendu)
-    retention_days: int = 30
+    debug_videos: bool = False   # debug-<modèle>.mp4 (cadrage annoté + rendu) envoyé dans le stockage avec le rendu
+    source_retention_days: int = 30   # source, transcription et orateurs d'une vidéo
+    clip_retention_days: int = 90     # fichiers d'un clip, comptés depuis son dernier rendu
     lease_seconds: int = 600
     io_concurrency: int = 4
     poll_interval_s: float = 2.0

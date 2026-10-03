@@ -37,3 +37,33 @@ def test_migrations_match_models(scratch_url):
     check = alembic(scratch_url, "check")
     assert check.returncode == 0, check.stdout + check.stderr
     assert "No new upgrade operations detected" in check.stdout + check.stderr
+
+
+def _sql(url: str, stmt: str, **params):
+    eng = create_engine(url)
+    with eng.begin() as conn:
+        rows = conn.execute(text(stmt), params).fetchall() if stmt.lstrip().upper().startswith("SELECT") \
+            else conn.execute(text(stmt), params)
+    eng.dispose()
+    return rows
+
+
+def test_paths_become_keys_and_back(scratch_url):
+    assert alembic(scratch_url, "upgrade", "a7d3b1c9e5f2").returncode == 0
+    _sql(scratch_url, "INSERT INTO template (id, name, config) VALUES (1, 'classic', '{}')")
+    _sql(scratch_url, "INSERT INTO profile (id, name, template_id, platforms, rules) VALUES (1, 'default', 1, '{}', '{}')")
+    _sql(scratch_url, "INSERT INTO video (id, profile_id, state, created_at) VALUES (3, 1, 'done', now())")
+    _sql(scratch_url, "INSERT INTO moment (id, video_id, start_s, end_s, score, hook, reason, title_idea, flags, "
+                      "selected, prompt_version) VALUES (1, 3, 0, 5, 8, 'h', 'r', 't', '{}', true, 'v')")
+    _sql(scratch_url, "INSERT INTO clip (id, video_id, moment_id, start_s, end_s, state, plan_path) VALUES "
+                      "(13, 3, 1, 0, 5, 'to_review', '/app/data/videos/3/clips/13/plan.json')")
+    _sql(scratch_url, "INSERT INTO render (id, clip_id, template_id, path, duration_s, size_bytes, created_at) VALUES "
+                      "(1, 13, 1, '/app/data/videos/3/clips/13/renders/classic.mp4', 5, 10, now())")
+    up = alembic(scratch_url, "upgrade", "head")
+    assert up.returncode == 0, up.stderr
+    assert _sql(scratch_url, "SELECT path FROM render")[0][0] == "videos/3/clips/13/renders/classic.mp4"
+    assert _sql(scratch_url, "SELECT plan_path, files_expired_at FROM clip")[0] == ("videos/3/clips/13/plan.json", None)
+    assert _sql(scratch_url, "SELECT source_expired_at FROM video")[0][0] is None
+    down = alembic(scratch_url, "downgrade", "-1")
+    assert down.returncode == 0, down.stderr
+    assert _sql(scratch_url, "SELECT path FROM render")[0][0] == "/app/data/videos/3/clips/13/renders/classic.mp4"

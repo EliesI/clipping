@@ -256,6 +256,7 @@
     "back": "Mes clips",
     "download": "Télécharger le MP4",
     "noRender": "Pas encore de rendu",
+    "expired": "Clip expiré",
     "edit": "Modifier dans l'éditeur",
     "copy": "Copier",
     "copied": "Copié",
@@ -292,7 +293,7 @@
     "undoHint": "Annuler (Ctrl+Z)",
     "redo": "Rétablir",
     "redoHint": "Rétablir (Ctrl+Y)",
-    "readOnly": "La vidéo source a été supprimée : ce clip est en lecture seule",
+    "readOnly": "Source expirée : retouche impossible",
     "conflict": "Ce montage a été modifié ailleurs",
     "reload": "Recharger",
     "toStart": "Début du clip",
@@ -311,7 +312,7 @@
     "render": {
       "button": "Rendre",
       "blocked": {
-        "readOnly": "La vidéo source a été supprimée",
+        "readOnly": "Source expirée : retouche impossible",
         "conflict": "Montage modifié ailleurs : recharge la page",
         "invalid": "Corrige d'abord le montage",
         "error": "Enregistrement impossible pour l'instant : nouvelle tentative automatique…",

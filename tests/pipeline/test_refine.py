@@ -1,5 +1,3 @@
-import json
-
 import numpy as np
 import pytest
 
@@ -7,8 +5,8 @@ from clipfactory.errors import PermanentError
 from clipfactory.db.models import Clip, Moment, TaskKind
 from clipfactory.pipeline.refine import cut_windows, quietest_time, refine
 from clipfactory.queue import enqueue
-from clipfactory.storage import video_dir
-from tests.helpers import make_test_video
+from clipfactory.storage import source_key, transcript_key
+from tests.helpers import put_json, put_test_video
 
 pytestmark = pytest.mark.video
 
@@ -49,12 +47,12 @@ def test_cut_windows_clamped_to_video():
     assert a0 == 0.0 and b1 == 3.7
 
 
-def test_refine_handler_cuts_in_silence(session, video, data_dir):
-    src = make_test_video(video_dir(video.id) / "source.mp4", seconds=4,
-                          audio_filter="volume=enable='between(t,1.0,1.12)':volume=0")
+def test_refine_handler_cuts_in_silence(session, video, data_dir, tmp_path):
+    src = put_test_video(source_key(video.id), tmp_path, seconds=4,
+                         audio_filter="volume=enable='between(t,1.0,1.12)':volume=0")
     assert src.exists()
     video.fps, video.duration_s = 25.0, 4.0
-    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": words()}))
+    put_json(transcript_key(video.id), {"words": words()})
     m = Moment(video_id=video.id, start_s=1.14, end_s=2.6, score=8, hook="", reason="", title_idea="",
                flags=[], selected=True, prompt_version="select/v1")
     clip = Clip(video_id=video.id, moment=m, start_s=1.14, end_s=2.6)
@@ -70,10 +68,9 @@ def test_refine_handler_cuts_in_silence(session, video, data_dir):
 
 def make_clip(session, video, data_dir, ws, start, end, fps=25.0, duration=4.0, source=True):
     if source:
-        make_test_video(video_dir(video.id) / "source.mp4", seconds=4)
-    video_dir(video.id).mkdir(parents=True, exist_ok=True)
+        put_test_video(source_key(video.id), data_dir, seconds=4)
     video.fps, video.duration_s = fps, duration
-    (video_dir(video.id) / "transcript.json").write_text(json.dumps({"words": ws}))
+    put_json(transcript_key(video.id), {"words": ws})
     m = Moment(video_id=video.id, start_s=start, end_s=end, score=8, hook="", reason="", title_idea="",
                flags=[], selected=True, prompt_version="select/v1")
     clip = Clip(video_id=video.id, moment=m, start_s=start, end_s=end)
@@ -156,8 +153,8 @@ def test_cut_never_takes_half_of_a_short_neighbour_word():
 
 
 def test_refine_finds_real_pause_when_words_touch(session, video, data_dir):
-    make_test_video(video_dir(video.id) / "source.mp4", seconds=4,
-                    audio_filter="volume=enable='between(t,0.70,0.85)+between(t,2.15,2.30)':volume=0")
+    put_test_video(source_key(video.id), data_dir, seconds=4,
+                   audio_filter="volume=enable='between(t,0.70,0.85)+between(t,2.15,2.30)':volume=0")
     clip = make_clip(session, video, data_dir, touching_words(), 1.0, 2.0, source=False)
     refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
     assert 0.70 < clip.start_s < 0.85      # l'ancienne fenêtre [0.95, 1.02] coupait dans le son
@@ -167,8 +164,8 @@ def test_refine_finds_real_pause_when_words_touch(session, video, data_dir):
 
 def test_refine_starts_from_the_moment_not_a_previous_adjustment(session, video, data_dir):
     # début du clip déjà déplacé près du mot précédent (ancien ajustement) : refine repart du moment (mot « b »)
-    make_test_video(video_dir(video.id) / "source.mp4", seconds=4,
-                    audio_filter="volume=enable='between(t,0.70,0.85)+between(t,2.15,2.30)':volume=0")
+    put_test_video(source_key(video.id), data_dir, seconds=4,
+                   audio_filter="volume=enable='between(t,0.70,0.85)+between(t,2.15,2.30)':volume=0")
     clip = make_clip(session, video, data_dir, touching_words(), 1.0, 2.0, source=False)
     clip.start_s = 0.3
     refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))

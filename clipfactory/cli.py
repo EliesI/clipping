@@ -139,3 +139,69 @@ def feedback(limit: int = typer.Option(20, help="nombre de retours affichés")) 
     for f in _call("GET", "/admin/feedback", params={"limit": limit}):
         page, message = (_sans_controle(f[k]) for k in ("page", "message"))
         typer.echo(f"{f['created_at'][:16]}  {f['kind']:<4}  {f['email']}  {page}\n    {message}")
+
+
+storage_app = typer.Typer(help="Stockage objet (RustFS en local, R2 en ligne) ; à lancer dans le conteneur api : "
+                               "docker compose exec api clip storage …", no_args_is_help=True)
+app.add_typer(storage_app, name="storage")
+
+
+@storage_app.command("init")
+def storage_init() -> None:
+    """Crée le bucket s'il manque et règle son CORS (service minio-init de Compose)."""
+    from clipfactory import blobstore
+    from botocore.exceptions import ClientError
+    blobstore.ensure_bucket()
+    try:
+        blobstore.set_cors()
+    except ClientError:
+        typer.echo("CORS non modifiable avec cette clé : lancer `clip storage cors` avec une clé admin ou coller la "
+                   "règle dans Cloudflare", err=True)
+    typer.echo(f"bucket {get_settings().s3_bucket} prêt")
+
+
+@storage_app.command("migrate")
+def storage_migrate(dry_run: bool = typer.Option(False, "--dry-run", help="affiche sans rien copier ni modifier"),
+                    with_debug: bool = typer.Option(False, "--with-debug", help="copie aussi les vidéos de debug")) -> None:
+    """Copie data/videos dans le stockage et convertit les chemins de la base en clés (relançable, data/ intact)."""
+    from clipfactory.db.session import session_factory
+    from clipfactory.storage_admin import migrate
+    with session_factory()() as s:
+        r = migrate(s, get_settings().data_dir, dry_run=dry_run, with_debug=with_debug)
+    typer.echo(f"{'à copier' if dry_run else 'copiés'} : {r.copied} — déjà présents : {r.skipped} — "
+               f"chemins convertis : {r.converted}")
+    for key in r.missing:
+        typer.echo(f"manquant dans le stockage : {key}", err=True)
+    if r.missing:
+        raise typer.Exit(1)
+
+
+@storage_app.command("cors")
+def storage_cors() -> None:
+    """Applique la règle CORS du bucket (R2) ; sans le droit, affiche le JSON à coller dans Cloudflare."""
+    import json
+
+    from botocore.exceptions import ClientError
+
+    from clipfactory import blobstore
+    try:
+        blobstore.set_cors()
+        typer.echo(f"règle CORS appliquée au bucket {get_settings().s3_bucket}")
+    except ClientError:
+        typer.echo("la clé n'a pas le droit de modifier le bucket : coller cette règle dans Cloudflare "
+                   "(R2 > bucket > Settings > CORS policy) :")
+        typer.echo(json.dumps(blobstore.CORS_RULES["CORSRules"], indent=2))
+
+
+@storage_app.command("lifecycle")
+def storage_lifecycle(days: int = typer.Option(120, help="âge maximal d'un objet, en jours")) -> None:
+    """Filet de sécurité (R2) : supprime les objets de `uploads/` plus vieux que DAYS jours (videos/ : tâche de nettoyage)."""
+    from botocore.exceptions import ClientError
+
+    from clipfactory import blobstore
+    try:
+        blobstore.set_expiration(days)
+        typer.echo(f"expiration de uploads/ à {days} jours appliquée au bucket {get_settings().s3_bucket}")
+    except ClientError:
+        typer.echo(f"la clé n'a pas le droit de modifier le bucket : dans Cloudflare (R2 > bucket > Settings > "
+                   f"Object lifecycle rules), ajouter une règle « supprimer les objets du préfixe uploads/ après {days} jours »")

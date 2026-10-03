@@ -256,6 +256,7 @@
     "back": "My clips",
     "download": "Download MP4",
     "noRender": "Not rendered yet",
+    "expired": "Clip expired",
     "edit": "Open in the editor",
     "copy": "Copy",
     "copied": "Copied",
@@ -292,7 +293,7 @@
     "undoHint": "Undo (Ctrl+Z)",
     "redo": "Redo",
     "redoHint": "Redo (Ctrl+Y)",
-    "readOnly": "The source video was deleted: this clip is read-only",
+    "readOnly": "Source expired: editing unavailable",
     "conflict": "This edit was changed elsewhere",
     "reload": "Reload",
     "toStart": "Clip start",
@@ -311,7 +312,7 @@
     "render": {
       "button": "Render",
       "blocked": {
-        "readOnly": "The source video was deleted",
+        "readOnly": "Source expired: editing unavailable",
         "conflict": "Edit changed elsewhere: reload the page",
         "invalid": "Fix the edit first",
         "error": "Can't save right now: retrying automatically…",

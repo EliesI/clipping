@@ -9,8 +9,9 @@ from clipfactory.errors import PermanentError
 from clipfactory.pipeline import ingest as ingest_mod
 from clipfactory.pipeline.ingest import ingest, is_permanent_download_error
 from clipfactory.queue import enqueue
-from clipfactory.storage import video_dir
-from tests.helpers import make_test_video
+from clipfactory.settings import get_settings
+from clipfactory.storage import source_key
+from tests.helpers import make_test_video, put_test_video
 
 pytestmark = pytest.mark.video
 
@@ -26,12 +27,39 @@ def local_video(session, profile, path):
     return v
 
 
-def test_local_file_ingest(session, profile, data_dir):
+def test_local_file_ingest(session, profile, data_dir, store):
     v = local_video(session, profile, make_test_video(data_dir / "inbox" / "talk.mp4"))
     run(session, v)
-    assert (video_dir(v.id) / "source.mp4").exists()
+    assert store.exists(source_key(v.id))
     assert len(v.sha256) == 64 and (v.width, v.height, v.fps_str) == (320, 240, "25/1")
     assert v.title == "talk" and v.state == VideoState.PROCESSING and abs(v.duration_s - 2) < 0.1
+
+
+def test_local_ingest_publishes_source_and_leaves_no_local_copy(session, profile, data_dir, store):
+    v = local_video(session, profile, make_test_video(data_dir / "inbox" / "talk.mp4"))
+    run(session, v)
+    assert store.exists(source_key(v.id))
+    assert not (data_dir / "inbox" / "talk.mp4").exists()            # inbox vidée après l'envoi
+    assert not (data_dir / "videos").exists()                         # plus rien de durable dans data/
+    assert list(get_settings().work_dir.iterdir()) == []              # dossier de travail supprimé
+    assert v.sha256 and v.duration_s
+
+
+def test_retry_after_upload_uses_stored_source(session, profile, data_dir, store, tmp_path):
+    # première tentative : source envoyée, fichier de l'inbox supprimé, puis échec avant la validation en base
+    v = local_video(session, profile, data_dir / "inbox" / "parti.mp4")
+    put_test_video(source_key(v.id), tmp_path)
+    run(session, v)
+    assert v.state != "failed" and v.duration_s
+
+
+def test_duplicate_removes_uploaded_source(session, profile, data_dir, store):
+    # même fichier ingéré deux fois : la seconde vidéo est un doublon, sa source n'est pas gardée dans le stockage
+    a = local_video(session, profile, make_test_video(data_dir / "inbox" / "a.mp4"))
+    run(session, a)
+    b = local_video(session, profile, make_test_video(data_dir / "inbox" / "a2.mp4"))
+    run(session, b)
+    assert b.state == "duplicate" and b.duplicate_of == a.id and not store.exists(source_key(b.id))
 
 
 def test_file_outside_inbox_is_refused(session, profile, data_dir):
@@ -48,7 +76,7 @@ def test_unreadable_file_is_permanent(session, profile, data_dir):
         run(session, local_video(session, profile, bad))
 
 
-def test_duplicate_file_is_marked(session, profile, data_dir):
+def test_duplicate_file_is_marked(session, profile, data_dir, store):
     src = make_test_video(data_dir / "inbox" / "a.mp4")
     shutil.copy(src, data_dir / "inbox" / "b.mp4")
     first = local_video(session, profile, src)
@@ -56,17 +84,19 @@ def test_duplicate_file_is_marked(session, profile, data_dir):
     second = local_video(session, profile, data_dir / "inbox" / "b.mp4")
     run(session, second)
     assert second.state == VideoState.DUPLICATE and second.duplicate_of == first.id and second.sha256 is None
-    assert not (video_dir(second.id) / "source.mp4").exists()
+    assert not store.exists(source_key(second.id))
+    assert not (data_dir / "inbox" / "b.mp4").exists()               # inbox vidée aussi pour un doublon
 
 
-def test_url_download(monkeypatch, session, video, data_dir):
+def test_url_download(monkeypatch, session, video, data_dir, store):
     def fake_download(url, dest_dir):
         return make_test_video(dest_dir / "dl.mp4"), {"title": "Vegas", "channel": "Sara"}
 
     monkeypatch.setattr(ingest_mod, "download", fake_download)
     run(session, video)
     assert (video.title, video.channel) == ("Vegas", "Sara")
-    assert [p.name for p in video_dir(video.id).iterdir()] == ["source.mp4"]  # dossier temporaire nettoyé
+    assert store.exists(source_key(video.id))
+    assert list(get_settings().work_dir.iterdir()) == []  # dossier de travail nettoyé
 
 
 @pytest.mark.parametrize("msg,permanent", [
@@ -89,10 +119,10 @@ def fake_dl(name="dl.mp4"):
 
 
 @pytest.mark.parametrize("name", ["dl.webm", "dl.mkv"])
-def test_url_download_other_container(monkeypatch, session, video, data_dir, name):
+def test_url_download_other_container(monkeypatch, session, video, data_dir, store, name):
     monkeypatch.setattr(ingest_mod, "download", fake_dl(name))
     run(session, video)
-    assert (video_dir(video.id) / "source.mp4").exists() and video.width == 320
+    assert store.exists(source_key(video.id)) and video.width == 320
 
 
 @pytest.mark.parametrize("name", ["dl.webm", "dl.mkv"])
@@ -131,7 +161,7 @@ def test_symlink_out_of_inbox_is_refused(session, profile, data_dir):
         run(session, local_video(session, profile, link))
 
 
-def test_temp_dir_removed_when_download_raises(monkeypatch, session, video, data_dir):
+def test_temp_dir_removed_when_download_raises(monkeypatch, session, video, data_dir, store):
     def boom(url, dest_dir):
         (dest_dir / "partial").write_bytes(b"x")
         raise yt_dlp.utils.DownloadError("ERROR: HTTP Error 503")
@@ -139,7 +169,8 @@ def test_temp_dir_removed_when_download_raises(monkeypatch, session, video, data
     monkeypatch.setattr(ingest_mod, "download", boom)
     with pytest.raises(yt_dlp.utils.DownloadError):
         run(session, video)
-    assert list(video_dir(video.id).iterdir()) == []
+    assert list(get_settings().work_dir.iterdir()) == []
+    assert not store.exists(source_key(video.id))
 
 
 def test_permanent_download_error_becomes_permanent(monkeypatch, session, video, data_dir):
@@ -161,9 +192,10 @@ def test_transient_download_error_propagates(monkeypatch, session, video, data_d
     assert not isinstance(ei.value, PermanentError)
 
 
-def test_duplicate_on_url_path(monkeypatch, session, profile, video, data_dir):
-    src = make_test_video(data_dir / "inbox" / "a.mp4")
-    first = local_video(session, profile, src)
+def test_duplicate_on_url_path(monkeypatch, session, profile, video, data_dir, store):
+    src = make_test_video(data_dir / "elsewhere" / "a.mp4")   # l'inbox est vidée après l'ingestion
+    make_test_video(data_dir / "inbox" / "a.mp4")
+    first = local_video(session, profile, data_dir / "inbox" / "a.mp4")
     run(session, first)
 
     def dl(url, dest_dir):
@@ -172,13 +204,12 @@ def test_duplicate_on_url_path(monkeypatch, session, profile, video, data_dir):
     monkeypatch.setattr(ingest_mod, "download", dl)
     run(session, video)
     assert video.state == VideoState.DUPLICATE and video.duplicate_of == first.id
-    assert not (video_dir(video.id) / "source.mp4").exists()
+    assert not store.exists(source_key(video.id))
 
 
-def test_retry_overwrites_existing_source(session, profile, data_dir):
+def test_retry_overwrites_existing_source(session, profile, data_dir, store):
     v = local_video(session, profile, make_test_video(data_dir / "inbox" / "a.mp4"))
-    (video_dir(v.id)).mkdir(parents=True)
-    (video_dir(v.id) / "source.mp4").write_bytes(b"stale")
+    store.put_bytes(source_key(v.id), b"stale")
     run(session, v)
     assert v.width == 320 and len(v.sha256) == 64
 
@@ -191,7 +222,7 @@ def test_url_keeps_existing_title_when_info_has_none(monkeypatch, session, video
     assert video.title == "Mine"
 
 
-def test_failed_original_does_not_make_a_duplicate(session, profile, data_dir):
+def test_failed_original_does_not_make_a_duplicate(session, profile, data_dir, store):
     src = make_test_video(data_dir / "inbox" / "a.mp4")
     shutil.copy(src, data_dir / "inbox" / "b.mp4")
     first = local_video(session, profile, src)
@@ -203,4 +234,4 @@ def test_failed_original_does_not_make_a_duplicate(session, profile, data_dir):
     session.commit()
     assert second.state == VideoState.PROCESSING and second.duplicate_of is None and len(second.sha256) == 64
     assert first.sha256 is None
-    assert (video_dir(second.id) / "source.mp4").exists()
+    assert store.exists(source_key(second.id))

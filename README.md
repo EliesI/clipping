@@ -28,7 +28,24 @@ clip retry 34
 Un fichier local doit être visible dans le conteneur `api` (le dossier du projet y est monté sur `/app`) :
 `clip add data/ma_video.mp4` le copie dans `data/inbox/`.
 
-Les clips sont dans `data/videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4` ; l'API est sur http://localhost:8000/docs.
+Les clips sont dans le stockage objet (clés `videos/<vidéo>/clips/<clip>/renders/<modèle>.mp4`, voir « Stockage ») ; l'API est sur http://localhost:8000/docs.
+
+## Stockage
+
+- Les fichiers (source, transcription, rendus, miniatures, fichiers importés) sont dans un stockage objet compatible
+  S3. En local, c'est RustFS (service Compose `minio`, qui remplace MinIO, plus distribué) : console sur
+  http://localhost:9001, identifiants de dev `clipy` / `clipy-dev-secret`. `data/videos` n'est plus utilisé (gardé en
+  sauvegarde après la migration) ; `data/inbox` sert toujours aux fichiers locaux.
+- L'API renvoie une redirection vers un lien signé valable 4 h ; le navigateur doit joindre `CF_S3_PUBLIC_ENDPOINT`
+  (`http://localhost:9000` en local).
+- Conservation : source et transcription 30 jours, fichiers d'un clip 90 jours après son dernier rendu, nettoyés par
+  une tâche quotidienne (les clips de démo de la page d'accueil, `config/landing.yaml`, ne sont jamais expirés). Ensuite le site affiche « Clip expiré » ou « Source expirée : retouche impossible ».
+- Migration des données existantes : `docker compose exec api clip storage migrate [--dry-run] [--with-debug]`
+  (relançable, liste les fichiers manquants).
+- R2 staging : copier `.env.staging.example` en `.env.staging` (ignoré par git, jeton R2 limité au bucket), puis
+  `CF_EXTRA_ENV_FILE=.env.staging docker compose up -d api worker-io worker-gpu` et, une seule fois,
+  `docker compose exec api clip storage cors` et `clip storage lifecycle`. Retour en local : relancer sans la variable.
+- Tests : bucket `clipy-test` (`clipy-test-gpu` pour le GPU), vidé à chaque test ; jamais R2.
 
 ## Site (page d'accueil, comptes, backoffice)
 
@@ -66,7 +83,7 @@ Un clip sans retouche reste à l'automatique.
 Raccourcis : Espace (lecture/pause), ←/→ (image précédente/suivante), C (couper à la tête de lecture), Ctrl+Z / Ctrl+Y
 (annuler / rétablir).
 
-Les fichiers importés dans l'éditeur sont rangés dans `data/videos/<vidéo>/clips/<clip>/assets/`.
+Les fichiers importés dans l'éditeur sont rangés dans le stockage objet, sous `videos/<vidéo>/clips/<clip>/assets/`.
 
 Tests :
 

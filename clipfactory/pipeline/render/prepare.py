@@ -1,7 +1,6 @@
 """Entrées du rendu d'un clip, montage compris : partagées par le worker et l'aperçu de l'éditeur, pour que
 l'aperçu affiche exactement l'ASS du rendu final."""
 from dataclasses import dataclass
-from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,9 +16,9 @@ from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.band import title_band
 from clipfactory.pipeline.render.frame import CamLayout
 from clipfactory.pipeline.render.subtitles import HookTiming, build_ass, plan_hook
-from clipfactory.pipeline.words import Word, load_transcript
+from clipfactory.pipeline.words import Word
 from clipfactory.settings import get_settings
-from clipfactory.storage import video_dir
+from clipfactory.storage import read_plan, read_transcript
 
 
 class NeedsAnalysis(Exception):
@@ -44,9 +43,9 @@ class RenderInputs:
 
 
 def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage | None) -> RenderInputs:
-    if not clip.plan_path:
+    plan = read_plan(clip)
+    if plan is None:
         raise NeedsAnalysis("clip pas encore analysé")
-    plan = ClipPlan.model_validate_json(Path(clip.plan_path).read_text(encoding="utf-8"))
     if montage is not None:
         if not covers(plan, montage.trim.start, montage.trim.end):
             raise NeedsAnalysis("bornes du montage hors de la plage analysée")
@@ -59,7 +58,7 @@ def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage 
     if row is None:
         raise PermanentError(f"modèle de style inconnu : {name}")
     tpl = effective_template(row.config, montage)
-    all_words = load_transcript(video_dir(clip.video_id) / "transcript.json")["words"]
+    all_words = read_transcript(clip.video_id)["words"]
     words = effective_words(all_words, montage, plan.start, plan.end)
     title = effective_title(clip.moment.title_idea, montage)
     keyword = effective_keyword(clip.hook_keyword, montage)
