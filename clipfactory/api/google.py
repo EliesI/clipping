@@ -6,7 +6,6 @@ CF_GOOGLE_CLIENT_ID / CF_GOOGLE_CLIENT_SECRET sont vides."""
 import hmac
 import logging
 import re
-from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -15,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from clipfactory import google_oauth, ratelimit
+from clipfactory import google_oauth, notifications, ratelimit
 from clipfactory.accounts import close_other_sessions, open_session
 from clipfactory.api.auth import set_session_cookie
 from clipfactory.api.deps import SessionDep
@@ -103,7 +102,6 @@ def _find_or_create(s: Session, ident: google_oauth.Identity, locale: str) -> Ap
     user = s.scalar(select(AppUser).where(AppUser.google_sub == ident.sub).with_for_update())
     if user is not None:
         return user
-    now = datetime.now(timezone.utc)
     user = s.scalar(select(AppUser).where(AppUser.email == ident.email).with_for_update())
     if user is not None:
         if user.google_sub is not None:
@@ -114,7 +112,7 @@ def _find_or_create(s: Session, ident: google_oauth.Identity, locale: str) -> Ap
             # ouvertes avec lui ne valent plus (« Mot de passe oublié » permet d'en définir un)
             user.password_hash = None
             close_other_sessions(s, user, None)
-            user.email_verified_at = now
+            notifications.email_confirmed(s, user)
         user.google_sub = ident.sub
         log.info("connexion Google : compte %s relié", user.id)
         return user
@@ -127,9 +125,10 @@ def _find_or_create(s: Session, ident: google_oauth.Identity, locale: str) -> Ap
     except ValueError:
         display_name = None
     user = AppUser(email=ident.email, password_hash=None, google_sub=ident.sub, username=username,
-                   display_name=display_name, locale=locale, email_verified_at=now)
+                   display_name=display_name, locale=locale)
     s.add(user)
     s.flush()
+    notifications.email_confirmed(s, user)
     log.info("connexion Google : compte %s créé", user.id)
     return user
 

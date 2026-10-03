@@ -1,5 +1,6 @@
-"""E-mails déclenchés par le pipeline et les crédits (spec D4 §4) : « clips prêts » (une fois par vidéo,
-désactivable) et « crédits bas » (solde du mois sous 10 % du quota, une fois par période d'abonnement)."""
+"""E-mails déclenchés par le compte, le pipeline et les crédits (spec D4 §4) : « bienvenue » (à la confirmation de
+l'adresse), « clips prêts » (une fois par vidéo, désactivable) et « crédits bas » (solde du mois sous 10 % du quota,
+une fois par période d'abonnement)."""
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -9,6 +10,16 @@ from clipfactory import mailer, site_links
 from clipfactory.db.models import AppUser, Clip, ClipState, CreditBalance, CreditEntry, CreditKind, Subscription, Video
 
 LOW_RATIO = 0.10
+
+
+def email_confirmed(s: Session, user: AppUser) -> bool:
+    """Adresse confirmée (lien reçu, Google, administrateur) : la première fois seulement, e-mail de bienvenue."""
+    if user.email_verified_at is not None:
+        return False
+    user.email_verified_at = datetime.now(timezone.utc)
+    mailer.queue(s, user.email, "welcome", user.locale, username=user.username,
+                 link=site_links.link("clips", user.locale, ajouter="1"))
+    return True
 
 
 def clips_ready(s: Session, video: Video) -> bool:

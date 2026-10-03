@@ -323,6 +323,7 @@ def mail_preview(email: str, locale: str = typer.Option("fr", "--locale", help="
         raise typer.Exit(1)
     link = lambda kind, **q: site_links.link(kind, locale, **q)  # noqa: E731
     samples = {
+        "welcome": {"username": "Alex", "link": link("clips", ajouter="1")},
         "verify_email": {"username": "Alex", "link": link("verify", jeton="exemple")},
         "reset_password": {"username": "Alex", "link": link("reset", jeton="exemple")},
         "clips_ready": {"username": "Alex", "title": "Ma rediff du samedi", "count": 6, "link": link("clips"),

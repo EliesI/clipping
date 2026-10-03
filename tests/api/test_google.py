@@ -377,3 +377,11 @@ def test_flight_cookie_roundtrip():
     tampered = base64.urlsafe_b64encode(json.dumps({**f.__dict__, "next": "//evil.com"}).encode()).rstrip(b"=")
     assert google_oauth.unseal(f"{tampered.decode()}.{sig}", SECRET) is None
     assert google_oauth.unseal("pas-un-cookie", SECRET) is None
+
+
+def test_new_google_account_gets_the_welcome_email_once(client, google, sf):
+    from clipfactory.db.models import EmailOutbox
+    go(client, google)
+    with sf() as s:
+        assert [r.template for r in s.query(EmailOutbox)] == ["welcome"]
+        assert "ajouter=1" in s.query(EmailOutbox).one().context["link"]
