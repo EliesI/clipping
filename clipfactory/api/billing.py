@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 
-from clipfactory import billing, credits
+from clipfactory import alerts, billing, credits
 from clipfactory.api.deps import SessionDep, current_user, verified_user
 from clipfactory.db.models import Video
 
@@ -131,8 +131,13 @@ async def webhook(request: Request, s: SessionDep) -> dict:
             new = billing.handle_event(s, event)
             s.commit()
             return new
-        except Exception:
+        except Exception as e:
             s.rollback()   # 500 : Stripe renverra l'événement
+            try:
+                alerts.admin_alert(s, "stripe_webhook", f"{event.get('type')} {event.get('id')} : {e!r}")
+                s.commit()
+            except Exception:
+                log.exception("alerte du webhook Stripe")
             raise
 
     new = await run_in_threadpool(process)

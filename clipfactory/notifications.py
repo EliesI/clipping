@@ -1,0 +1,59 @@
+"""E-mails déclenchés par le pipeline et les crédits (spec D4 §4) : « clips prêts » (une fois par vidéo,
+désactivable) et « crédits bas » (solde du mois sous 10 % du quota, une fois par période d'abonnement)."""
+from datetime import datetime, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from clipfactory import mailer, site_links
+from clipfactory.db.models import AppUser, Clip, ClipState, CreditBalance, CreditEntry, CreditKind, Subscription, Video
+
+LOW_RATIO = 0.10
+
+
+def clips_ready(s: Session, video: Video) -> bool:
+    """Vidéo terminée : marquée « notifiée » dans tous les cas (un nouveau rendu ne renvoie rien), e-mail si le compte
+    le veut et qu'au moins un clip n'est pas rejeté."""
+    if video.notified_at is not None or video.owner_id is None:
+        return False
+    video.notified_at = datetime.now(timezone.utc)
+    owner = s.get(AppUser, video.owner_id)
+    n = s.scalar(select(func.count()).select_from(Clip)
+                 .where(Clip.video_id == video.id, Clip.state != ClipState.AUTO_REJECTED))
+    if not owner.notify_clips_ready or n == 0:
+        return False
+    mailer.queue(s, owner.email, "clips_ready", owner.locale, username=owner.username, title=video.title or "—",
+                 count=n, link=site_links.link("clips", owner.locale),
+                 settings_link=site_links.link("settings", owner.locale, onglet="notifications"))
+    return True
+
+
+def monthly_quota(s: Session, user_id: int) -> int:
+    """Quota de la période : octrois du mois depuis la dernière remise à zéro (renouvellement + formules supérieures)."""
+    last_reset = s.scalar(select(func.max(CreditEntry.id)).where(
+        CreditEntry.user_id == user_id, CreditEntry.kind == CreditKind.EXPIRE_MONTHLY))
+    q = select(func.coalesce(func.sum(CreditEntry.delta), 0)).where(
+        CreditEntry.user_id == user_id, CreditEntry.kind == CreditKind.GRANT_MONTHLY)
+    if last_reset is not None:
+        q = q.where(CreditEntry.id > last_reset)
+    return int(s.scalar(q))
+
+
+def _date(d: datetime, locale: str) -> str:
+    return d.strftime("%d/%m/%Y") if locale != "en" else d.strftime("%Y-%m-%d")
+
+
+def low_credits(s: Session, user_id: int, monthly_left: int) -> bool:
+    sub = s.scalar(select(Subscription).where(Subscription.user_id == user_id))
+    if sub is None or sub.status != "active" or sub.current_period_end is None:
+        return False
+    quota = monthly_quota(s, user_id)
+    if quota <= 0 or monthly_left >= LOW_RATIO * quota or sub.low_credits_period_end == sub.current_period_end:
+        return False
+    sub.low_credits_period_end = sub.current_period_end
+    user = s.get(AppUser, user_id)
+    bal = s.get(CreditBalance, user_id)
+    mailer.queue(s, user.email, "low_credits", user.locale, username=user.username, remaining=monthly_left,
+                 quota=quota, pack=bal.pack if bal else 0, renew_date=_date(sub.current_period_end, user.locale),
+                 link=site_links.link("settings", user.locale, onglet="billing"))
+    return True

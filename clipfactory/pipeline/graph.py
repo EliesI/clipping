@@ -51,7 +51,11 @@ def update_video_state(s: Session, video_id: int | None) -> None:
     clip_ids = select(Clip.id).where(Clip.video_id == video_id)
     n_open = s.scalar(select(func.count()).select_from(Task).where(
         Task.state.in_(OPEN_TASK_STATES), or_(Task.video_id == video_id, Task.clip_id.in_(clip_ids))))
+    previous = video.state
     video.state = VideoState.DONE if n_open == 0 else VideoState.PROCESSING
+    if video.state == VideoState.DONE and previous != VideoState.DONE:
+        from clipfactory.notifications import clips_ready
+        clips_ready(s, video)
 
 
 def on_final_failure(s: Session, task: Task) -> None:

@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory.db.models import GPU_KINDS, IO_KINDS, Task, TaskKind
+from clipfactory.alerts import watch
 from clipfactory.blobstore import StorageNotFound
 from clipfactory.costs import record_usage
 from clipfactory.errors import PermanentError, QuotaExceeded
@@ -152,9 +153,10 @@ def main(role: str) -> None:
     from clipfactory.mailer import deliver_loop
     from clipfactory.pipeline.cleanup import periodic
 
-    with ThreadPoolExecutor(settings.io_concurrency + 2) as pool:
+    with ThreadPoolExecutor(settings.io_concurrency + 3) as pool:
         pool.submit(periodic, sf)
         pool.submit(deliver_loop, sf)            # e-mails de la file (Brevo en prod, journaux ailleurs)
+        pool.submit(watch, sf)                   # alertes de l'administrateur et ménage des tables de passage
         for _ in range(settings.io_concurrency):
             pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
 
