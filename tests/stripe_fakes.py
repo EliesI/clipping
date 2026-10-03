@@ -34,6 +34,7 @@ class FakeStripe:
         self.sessions: dict[str, dict] = {}
         self.configurations: list[dict] = []
         self.customers = 0
+        self.fail_cancel = False
 
     def list_prices(self, lookup_keys):
         self.calls.append(("list_prices",))
@@ -55,6 +56,8 @@ class FakeStripe:
 
     def cancel_subscription(self, subscription_id):
         self.calls.append(("cancel_subscription", subscription_id))
+        if self.fail_cancel:
+            raise billing.BillingUnavailable("Stripe : panne simulée")
 
     def create_portal(self, customer, return_url, configuration):
         self.calls.append(("create_portal", customer, return_url, configuration))

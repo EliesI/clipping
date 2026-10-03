@@ -1,12 +1,13 @@
 """Compte connecté : profil (langue), changement de mot de passe, retours d'utilisateurs."""
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from clipfactory import ratelimit
+from clipfactory import billing, blobstore, ratelimit
+from clipfactory.account_deletion import busy, delete_account
 from clipfactory.accounts import COOKIE, close_other_sessions, hash_password, verify_password
 from clipfactory.api.deps import SessionDep, current_user
 from clipfactory.db.models import AppUser, Feedback
@@ -113,3 +114,32 @@ def send_feedback(body: FeedbackIn, request: Request, s: SessionDep) -> dict:
     s.add(row)
     s.commit()
     return {"id": row.id}
+
+
+class DeleteIn(BaseModel):
+    password: str = Field(max_length=128)
+
+
+@router.delete("/me", status_code=204)
+def delete_me(body: DeleteIn, request: Request, s: SessionDep, response: Response) -> None:
+    """Suppression définitive du compte, confirmée par le mot de passe."""
+    user = current_user(request, s)
+    key = f"u{user.id}"
+    if ratelimit.over(s, "account_delete_user", key):
+        raise ratelimit.too_many("account_delete_user")
+    if not verify_password(user.password_hash, body.password):
+        ratelimit.record(s, "account_delete_user", key)
+        s.commit()
+        raise HTTPException(400, "Mot de passe incorrect")
+    if busy(s, user.id):
+        raise HTTPException(409, {"code": "videos_processing"})
+    try:
+        delete_account(s, user)
+    except billing.BillingUnavailable:
+        s.rollback()
+        raise HTTPException(503, {"code": "billing_unavailable"})
+    except blobstore.StorageUnavailable:
+        s.rollback()
+        raise HTTPException(503, "Stockage indisponible, réessaie dans un instant")
+    s.commit()
+    response.delete_cookie(COOKIE, path="/")
