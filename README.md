@@ -134,7 +134,8 @@ Le script compare à la branche `saas` (`BASE=main ./scripts/test.sh` pour une a
 commités. Code vidéo modifié (`clipfactory/pipeline/`, `clipfactory/media.py`, `config/templates|profiles|grades/`,
 `config/framing.yaml`, `docker/`, tests marqués `video`) : Python complet + e2e complet. Sinon Python modifié :
 `pytest -m "not video and not gpu"` ; `web/` modifié : `npm test`, `tsc --noEmit` et e2e sans le marqueur `video` ;
-documentation seule : rien. Il s'arrête au premier échec.
+API, comptes ou base modifiés (`clipfactory/api/`, `accounts.py`, `usernames.py`, `db/`, `migrations/`) :
+en plus, tout `tests/api/` (vidéo comprise) ; documentation seule : rien. Il s'arrête au premier échec.
 
 Le marqueur `video` signale les tests lents qui décodent, analysent, composent ou rendent de la vidéo ou de
 l'audio (ffmpeg, OpenCV) ; `-m "not video and not gpu"` les saute (côté e2e : le test de l'éditeur qui lance un vrai rendu,

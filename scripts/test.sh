@@ -34,6 +34,8 @@ PY=none      # none | fast | full
 WEB=0
 E2E=none     # none | novideo | full
 WHY_PY=""; WHY_WEB=""; WHY_E2E=""
+API=0; WHY_API=""
+API_RE='^(clipfactory/api/|clipfactory/accounts\.py$|clipfactory/usernames\.py$|clipfactory/db/|clipfactory/migrations/)'
 VIDEO_RE='^(clipfactory/pipeline/|clipfactory/media\.py$|config/templates/|config/profiles/|config/grades/|config/framing\.yaml$|docker/|tests/helpers\.py$)'
 
 while IFS= read -r f; do
@@ -48,6 +50,7 @@ while IFS= read -r f; do
 done <<< "$FILES"
 
 while IFS= read -r f; do
+  if [[ "$f" =~ $API_RE ]]; then API=1; WHY_API="API/comptes/base modifiés ($f) : tests d'accès toujours lancés"; fi
   case "$f" in
     ""|*.md|docs/*) ;;
     web/e2e/*) [ "$E2E" = none ] && { E2E=novideo; WHY_E2E="e2e modifié ($f), sans le test de rendu vidéo"; } ;;
@@ -61,13 +64,18 @@ if [ "$TOUT" = 1 ]; then
   PY=full; WEB=1; E2E=full
   WHY_PY="--tout"; WHY_WEB="--tout"; WHY_E2E="--tout"
 fi
+[ "$PY" = full ] && API=0
 if [ "$SANS_E2E" = 1 ]; then E2E=none; fi
 
 STEPS=()   # "libellé|pourquoi|commande"
 case "$PY" in
   full) STEPS+=("Python complet|$WHY_PY|docker compose run --rm test pytest -q") ;;
-  fast) STEPS+=("Python sans vidéo|$WHY_PY|docker compose run --rm test pytest -q -m \"not video and not gpu\"") ;;
+  fast) if [ "$API" = 1 ]; then IGN=" --ignore=tests/api"; else IGN=""; fi
+        STEPS+=("Python sans vidéo|$WHY_PY|docker compose run --rm test pytest -q -m \"not video and not gpu\"$IGN") ;;
 esac
+if [ "$API" = 1 ]; then
+  STEPS+=("API complète (vidéo comprise)|$WHY_API|docker compose run --rm test pytest -q tests/api")
+fi
 if [ "$WEB" = 1 ]; then
   STEPS+=("Site : tests unitaires|$WHY_WEB|docker compose run --rm web npm test")
   STEPS+=("Site : types|$WHY_WEB|docker compose run --rm web npx tsc --noEmit")

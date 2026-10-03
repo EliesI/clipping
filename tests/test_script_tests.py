@@ -38,6 +38,19 @@ def test_video_change_runs_everything(f):
     assert "E2E_PYTEST_ARGS" not in out and "lighthouse" not in out
 
 
+@pytest.mark.parametrize("f", ["clipfactory/api/app.py", "clipfactory/accounts.py", "clipfactory/usernames.py",
+                               "clipfactory/db/models.py", "clipfactory/migrations/versions/x.py"])
+def test_api_change_always_runs_all_api_tests(f):
+    out = plan(f)
+    assert "pytest -q tests/api" in out and "--ignore=tests/api" in out and SANS_VIDEO in out
+    assert COMPLET not in out and "e2e" not in out
+
+
+def test_api_change_with_video_change_is_just_full():
+    out = plan("clipfactory/api/app.py clipfactory/media.py")
+    assert COMPLET in out and "tests/api" not in out
+
+
 def test_plain_python_skips_video_and_e2e():
     out = plan("clipfactory/queue.py tests/test_queue.py")
     assert SANS_VIDEO in out and COMPLET not in out and "e2e" not in out and "npm" not in out
