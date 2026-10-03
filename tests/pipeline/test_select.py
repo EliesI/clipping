@@ -70,13 +70,20 @@ def test_overlap_ratio():
     assert overlap_ratio(0, 10, 20, 30) == 0
 
 
-def test_retain_filters_and_caps():
-    rules = ProfileRules(min_duration_s=20, max_duration_s=90, min_score=7, max_clips=2)
+def test_retain_keeps_every_good_moment():
+    rules = ProfileRules(min_duration_s=20, max_duration_s=90, min_score=7)
     cs = [cand(0, 30, 9), cand(40, 50, 9), cand(60, 100, 6), cand(100, 140, 8, ["sponsor"]),
-          cand(150, 190, 8), cand(200, 240, 7.5)]
+          cand(150, 190, 8), cand(200, 240, 7.5)] + [cand(300 + 50 * i, 340 + 50 * i, 8) for i in range(12)]
     kept = retain(cs, rules)
-    assert [(c.start, c.score) for c in kept] == [(0, 9), (150, 8)]
-    assert [c.rejection for c in cs] == [None, "duration", "score", "flag", None, "cap"]
+    assert len(kept) == 15                           # plus de plafond : 3 + 12 moments au-dessus du seuil
+    assert [c.rejection for c in cs[:6]] == [None, "duration", "score", "flag", None, None]
+    assert not any(c.rejection == "cap" for c in cs)
+
+
+def test_old_rules_with_max_clips_are_ignored():
+    rules = ProfileRules(**{"min_score": 7, "max_clips": 2})     # ligne profile.rules synchronisée avant D3
+    assert not hasattr(rules, "max_clips")
+    assert len(retain([cand(0, 30), cand(40, 70), cand(80, 110)], rules)) == 3
 
 
 def test_overlapping_duplicates_are_dropped():
@@ -97,11 +104,12 @@ def test_select_creates_moments_and_clips(session, video, data_dir):
     run(session, video, brain)
     moments = session.query(Moment).order_by(Moment.start_s).all()
     assert [(m.selected, m.rejection_reason) for m in moments] == [(True, None), (False, "score")]
-    assert moments[0].prompt_version == "select/v2"
+    assert moments[0].prompt_version == "select/v3"
     clip = session.query(Clip).one()
     assert (clip.start_s, clip.end_s, clip.state) == (10.0, 45.4, "analyzing")
     assert session.query(BrainCall).count() == 1
     assert "m20" in brain.prompts[0] and "fr" in brain.prompts[0]
+    assert "$max_candidates" not in brain.prompts[0] and "au plus" not in brain.prompts[0]
 
 
 def test_select_without_words_gives_no_clips(session, video, data_dir):

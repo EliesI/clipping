@@ -100,7 +100,7 @@ def overlap_ratio(a0: float, a1: float, b0: float, b1: float) -> float:
 
 
 def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
-    """Applique durée, note et drapeaux, puis garde les meilleurs sans chevauchement, dans la limite du plafond."""
+    """Applique durée, note et drapeaux, puis garde tous les meilleurs sans chevauchement."""
     for c in cands:
         if c.rejection:
             continue
@@ -115,8 +115,6 @@ def retain(cands: list[Candidate], rules: ProfileRules) -> list[Candidate]:
     for c in sorted((c for c in cands if not c.rejection), key=lambda c: -c.score):
         if any(overlap_ratio(c.start, c.end, o.start, o.end) > MAX_OVERLAP for o in selected):
             c.rejection = "overlap"
-        elif len(selected) >= rules.max_clips:
-            c.rejection = "cap"
         else:
             selected.append(c)
     return selected
@@ -134,7 +132,7 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
         brain = brain or get_brain(settings)
         prompt = Template(template).safe_substitute(
             language=transcript["language"], min_duration=int(rules.min_duration_s),
-            max_duration=int(rules.max_duration_s), max_candidates=rules.max_clips * 2,
+            max_duration=int(rules.max_duration_s),
             brief=f"Consignes de ce compte, prioritaires sur les critères ci-dessus :\n{rules.brief.strip()}\n"
             if rules.brief.strip() else "",
             transcript=format_transcript(chunk))

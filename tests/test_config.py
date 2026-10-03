@@ -25,7 +25,7 @@ def cfg(tmp_path):
     write(tmp_path / "templates" / "classic.yaml", {"font": "Montserrat Black", "size": 80})
     write(tmp_path / "profiles" / "default.yaml", {
         "template": "classic", "platforms": ["tiktok", "youtube"],
-        "rules": {"min_score": 7, "max_clips": 5, "required_hashtags": ["#ad"]}})
+        "rules": {"min_score": 7, "required_hashtags": ["#ad"]}})
     return tmp_path
 
 
@@ -34,7 +34,7 @@ def test_load_all(cfg):
     profiles = load_profiles(cfg, templates)
     assert load_platforms(cfg)["youtube"].max_title == 100
     assert templates["classic"].size == 80 and templates["classic"].words_per_group == 3
-    assert profiles["default"].rules.max_clips == 5
+    assert profiles["default"].rules.min_score == 7
     assert profiles["default"].rules.max_duration_s == 90  # valeur par défaut
 
 
@@ -109,3 +109,10 @@ def test_repository_templates_and_twitch_profile():
     twitch = load_profiles(config_dir, templates)["twitch"]
     assert twitch.template == "gaming" and twitch.platforms == ["tiktok", "youtube", "instagram"]
     assert (twitch.rules.min_duration_s, twitch.rules.min_score, twitch.rules.max_duration_s) == (10, 5, 90)
+
+
+def test_shipped_profiles_have_no_clip_cap():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "config"
+    profiles = load_profiles(root, load_templates(root))
+    assert profiles and all("max_clips" not in p.rules.model_dump() for p in profiles.values())
