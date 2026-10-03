@@ -145,6 +145,7 @@ class Video(Base):
     # webcam incrustée (mise en page camsplit) : None = pas encore cherchée, [x, y, w, h] en pixels source =
     # détectée à l'analyse ou corrigée à la main, [] = pas de webcam (détection sans résultat ou forcé)
     cam_box: Mapped[list[int] | None] = mapped_column(JSONB)
+    source_expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # source supprimée (rétention)
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()
     owner: Mapped[AppUser | None] = relationship()
@@ -174,12 +175,13 @@ class Clip(Base):
     moment_id: Mapped[int] = mapped_column(ForeignKey("moment.id", ondelete="CASCADE"), unique=True)
     start_s: Mapped[float]
     end_s: Mapped[float]
-    plan_path: Mapped[str | None] = mapped_column(Text)
+    plan_path: Mapped[str | None] = mapped_column(Text)  # clé du plan dans le stockage objet
     plan_version: Mapped[str | None] = mapped_column(String(40))
     qa_score: Mapped[float | None]
     qa_report: Mapped[dict[str, Any] | None]
     state: Mapped[str] = mapped_column(String(20), default=ClipState.ANALYZING)
     hook_keyword: Mapped[str | None] = mapped_column(Text)  # mot-clé de l'accroche, choisi par le cerveau
+    files_expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # fichiers supprimés (rétention)
     video: Mapped[Video] = relationship(back_populates="clips")
     moment: Mapped[Moment] = relationship()
     metadata_rows: Mapped[list["ClipMetadata"]] = relationship(order_by="ClipMetadata.platform")
@@ -216,10 +218,10 @@ class Render(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     clip_id: Mapped[int] = mapped_column(ForeignKey("clip.id", ondelete="CASCADE"))
     template_id: Mapped[int] = mapped_column(ForeignKey("template.id"))
-    path: Mapped[str] = mapped_column(Text)
+    path: Mapped[str] = mapped_column(Text)  # clé du fichier dans le stockage objet
     duration_s: Mapped[float]
     size_bytes: Mapped[int] = mapped_column(BigInteger)
-    created_at: Mapped[datetime] = _now_col()
+    created_at: Mapped[datetime] = _now_col()  # date du dernier rendu (mise à jour à chaque rendu : base de la rétention des fichiers du clip)
 
 
 class Task(Base):
