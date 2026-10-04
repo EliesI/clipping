@@ -5,7 +5,7 @@ import logging
 import yt_dlp
 from sqlalchemy.orm import Session
 
-from clipfactory import credits
+from clipfactory import blobstore, credits
 from clipfactory.brain.prompts import load_prompt
 from clipfactory.db.models import BrainCall, Moment, Task, Video, VideoState
 from clipfactory.errors import PermanentError
@@ -13,6 +13,7 @@ from clipfactory.moments.config import load_config
 from clipfactory.moments.detect import Source, detect, parse_source
 from clipfactory.moments.propose import hms
 from clipfactory.settings import get_settings
+from clipfactory.storage import is_upload_key, source_key, upload_meta_key
 from clipfactory.workspace import workspace
 
 log = logging.getLogger(__name__)
@@ -29,7 +30,15 @@ def preanalyze(s: Session, task: Task) -> None:
         if video.url:
             source = parse_source(video.url)
         else:
-            source = Source("file", str(ws.fetch(video.source_path)))
+            local = ws.fetch(video.source_path)
+            source = Source("file", str(local))
+            if is_upload_key(video.source_path):
+                # envoi temporaire (supprimé au bout de 24 h) → source de la vidéo, partagée par tous ses passages
+                upload = video.source_path
+                ws.publish(local, source_key(video.id), "video/mp4")
+                video.source_path = source_key(video.id)
+                blobstore.delete(upload)
+                blobstore.delete(upload_meta_key(upload))
         try:
             det = detect(source, settings.cache_dir / "moments" / str(video.id), load_config(settings.config_dir),
                          window=window)

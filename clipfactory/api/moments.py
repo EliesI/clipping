@@ -49,20 +49,25 @@ def choose_moments(video_id: int, body: ChooseIn, request: Request, s: SessionDe
     user = verified_user(request, s)
     owned_video(request, s, video_id)
     credits.lock_balance(s, user.id)                 # verrou du compte : deux validations passent l'une après l'autre
-    video = s.scalar(select(Video).where(Video.id == video_id).with_for_update())
+    # populate_existing : la vidéo déjà chargée par owned_video est relue après le verrou (deux clics simultanés)
+    video = s.scalar(select(Video).where(Video.id == video_id).with_for_update()
+                     .execution_options(populate_existing=True))
     if video.state != VideoState.CHOOSING:
         raise HTTPException(409, {"code": "not_choosing"})
     picked = s.scalars(select(Moment).where(Moment.video_id == video.id, Moment.proposal.is_(True),
                                             Moment.id.in_(body.moment_ids))).all()
     spans = [(m.start_s, m.end_s) for m in picked]
-    for e in body.extra:
-        if not MIN_PASSAGE_S <= e.end_s - e.start_s <= MAX_PASSAGE_S:
+    lo = video.range_start_s or 0.0
+    hi = video.range_end_s or video.duration_s or float("inf")
+    for e in body.extra:                             # passage à la main : dans la partie analysée
+        if not MIN_PASSAGE_S <= e.end_s - e.start_s <= MAX_PASSAGE_S or e.start_s < lo or e.end_s > hi:
             raise HTTPException(422, {"code": "bad_range"})
         spans.append((e.start_s, e.end_s))
+    spans = sorted(set(spans))
     if not spans:
         raise HTTPException(422, {"code": "nothing_chosen"})
-    lo = video.range_start_s or 0.0
-    hi = video.range_end_s or video.duration_s or max(b for _, b in spans) + PASSAGE_PAD_S
+    if hi == float("inf"):
+        hi = max(b for _, b in spans) + PASSAGE_PAD_S
     kids = []
     for a, b in sorted(spans):
         start, end = max(lo, a - PASSAGE_PAD_S), min(hi, b + PASSAGE_PAD_S)

@@ -76,3 +76,22 @@ def test_activity_counts_open_tasks(sf, client, links):
         s.query(Task).filter_by(video_id=out["id"]).update({"state": "done"})
         s.commit()
     assert client.get("/me/activity").json() == {"busy": 0, "ready": 1}      # moments à choisir
+
+
+def test_extra_passage_outside_the_analysed_range_is_refused(sf, client, links):
+    u, out = long_video(sf, client, links)
+    with sf() as s:
+        v = s.get(Video, out["id"])
+        v.range_start_s, v.range_end_s = 300, 600
+        s.commit()
+    propose(sf, out["id"], (320, 350))
+    r = client.post(f"/me/videos/{out['id']}/moments", json={"extra": [{"start_s": 60, "end_s": 90}]})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "bad_range"
+
+
+def test_passages_do_not_block_new_videos(sf, client, links):
+    u, out = long_video(sf, client, links, pack=200)
+    ids = propose(sf, out["id"], *[(20 + 40 * i, 40 + 40 * i) for i in range(5)])
+    assert client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": ids}).status_code == 201
+    links[0]["https://www.youtube.com/watch?v=xyz"] = INFO
+    assert client.post("/me/videos", json={"url": "https://www.youtube.com/watch?v=xyz"}).status_code == 201

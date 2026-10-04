@@ -53,3 +53,15 @@ def test_untitled_moments_get_the_time_in_the_whole_video(session, profile, monk
     u, v, t = parent(session, profile, range_start_s=7200, range_end_s=9000)
     pre.preanalyze(session, t)
     assert session.query(Moment).filter_by(video_id=v.id).one().title_idea == "Moment à 2:00:55"
+
+
+def test_uploaded_parent_keeps_its_file_for_the_passages(session, profile, store, monkeypatch, tmp_path):
+    from clipfactory.storage import source_key
+    monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(600, [Proposal(40, 70, 6, "T", "", [], opus=True)]))
+    u, v, t = parent(session, profile)
+    v.url, v.source_path = None, f"uploads/{u.id}/" + "a" * 32 + ".mp4"
+    store.put_bytes(v.source_path, b"video")
+    store.put_bytes(v.source_path + ".json", b"{}")
+    pre.preanalyze(session, t)
+    assert v.source_path == source_key(v.id) and store.exists(source_key(v.id))
+    assert not store.exists(f"uploads/{u.id}/" + "a" * 32 + ".mp4")       # l'envoi temporaire est retiré

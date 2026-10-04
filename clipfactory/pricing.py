@@ -6,7 +6,7 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from clipfactory.db.models import AppUser, Subscription, Video
+from clipfactory.db.models import AppUser, Subscription, Video, VideoState
 from clipfactory.landing import load_landing
 from clipfactory.queue import utcnow
 from clipfactory.settings import get_settings
@@ -36,8 +36,10 @@ def preanalysis_quota_s(s: Session, user: AppUser) -> int:
 
 def preanalysis_used_s(s: Session, user: AppUser) -> int:
     _, start = _period(s, user)
+    # recherche échouée ou sans moment : remboursée, ses heures aussi
     return int(s.scalar(select(func.coalesce(func.sum(Video.preanalysis_s), 0))
-                        .where(Video.owner_id == user.id, Video.created_at >= start)))
+                        .where(Video.owner_id == user.id, Video.created_at >= start,
+                               Video.state.not_in((VideoState.FAILED, VideoState.NO_CLIPS)))))
 
 
 def preanalysis_left_s(s: Session, user: AppUser) -> int:

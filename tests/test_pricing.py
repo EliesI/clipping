@@ -31,3 +31,11 @@ def test_included_hours_then_one_credit_per_two_minutes(session, profile):
 def test_packs_only_pay_everything_and_unlimited_pays_nothing(session, profile):
     assert pricing.preanalysis_cost(session, user_with(session, profile), 3600) == (0, 30)
     assert pricing.preanalysis_cost(session, user_with(session, profile, unlimited=True), 3600) == (3600, 0)
+
+
+def test_failed_or_empty_search_gives_the_hours_back(session, profile):
+    u = user_with(session, profile, plan="decouverte")
+    session.add_all([Video(profile_id=profile.id, owner_id=u.id, preanalysis_s=3000, state="failed"),
+                     Video(profile_id=profile.id, owner_id=u.id, preanalysis_s=3000, state="no_clips")])
+    session.flush()
+    assert pricing.preanalysis_left_s(session, u) == 5400

@@ -314,7 +314,7 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
             return _out(existing, existing=True)
     if not user.unlimited:
         busy = s.scalar(select(func.count()).select_from(Video).where(
-            Video.owner_id == user.id,
+            Video.owner_id == user.id, Video.passage.is_(False),    # les passages choisis ne bloquent pas l'ajout
             Video.state.in_((VideoState.QUEUED, VideoState.PROCESSING, VideoState.PREANALYZING))))
         if busy >= MAX_BUSY:
             raise HTTPException(429, {"code": "too_many", "message": "Attends la fin d'un traitement"})
