@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 from clipfactory.db.models import Clip, Task
 from clipfactory.errors import PermanentError
 from clipfactory.media import read_audio
+from clipfactory.pipeline.steps import run_local
 from clipfactory.pipeline.words import Word
 from clipfactory.storage import read_transcript, source_key
-from clipfactory.workspace import workspace
+from clipfactory.workspace import Workspace
 
 SR = 16000
 HALF_WINDOW_S = 0.02  # fenêtre d'énergie de 40 ms
@@ -49,30 +50,46 @@ def cut_windows(words: list[Word], i0: int, i1: int, duration: float) -> tuple[t
     return (max(0.0, round(lo, 3)), round(first["s"] + 0.02, 3)), (round(last["e"] - 0.05, 3), min(duration, round(hi, 3)))
 
 
-def refine(s: Session, task: Task) -> None:
+def build_inputs(s: Session, task: Task) -> dict:
     clip = s.get(Clip, task.clip_id)
     video = clip.video
-    whole = clip.moment.start_s <= 0.05 and clip.moment.end_s >= (video.duration_s or 0) - 0.05
+    moment = clip.moment
+    whole = moment.start_s <= 0.05 and moment.end_s >= (video.duration_s or 0) - 0.05
     if video.fps and video.duration_s and (video.passage or whole):
-        # source courte ou passage : bornes voulues par la sélection (action muette comprise), alignées sur les images
-        clip.start_s = math.floor(clip.moment.start_s * video.fps) / video.fps
-        clip.end_s = min(video.duration_s, math.ceil(clip.moment.end_s * video.fps) / video.fps)
-        return
-    words = read_transcript(video.id)["words"]
+        # source courte ou passage : bornes voulues par la sélection (action muette comprise), alignées sur les
+        # images ; ni mot ni audio à lire, donc aucun calcul GPU
+        return {"immediate": {
+            "start_s": math.floor(moment.start_s * video.fps) / video.fps,
+            "end_s": min(video.duration_s, math.ceil(moment.end_s * video.fps) / video.fps)}}
+    # bornes du moment (cerveau, alignées sur les mots), pas celles du clip : relancer refine ne dérive pas
+    return {"video_id": video.id, "fps": video.fps, "duration_s": video.duration_s,
+            "moment_start_s": moment.start_s, "moment_end_s": moment.end_s}
+
+
+def compute(inputs: dict, ws: Workspace) -> dict:
+    video_id = inputs["video_id"]
+    words = read_transcript(video_id)["words"]
     if not words:
         raise PermanentError("transcription sans mot : ajustement impossible")
-    if video.fps is None or video.duration_s is None:
+    if inputs["fps"] is None or inputs["duration_s"] is None:
         raise PermanentError("fps ou durée de la vidéo inconnus : ajustement impossible")
-    fps = video.fps
-    # bornes du moment (cerveau, alignées sur les mots), pas celles du clip : relancer refine ne dérive pas
-    i0 = min(range(len(words)), key=lambda i: abs(words[i]["s"] - clip.moment.start_s))
-    i1 = max(i0, min(range(len(words)), key=lambda i: abs(words[i]["e"] - clip.moment.end_s)))
-    (a0, a1), (b0, b1) = cut_windows(words, i0, i1, video.duration_s)
-    with workspace(task) as ws:
-        src = ws.fetch(source_key(video.id))
-        start = quietest_time(read_audio(src, a0, max(a0, a1) + 0.05, SR), SR, a0, a0, a1, fps,
-                              fallback=math.floor(words[i0]["s"] * fps) / fps)
-        end = quietest_time(read_audio(src, b0, max(b0, b1) + 0.05, SR), SR, b0, b0, b1, fps,
-                            fallback=math.ceil(words[i1]["e"] * fps) / fps)
-    if end > start:  # sinon on garde les bornes d'origine
-        clip.start_s, clip.end_s = start, end
+    fps = inputs["fps"]
+    i0 = min(range(len(words)), key=lambda i: abs(words[i]["s"] - inputs["moment_start_s"]))
+    i1 = max(i0, min(range(len(words)), key=lambda i: abs(words[i]["e"] - inputs["moment_end_s"])))
+    (a0, a1), (b0, b1) = cut_windows(words, i0, i1, inputs["duration_s"])
+    src = ws.fetch(source_key(video_id))
+    start = quietest_time(read_audio(src, a0, max(a0, a1) + 0.05, SR), SR, a0, a0, a1, fps,
+                          fallback=math.floor(words[i0]["s"] * fps) / fps)
+    end = quietest_time(read_audio(src, b0, max(b0, b1) + 0.05, SR), SR, b0, b0, b1, fps,
+                        fallback=math.ceil(words[i1]["e"] * fps) / fps)
+    return {"start_s": start, "end_s": end} if end > start else {}   # sinon on garde les bornes d'origine
+
+
+def apply_result(s: Session, task: Task, result: dict) -> None:
+    if result:
+        clip = s.get(Clip, task.clip_id)
+        clip.start_s, clip.end_s = result["start_s"], result["end_s"]
+
+
+def refine(s: Session, task: Task) -> None:
+    run_local(s, task, build_inputs, compute, apply_result)
