@@ -48,6 +48,9 @@ www.{$CLIPY_DOMAIN} {
 	}
 	# workers GPU distants (PC) : jeton exigé par l'API ; directement vers l'API, sans le relais de Next
 	handle /backend/workers/* {
+		request_body {
+			max_size 10MB
+		}
 		uri strip_prefix /backend
 		reverse_proxy api:8000
 	}

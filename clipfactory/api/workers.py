@@ -25,7 +25,7 @@ def get_sf() -> sessionmaker[Session]:
 
 
 def worker_kind(request: Request) -> str:
-    """Type de machine du jeton présenté ; 401 sans jeton valable (dépendance : passe avant la lecture du corps)."""
+    """Type de machine du jeton présenté ; 401 sans jeton valable (FastAPI lit le corps avant de résoudre les dépendances : la taille est limitée par Caddy)."""
     settings = get_settings()
     given = request.headers.get("authorization", "").removeprefix("Bearer ").strip().encode()
     found = None

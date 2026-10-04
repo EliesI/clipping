@@ -88,7 +88,9 @@ def test_images_workflow_publishes_latest_only_from_main():
 def test_caddy_sends_the_workers_api_straight_to_the_api():
     text = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
     site = text.split("www.{$CLIPY_DOMAIN} {", 1)[1]            # le site canonique (le domaine nu redirige en 308)
-    block = site.split("handle /backend/workers/*", 1)[1].split("}", 1)[0]
+    full = site.split("handle /backend/workers/*", 1)[1].split("\n\t}", 1)[0]
+    assert re.search(r"request_body\s*\{\s*max_size 10MB", full)           # corps limités (exposé à Internet)
+    block = full.split("}", 1)[1]
     assert "uri strip_prefix /backend" in block and "reverse_proxy api:8000" in block
     assert site.index("handle /backend/billing/webhook") < site.index("handle /backend/workers/*")
     assert site.index("handle /backend/workers/*") < site.index("reverse_proxy web:3000")
