@@ -66,6 +66,9 @@ en production, chaque réglage manquant est nommé dans l'erreur (jamais sa vale
 1. Lancer `./scripts/test.sh --tout` sur la branche, puis fusionner `develop` dans `main`.
 2. Attendre le workflow « Images » (vert), qui publie `clipy-api` et `clipy-web` pour le SHA et `latest`.
 3. `./scripts/deploy.sh latest` (ou un SHA précis).
+4. Si le déploiement touche `clipfactory/` ou `prompts/` : le même workflow publie aussi l'image `clipy-gpu` ; mettre
+   le point d'accès RunPod sur ce SHA (docs/runpod.md §3) et mettre à jour le PC
+   (`docker compose -f compose.gpu.yaml up -d --build`).
 
 Le script copie `compose.prod.yaml`, le `Caddyfile` et `restore.sh`, puis, sur le VPS : tire les images, fait une
 sauvegarde `predeploy`, applique les migrations, redémarre les services et vérifie `/backend/health`. Il écrit le SHA
@@ -164,7 +167,19 @@ fusion supprime `compose.tunnel.yaml` sur le VPS et referme la base : cet ancien
 en une seule séquence, sur le PC, au moment du déploiement :
 
 1. Avant de déployer : préparer `.env.gpu` (jeton `CF_WORKER_TOKEN_LOCAL` posé dans `.env.prod` du VPS) et
-   vérifier qu'aucun rendu n'est en cours.
+   vérifier qu'aucun rendu n'est en cours. Choisir aussi le mode de départ, sans quoi `api`, `worker-io` et la
+   migration refusent de démarrer (en prod, le mode par défaut est `runpod`) :
+   - soit le point d'accès RunPod est prêt (docs/runpod.md §4) et `CF_RUNPOD_API_KEY`, `CF_RUNPOD_ENDPOINT_ID` sont
+     dans `.env.prod` ;
+   - soit `CF_GPU_MODE=local` dans `.env.prod`, avec `CF_WORKER_TOKEN_LOCAL` de 32 caractères au moins : seul le PC
+     calcule, RunPod viendra plus tard (`clip gpu mode runpod`).
+
+   En démarrant en `runpod` ou `hybride`, vérifier d'abord qu'aucune pré-analyse YouTube n'est en file : celles créées
+   avant D2 n'ont pas la marque `pc_only` et partiraient sur RunPod, où le téléchargement YouTube est bloqué. La
+   requête suivante doit être vide (sinon attendre qu'elles finissent, ou démarrer en mode `local`) :
+   `ssh clipy "cd /srv/clipy && docker compose exec -T db psql -U clip -d clip -c \"select t.id, v.url from task t
+   join video v on v.id = t.video_id where t.kind = 'preanalyze' and t.state in ('pending', 'running',
+   'waiting_quota') and v.url ~ '(youtube\.com|youtu\.be)'\""`.
 2. Arrêter l'ancien worker et le tunnel : `docker stop clipy-gpu-prod`, puis fermer le tunnel SSH
    (`pkill -f "ssh -N -L 127.0.0.1:15432"` ou fermer son terminal).
 3. `./scripts/deploy.sh <sha>` (retire `compose.tunnel.yaml`, recrée `db` sans port publié).
