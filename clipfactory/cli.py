@@ -1,6 +1,7 @@
 """Commande `clip` : passe par l'API (docker compose exec api clip …)."""
 import json
 import shutil
+import time
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
@@ -590,4 +591,101 @@ def runpod_check(ping: bool = typer.Option(False, "--ping", help="envoie une tâ
     typer.echo(f"  modèles ({info.get('models_dir')}) : {', '.join(info.get('models') or []) or 'aucun'}")
     typer.echo(f"  image : {info.get('revision')} (format {info.get('steps_version')})")
     if not (info.get("cuda") and info.get("storage")):
+        raise typer.Exit(1)
+
+
+def _probe_duration(path: Path) -> float:
+    from clipfactory.media import probe
+    return probe(path).duration
+
+
+def _pct(x: float | None) -> str:
+    return f"{x * 100:.0f} %" if x is not None else "-"
+
+
+def _print_bench(r: dict) -> None:
+    how = (f"recherche des moments puis {r['passages']} passages ({r['passages_failed']} sans clip ou en échec)"
+           if r["mode"] == "choose" else "clip direct")
+    typer.echo(f"vidéo {r['video_id']} — {r['state']}{' — ' + r['error'] if r.get('error') else ''} — {how}")
+    wall = f"{r['wall_s'] / 60:.1f} min" if r.get("wall_s") is not None else "-"
+    search = f" (recherche {r['preanalysis_wall_s'] / 60:.1f} min)" if r.get("preanalysis_wall_s") is not None else ""
+    typer.echo(f"source {r['source_min']:.1f} min, {r['credits']} crédits tracés, {r['clips']} clips, durée totale "
+               f"{wall}{search}")
+    typer.echo(f"  {'étape':<13} {'tâches':>6} {'temps':>9} {'facturé':>9} {'GPU €':>8} {'cerveau €':>9}  machines")
+    for st in r["stages"]:
+        typer.echo(f"  {st['kind']:<13} {st['tasks']:>6} {st['seconds'] / 60:>7.1f}mn {st['billed_s'] / 60:>7.1f}mn "
+                   f"{st['gpu_eur']:>8.4f} {st['brain_eur']:>9.4f}  {', '.join(st['workers']) or '-'}")
+    typer.echo(f"coût total {r['total_eur']:.4f} € (GPU {r['gpu_eur']:.4f} €, cerveau {r['brain_eur']:.4f} €)")
+    if r.get("preanalysis_eur_per_h") is not None:
+        typer.echo(f"  recherche des moments {r['preanalysis_eur']:.4f} € → {r['preanalysis_eur_per_h']:.4f} €/h de "
+                   "source")
+    if r.get("eur_per_clip") is not None:
+        typer.echo(f"  clips {r['clips_eur']:.4f} € → {r['eur_per_clip']:.4f} €/clip")
+    for o in r["offers"]:
+        typer.echo(f"  {o['offer']:<22} clip vendu {o['clip_price_eur']:.4f} € → marge {_pct(o['clip_margin'])}")
+        if o.get("included_eur") is not None:
+            typer.echo(f"  {'':<22} {o['preanalysis_h']:g} h de recherche incluses = {o['included_eur']:.2f} € "
+                       f"({_pct(o['included_share'])} du prix) ; heure hors forfait : marge "
+                       f"{_pct(o['overage_margin'])}")
+        if o.get("plan_margin") is not None:
+            typer.echo(f"  {'':<22} formule entièrement consommée : marge {_pct(o['plan_margin'])}")
+    typer.echo("(facture RunPod réelle, temps de chauffe compris : clip usage --runpod le lendemain)")
+
+
+@app.command()
+def bench(fichier: Path = typer.Argument(..., help="vidéo de référence (dans le conteneur api)"),
+          mode: str | None = typer.Option(None, "--mode", help="runpod | local | hybride pendant l'essai "
+                                                                "(rétabli à la fin)"),
+          compte: str = typer.Option("bench@clipy.fr", "--compte", help="compte technique sans limite (bench…)"),
+          profil: str = typer.Option("default", "--profil"),
+          intervalle: float = typer.Option(15.0, "--intervalle", help="secondes entre deux relevés"),
+          max_heures: float = typer.Option(4.0, "--max-heures")) -> None:
+    """Banc d'essai (dans le conteneur api) : FICHIER suit le parcours vendu sur un compte technique sans limite
+    (recherche des moments, passages des moments cochés d'office), puis temps par étape, coût de la recherche par
+    heure de source, coût par clip et marges de chaque formule."""
+    if not fichier.is_file():
+        typer.echo(f"fichier introuvable : {fichier}", err=True)
+        raise typer.Exit(1)
+    if mode is not None and mode not in GPU_MODES:
+        typer.echo("mode inconnu : runpod, local ou hybride", err=True)
+        raise typer.Exit(2)
+    if not compte.strip().lower().startswith("bench"):
+        typer.echo("compte technique seulement : adresse bench…@… (jamais un compte réel)", err=True)
+        raise typer.Exit(2)
+    from clipfactory import blobstore
+    duration = _probe_duration(fichier)
+    prep = _call("POST", "/admin/bench", json={"email": compte, "filename": fichier.name})
+    typer.echo(f"envoi de {fichier.name} ({fichier.stat().st_size / 1e6:.0f} Mo, {duration / 60:.1f} min) dans le "
+               "stockage…")
+    blobstore.put_file(prep["upload_key"], fichier)
+    previous = None
+    if mode is not None:
+        previous = _call("GET", "/admin/gpu")["mode"]
+        _call("PUT", "/admin/gpu/mode", json={"mode": mode})
+    try:
+        v = _call("POST", "/admin/bench/start", json={"email": compte, "upload_key": prep["upload_key"],
+                                                      "duration_s": duration, "profile": profil,
+                                                      "title": fichier.name})
+        typer.echo(f"vidéo {v['video_id']} en file ({v['credits']} crédits tracés, compte sans limite)")
+        deadline = time.monotonic() + max_heures * 3600
+        chosen = False
+        while True:
+            r = _call("GET", f"/admin/bench/{v['video_id']}")
+            if r["state"] == "choosing" and not chosen:
+                c = _call("POST", f"/admin/bench/{v['video_id']}/choose")
+                typer.echo(f"moments cochés d'office choisis : {c['created']} passages en file")
+                chosen = True
+                continue
+            if r["finished"]:
+                break
+            if time.monotonic() > deadline:
+                typer.echo(f"pas fini après {max_heures:g} h : clip status {v['video_id']}", err=True)
+                raise typer.Exit(1)
+            time.sleep(intervalle)
+    finally:
+        if previous is not None and previous != mode:
+            _call("PUT", "/admin/gpu/mode", json={"mode": previous})
+            typer.echo(f"mode GPU rétabli : {previous}")
+    _print_bench(r)
+    if r["state"] != "done" or not r["clips"]:
         raise typer.Exit(1)

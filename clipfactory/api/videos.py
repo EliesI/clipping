@@ -20,11 +20,12 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from clipfactory import blobstore, credits, pricing, ratelimit
 from clipfactory.api.deps import SessionDep, current_user, verified_user
 from clipfactory.config import profile_config
-from clipfactory.db.models import Profile, TaskKind, Video, VideoState
+from clipfactory.db.models import AppUser, Profile, TaskKind, Video, VideoState
 from clipfactory.media import INTERNAL_HTTP, probe
 from clipfactory.queue import enqueue
 from clipfactory.storage import UPLOAD_EXTS, UPLOAD_ID_RE, put_json, upload_key, upload_meta_key
@@ -318,6 +319,22 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
             Video.state.in_((VideoState.QUEUED, VideoState.PROCESSING, VideoState.PREANALYZING))))
         if busy >= MAX_BUSY:
             raise HTTPException(429, {"code": "too_many", "message": "Attends la fin d'un traitement"})
+    try:
+        video = create_video(s, user, profile, source=source, title=title, channel=channel, duration=duration,
+                             range_start=range_start, range_end=range_end, url=url)
+    except credits.InsufficientCredits as e:
+        s.rollback()
+        raise _err(402, "insufficient_credits", needed=e.needed, available=e.available) from None
+    s.commit()
+    return _out(video)
+
+
+def create_video(s: Session, user: AppUser, profile: Profile, *, source: dict, title: str | None,
+                 channel: str | None, duration: float, range_start: float | None = None,
+                 range_end: float | None = None, url: str | None = None) -> Video:
+    """Vidéo, crédits réservés et première tâche (site et banc d'essai) ; ne valide pas.
+    Lève `credits.InsufficientCredits` (l'appelant annule la transaction)."""
+    start, end = range_start or 0.0, duration if range_end is None else range_end
     # plus long qu'un clip : recherche des moments puis écran de choix ; sinon un clip, traité directement
     choose = end - start > profile_config(s, profile.id).rules.max_duration_s
     if choose:
@@ -332,17 +349,12 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
                       range_start_s=range_start, range_end_s=range_end, credits_reserved=cost)
     s.add(video)
     s.flush()
-    try:
-        if cost:
-            credits.reserve(s, user, video, cost)
-    except credits.InsufficientCredits as e:
-        s.rollback()
-        raise _err(402, "insufficient_credits", needed=e.needed, available=e.available) from None
+    if cost:
+        credits.reserve(s, user, video, cost)
     if choose:
         # YouTube bloque les IP de datacenter : la recherche des moments d'un lien YouTube reste sur le PC
         pc_only = bool(url and youtube_id(url))
         enqueue(s, TaskKind.PREANALYZE, video_id=video.id, payload={"pc_only": True} if pc_only else None)
     else:
         enqueue(s, ingest_kind(url), video_id=video.id)
-    s.commit()
-    return _out(video)
+    return video
