@@ -1,9 +1,53 @@
-"""Étape preanalyze : vidéo longue → moments proposés pour l'écran de choix (détection E1). Implémentée en tâche 5."""
+"""Étape preanalyze : vidéo longue → moments proposés pour l'écran de choix (détection : clips des spectateurs, chat,
+son, « clippez », Opus). Ne télécharge que l'audio ; un fichier envoyé est lu depuis le stockage."""
+import logging
+
+import yt_dlp
 from sqlalchemy.orm import Session
 
-from clipfactory.db.models import Task
+from clipfactory import credits
+from clipfactory.brain.prompts import load_prompt
+from clipfactory.db.models import BrainCall, Moment, Task, Video, VideoState
 from clipfactory.errors import PermanentError
+from clipfactory.moments.config import load_config
+from clipfactory.moments.detect import Source, detect, parse_source
+from clipfactory.settings import get_settings
+from clipfactory.workspace import workspace
+
+log = logging.getLogger(__name__)
 
 
 def preanalyze(s: Session, task: Task) -> None:
-    raise PermanentError("pré-analyse pas encore disponible")
+    video = s.get(Video, task.video_id)
+    settings = get_settings()
+    window = (video.range_start_s, video.range_end_s) if video.range_start_s is not None else None
+    if window is None and video.range_end_s is not None:
+        window = (0.0, video.range_end_s)
+    base = window[0] if window else 0.0
+    with workspace(task) as ws:
+        if video.url:
+            source = parse_source(video.url)
+        else:
+            source = Source("file", str(ws.fetch(video.source_path)))
+        try:
+            det = detect(source, settings.cache_dir / "moments" / str(video.id), load_config(settings.config_dir),
+                         window=window)
+        except yt_dlp.utils.DownloadError as e:
+            raise PermanentError(f"vidéo inaccessible : {str(e).splitlines()[0][:200]}") from e
+    _, version = load_prompt("propose")
+    if det.input_tokens or det.output_tokens:
+        s.add(BrainCall(task_id=task.id, stage="propose", backend=settings.brain_backend, model=settings.brain_model,
+                        prompt_version=version, duration_ms=0, input_tokens=det.input_tokens,
+                        output_tokens=det.output_tokens, ok=True))
+    for p in det.proposals:
+        s.add(Moment(video_id=video.id, start_s=p.start + base, end_s=p.end + base, score=round(p.score, 2), hook="",
+                     reason=p.reason, title_idea=p.title[:200], flags=[], selected=False, prompt_version=version,
+                     proposal=True, prechecked=p.prechecked, sources=[{"detail": r} for r in p.reasons]))
+    if det.missing:
+        log.info("vidéo %s : signaux absents : %s", video.id, "; ".join(det.missing))
+    if det.proposals:
+        video.state = VideoState.CHOOSING
+    else:
+        video.state = VideoState.NO_CLIPS
+        credits.refund(s, video, "aucun moment trouvé")
+    s.flush()

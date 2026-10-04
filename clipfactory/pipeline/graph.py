@@ -45,8 +45,8 @@ def update_video_state(s: Session, video_id: int | None) -> None:
         return
     # verrou sur la vidéo : deux transactions qui terminent les dernières tâches se sérialisent
     video = s.get(Video, video_id, with_for_update=True, populate_existing=True)
-    if video.state in _FINAL_VIDEO_STATES:
-        return
+    if video.state in (*_FINAL_VIDEO_STATES, VideoState.PREANALYZING, VideoState.CHOOSING):
+        return                        # recherche des moments : la tâche fixe elle-même l'état (choix ou aucun moment)
     s.flush()
     clip_ids = select(Clip.id).where(Clip.video_id == video_id)
     n_open = s.scalar(select(func.count()).select_from(Task).where(
@@ -78,5 +78,6 @@ def on_final_failure(s: Session, task: Task) -> None:
             video.error = task.error
             # panne jusqu'à la sélection des moments incluse : crédits rendus (une sélection réussie mais pauvre,
             # NO_CLIPS, ne l'est pas)
-            if TaskKind(task.kind) in (TaskKind.INGEST, TaskKind.INGEST_REMOTE, TaskKind.TRANSCRIBE, TaskKind.SELECT):
+            if TaskKind(task.kind) in (TaskKind.INGEST, TaskKind.INGEST_REMOTE, TaskKind.PREANALYZE,
+                                       TaskKind.TRANSCRIBE, TaskKind.SELECT):
                 credits.refund(s, video, f"échec de l'étape {task.kind}")
