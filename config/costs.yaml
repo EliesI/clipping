@@ -1,6 +1,6 @@
 # Tarifs du cerveau, en dollars par million de jetons (tarifs publics Anthropic au 2026-09-25), convertis en euros
 # avec usd_eur (à mettre à jour si le taux bouge). Modèle absent de la liste : coût 0 et avertissement dans le journal.
-# Le coût GPU vient du réglage CF_GPU_EUR_PER_HOUR (défaut 0,64 €/h ≈ L4 RunPod, remplacé par le coût réel en D2).
+# Coût GPU : RunPod = temps facturé × CF_RUNPOD_EUR_PER_SECOND ; PC = CF_LOCAL_GPU_EUR_PER_HOUR (0 par défaut).
 usd_eur: 0.86
 brain:
   claude-opus-5-5: {input_usd_per_mtok: 4.0, output_usd_per_mtok: 20.0}

@@ -118,3 +118,10 @@ def wait_quota(s: Session, task: Task, until: datetime) -> None:
     task.not_before = until
     task.lease_until = None
     task.attempts = max(0, task.attempts - 1)
+
+
+def release(s: Session, task: Task) -> None:
+    """Rend une tâche réservée à la file sans compter de tentative (machine distante injoignable à l'envoi)."""
+    task.state = TaskState.PENDING.value
+    task.lease_until = None
+    task.attempts = max(0, task.attempts - 1)

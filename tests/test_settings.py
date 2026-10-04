@@ -19,7 +19,7 @@ def test_defaults():
     assert s.lease_seconds == 600
     assert s.config_dir == Path("/app/config")
     assert s.stripe_secret_key == "" and s.stripe_webhook_secret == "" and s.stripe_test_clock == ""
-    assert s.site_url == "http://localhost:3010" and s.gpu_eur_per_hour == 0.64
+    assert s.site_url == "http://localhost:3010"
 
 
 def test_get_settings_is_cached():
@@ -80,6 +80,8 @@ PROD = {
     "CF_BACKUP_SECRET_ACCESS_KEY": "SECRETVALUE5",
     "CF_BRAIN_BACKEND": "anthropic_api",
     "ANTHROPIC_API_KEY": "sk-ant-SECRETVALUE6",
+    "CF_RUNPOD_API_KEY": "rpa_SECRETVALUE7",
+    "CF_RUNPOD_ENDPOINT_ID": "clipygpu123",
 }
 
 
@@ -119,6 +121,8 @@ def test_prod_with_every_secret_starts(prod_env):
     ("CF_S3_PUBLIC_ENDPOINT", "CF_S3_PUBLIC_ENDPOINT"),
     ("CF_BACKUP_SECRET_ACCESS_KEY", "CF_BACKUP_SECRET_ACCESS_KEY"),
     ("ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
+    ("CF_RUNPOD_API_KEY", "CF_RUNPOD_API_KEY"),
+    ("CF_RUNPOD_ENDPOINT_ID", "CF_RUNPOD_ENDPOINT_ID"),
 ])
 def test_prod_refuses_missing_secrets_without_leaking_values(prod_env, monkeypatch, missing, named):
     monkeypatch.delenv(missing)
@@ -150,3 +154,39 @@ def test_api_refuses_to_start_in_prod_without_secrets(monkeypatch):
                 pass
     finally:
         get_settings.cache_clear()
+
+
+def test_gpu_settings_defaults(monkeypatch):
+    for k in ("CF_ENV", "CF_GPU_MODE", "CF_MODELS_DIR"):
+        monkeypatch.delenv(k, raising=False)
+    s = Settings(_env_file=None)
+    assert s.gpu_mode is None and s.initial_gpu_mode == "local"
+    assert Settings(_env_file=None, env="prod").initial_gpu_mode == "runpod"
+    assert Settings(_env_file=None, env="prod", gpu_mode="hybride").initial_gpu_mode == "hybride"
+    assert (s.runpod_max_inflight, s.runpod_execution_timeout_s, s.remote_lease_s, s.dispatch_interval_s) == \
+        (3, 1800, 120, 5.0)
+    assert s.runpod_eur_per_second == 0.000165 and s.local_gpu_eur_per_hour == 0.0
+    assert s.runpod_api_url == "https://api.runpod.ai/v2" and s.runpod_rest_url == "https://rest.runpod.io/v1"
+    assert (s.worker_remote, s.worker_token, s.worker_token_local, s.worker_token_runpod) == (False, "", "", "")
+    assert s.models_path == s.data_dir / "models"
+    assert Settings(_env_file=None, models_dir="/runpod-volume/models").models_path == Path("/runpod-volume/models")
+
+
+def test_prod_local_mode_needs_a_long_worker_token(prod_env, monkeypatch):
+    monkeypatch.setenv("CF_GPU_MODE", "local")
+    monkeypatch.delenv("CF_RUNPOD_API_KEY")              # inutile en mode local
+    monkeypatch.setenv("CF_WORKER_TOKEN_LOCAL", "jeton-court")
+    get_settings.cache_clear()
+    with pytest.raises(MissingProductionSettings, match="CF_WORKER_TOKEN_LOCAL") as e:
+        get_settings()
+    assert "CF_RUNPOD_API_KEY" not in str(e.value) and "jeton-court" not in str(e.value)
+    monkeypatch.setenv("CF_WORKER_TOKEN_LOCAL", "t" * 40)
+    get_settings.cache_clear()
+    assert get_settings().production_problems() == []
+
+
+def test_prod_short_runpod_worker_token_is_refused(prod_env, monkeypatch):
+    monkeypatch.setenv("CF_WORKER_TOKEN_RUNPOD", "court")
+    get_settings.cache_clear()
+    with pytest.raises(MissingProductionSettings, match="CF_WORKER_TOKEN_RUNPOD"):
+        get_settings()
