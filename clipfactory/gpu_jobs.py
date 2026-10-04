@@ -8,6 +8,7 @@ stockage ; ici ne circulent que des JSON.
 Résultat immédiat (`{"immediate": …}` renvoyé par `build_inputs`, voir steps.py) : appliqué, terminé et enchaîné
 tout de suite sur le serveur, sans machine GPU ; la réservation passe ensuite à la tâche suivante."""
 import logging
+from datetime import datetime, timezone
 import traceback
 from collections.abc import Collection
 from typing import Any, Literal
@@ -102,11 +103,17 @@ def heartbeat_job(sf: Sf, task_id: int, attempts: int, lease_s: int) -> bool:
 
 
 def progress_job(sf: Sf, task_id: int, attempts: int, progress: dict) -> bool:
-    """Avancement réel (E3) d'une tâche en cours ; ignoré si elle a été reprise ailleurs (autre tentative)."""
+    """Avancement réel (E3) d'une tâche en cours ; ignoré s'il est mal formé ou si la tâche a été reprise ailleurs
+    (autre tentative). `at` est l'heure du serveur à la réception : l'horloge de la machine de calcul (PC sous WSL,
+    après une veille) ne fait pas foi."""
+    step, pct = progress.get("step"), progress.get("pct")
+    if not (isinstance(step, str) and 0 < len(step) <= 30 and isinstance(pct, int) and not isinstance(pct, bool)
+            and 0 <= pct <= 100):
+        return False
+    value = {"step": step, "pct": pct, "at": datetime.now(timezone.utc).isoformat()}
     with sf() as s:
         n = s.execute(update(Task).where(Task.id == task_id, Task.state == TaskState.RUNNING,
-                                         Task.attempts == attempts)
-                      .values(progress={k: progress[k] for k in ("step", "pct", "at") if k in progress})).rowcount
+                                         Task.attempts == attempts).values(progress=value)).rowcount
         s.commit()
         return n > 0
 

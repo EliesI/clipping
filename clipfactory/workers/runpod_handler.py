@@ -47,7 +47,8 @@ def handler(job: dict) -> dict:
         return ping(bool(payload.get("warm")))
     try:                      # avancement réel (E3) : lu par le répartiteur dans /status pendant le calcul
         import runpod
-        progress.use(lambda p: runpod.serverless.progress_update(job, p))
+        # jamais le 100 % : envoyé à part (fil séparé), il pourrait arriver après le résultat et le remplacer
+        progress.use(lambda p: p["pct"] < 100 and runpod.serverless.progress_update(job, p))
     except ImportError:       # tests : pas de SDK RunPod
         progress.use(None)
     try:

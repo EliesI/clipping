@@ -78,9 +78,11 @@ def fresh(task: Task | None, now: datetime) -> dict | None:
         return None
     try:
         at = datetime.fromisoformat(p["at"])
-    except (TypeError, ValueError):
+        age = (now - at).total_seconds()
+        pct = int(p["pct"])
+    except (TypeError, ValueError, KeyError):   # donnée mal formée : l'estimation reste affichée
         return None
-    return p if (now - at).total_seconds() < FRESH_S else None
+    return {**p, "pct": pct} if -5 < age < FRESH_S else None
 
 
 def _clip_state(video: Video, clips: list[Clip], tasks: list[Task], refs, now
@@ -103,7 +105,7 @@ def _clip_state(video: Video, clips: list[Clip], tasks: list[Task], refs, now
         return "queued", remaining_s(refs, None, None, now), None, None
     rest = remaining_s(refs, t.kind, started, now)
     real = fresh(t, now)
-    if real is not None and STEP_OF.get(real.get("step")) == STEP_OF.get(t.kind) and 0 < real["pct"] < 100:
+    if real is not None and real.get("step") in (t.kind, STEP_OF.get(t.kind)) and 0 < real["pct"] < 100:
         ref = refs.get(t.kind, 0)                # étape en cours : sa part restante d'après le vrai pourcentage
         rest += ref * (1 - real["pct"] / 100) - max(ref - ((now - started).total_seconds() if started else 0), 0.1 * ref)
     return STEP_OF.get(t.kind, "choose"), max(rest, 0.0), started, real

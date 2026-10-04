@@ -71,3 +71,44 @@ def test_whisper_reports_increasing_progress_up_to_100(monkeypatch):
         progress.use(None)
     pcts = [p["pct"] for p in sent if p["step"] == "transcribe"]
     assert pcts == sorted(pcts) and pcts[-1] == 100 and len(pcts) >= 3
+
+
+def test_progress_job_stamps_server_time_and_rejects_bad_data(sf, video):
+    """L'horloge de la machine de calcul (PC sous WSL, après une veille) ne fait pas foi : `at` est posé par le
+    serveur ; une donnée mal formée est ignorée."""
+    from datetime import datetime, timezone
+
+    from clipfactory.db.models import Task, TaskKind, TaskState
+    from clipfactory.gpu_jobs import progress_job
+    with sf() as s:
+        t = Task(kind=TaskKind.RENDER, video_id=video.id, payload={}, state=TaskState.RUNNING, attempts=1)
+        s.add(t)
+        s.commit()
+        tid = t.id
+    assert progress_job(sf, tid, 1, {"step": "render", "pct": 40, "at": "2001-01-01T00:00:00+00:00"})
+    with sf() as s:
+        p = s.get(Task, tid).progress
+    assert p["pct"] == 40 and (datetime.now(timezone.utc) - datetime.fromisoformat(p["at"])).total_seconds() < 5
+    for bad in ({"step": "render", "pct": "x"}, {"step": "render", "pct": 140}, {"step": 3, "pct": 5}, {"pct": 5}):
+        assert not progress_job(sf, tid, 1, bad)
+    with sf() as s:
+        assert s.get(Task, tid).progress["pct"] == 40
+
+
+def test_runpod_sink_never_sends_100(monkeypatch):
+    """Sur RunPod, l'envoi est asynchrone : un 100 % parti juste avant le résultat pourrait le remplacer."""
+    import sys
+    from types import SimpleNamespace as NS
+
+    from clipfactory.workers import runpod_handler
+    sent = []
+    monkeypatch.setitem(sys.modules, "runpod", NS(serverless=NS(progress_update=lambda job, p: sent.append(p["pct"]))))
+    monkeypatch.setattr(progress, "MIN_INTERVAL_S", 0.0)
+
+    def fake_execute(payload):
+        progress.report("render", 50)
+        progress.report("render", 100)
+        return {"ok": True, "result": {}}
+    monkeypatch.setattr(runpod_handler, "execute", fake_execute)
+    runpod_handler.handler({"id": "j", "input": {"kind": "render"}})
+    assert sent == [50]

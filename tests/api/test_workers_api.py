@@ -176,4 +176,5 @@ def test_heartbeat_carries_progress(client, sf, video, monkeypatch):
     p = {"step": "transcribe", "pct": 30, "at": "2026-10-04T20:00:00+00:00"}
     assert client.post("/workers/heartbeat", json={**ref, "progress": p}, headers=auth()).status_code == 200
     with sf() as s:
-        assert s.get(Task, tid).progress == p
+        got = s.get(Task, tid).progress
+        assert (got["step"], got["pct"]) == ("transcribe", 30) and got["at"] != p["at"]   # heure du serveur

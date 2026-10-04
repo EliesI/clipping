@@ -64,3 +64,34 @@ def test_fresh_progress_is_shown_stale_one_is_not(session, profile):
     t.progress = {"step": "render", "pct": 45, "at": (now - timedelta(minutes=2)).isoformat()}
     session.flush()
     assert "pct" not in pv.user_progress(session, u.id, now)["lots"][0]["clips"][0]
+
+
+def test_real_crop_progress_drives_the_eta(session, profile):
+    from clipfactory.db.models import AppUser, Clip, ClipState, Moment, Task, TaskState, Video, VideoState
+    pv._cache.clear()
+    u = AppUser(email="c@example.com", username="cc", password_hash="x")
+    session.add(u)
+    session.flush()
+    v = Video(url="https://www.youtube.com/watch?v=c", profile_id=profile.id, owner_id=u.id,
+              state=VideoState.PROCESSING)
+    session.add(v)
+    session.flush()
+    m = Moment(video_id=v.id, start_s=0, end_s=30, score=8, hook="", reason="", title_idea="t", flags=[],
+               selected=True, prompt_version="v")
+    session.add(m)
+    session.flush()
+    c = Clip(video_id=v.id, moment_id=m.id, start_s=0, end_s=30, state=ClipState.ANALYZING)
+    session.add(c)
+    session.flush()
+    now = datetime.now(timezone.utc)
+    t = Task(kind="analyze", clip_id=c.id, payload={}, state=TaskState.RUNNING, attempts=1, started_at=now,
+             progress={"step": "crop", "pct": 90, "at": now.isoformat()})
+    session.add(t)
+    session.flush()
+    refs = pv.reference_s(session)
+    eta = pv.user_progress(session, u.id, now)["lots"][0]["eta_s"]
+    expected = refs["analyze"] * 0.1 + refs["render"] + refs["qa"]
+    assert abs(eta - expected / 3) <= 1                    # 90 % du recadrage : il en reste 10 %
+    t.progress = {"step": "crop", "pct": 90, "at": "pas une date"}
+    session.flush()
+    assert "pct" not in pv.user_progress(session, u.id, now)["lots"][0]["clips"][0]   # jamais d'erreur 500
