@@ -37,3 +37,8 @@ def test_candidates_never_span_more_than_max_span():
     cfg = FuseCfg(gap_s=30, pad_s=0, max_span_s=60)
     out = fuse([Peak(t, 0.5, CHAT, "c") for t in range(0, 200, 20)], cfg)
     assert all(c.end - c.start <= 60 for c in out) and len(out) >= 3
+
+
+def test_a_peak_with_a_span_covers_it():
+    out = fuse([Peak(60, 1.0, VOICE, "« clippez »", span=60)], FuseCfg(pad_s=5, max_span_s=60))
+    assert [(c.start, c.end) for c in out] == [(55, 125)]

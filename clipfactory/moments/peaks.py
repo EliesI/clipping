@@ -12,6 +12,7 @@ class Peak:
     strength: float     # 0–1
     kind: str
     detail: str = ""    # raison affichée (« chat ×8 », « cri »…)
+    span: float = 0.0   # durée couverte à partir de `t` (« clippez » : la minute qui précède)
 
 
 def rolling_median(x: np.ndarray, window: int) -> np.ndarray:

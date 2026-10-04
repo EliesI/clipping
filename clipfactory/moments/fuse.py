@@ -31,6 +31,7 @@ def fuse(peaks: list[Peak], cfg: FuseCfg, blind: bool = False, duration_s: float
             best[p.kind] = max(best.get(p.kind, 0.0), p.strength)
         score = min(1.0, sum(cfg.weights.get(k, 0.0) * v for k, v in best.items()))
         start = max(0.0, g[0].t - cfg.pad_s)
-        end = g[-1].t + cfg.pad_s if duration_s is None else min(duration_s, g[-1].t + cfg.pad_s)
+        last = max(p.t + p.span for p in g)
+        end = last + cfg.pad_s if duration_s is None else min(duration_s, last + cfg.pad_s)
         out.append(Candidate(start, end, score, g))
     return sorted(out, key=lambda c: -c.score)

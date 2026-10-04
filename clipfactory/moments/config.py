@@ -31,7 +31,7 @@ class AudioCfg(BaseModel):
 
 class VoiceCfg(BaseModel):
     pattern: str = r"^clip(pe|pez|per|pé|ez|s)?$"
-    delay_s: float = 20.0        # on dit « clippez » après le moment
+    lookback_s: float = 60.0     # « clippez » : le moment visé est dans la minute qui précède
 
 
 class FuseCfg(BaseModel):
