@@ -1069,6 +1069,14 @@
       "check": "Vérification…",
       "ready": "Prêt",
       "dropped": "Écarté"
+    },
+    "withPct": "{label} {pct} %",
+    "sub": {
+      "viewer_clips": "Clips des spectateurs…",
+      "chat": "Lecture du chat…",
+      "audio": "Écoute du son…",
+      "transcript": "Transcription…",
+      "brain": "Choix des moments par l'IA…"
     }
   }
 }

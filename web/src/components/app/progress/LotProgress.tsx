@@ -25,7 +25,7 @@ export default function LotProgress({ lot }: { lot: Lot }) {
                 : c.step === "queued" ? <span aria-hidden="true" className="size-4 shrink-0 rounded-full border border-border" />
                   : <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin text-accent" />}
             <span className="text-ink">{t("clipN", { n: c.n })}</span>
-            <span className="text-ink-muted">{t(`steps.${c.step}`)}</span>
+            <span className="text-ink-muted">{c.pct === undefined ? t(`steps.${c.step}`) : t("withPct", { label: t(`steps.${c.step}`), pct: c.pct })}</span>
           </li>
         ))}
       </ul>

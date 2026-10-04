@@ -2,9 +2,11 @@ import { apiFetch, BACKEND } from "@/lib/api";
 
 /** Avancement renvoyé par GET /me/progress (spec E3 §4.3). */
 export type Step = "queued" | "download" | "transcribe" | "choose" | "crop" | "render" | "check" | "ready" | "dropped";
-export type LotClip = { video_id: number; clip_id: number | null; n: number; step: Step; started_at: string | null };
+export type LotClip = { video_id: number; clip_id: number | null; n: number; step: Step; started_at: string | null; pct?: number };
 export type Lot = { video_id: number; title: string | null; ready: number; total: number; eta_s: number; clips: LotClip[] };
-export type Search = { video_id: number; title: string | null; elapsed_s: number; eta_s: number; pct: number };
+export type SubStep = "viewer_clips" | "chat" | "audio" | "transcript" | "brain";
+export type Search = { video_id: number; title: string | null; elapsed_s: number; eta_s: number; pct: number;
+  sub_step?: SubStep; sub_pct?: number };
 export type Progress = { lots: Lot[]; searches: Search[] };
 
 export const isIdle = (p: Progress | null) => !p || (p.lots.length === 0 && p.searches.length === 0);

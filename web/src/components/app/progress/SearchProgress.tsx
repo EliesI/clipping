@@ -15,6 +15,10 @@ export default function SearchProgress({ search }: { search: Search }) {
         <Loader2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 animate-spin text-accent" />
         <div className="flex flex-col gap-1">
           <p className="font-medium text-ink">{t("searching")}</p>
+          {search.sub_step && (
+            <p className="text-sm text-ink">{search.sub_pct ? t("withPct", { label: t(`sub.${search.sub_step}`), pct: search.sub_pct })
+              : t(`sub.${search.sub_step}`)}</p>
+          )}
           <p className="text-sm text-ink-muted">{min === null ? t("etaSoon") : t("eta", { min })}</p>
         </div>
       </div>

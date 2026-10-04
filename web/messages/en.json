@@ -1069,6 +1069,14 @@
       "check": "Checking…",
       "ready": "Ready",
       "dropped": "Dropped"
+    },
+    "withPct": "{label} {pct}%",
+    "sub": {
+      "viewer_clips": "Viewer clips…",
+      "chat": "Reading the chat…",
+      "audio": "Listening to the audio…",
+      "transcript": "Transcribing…",
+      "brain": "AI picking the moments…"
     }
   }
 }

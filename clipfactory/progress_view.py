@@ -20,6 +20,7 @@ DEFAULT_S = {"ingest": 80, "ingest_remote": 80, "transcribe": 11, "select": 7, "
              "analyze": 47, "render": 58, "qa": 15}
 DEFAULT_RATE = 0.13          # pré-analyse : secondes de calcul par seconde de vidéo
 CACHE_S = 600
+FRESH_S = 60                 # avancement réel (phase 2) affiché s'il date de moins d'une minute
 REF_ROWS = 50
 _cache: dict[str, tuple[float, object]] = {}
 
@@ -70,14 +71,28 @@ def remaining_s(refs: dict[str, float], kind: str | None, started_at: datetime |
     return max(ref - elapsed, 0.1 * ref) + sum(refs[k] for k in after)
 
 
-def _clip_state(video: Video, clips: list[Clip], tasks: list[Task], refs, now) -> tuple[str, float, datetime | None]:
-    """Étape affichée, temps restant et début de l'étape d'une vidéo (un passage ou une source courte)."""
+def fresh(task: Task | None, now: datetime) -> dict | None:
+    """Avancement réel de la tâche s'il est récent (sinon l'estimation reste affichée)."""
+    p = task.progress if task is not None and task.state == TaskState.RUNNING else None
+    if not p or "at" not in p:
+        return None
+    try:
+        at = datetime.fromisoformat(p["at"])
+    except (TypeError, ValueError):
+        return None
+    return p if (now - at).total_seconds() < FRESH_S else None
+
+
+def _clip_state(video: Video, clips: list[Clip], tasks: list[Task], refs, now
+                ) -> tuple[str, float, datetime | None, dict | None]:
+    """Étape affichée, temps restant, début de l'étape et avancement réel frais d'une vidéo (un passage ou une
+    source courte)."""
     if video.state in FINAL:
         ok = any(c.state not in (ClipState.AUTO_REJECTED, ClipState.ANALYZING) for c in clips)
-        return ("ready" if ok else "dropped"), 0.0, None
+        return ("ready" if ok else "dropped"), 0.0, None, None
     open_tasks = [t for t in tasks if t.state in OPEN_TASK_STATES]
     if not open_tasks:
-        return "queued", remaining_s(refs, None, None, now), None
+        return "queued", remaining_s(refs, None, None, now), None, None
     order = lambda t: CHAIN.index("ingest" if t.kind == "ingest_remote" else t.kind) if (  # noqa: E731
         "ingest" if t.kind == "ingest_remote" else t.kind) in CHAIN else -1
     t = max(open_tasks, key=order)
@@ -85,8 +100,13 @@ def _clip_state(video: Video, clips: list[Clip], tasks: list[Task], refs, now) -
     started = t.started_at if running else None
     done_any = any(x.state == TaskState.DONE for x in tasks)
     if not running and not done_any:
-        return "queued", remaining_s(refs, None, None, now), None
-    return STEP_OF.get(t.kind, "choose"), remaining_s(refs, t.kind, started, now), started
+        return "queued", remaining_s(refs, None, None, now), None, None
+    rest = remaining_s(refs, t.kind, started, now)
+    real = fresh(t, now)
+    if real is not None and STEP_OF.get(real.get("step")) == STEP_OF.get(t.kind) and 0 < real["pct"] < 100:
+        ref = refs.get(t.kind, 0)                # étape en cours : sa part restante d'après le vrai pourcentage
+        rest += ref * (1 - real["pct"] / 100) - max(ref - ((now - started).total_seconds() if started else 0), 0.1 * ref)
+    return STEP_OF.get(t.kind, "choose"), max(rest, 0.0), started, real
 
 
 def user_progress(s: Session, user_id: int, now: datetime | None = None) -> dict:
@@ -123,12 +143,15 @@ def user_progress(s: Session, user_id: int, now: datetime | None = None) -> dict
     for head, vids in groups.items():
         rows, left = [], 0.0
         for n, v in enumerate(vids, start=1):
-            step, rest, started = _clip_state(v, clips_of.get(v.id, []), tasks_of.get(v.id, []), refs, now)
+            step, rest, started, real = _clip_state(v, clips_of.get(v.id, []), tasks_of.get(v.id, []), refs, now)
             left += rest
             first = next((c.id for c in clips_of.get(v.id, [])
                           if c.state not in (ClipState.AUTO_REJECTED, ClipState.ANALYZING)), None)
-            rows.append({"video_id": v.id, "clip_id": first, "n": n, "step": step,
-                         "started_at": started.isoformat() if started else None})
+            row = {"video_id": v.id, "clip_id": first, "n": n, "step": step,
+                   "started_at": started.isoformat() if started else None}
+            if real is not None:
+                row["pct"] = real["pct"]
+            rows.append(row)
         lots.append({"video_id": head, "title": titles.get(head), "ready": sum(r["step"] == "ready" for r in rows),
                      "total": len(rows), "eta_s": math.ceil(left / parallel), "clips": rows})
     searches = []
@@ -139,6 +162,10 @@ def user_progress(s: Session, user_id: int, now: datetime | None = None) -> dict
         estimated = max((v.preanalysis_s or v.duration_s or 0) * preanalysis_rate(s), 60.0)
         elapsed = (now - task.started_at).total_seconds() if task is not None and task.started_at and \
             task.state == TaskState.RUNNING else 0.0
-        searches.append({"video_id": v.id, "title": v.title, "elapsed_s": int(elapsed),
-                         "eta_s": int(max(estimated - elapsed, 30)), "pct": min(95, int(100 * elapsed / estimated))})
+        row = {"video_id": v.id, "title": v.title, "elapsed_s": int(elapsed),
+               "eta_s": int(max(estimated - elapsed, 30)), "pct": min(95, int(100 * elapsed / estimated))}
+        real = fresh(task, now)
+        if real is not None:             # sous-étape réelle (clips des spectateurs, chat, son, transcription, IA)
+            row["sub_step"], row["sub_pct"] = real["step"], real["pct"]
+        searches.append(row)
     return {"lots": lots, "searches": searches}

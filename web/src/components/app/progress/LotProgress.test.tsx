@@ -40,3 +40,12 @@ it("recherche des moments : temps restant et barre", () => {
   expect(screen.getByText(/≈ 3 min restantes/)).toBeTruthy();
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("38");
 });
+
+it("pourcentage réel de l'étape et sous-étape de la recherche", () => {
+  const withPct: Lot = { ...lot, clips: [{ ...lot.clips[1], pct: 45 }] };
+  render(<LotProgress lot={withPct} />, { wrapper });
+  expect(screen.getByText("Rendu… 45 %")).toBeTruthy();
+  cleanup();
+  render(<SearchProgress search={{ video_id: 6, title: "x", elapsed_s: 60, eta_s: 130, pct: 38, sub_step: "audio", sub_pct: 62 }} />, { wrapper });
+  expect(screen.getByText("Écoute du son… 62 %")).toBeTruthy();
+});
