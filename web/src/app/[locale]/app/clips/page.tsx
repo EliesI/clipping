@@ -4,14 +4,14 @@ import { Film, SearchX } from "lucide-react";
 import ActivityWatcher from "@/components/app/ActivityWatcher";
 import ProgressWatcher from "@/components/app/progress/ProgressWatcher";
 import AddVideoButton from "@/components/app/video/AddVideoButton";
-import ClipCard from "@/components/app/ClipCard";
+import ClipGroups from "@/components/app/clips/ClipGroups";
 import EmptyState from "@/components/app/EmptyState";
 import PageHeader from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
-import { type MeVideo, formatDuration } from "@/lib/backoffice";
-import { CLIP_FILTERS, countByFilter, filterClips, parseFilter } from "@/lib/clips";
+import type { MeVideo } from "@/lib/backoffice";
+import { CLIP_FILTERS, countByFilter, groupByOrigin, nowMs, parseFilter } from "@/lib/clips";
 import { apiGet } from "@/lib/session";
 import { isIdle, type Progress } from "@/lib/progress";
 import { cn } from "@/lib/utils";
@@ -35,9 +35,10 @@ export default async function MyClips({ params, searchParams }: Props) {
   // recherche de moments en cours ou à choisir : bloc à part ; vidéo dont les moments sont choisis (sans clip) :
   // masquée, ses clips arrivent avec les passages
   const pending = all.filter((v) => v.state === "preanalyzing" || v.state === "choosing");
-  const videos = all.filter((v) => !pending.includes(v) && !(v.state === "done" && v.clips.length === 0 && v.parent_id === null && all.some((o) => o.parent_id === v.id)));
+  const videos = all.filter((v) => !pending.includes(v));
   const counts = countByFilter(videos);
-  const shown = filterClips(videos, filter);
+  // une section par vidéo d'origine (les passages de l'écran de choix regroupés), clips rendus seulement
+  const groups = groupByOrigin(videos, filter);
   const working = pending.some((v) => v.state === "preanalyzing")
     || all.some((v) => v.state === "queued" || v.state === "processing" || v.clips.some((c) => c.status === "rendering"));
   return (
@@ -85,25 +86,10 @@ export default async function MyClips({ params, searchParams }: Props) {
               ))}
             </ul>
           </nav>
-          {shown.length === 0 ? (
+          {groups.length === 0 ? (
             <EmptyState icon={SearchX} title={t("noMatchTitle")} description={t("noMatchText")}
               action={<Button asChild variant="outline"><Link href="/app/clips">{t("showAll")}</Link></Button>} />
-          ) : shown.map((v) => (
-            <section key={v.id} className="flex flex-col gap-4 border-t border-border pt-6" aria-labelledby={`video-${v.id}`}>
-              <header className="min-w-0">
-                <h2 id={`video-${v.id}`} className="font-heading text-base font-semibold break-words text-ink">{v.title ?? t("video", { id: v.id })}</h2>
-                <p className="mt-0.5 text-sm break-words text-ink-muted">
-                  {[v.channel, formatDuration(v.duration_s), t("clipCount", { count: v.clips.length })].filter(Boolean).join(" · ")}
-                </p>
-              </header>
-              <div className="grid grid-cols-2 gap-3 @md/main:grid-cols-3 @xl/main:grid-cols-4 @4xl/main:grid-cols-5 @6xl/main:grid-cols-6 md:gap-4">
-                {v.clips.map((c) => (
-                  <ClipCard key={c.id} clip={c} href={{ pathname: "/app/clips/[id]", params: { id: c.id } }}
-                    labels={{ edited: t("edited"), status: ts(c.status) }} />
-                ))}
-              </div>
-            </section>
-          ))}
+          ) : <ClipGroups groups={groups} now={nowMs()} statusLabels={Object.fromEntries((["ready", "to_review", "rendering", "failed"] as const).map((k) => [k, ts(k)]))} />}
         </>
       )}
     </div>

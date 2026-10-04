@@ -2,7 +2,7 @@ export type ClipStatus = "rendering" | "failed" | "ready" | "to_review";
 export interface CardClip { id: number; title: string; duration: number; status: ClipStatus; edited: boolean; has_render: boolean; }
 export interface MeVideo {
   id: number; title: string | null; channel: string | null; duration_s: number | null; created_at: string;
-  state: string; parent_id: number | null; clips: CardClip[];
+  state: string; parent_id: number | null; at_s?: number | null; clips: CardClip[];
 }
 export interface MeClip extends CardClip {
   video: { id: number; title: string | null };

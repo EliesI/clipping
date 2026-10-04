@@ -304,7 +304,10 @@
     "pendingTitle": "Moments to pick",
     "pendingSearch": "Looking for the best moments…",
     "pendingChoose": "The moments are ready: pick the ones to turn into clips.",
-    "pendingOpen": "Pick the moments"
+    "pendingOpen": "Pick the moments",
+    "toc": "Source videos",
+    "preparing": "{count, plural, one {# in progress} other {# in progress}}",
+    "emptyPassages": "{count, plural, one {# moment without a clip} other {# moments without a clip}}"
   },
   "clip": {
     "back": "My clips",

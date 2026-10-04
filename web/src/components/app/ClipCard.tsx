@@ -5,8 +5,9 @@ import { type CardClip, formatDuration } from "@/lib/backoffice";
 import { Badge } from "@/components/ui/badge";
 import StatusBadge from "./StatusBadge";
 
-export default function ClipCard({ clip, href, labels }: {
+export default function ClipCard({ clip, href, labels, at }: {
   clip: CardClip; href: ComponentProps<typeof Link>["href"]; labels: { edited: string; status: string };
+  at?: string;   // minutage du moment dans la vidéo d'origine (« 0:53:31 »)
 }) {
   const style = clip.has_render ? { backgroundImage: `url(${BACKEND}/clips/${clip.id}/thumb.jpg)` } : undefined;
   return (
@@ -19,7 +20,10 @@ export default function ClipCard({ clip, href, labels }: {
       </div>
       <div className="flex flex-col items-start gap-2 p-3">
         <span className="line-clamp-2 w-full text-sm font-medium break-words text-ink">{clip.title}</span>
-        <StatusBadge status={clip.status} label={labels.status} />
+        <div className="flex w-full flex-wrap items-center justify-between gap-1">
+          <StatusBadge status={clip.status} label={labels.status} />
+          {at && <span className="text-xs tabular-nums text-ink-muted">{at}</span>}
+        </div>
       </div>
     </Link>
   );
