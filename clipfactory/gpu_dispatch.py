@@ -75,9 +75,10 @@ class Dispatcher:
                 break
             try:
                 runpod_id = self.client.run(job.model_dump(), execution_timeout_s(job.kind))
-            except RunPodUnavailable as e:
+            except (RunPodUnavailable, RunPodNotFound, ValueError) as e:
+                # injoignable, point d'accès inconnu (CF_RUNPOD_ENDPOINT_ID faux : 404) ou réponse non JSON
                 gpu_jobs.release_job(self.sf, job.task_id, job.attempts)   # sans compter de tentative
-                self._down(mode, str(e), now)
+                self._down(mode, f"{type(e).__name__} : {e}", now)
                 break
             with self.sf() as s:
                 s.add(GpuJob(task_id=job.task_id, attempts=job.attempts, kind=job.kind, runpod_id=runpod_id))

@@ -210,6 +210,29 @@ def test_runpod_down_releases_the_task_and_alerts_after_five_minutes(sf, video, 
     get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("raised", ["not_found", "not_json"])
+def test_run_refused_releases_the_task_and_marks_runpod_down(sf, video, monkeypatch, mode, raised):
+    """Identifiant d'endpoint faux (404 sur /run) ou réponse 200 non JSON : tâche rendue sans tentative comptée."""
+    from clipfactory.runpod_api import RunPodNotFound
+    install_fake_steps(monkeypatch)
+    mode("runpod")
+    (tid,) = add_tasks(sf, video, 1)
+    rp = FakeRunPod()
+
+    def broken(payload, timeout_s):
+        if raised == "not_found":
+            raise RunPodNotFound("/run")
+        raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+    rp.run = broken
+    d = Dispatcher(sf, rp)
+    t0 = utcnow()
+    assert d.tick(t0) == 0
+    t = task(sf, tid)
+    assert (t.state, t.attempts) == (TaskState.PENDING, 0) and jobs(sf) == {}
+    assert d.down_since == t0 and d.retry_at == t0 + timedelta(seconds=60)
+
+
 def test_hybrid_does_not_alert_when_runpod_is_down(sf, video, monkeypatch, mode):
     install_fake_steps(monkeypatch)
     monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@clipy.fr")
