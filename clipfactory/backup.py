@@ -162,6 +162,7 @@ def _alert(text: str) -> None:
         return
     except Exception:
         log.exception("alerte de sauvegarde par la file")
+    alerts.telegram(f"⚠️ Clipy — backup\n\n{text}")
     to = get_settings().admin_email
     if to:
         try:
