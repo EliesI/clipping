@@ -8,8 +8,8 @@ Guide d'exploitation de la production : installation, mise à jour, retour arri�
 navigateur → Caddy (443) → web:3000 (relais /backend) → api:8000
 Stripe     → Caddy → api:8000            (webhook /backend/billing/webhook, corps intact pour la signature)
 api, worker-io, backup ↔ db (PostgreSQL)  ·  fichiers : R2 (clipy-prod)  ·  sauvegardes : R2 (clipy-backups)
-images : ghcr.io/eliesi/clipy-api:<sha> et clipy-web:<sha> (+ latest), construites par GitHub Actions
-worker GPU : sur le PC, relié à la base par un tunnel SSH (provisoire, jusqu'à D2 : calcul distant)
+images : ghcr.io/eliesi/clipy-api:<sha>, clipy-web:<sha> et clipy-gpu:<sha> (+ latest), construites par GitHub Actions
+calcul GPU : RunPod Serverless (répartiteur du worker-io) ou PC (API des workers, sans accès à la base) ; YouTube : PC
 ```
 
 Caddy répond 404 sur `/backend/admin*` et `/backend/tasks*` : l'administration passe par la ligne de commande sur le
@@ -19,8 +19,9 @@ VPS (`docker compose exec api clip …`).
 
 Dans le dépôt : `compose.prod.yaml`, `deploy/Caddyfile`, `.env.prod.example`, `scripts/deploy.sh` (depuis le PC),
 `scripts/deploy-remote.sh` (exécuté sur le VPS par `deploy.sh`), `scripts/vps-setup.sh`, `scripts/restore.sh`,
-`scripts/check-deploy.sh`, `deploy/compose.tunnel.yaml` (pont provisoire), `.github/workflows/ci.yml` (tests sur les
-PR) et `.github/workflows/images.yml` (images publiées sur GHCR).
+`scripts/check-deploy.sh`, `compose.gpu.yaml`, `.env.gpu.example` et `docker/gpu.prod.Dockerfile` (worker GPU du PC et image `clipy-gpu`),
+`.github/workflows/ci.yml` (tests sur les PR) et `.github/workflows/images.yml` (images `clipy-api`, `clipy-web` et
+`clipy-gpu` publiées sur GHCR).
 
 Sur le VPS, dans `/srv/clipy` : `compose.prod.yaml`, `Caddyfile`, `restore.sh`, `.env.prod`, `.env`, `DEPLOYED`.
 
@@ -51,6 +52,9 @@ Sur le VPS, dans `/srv/clipy` : `compose.prod.yaml`, `Caddyfile`, `restore.sh`, 
 | `CF_STRIPE_WEBHOOK_SECRET` | Stripe, Webhooks, point d'accès `https://www.clipy.fr/backend/billing/webhook` avec `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted` | `whsec_…` |
 | `CF_BREVO_API_KEY` | Brevo, SMTP et API, clé « clipy-prod » | `xkeysib-…` |
 | `ANTHROPIC_API_KEY` | console Anthropic, avec limite de dépense | `sk-ant-…` |
+| `CF_RUNPOD_API_KEY`, `CF_RUNPOD_ENDPOINT_ID` | RunPod, Settings, API Keys (clé limitée au point d'accès) ; identifiant du point d'accès `clipy-gpu` | clé `rpa_…`, identifiant court |
+| `CF_WORKER_TOKEN_LOCAL` | `openssl rand -hex 32` ; le même dans `.env.gpu` du PC (`CF_WORKER_TOKEN`) | 64 caractères hexadécimaux |
+| `CF_ELEVENLABS_KEY`, `CF_TWITCH_CLIENT_ID`, `CF_TWITCH_CLIENT_SECRET` | ElevenLabs (Scribe) et console développeur Twitch ; facultatifs, aussi utilisés par les workers GPU | clés du fournisseur |
 | `CF_ADMIN_EMAIL` | boîte qui reçoit les alertes | adresse e-mail |
 | `ACME_EMAIL` | adresse de contact des certificats Let's Encrypt | adresse e-mail |
 
@@ -120,22 +124,54 @@ ssh -o PubkeyAuthentication=no clipy@clipy.fr      # doit être refusé (Permiss
 nc -zv -w 3 clipy.fr 5432                          # base fermée depuis Internet
 ```
 
-## 11. Worker GPU provisoire (jusqu'à D2)
+## 11. Calcul GPU et worker du PC
 
-1. `scp deploy/compose.tunnel.yaml clipy:/srv/clipy/` puis `./scripts/deploy.sh <sha déployé>` : PostgreSQL est publié
-   sur la boucle locale du VPS seulement.
-2. Sur le PC, créer `.env.gpu-prod` (jamais commité) : `CF_DATABASE_URL=postgresql+psycopg://clip:<mot de
-   passe>@127.0.0.1:15432/clip`, les réglages `CF_S3_*` de `clipy-prod`, `CF_S3_BUCKET=clipy-prod`,
-   `CF_S3_REGION=auto`, `CF_SITE_URL=https://www.clipy.fr` et `CF_ENV_FILE=` (vide).
-3. Tunnel : `ssh -N -L 127.0.0.1:15432:127.0.0.1:5432 clipy &`. Arrêter le worker local (`docker compose stop
-   worker-gpu`), puis :
-   `docker run --rm --gpus all --network host --env-file .env.gpu-prod -e NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
-   -v "$PWD:/app" -v clipping_model-cache:/root/.cache clipping-worker-gpu python -m clipfactory.workers.run gpu`
-   (image construite par `docker compose build worker-gpu`).
-4. YouTube bloque l'IP du VPS : renseigner `CF_YOUTUBE_API_KEY` (clé YouTube Data API v3, aperçu des liens) et
-   `CF_YOUTUBE_INGEST_ON_GPU=true` (téléchargement par le worker GPU) ; le PC doit donc tourner pour YouTube, jusqu'au
-   chantier « téléchargement YouTube autonome ».
-5. Fin : supprimer `/srv/clipy/compose.tunnel.yaml` et redéployer quand D2 prend le relais.
+RunPod Serverless est le calcul par défaut (`CF_GPU_MODE=runpod`) ; le PC (`compose.gpu.yaml`) l'aide ou le remplace.
+Procédure complète de RunPod, modes, coûts et pannes : `docs/runpod.md`. La base n'est jamais exposée : le worker du
+PC et les machines RunPod ne la voient pas.
+
+**Worker du PC (D2).** Il n'a aucune variable de base : il demande ses tâches à l'API des workers
+(`CF_API_URL=https://www.clipy.fr/backend`, jeton `CF_WORKER_TOKEN`) et lit ou écrit les fichiers dans R2.
+
+1. Créer `.env.gpu` depuis `.env.gpu.example` (jamais commité) et le remplir (voir les variables ci-dessous).
+2. Arrêter le worker de développement : `docker compose stop worker-gpu`.
+3. Démarrer : `docker compose -f compose.gpu.yaml up -d --build` ; journaux : `docker compose -f compose.gpu.yaml
+   logs -f worker-gpu` ; arrêt : `docker compose -f compose.gpu.yaml down`.
+
+Variables du worker (`.env.gpu` du PC ; les mêmes, sauf la dernière ligne, sont les secrets du point d'accès
+RunPod). Aucune n'est une adresse de base de données.
+
+- `CF_S3_ENDPOINT`, `CF_S3_REGION`, `CF_S3_BUCKET`, `CF_S3_ACCESS_KEY_ID`, `CF_S3_SECRET_ACCESS_KEY` : clé R2
+  « workers », limitée au bucket `clipy-prod`.
+- `CF_ELEVENLABS_KEY` : sous-titres par Scribe (vide : Whisper).
+- `CF_TWITCH_CLIENT_ID`, `CF_TWITCH_CLIENT_SECRET` : clips des spectateurs d'une rediff (vides : signalé, sans bloquer).
+- `CF_BRAIN_BACKEND=anthropic_api`, `ANTHROPIC_API_KEY`, `CF_BRAIN_MODEL` : cerveau de la pré-analyse (`claude_code`
+  est absent de l'image : échec).
+- `CF_WHISPER_MODEL`, `CF_MODELS_DIR`, `CF_CACHE_DIR` : facultatifs.
+- PC seulement : `CF_WORKER_REMOTE=1`, `CF_API_URL`, `CF_WORKER_TOKEN` (= `CF_WORKER_TOKEN_LOCAL` du VPS),
+  `CF_WORKER_NAME`.
+
+**YouTube reste sur le PC après D2.** YouTube bloque les adresses de centre de données (VPS, RunPod) : le
+téléchargement d'un lien YouTube (tâche `INGEST_REMOTE`, `CF_YOUTUBE_INGEST_ON_GPU=true`) et sa pré-analyse (tâche
+marquée `pc_only`) ne sont tirés que par le PC. En mode `runpod` seul, les liens YouTube attendent donc tant que le
+PC est éteint ; les rediffs Twitch et les fichiers envoyés vont sur RunPod. Garder `CF_YOUTUBE_API_KEY` (aperçu des
+liens) et `CF_YOUTUBE_INGEST_ON_GPU=true` dans `.env.prod`, jusqu'au chantier « téléchargement YouTube autonome ».
+
+### Bascule de la mise en service
+
+Avant D2, le PC fait tourner `clipy-gpu-prod` (tunnel SSH et accès direct à la base). Le premier déploiement après la
+fusion supprime `compose.tunnel.yaml` sur le VPS et referme la base : cet ancien worker perd alors la base. À faire
+en une seule séquence, sur le PC, au moment du déploiement :
+
+1. Avant de déployer : préparer `.env.gpu` (jeton `CF_WORKER_TOKEN_LOCAL` posé dans `.env.prod` du VPS) et
+   vérifier qu'aucun rendu n'est en cours.
+2. Arrêter l'ancien worker et le tunnel : `docker stop clipy-gpu-prod`, puis fermer le tunnel SSH
+   (`pkill -f "ssh -N -L 127.0.0.1:15432"` ou fermer son terminal).
+3. `./scripts/deploy.sh <sha>` (retire `compose.tunnel.yaml`, recrée `db` sans port publié).
+4. Démarrer le nouveau : `docker compose -f compose.gpu.yaml up -d --build`.
+5. Contrôles : `docker compose -f compose.gpu.yaml logs --tail 50 worker-gpu` (aucune erreur 401 ni 308), puis
+   `ssh clipy "cd /srv/clipy && docker compose exec api clip gpu status"` (PC présent). L'ancien fichier
+   `.env.gpu-prod` peut alors être supprimé du PC.
 
 ## 12. Pages légales
 
