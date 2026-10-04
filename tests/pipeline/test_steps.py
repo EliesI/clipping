@@ -8,9 +8,9 @@ from clipfactory.settings import get_settings
 
 
 def test_every_gpu_kind_has_its_three_parts():
-    # INGEST_REMOTE et PREANALYZE sont découpés à la tâche 4b ; analyse, rendu et QA aux tâches 3 et 4
+    # INGEST_REMOTE et PREANALYZE sont découpés à la tâche 4b ; rendu et QA à la tâche 4
     assert set(steps.STEP_MODULES) == GPU_KINDS - {TaskKind.INGEST_REMOTE, TaskKind.PREANALYZE}
-    for kind in (TaskKind.TRANSCRIBE, TaskKind.REFINE):
+    for kind in (TaskKind.TRANSCRIBE, TaskKind.REFINE, TaskKind.ANALYZE):
         st = steps.step(kind)
         assert callable(st.build_inputs) and callable(st.compute) and callable(st.apply_result)
     assert steps.step("refine") is steps.step(TaskKind.REFINE)        # même cache, nom ou type
@@ -85,3 +85,25 @@ def test_refine_of_a_passage_is_immediate(session, video):
     assert inputs == {"immediate": {"start_s": 10.0, "end_s": 40.04}}   # bornes alignées sur les images
     refine.refine(session, t)
     assert (c.start_s, c.end_s) == (10.0, 40.04)
+
+
+def test_analyze_inputs_and_result_keep_a_manual_cam_box(session, video):
+    from clipfactory.db.models import Clip, Moment, Task
+    from clipfactory.pipeline.analyze import handler
+    video.width, video.height, video.fps, video.fps_str = 1920, 1080, 25.0, "25/1"
+    m = Moment(video_id=video.id, start_s=10.0, end_s=40.0, score=5, hook="", reason="", title_idea="t", flags=[],
+               selected=True, prompt_version="x")
+    c = Clip(video_id=video.id, moment=m, start_s=10.0, end_s=40.0)
+    session.add_all([m, c])
+    session.flush()
+    t = Task(kind="analyze", clip_id=c.id)
+    session.add(t)
+    session.flush()
+    inputs = steps.roundtrip(handler.build_inputs(session, t))
+    assert (inputs["start"], inputs["end"], inputs["cam_box"]) == (10.0, 40.0, None)
+    assert inputs["framing"]["analysis_w"] > 0                          # réglages du serveur transmis
+    handler.apply_result(session, t, {"plan_path": "p.json", "plan_version": "3", "cam_box": []})
+    assert (c.plan_path, c.plan_version, video.cam_box) == ("p.json", "3", [])
+    video.cam_box = [1, 2, 3, 4]                                        # corrigée à la main pendant le calcul
+    handler.apply_result(session, t, {"plan_path": "p.json", "plan_version": "3", "cam_box": []})
+    assert video.cam_box == [1, 2, 3, 4]
