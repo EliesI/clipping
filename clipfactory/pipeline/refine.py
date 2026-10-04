@@ -52,6 +52,12 @@ def cut_windows(words: list[Word], i0: int, i1: int, duration: float) -> tuple[t
 def refine(s: Session, task: Task) -> None:
     clip = s.get(Clip, task.clip_id)
     video = clip.video
+    whole = clip.moment.start_s <= 0.05 and clip.moment.end_s >= (video.duration_s or 0) - 0.05
+    if video.fps and video.duration_s and (video.passage or whole):
+        # source courte ou passage : bornes voulues par la sélection (action muette comprise), alignées sur les images
+        clip.start_s = math.floor(clip.moment.start_s * video.fps) / video.fps
+        clip.end_s = min(video.duration_s, math.ceil(clip.moment.end_s * video.fps) / video.fps)
+        return
     words = read_transcript(video.id)["words"]
     if not words:
         raise PermanentError("transcription sans mot : ajustement impossible")
