@@ -52,12 +52,13 @@ class Heartbeat:
         self._thread.join(timeout=5)
 
 
-def _safe_usage(s: Session, task: Task, duration_ms: int) -> None:
+def _safe_usage(s: Session, task: Task, duration_ms: int, *, worker: str = "local",
+                billed_ms: int | None = None) -> None:
     """Coût de la tâche ; une erreur ici (tarifs illisibles…) est journalisée sans faire échouer la tâche
     (point de sauvegarde : la transaction de la tâche reste valide)."""
     try:
         with s.begin_nested():
-            record_usage(s, task, duration_ms)
+            record_usage(s, task, duration_ms, worker=worker, billed_ms=billed_ms)
     except Exception:
         log.exception("tâche %s : coût non enregistré", task.id)
 
@@ -112,17 +113,20 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
 
 
 def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, error: str, *, permanent: bool,
-                    duration_ms: int) -> None:
+                    duration_ms: int, worker: str = "local", billed_ms: int | None = None) -> str:
+    """Échec d'une tentative : "retry" (reprise dans 1, 5 ou 25 min), "failed" (définitif) ou "lost" (bail perdu)."""
     with sf() as s:
         task = lock_if_owned(s, task_id, attempts)
         if task is None:
             s.rollback()
             log.warning("tâche %s : bail perdu, échec ignoré", task_id)
-            return
-        if fail(s, task, error, permanent=permanent):
+            return "lost"
+        final = fail(s, task, error, permanent=permanent)
+        if final:
             on_final_failure(s, task)
-            _safe_usage(s, task, duration_ms)
+            _safe_usage(s, task, duration_ms, worker=worker, billed_ms=billed_ms)
         s.commit()
+        return "failed" if final else "retry"
 
 
 def _loop(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers: dict[TaskKind, Handler],

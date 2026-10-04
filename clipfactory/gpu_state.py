@@ -1,0 +1,75 @@
+"""Mode GPU (`clip gpu mode`, stocké en base, lu à chaque tour du répartiteur) et présence des workers GPU distants
+(dernier signe de vie par l'API des workers). Aucune fonction ne valide : l'appelant valide."""
+import socket
+from datetime import datetime, timedelta
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from clipfactory.db.models import GPU_KINDS, AppSetting, GpuJob, GpuWorker, Task, TaskState
+from clipfactory.pipeline.steps import RUNPOD_KINDS
+from clipfactory.queue import MAX_ATTEMPTS, NOT_PC_ONLY, utcnow
+from clipfactory.settings import get_settings
+
+MODES = ("runpod", "local", "hybride")
+MODE_KEY = "gpu_mode"
+LOCAL_SEEN_S = 60          # PC « présent » s'il a donné signe de vie depuis moins de 60 s
+_GPU = [k.value for k in GPU_KINDS]
+_RUNPOD = [k.value for k in RUNPOD_KINDS]
+
+
+def get_mode(s: Session) -> str:
+    row = s.get(AppSetting, MODE_KEY)
+    return row.value if row is not None and row.value in MODES else get_settings().initial_gpu_mode
+
+
+def set_mode(s: Session, mode: str) -> None:
+    if mode not in MODES:
+        raise ValueError(f"mode GPU inconnu : {mode}")
+    s.execute(insert(AppSetting).values(key=MODE_KEY, value=mode)
+              .on_conflict_do_update(index_elements=["key"], set_={"value": mode, "updated_at": func.now()}))
+
+
+def touch_worker(s: Session, name: str, kind: str, now: datetime | None = None) -> None:
+    now = now or utcnow()
+    s.execute(insert(GpuWorker).values(name=name, kind=kind, last_seen_at=now)
+              .on_conflict_do_update(index_elements=["name"], set_={"kind": kind, "last_seen_at": now}))
+
+
+def local_alive(s: Session, now: datetime | None = None) -> bool:
+    now = now or utcnow()
+    last = s.scalar(select(func.max(GpuWorker.last_seen_at)).where(GpuWorker.kind == "local"))
+    return last is not None and last > now - timedelta(seconds=LOCAL_SEEN_S)
+
+
+def ready_count(s: Session, now: datetime | None = None) -> int:
+    """Tâches GPU qu'une machine RunPod pourrait réserver maintenant (même règle que queue.claim) : sans le
+    téléchargement YouTube ni les tâches réservées au PC, qui n'appellent pas de renfort RunPod."""
+    now = now or utcnow()
+    ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
+                 or_(Task.not_before.is_(None), Task.not_before <= now))
+    abandoned = and_(Task.state == TaskState.RUNNING, Task.lease_until < now, Task.attempts < MAX_ATTEMPTS)
+    return s.scalar(select(func.count()).select_from(Task)
+                    .where(Task.kind.in_(_RUNPOD), NOT_PC_ONLY, or_(ready, abandoned)))
+
+
+def default_worker_name() -> str:
+    return (get_settings().worker_name or socket.gethostname())[:40]
+
+
+def status(s: Session, now: datetime | None = None) -> dict:
+    now = now or utcnow()
+    settings = get_settings()
+    workers = [{"name": w.name, "kind": w.kind, "seen_s": round((now - w.last_seen_at).total_seconds())}
+               for w in s.scalars(select(GpuWorker).order_by(GpuWorker.last_seen_at.desc()))]
+    inflight = [{"task_id": j.task_id, "kind": j.kind, "runpod_id": j.runpod_id,
+                 "since_s": round((now - j.submitted_at).total_seconds())}
+                for j in s.scalars(select(GpuJob).order_by(GpuJob.task_id))]
+    running_local = s.scalar(select(func.count()).select_from(Task).where(
+        Task.state == TaskState.RUNNING, Task.kind.in_(_GPU), Task.lease_until >= now,
+        Task.id.not_in(select(GpuJob.task_id))))
+    return {"mode": get_mode(s), "initial_mode": settings.initial_gpu_mode, "ready": ready_count(s, now),
+            "running_local": running_local, "local_alive": local_alive(s, now),
+            "runpod_configured": bool(settings.runpod_api_key and settings.runpod_endpoint_id),
+            "max_inflight": settings.runpod_max_inflight, "workers": workers, "inflight": inflight}

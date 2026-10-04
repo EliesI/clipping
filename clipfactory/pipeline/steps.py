@@ -17,10 +17,14 @@ from types import SimpleNamespace
 
 from sqlalchemy.orm import Session
 
-from clipfactory.db.models import Task, TaskKind
+from clipfactory.db.models import GPU_KINDS, Task, TaskKind
 from clipfactory.workspace import workspace
 
 STEPS_VERSION = 1
+
+# types qu'une machine RunPod peut calculer : le téléchargement YouTube reste sur le PC (IP de datacenter bloquées),
+# comme les pré-analyses marquées `pc_only` (filtrées par queue.claim)
+RUNPOD_KINDS: frozenset[TaskKind] = GPU_KINDS - {TaskKind.INGEST_REMOTE}
 
 STEP_MODULES: dict[TaskKind, str] = {
     TaskKind.INGEST_REMOTE: "clipfactory.pipeline.ingest_remote",
