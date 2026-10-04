@@ -55,7 +55,8 @@ def test_billing_page_data(client, sf, profile, fake_stripe):
     assert [p["popular"] for p in d["catalog"]["packs"]] == [False, True, False]
     d2 = client.get("/billing?page=2").json()
     assert len(d2["entries"]) == 5 and d2["has_more"] is False
-    assert client.get("/billing/balance").json() == {"monthly": 0, "pack": 21, "total": 21, "unlimited": False, "quota": 0}
+    assert client.get("/billing/balance").json() == {"monthly": 0, "pack": 21, "total": 21, "unlimited": False, "quota": 0,
+                                                     "preanalysis_left_s": 0}
 
 
 def test_billing_without_stripe_still_shows_balances(client, sf):
@@ -100,7 +101,8 @@ def test_balance_quota_follows_the_plan(client, sf, fake_stripe):
     body, sig = subscribed(sf, fake_stripe, u.id)
     assert client.post("/billing/webhook", content=body, headers={"stripe-signature": sig}).status_code == 200
     login(client, "moi@ex.fr")
-    assert client.get("/billing/balance").json() == {"monthly": 600, "pack": 0, "total": 600, "unlimited": False, "quota": 600}
+    assert client.get("/billing/balance").json() == {"monthly": 600, "pack": 0, "total": 600, "unlimited": False, "quota": 600,
+                                                     "preanalysis_left_s": 5 * 3600}
 
 
 def test_webhook_signature_and_replay(client, sf, fake_stripe):
