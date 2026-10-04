@@ -38,7 +38,8 @@ def reference_s(s: Session) -> dict[str, float]:
     def compute():
         refs = dict(DEFAULT_S)
         for kind in DEFAULT_S:
-            rows = s.scalars(select(UsageCost.duration_ms).where(UsageCost.kind == kind)
+            # 0 ms : résultat immédiat ou échec côté GPU, pas une durée de travail
+            rows = s.scalars(select(UsageCost.duration_ms).where(UsageCost.kind == kind, UsageCost.duration_ms > 0)
                              .order_by(UsageCost.id.desc()).limit(REF_ROWS)).all()
             if rows:
                 refs[kind] = sum(rows) / len(rows) / 1000
@@ -72,7 +73,7 @@ def remaining_s(refs: dict[str, float], kind: str | None, started_at: datetime |
 def _clip_state(video: Video, clips: list[Clip], tasks: list[Task], refs, now) -> tuple[str, float, datetime | None]:
     """Étape affichée, temps restant et début de l'étape d'une vidéo (un passage ou une source courte)."""
     if video.state in FINAL:
-        ok = any(c.state != ClipState.AUTO_REJECTED for c in clips)
+        ok = any(c.state not in (ClipState.AUTO_REJECTED, ClipState.ANALYZING) for c in clips)
         return ("ready" if ok else "dropped"), 0.0, None
     open_tasks = [t for t in tasks if t.state in OPEN_TASK_STATES]
     if not open_tasks:
@@ -124,7 +125,8 @@ def user_progress(s: Session, user_id: int, now: datetime | None = None) -> dict
         for n, v in enumerate(vids, start=1):
             step, rest, started = _clip_state(v, clips_of.get(v.id, []), tasks_of.get(v.id, []), refs, now)
             left += rest
-            first = next((c.id for c in clips_of.get(v.id, []) if c.state != ClipState.AUTO_REJECTED), None)
+            first = next((c.id for c in clips_of.get(v.id, [])
+                          if c.state not in (ClipState.AUTO_REJECTED, ClipState.ANALYZING)), None)
             rows.append({"video_id": v.id, "clip_id": first, "n": n, "step": step,
                          "started_at": started.isoformat() if started else None})
         lots.append({"video_id": head, "title": titles.get(head), "ready": sum(r["step"] == "ready" for r in rows),

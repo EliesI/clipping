@@ -151,3 +151,25 @@ def test_no_proposal_no_moments_mail(session, profile, monkeypatch):
                                             "brain_backend": "x", "brain_model": "m", "prompt_version": "v",
                                             "source_key": None})
     assert v.state == VideoState.NO_CLIPS and _mails(session, "moments_ready") == []
+
+
+def test_orphan_passage_sends_nothing(session, profile):
+    """Vidéo d'origine supprimée : les passages restants ne deviennent pas des sources courtes (un e-mail chacun)."""
+    u = _user(session)
+    v = Video(url="https://www.youtube.com/watch?v=o", profile_id=profile.id, owner_id=u.id, passage=True,
+              state=VideoState.DONE)
+    session.add(v)
+    session.flush()
+    _clip(session, v)
+    assert not video_finished(session, v)
+    assert _mails(session) == [] and v.notified_at is not None
+
+
+def test_clip_still_analyzing_is_not_counted(session, profile):
+    """Passage en échec (métadonnées) dont le clip tourne encore : ce clip n'est pas compté prêt."""
+    u = _user(session)
+    _, kids = _lot(session, profile, u, [VideoState.DONE, VideoState.FAILED], with_clips=(VideoState.DONE,))
+    _clip(session, kids[1], state=ClipState.ANALYZING)
+    assert video_finished(session, kids[1])
+    (m,) = _mails(session)
+    assert str(m.context["count"]) == "1"

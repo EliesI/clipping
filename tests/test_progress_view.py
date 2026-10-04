@@ -15,3 +15,13 @@ def test_eta_uses_defaults_and_never_negative(session):
     assert pv.remaining_s(refs, None, None, now) == sum(refs[k] for k in pv.CHAIN)
     assert pv.remaining_s(refs, "ingest_remote", None, now) == pytest.approx(sum(refs[k] for k in pv.CHAIN))
     assert pv.preanalysis_rate(session) == pv.DEFAULT_RATE
+
+
+def test_zero_ms_measures_are_ignored(session, profile, video):
+    from clipfactory.db.models import UsageCost
+    pv._cache.clear()
+    for ms in (0, 0, 40_000):
+        session.add(UsageCost(kind="render", duration_ms=ms, worker="runpod", gpu_eur=0, brain_input_tokens=0,
+                              brain_output_tokens=0, brain_eur=0, video_id=video.id))
+    session.flush()
+    assert pv.reference_s(session)["render"] == 40

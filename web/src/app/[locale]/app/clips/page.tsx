@@ -44,7 +44,9 @@ export default async function MyClips({ params, searchParams }: Props) {
     <div className="flex flex-col gap-6">
       <PageHeader title={t("title")} description={t("subtitle", { count: counts.all })} actions={<AddVideoButton defaultOpen={ajouter === "1"} />} />
       {/* lots et recherches en cours : avancement détaillé ; reste (rendus à la demande) : indicateur léger */}
-      {progress && !isIdle(progress) ? <ProgressWatcher initial={progress} /> : working && <ActivityWatcher />}
+      {progress && !isIdle(progress) && <ProgressWatcher initial={progress} />}
+      {/* rendu à la demande (éditeur) : il n'entre dans aucun lot, l'indicateur léger rafraîchit la page à la fin */}
+      {working && (isIdle(progress ?? null) || all.some((v) => v.clips.some((c) => c.status === "rendering"))) && <ActivityWatcher />}
       {pending.length > 0 && (
         <section aria-labelledby="pending-title" className="flex flex-col gap-3">
           <h2 id="pending-title" className="font-heading text-base font-semibold text-ink">{t("pendingTitle")}</h2>

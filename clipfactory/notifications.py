@@ -47,7 +47,7 @@ def video_finished(s: Session, video: Video) -> bool:
     tout le lot, quand tous les passages de la vidéo d'origine sont finis. Le verrou de la vidéo d'origine
     sérialise deux passages qui finissent ensemble : l'e-mail ne part qu'une fois."""
     if video.parent_id is None:
-        if video.state == VideoState.DONE:
+        if video.state == VideoState.DONE and not video.passage:   # passage orphelin (origine supprimée) : rien
             return clips_ready(s, video)
         video.notified_at = video.notified_at or datetime.now(timezone.utc)
         return False
@@ -64,7 +64,7 @@ def video_finished(s: Session, video: Video) -> bool:
     parent.notified_at = datetime.now(timezone.utc)
     owner = s.get(AppUser, parent.owner_id) if parent.owner_id is not None else None
     n = s.scalar(select(func.count()).select_from(Clip).where(
-        Clip.video_id.in_([k.id for k in kids]), Clip.state != ClipState.AUTO_REJECTED))
+        Clip.video_id.in_([k.id for k in kids]), Clip.state.not_in((ClipState.AUTO_REJECTED, ClipState.ANALYZING))))
     if owner is None or not owner.notify_clips_ready or n == 0:
         return False
     mailer.queue(s, owner.email, "clips_ready", owner.locale, username=owner.username, title=parent.title or "—",
