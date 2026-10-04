@@ -301,6 +301,11 @@ def eval_choose(par_chaine: int = typer.Option(1, help="Rediffs par chaîne"),
     _eval_file().write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
+def yt_dlp_errors() -> tuple[type[Exception], ...]:
+    import yt_dlp
+    return (yt_dlp.utils.DownloadError,)
+
+
 def _eval_window(cache: Path, r: dict, fen: dict, api_cfg) -> tuple[float, float]:
     """Fenêtre de `duree_h` heures : l'heure la plus clippée par les spectateurs (pas de 15 min), sinon `debut_h`.
     La détection reste aveugle : la fenêtre place seulement la mesure là où la référence existe."""
@@ -346,8 +351,12 @@ def eval_run(sans_ia: bool = typer.Option(False, "--sans-ia", help="Signaux seul
     for r in data.get("rediffs") or []:
         cache = st.data_dir / "eval" / str(r["id"])
         window = _eval_window(cache, r, fen, api_cfg=cfg) if fen else None
-        det = detect(Source("twitch_vod", str(r["id"])), cache, cfg, blind=True, use_ai=not sans_ia,
-                     signals_to_opus=not opus_seul, window=window)
+        try:
+            det = detect(Source("twitch_vod", str(r["id"])), cache, cfg, blind=True, use_ai=not sans_ia,
+                         signals_to_opus=not opus_seul, window=window)
+        except yt_dlp_errors() as e:      # rediff réservée aux abonnés, supprimée… : signalée, le banc continue
+            typer.echo(f"{r['chaine']:<12} {r['id']}  ignorée : {str(e).splitlines()[0][:120]}")
+            continue
         clips_path = cache / "clips.json"
         ref = group_clips([ClipInfo(**c) for c in json.loads(clips_path.read_text())], cfg.fuse.gap_s) \
             if clips_path.exists() else []

@@ -1,9 +1,9 @@
 # Banc de test de la détection : `clip eval choisir` remplit `rediffs` ; `clip eval lancer` mesure la détection en
 # aveugle sur l'heure la plus clippée de chaque rediff (≈ 5 h d'audio, ~40 min sur le PC).
+# itachi retiré : toutes ses rediffs sont réservées aux abonnés.
 chaines:
 - vladede
 - zapokk
-- itachi
 - poach
 - rebeudeter
 fenetre:
@@ -23,12 +23,6 @@ rediffs:
   clips: 5
   heures: 5.5
   date: '2026-09-27'
-- id: '2890980431'
-  chaine: itachi
-  titre: aidez moi j'arrive pas à sortir de la...
-  clips: 25
-  heures: 5.3
-  date: '2026-10-03'
 - id: '2888926886'
   chaine: poach
   titre: 'I''M BACK RECAP TIME🔥38% more !coins | code: poach'
