@@ -112,6 +112,9 @@ def fail(s: Session, task: Task, error: str, *, permanent: bool, now: datetime |
     now = now or utcnow()
     task.error = error[:4000]
     task.lease_until = None
+    from clipfactory import youtube_auth
+    if youtube_auth.is_blocked(error):
+        youtube_auth.alert(s, error)
     if permanent or task.attempts >= MAX_ATTEMPTS:
         task.state = TaskState.FAILED.value
         task.finished_at = now

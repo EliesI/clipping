@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore, credits, pricing, ratelimit
+from clipfactory import blobstore, credits, pricing, ratelimit, youtube_auth
 from clipfactory.api.deps import SessionDep, current_user, verified_user
 from clipfactory.config import profile_config
 from clipfactory.db.models import AppUser, Profile, TaskKind, Video, VideoState
@@ -58,7 +58,8 @@ def guess_profile(url: str) -> str:
 def probe_url(url: str) -> dict:
     """Infos d'un lien sans téléchargement (yt-dlp)."""
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
-            "allowed_extractors": ALLOWED_EXTRACTORS}   # pas d'extracteur générique (adresses internes)
+            "allowed_extractors": ALLOWED_EXTRACTORS,   # pas d'extracteur générique (adresses internes)
+            **youtube_auth.ydl_opts(url)}
     with yt_dlp.YoutubeDL(opts) as ydl:
         return ydl.extract_info(url, download=False)
 
@@ -98,8 +99,9 @@ def probe_youtube_api(vid: str, key: str) -> dict:
 
 
 def ingest_kind(url: str | None) -> TaskKind:
-    """Les liens YouTube se téléchargent sur le PC quand le réglage est actif ; le reste sur worker-io."""
-    if url and youtube_id(url) and get_settings().youtube_ingest_on_gpu:
+    """Les liens YouTube se téléchargent sur le PC quand le réglage est actif et qu'aucun cookie YouTube n'est
+    configuré ; le reste (et YouTube avec cookies) sur worker-io."""
+    if url and youtube_id(url) and get_settings().youtube_ingest_on_gpu and not youtube_auth.enabled():
         return TaskKind.INGEST_REMOTE
     return TaskKind.INGEST
 
@@ -353,7 +355,7 @@ def create_video(s: Session, user: AppUser, profile: Profile, *, source: dict, t
         credits.reserve(s, user, video, cost)
     if choose:
         # YouTube bloque les IP de datacenter : la recherche des moments d'un lien YouTube reste sur le PC
-        pc_only = bool(url and youtube_id(url))
+        pc_only = bool(url and youtube_id(url)) and not youtube_auth.enabled()
         enqueue(s, TaskKind.PREANALYZE, video_id=video.id, payload={"pc_only": True} if pc_only else None)
     else:
         enqueue(s, ingest_kind(url), video_id=video.id)

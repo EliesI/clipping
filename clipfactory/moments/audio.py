@@ -10,6 +10,7 @@ import httpx
 import numpy as np
 import yt_dlp
 
+from clipfactory import youtube_auth
 from clipfactory.moments.config import AudioCfg
 from clipfactory.moments.peaks import AUDIO, Peak, rolling_median, runs
 
@@ -47,7 +48,7 @@ def download_audio(url: str, dest: Path) -> Path:
             info = ydl.extract_info(url, download=False)
         return download_hls(info["url"], dest.with_suffix(".ts"))
     opts = {"format": "bestaudio[vcodec=none]/worst", "outtmpl": str(dest.with_suffix(".%(ext)s")), "quiet": True,
-            "noprogress": True}
+            "noprogress": True, **youtube_auth.ydl_opts(url)}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
         return Path(ydl.prepare_filename(info))
