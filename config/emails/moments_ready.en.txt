@@ -1,0 +1,9 @@
+Subject: Your moments are ready: $title
+Preheader: $count moments found, your turn to pick.
+Button: Pick my moments
+
+Hi $username,
+
+We found $count moments in "$title". Tick the ones you want as clips: each clip costs 6 credits.
+
+You'll get another e-mail once all your clips are ready.

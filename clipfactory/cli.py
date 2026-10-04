@@ -501,13 +501,16 @@ def mail_preview(email: str, locale: str = typer.Option("fr", "--locale", help="
     if locale not in mailer.LOCALES:
         typer.echo("langue : fr ou en", err=True)
         raise typer.Exit(1)
-    link = lambda kind, **q: site_links.link(kind, locale, **q)  # noqa: E731
+    link = lambda kind, path_args=None, **q: site_links.link(kind, locale, path_args, **q)  # noqa: E731
     samples = {
         "welcome": {"username": "Alex", "link": link("clips", ajouter="1")},
         "verify_email": {"username": "Alex", "link": link("verify", jeton="exemple")},
         "reset_password": {"username": "Alex", "link": link("reset", jeton="exemple")},
         "clips_ready": {"username": "Alex", "title": "Ma rediff du samedi", "count": 6, "link": link("clips"),
                         "settings_link": link("settings", onglet="notifications")},
+        "moments_ready": {"username": "Alex", "title": "Ma rediff du samedi", "count": 12,
+                          "link": link("moments", {"video_id": 1}),
+                          "settings_link": link("settings", onglet="notifications")},
         "low_credits": {"username": "Alex", "remaining": 9, "quota": 120, "pack": 0, "renew_date": "12/11/2026",
                         "link": link("billing")},
         "admin_alert": {"kind": "exemple", "text": "Ceci est un aperçu.", "when": "2026-10-03 03:00 UTC"},

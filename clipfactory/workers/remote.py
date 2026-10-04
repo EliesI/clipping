@@ -13,6 +13,7 @@ from collections.abc import Callable, Collection
 
 import httpx
 
+from clipfactory import progress
 from clipfactory.blobstore import StorageNotFound
 from clipfactory.db.models import GPU_KINDS
 from clipfactory.errors import PermanentError
@@ -90,8 +91,11 @@ class ApiClient:
         r.raise_for_status()
         return r.json()
 
-    def heartbeat(self, task_id: int, attempts: int) -> bool:
-        r = self._post("/workers/heartbeat", {"task_id": task_id, "attempts": attempts})
+    def heartbeat(self, task_id: int, attempts: int, progress: dict | None = None) -> bool:
+        body = {"task_id": task_id, "attempts": attempts}
+        if progress:
+            body["progress"] = progress           # avancement réel de l'étape (E3)
+        r = self._post("/workers/heartbeat", body)
         if r.status_code == 409:
             return False
         r.raise_for_status()
@@ -128,7 +132,10 @@ class RemoteBeat:
     def _run(self) -> None:
         while not self._stop.wait(self.every_s):
             try:
-                if not self.client.heartbeat(self.task_id, self.attempts):
+                p = progress.last()
+                alive = (self.client.heartbeat(self.task_id, self.attempts, p) if p
+                         else self.client.heartbeat(self.task_id, self.attempts))
+                if not alive:
                     log.warning("tâche %s reprise ailleurs : le résultat sera ignoré", self.task_id)
                     return
             except Exception:  # un raté de signe de vie ne doit pas tuer le calcul
@@ -159,8 +166,12 @@ def process_remote(client: ApiClient, kinds: Collection = GPU_KINDS, beat_s: flo
     job = client.claim(kinds)
     if job is None:
         return False
-    with RemoteBeat(client, job["task_id"], job["attempts"], beat_s):
-        out = execute(job)
+    progress.use(lambda p: None)          # avancement gardé (progress.last) et envoyé avec le signe de vie
+    try:
+        with RemoteBeat(client, job["task_id"], job["attempts"], beat_s):
+            out = execute(job)
+    finally:
+        progress.use(None)
     if out["ok"]:
         outcome = _send(lambda: client.complete(job["task_id"], job["attempts"], out["result"]))
     else:

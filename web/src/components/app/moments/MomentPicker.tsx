@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import PageHeader from "@/components/app/PageHeader";
+import SearchWait from "@/components/app/progress/SearchWait";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -88,13 +89,14 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
     return (
       <div className="flex flex-col gap-6">
         {header}
-        <div role="status" className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4">
-          <Loader2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 animate-spin text-accent" />
-          <div className="flex flex-col gap-1">
-            <p className="font-medium text-ink">{t("searching")}</p>
-            <p className="text-sm text-ink-muted">{t("searchingHint")}</p>
-          </div>
-        </div>
+        <SearchWait videoId={videoId} fallback={
+          <div role="status" className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4">
+            <Loader2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 animate-spin text-accent" />
+            <div className="flex flex-col gap-1">
+              <p className="font-medium text-ink">{t("searching")}</p>
+              <p className="text-sm text-ink-muted">{t("searchingHint")}</p>
+            </div>
+          </div>} />
       </div>
     );
   }

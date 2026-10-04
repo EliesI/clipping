@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from clipfactory import progress
 from clipfactory.brain.base import Brain
 from clipfactory.brain.prompts import load_prompt
 from clipfactory.costs import brain_eur, load_costs
@@ -75,6 +76,7 @@ def transcribe_file(audio: Path) -> dict:
     for seg in segments:
         segs.append({"start": seg.start, "end": seg.end, "text": seg.text.strip()})
         raw += [{"w": w.word, "s": w.start, "e": w.end, "p": round(w.probability, 3)} for w in seg.words or []]
+        progress.report("transcript", 100 * seg.end / max(info.duration, 1))
     return {"language": info.language, "duration": info.duration, "segments": segs, "words": merge_fragments(raw)}
 
 
@@ -101,6 +103,7 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     groups: list[ClipGroup] = []
     info: dict = {}
     if source.kind == "twitch_vod":
+        progress.report("viewer_clips", 0)
         try:
             api = twitch or TwitchApi(settings.twitch_client_id, settings.twitch_client_secret)
             vod = None
@@ -123,6 +126,7 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
             status = getattr(getattr(e, "response", None), "status_code", None)
             missing.append(f"clips des spectateurs indisponibles : {type(e).__name__}"
                            + (f" (HTTP {status})" if status else ""))
+        progress.report("chat", 0)
         chat_path, absent = cache / "chat.json", cache / "chat-absent.txt"
         if not chat_path.exists() and not absent.exists():
             counts, why = fetch_chat(source.ref, float(info.get("duration_s", 0) or 0), cfg.chat)
@@ -155,12 +159,14 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
         a, b = window
         peaks = [Peak(p.t - a, p.strength, p.kind, p.detail) for p in peaks if a <= p.t < b]
         groups = [ClipGroup(g.t - a, g.count, g.views, g.titles) for g in groups if a <= g.t < b]
+    progress.report("audio", 0)
     lufs = _cached(cache / f"lufs{sfx}.json", lambda: audio_sig.loudness(audio_path()))
     if not (cache / "info.json").exists():
         (cache / "info.json").write_text(json.dumps({"duration_s": float(len(lufs))}), encoding="utf-8")
     duration = float(window[1] - window[0]) if window else float(info.get("duration_s") or len(lufs))
     peaks += audio_sig.audio_peaks(lufs, cfg.audio)
 
+    progress.report("transcript", 0)
     transcript = _cached(cache / f"transcript{sfx}.json", lambda: (transcribe_fn or transcribe_file)(audio_path()))
     peaks += voice_peaks(transcript["words"], cfg.voice)
 
@@ -168,6 +174,7 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     moments: list[MomentOut] = []
     tin = tout = 0
     if use_ai:
+        progress.report("brain", 0)
         _, version = load_prompt("propose")
         key = ("aveugle" if blind else "complet") if signals_to_opus else "texte"
         opus_path = cache / f"opus-{version.replace('/', '-')}-{key}{sfx}.json"

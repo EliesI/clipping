@@ -63,6 +63,7 @@ def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime |
     task.attempts += 1
     task.lease_until = now + timedelta(seconds=lease_s)
     task.started_at = now
+    task.progress = None
     s.commit()
     return task
 
@@ -105,6 +106,7 @@ def complete(s: Session, task: Task, duration_ms: int) -> None:
     task.duration_ms = duration_ms
     task.lease_until = None
     task.error = None
+    task.progress = None
 
 
 def fail(s: Session, task: Task, error: str, *, permanent: bool, now: datetime | None = None) -> bool:
@@ -112,6 +114,7 @@ def fail(s: Session, task: Task, error: str, *, permanent: bool, now: datetime |
     now = now or utcnow()
     task.error = error[:4000]
     task.lease_until = None
+    task.progress = None
     from clipfactory import youtube_auth
     if youtube_auth.is_blocked(error):
         youtube_auth.alert(s, error)

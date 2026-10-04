@@ -10,7 +10,7 @@ import httpx
 import numpy as np
 import yt_dlp
 
-from clipfactory import youtube_auth
+from clipfactory import progress, youtube_auth
 from clipfactory.moments.config import AudioCfg
 from clipfactory.moments.peaks import AUDIO, Peak, rolling_median, runs
 
@@ -35,8 +35,9 @@ def download_hls(playlist_url: str, dest: Path, http: httpx.Client | None = None
 
     tmp = dest.with_suffix(dest.suffix + ".part")
     with ThreadPoolExecutor(workers) as pool, tmp.open("wb") as f:
-        for chunk in pool.map(fetch, urls):          # map garde l'ordre des morceaux
+        for i, chunk in enumerate(pool.map(fetch, urls), start=1):   # map garde l'ordre des morceaux
             f.write(chunk)
+            progress.report("audio", 100 * i / len(urls))
     tmp.rename(dest)
     return dest
 
