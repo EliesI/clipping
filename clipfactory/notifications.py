@@ -1,15 +1,18 @@
 """E-mails déclenchés par le compte, le pipeline et les crédits (spec D4 §4) : « bienvenue » (à la confirmation de
-l'adresse), « clips prêts » (une fois par vidéo, désactivable) et « crédits bas » (solde du mois sous 10 % du quota,
-une fois par période d'abonnement)."""
+l'adresse), « clips prêts » (une fois par vidéo courte ou par lot de passages, désactivable), « moments prêts » (fin
+de la pré-analyse) et « crédits bas » (solde du mois sous 10 % du quota, une fois par période d'abonnement)."""
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from clipfactory import mailer, site_links
-from clipfactory.db.models import AppUser, Clip, ClipState, CreditBalance, CreditEntry, CreditKind, Subscription, Video
+from clipfactory.db.models import (AppUser, Clip, ClipState, CreditBalance, CreditEntry, CreditKind, Subscription, Video,
+                                   VideoState)
 
 LOW_RATIO = 0.10
+# vidéo arrivée au bout de son traitement (un passage dans cet état ne bloque plus l'e-mail de son lot)
+FINAL = (VideoState.DONE, VideoState.FAILED, VideoState.NO_CLIPS, VideoState.DUPLICATE)
 
 
 def email_confirmed(s: Session, user: AppUser) -> bool:
@@ -34,6 +37,37 @@ def clips_ready(s: Session, video: Video) -> bool:
     if not owner.notify_clips_ready or n == 0:
         return False
     mailer.queue(s, owner.email, "clips_ready", owner.locale, username=owner.username, title=video.title or "—",
+                 count=n, link=site_links.link("clips", owner.locale),
+                 settings_link=site_links.link("settings", owner.locale, onglet="notifications"))
+    return True
+
+
+def video_finished(s: Session, video: Video) -> bool:
+    """Vidéo arrivée à un état final : source courte → « clips prêts » comme avant ; passage → un seul e-mail pour
+    tout le lot, quand tous les passages de la vidéo d'origine sont finis. Le verrou de la vidéo d'origine
+    sérialise deux passages qui finissent ensemble : l'e-mail ne part qu'une fois."""
+    if video.parent_id is None:
+        if video.state == VideoState.DONE:
+            return clips_ready(s, video)
+        video.notified_at = video.notified_at or datetime.now(timezone.utc)
+        return False
+    video.notified_at = video.notified_at or datetime.now(timezone.utc)
+    # FOR NO KEY UPDATE : le passage modifié tient déjà un verrou de clé sur sa vidéo d'origine (clé étrangère) ;
+    # un FOR UPDATE complet s'y heurterait et deux passages finissant ensemble s'interbloqueraient
+    parent = s.get(Video, video.parent_id, with_for_update={"key_share": True}, populate_existing=True)
+    if parent is None or parent.notified_at is not None:
+        return False
+    s.flush()
+    kids = s.scalars(select(Video).where(Video.parent_id == parent.id)).all()
+    if any(k.state not in FINAL for k in kids):
+        return False
+    parent.notified_at = datetime.now(timezone.utc)
+    owner = s.get(AppUser, parent.owner_id) if parent.owner_id is not None else None
+    n = s.scalar(select(func.count()).select_from(Clip).where(
+        Clip.video_id.in_([k.id for k in kids]), Clip.state != ClipState.AUTO_REJECTED))
+    if owner is None or not owner.notify_clips_ready or n == 0:
+        return False
+    mailer.queue(s, owner.email, "clips_ready", owner.locale, username=owner.username, title=parent.title or "—",
                  count=n, link=site_links.link("clips", owner.locale),
                  settings_link=site_links.link("settings", owner.locale, onglet="notifications"))
     return True

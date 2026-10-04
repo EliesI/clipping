@@ -48,7 +48,12 @@ def update_video_state(s: Session, video_id: int | None) -> None:
         return
     # verrou sur la vidéo : deux transactions qui terminent les dernières tâches se sérialisent
     video = s.get(Video, video_id, with_for_update=True, populate_existing=True)
-    if video.state in (*_FINAL_VIDEO_STATES, VideoState.PREANALYZING, VideoState.CHOOSING):
+    if video.state in _FINAL_VIDEO_STATES:
+        if video.notified_at is None:             # aucun clip, doublon : peut clore le lot de passages
+            from clipfactory.notifications import video_finished
+            video_finished(s, video)
+        return
+    if video.state in (VideoState.PREANALYZING, VideoState.CHOOSING):
         return                        # recherche des moments : la tâche fixe elle-même l'état (choix ou aucun moment)
     s.flush()
     clip_ids = select(Clip.id).where(Clip.video_id == video_id)
@@ -57,8 +62,8 @@ def update_video_state(s: Session, video_id: int | None) -> None:
     previous = video.state
     video.state = VideoState.DONE if n_open == 0 else VideoState.PROCESSING
     if video.state == VideoState.DONE and previous != VideoState.DONE:
-        from clipfactory.notifications import clips_ready
-        clips_ready(s, video)
+        from clipfactory.notifications import video_finished
+        video_finished(s, video)
 
 
 def on_final_failure(s: Session, task: Task) -> None:
@@ -83,3 +88,5 @@ def on_final_failure(s: Session, task: Task) -> None:
             # NO_CLIPS, ne l'est pas)
             if TaskKind(task.kind) in REFUNDED_FAILURE_KINDS:
                 credits.refund(s, video, f"échec de l'étape {task.kind}")
+            from clipfactory.notifications import video_finished
+            video_finished(s, video)          # passage en échec : peut clore le lot
