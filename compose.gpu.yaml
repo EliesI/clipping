@@ -1,0 +1,28 @@
+# Worker GPU du PC branché sur la production (spec D2) : aucune base ; tâches par l'API
+# (https://www.clipy.fr/backend/workers, jeton), fichiers par R2 (clé « workers »). Secrets : .env.gpu (modèle
+# .env.gpu.example, jamais commité). Lancer : docker compose -f compose.gpu.yaml up -d --build
+# Arrêter d'abord le worker-gpu de développement (docker compose stop worker-gpu) : lui travaille pour la base locale.
+name: clipy-gpu
+
+services:
+  worker-gpu:
+    build: {context: ., dockerfile: docker/gpu.prod.Dockerfile}
+    image: clipy-gpu:local
+    env_file: [.env.gpu]
+    environment:
+      CF_WORKER_REMOTE: "1"
+      CF_MODELS_DIR: /models
+      HF_HOME: /models/hf
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    command: python -m clipfactory.workers.run gpu
+    # gpu-work : dossiers de travail, cache des sources et cache des moments de la pré-analyse
+    volumes: ["gpu-models:/models", "gpu-work:/tmp/clipfactory"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    restart: unless-stopped
+
+volumes:
+  gpu-models: {}
+  gpu-work: {}

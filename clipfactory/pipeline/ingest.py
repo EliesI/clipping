@@ -3,6 +3,7 @@ le site (uploads/…, découpé sans réencodage) ou fichier de data/inbox (admi
 stockage, la décrit et détecte les doublons parmi les vidéos du même compte (doublon : crédits remboursés)."""
 import hashlib
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import yt_dlp
@@ -12,10 +13,10 @@ from sqlalchemy.orm import Session
 from clipfactory import blobstore, credits
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
-from clipfactory.media import LOCAL_ONLY, probe, untrusted_input
+from clipfactory.media import LOCAL_ONLY, VideoInfo, probe, untrusted_input
 from clipfactory.settings import get_settings
 from clipfactory.storage import is_upload_key, source_key, upload_meta_key
-from clipfactory.workspace import workspace
+from clipfactory.workspace import Workspace, workspace
 
 _PERMANENT = ("private video", "no suitable extractor", "video unavailable", "has been removed", "unsupported url",
               "account associated with this video has been terminated", "not available in your country",
@@ -116,6 +117,62 @@ def _drop_upload(key: str) -> None:
     blobstore.delete(upload_meta_key(key))
 
 
+def fetch_url(url: str, ws: Workspace, section: tuple[float, float] | None) -> tuple[Path, dict]:
+    """Télécharge le lien (seulement la plage demandée) et remet l'index au début ; renvoie le fichier et les
+    informations de yt-dlp. Erreur définitive pour une vidéo privée, supprimée, etc."""
+    try:
+        path, info = download(url, ws.dir, section)
+    except yt_dlp.utils.DownloadError as e:
+        if is_permanent_download_error(str(e)):
+            raise PermanentError(str(e)) from e
+        raise
+    return faststart(path, ws.path("source-faststart.mp4")), info
+
+
+def probe_source(path: Path, *, shared: bool = False) -> VideoInfo:
+    try:
+        return probe(path, untrusted=LOCAL_ONLY if shared else None)
+    except subprocess.CalledProcessError as e:
+        raise PermanentError(f"fichier vidéo illisible : {e}") from e
+
+
+def find_original(s: Session, video: Video, digest: str) -> Video | None:
+    """Vidéo du même compte déjà ingérée avec la même empreinte (un original en échec n'en est pas un)."""
+    same_owner = Video.owner_id.is_(None) if video.owner_id is None else Video.owner_id == video.owner_id
+    original = s.scalar(select(Video).where(Video.sha256 == digest, Video.id != video.id, same_owner))
+    if original is not None and original.state == VideoState.FAILED:
+        # l'original a échoué : la nouvelle vidéo reprend son empreinte au lieu d'être un doublon
+        original.sha256 = None
+        s.flush()
+        original = None
+    return original
+
+
+def finish_ingest(s: Session, video: Video, digest: str, info: VideoInfo,
+                  publish: Callable[[], None] | None = None) -> bool:
+    """Fin commune des ingestions : doublon (source retirée du stockage, crédits rendus) → False ; sinon durée
+    vérifiée face aux minutes payées, source publiée (`publish`, si elle ne l'est pas déjà) et colonnes remplies."""
+    key = source_key(video.id)
+    original = find_original(s, video, digest)
+    if original is not None:
+        video.state = VideoState.DUPLICATE
+        video.duplicate_of = original.id
+        blobstore.delete(key)         # envoyée par cette tentative ou une précédente
+        credits.refund(s, video, f"doublon de la vidéo {original.id}")
+        return False
+    # durée réelle au-delà de ce qui a été payé (durée annoncée fausse) : échec définitif, crédits rendus
+    if video.credits_reserved and credits.minutes_for(info.duration) > video.credits_reserved + 1:
+        blobstore.delete(key)
+        raise PermanentError(f"durée réelle ({info.duration:.0f} s) qui dépasse les {video.credits_reserved} "
+                             "minutes payées")
+    if publish is not None:
+        publish()
+    video.sha256 = digest
+    video.width, video.height = info.width, info.height
+    video.fps, video.fps_str, video.duration_s = info.fps, info.fps_str, info.duration
+    return True
+
+
 def ingest(s: Session, task: Task) -> None:
     video = s.get(Video, task.video_id)
     video.state = VideoState.PROCESSING
@@ -124,15 +181,9 @@ def ingest(s: Session, task: Task) -> None:
     inbox_file = upload = shared = None
     with workspace(task) as ws:
         if video.url:
-            try:
-                path, info = download(video.url, ws.dir, section)
-            except yt_dlp.utils.DownloadError as e:
-                if is_permanent_download_error(str(e)):
-                    raise PermanentError(str(e)) from e
-                raise
+            path, info = fetch_url(video.url, ws, section)
             video.title = info.get("title") or video.title
             video.channel = info.get("channel") or info.get("uploader")
-            path = faststart(path, ws.path("source-faststart.mp4"))
         elif is_upload_key(video.source_path) or (video.passage and video.source_path):
             # passage d'un fichier envoyé : source de la vidéo parente, partagée, jamais supprimée ici
             upload = video.source_path if is_upload_key(video.source_path) else None
@@ -165,35 +216,9 @@ def ingest(s: Session, task: Task) -> None:
             video.title = video.title or src.stem
 
         digest = sha256_file(path)
-        same_owner = Video.owner_id.is_(None) if video.owner_id is None else Video.owner_id == video.owner_id
-        original = s.scalar(select(Video).where(Video.sha256 == digest, Video.id != video.id, same_owner))
-        if original is not None and original.state == VideoState.FAILED:
-            # l'original a échoué : la nouvelle vidéo reprend son empreinte au lieu d'être un doublon
-            original.sha256 = None
-            s.flush()
-            original = None
-        if original is not None:
-            video.state = VideoState.DUPLICATE
-            video.duplicate_of = original.id
-            blobstore.delete(key)         # envoyée par une tentative précédente
-            if inbox_file is not None:
-                inbox_file.unlink(missing_ok=True)
-            if upload is not None:
-                _drop_upload(upload)
-            credits.refund(s, video, f"doublon de la vidéo {original.id}")
-            return
-        try:
-            info = probe(path, untrusted=LOCAL_ONLY if shared else None)
-        except subprocess.CalledProcessError as e:
-            raise PermanentError(f"fichier vidéo illisible : {e}") from e
-        # durée réelle au-delà de ce qui a été payé (durée annoncée fausse) : échec définitif, crédits rendus
-        if video.credits_reserved and credits.minutes_for(info.duration) > video.credits_reserved + 1:
-            raise PermanentError(f"durée réelle ({info.duration:.0f} s) qui dépasse les {video.credits_reserved} "
-                                 "minutes payées")
-        ws.publish(path, key, "video/mp4")
-    video.sha256 = digest
-    video.width, video.height = info.width, info.height
-    video.fps, video.fps_str, video.duration_s = info.fps, info.fps_str, info.duration
+        finish_ingest(s, video, digest, probe_source(path, shared=bool(shared)),
+                      publish=lambda: ws.publish(path, key, "video/mp4"))
+    # doublon ou non, le fichier de l'inbox et l'envoi temporaire ne servent plus
     if inbox_file is not None:
         inbox_file.unlink(missing_ok=True)
     if upload is not None:

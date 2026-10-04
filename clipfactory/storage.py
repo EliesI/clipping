@@ -129,9 +129,14 @@ def read_transcript(video_id: int) -> dict:
     return json.loads(_read_cached(transcript_key(video_id)))
 
 
-def read_plan(clip):
-    """Plan d'analyse du clip (`ClipPlan`), ou None s'il n'a pas encore été analysé."""
-    if not clip.plan_path:
+def read_plan_key(key: str | None):
+    """Plan d'analyse (`ClipPlan`) rangé sous `key`, ou None si le clip n'a pas encore été analysé."""
+    if not key:
         return None
     from clipfactory.pipeline.analyze.plan import ClipPlan
-    return ClipPlan.model_validate_json(_read_cached(clip.plan_path))
+    return ClipPlan.model_validate_json(_read_cached(key))
+
+
+def read_plan(clip):
+    """Plan d'analyse du clip (`ClipPlan`), ou None s'il n'a pas encore été analysé."""
+    return read_plan_key(clip.plan_path)

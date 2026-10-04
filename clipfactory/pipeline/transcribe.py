@@ -1,4 +1,5 @@
-"""Étape transcribe : Scribe (ElevenLabs) ou Whisper sur GPU en secours ; langue détectée, horodatage par mot."""
+"""Étape transcribe : Scribe (ElevenLabs) ou Whisper sur GPU en secours ; langue détectée, horodatage par mot
+(trois temps : voir steps.py)."""
 import json
 import logging
 import subprocess
@@ -10,10 +11,11 @@ from sqlalchemy.orm import Session
 from clipfactory.db.models import Task, Video
 from clipfactory.media import read_audio
 from clipfactory.pipeline import scribe
+from clipfactory.pipeline.steps import run_local
 from clipfactory.pipeline.words import merge_fragments
 from clipfactory.settings import get_settings
 from clipfactory.storage import put_json, source_key, transcript_key
-from clipfactory.workspace import workspace
+from clipfactory.workspace import Workspace
 
 log = logging.getLogger(__name__)
 
@@ -40,22 +42,34 @@ def whisper_transcript(audio) -> dict:
             "engine": "whisper"}
 
 
-def transcribe(s: Session, task: Task) -> None:
-    """Scribe (ElevenLabs) si une clé est réglée, sinon — ou en cas de panne — Whisper sur le GPU."""
-    video = s.get(Video, task.video_id)
+def build_inputs(s: Session, task: Task) -> dict:
+    return {"video_id": task.video_id, "duration_s": s.get(Video, task.video_id).duration_s}
+
+
+def compute(inputs: dict, ws: Workspace) -> dict:
+    """Scribe (ElevenLabs) si une clé est réglée sur le worker, sinon — ou en cas de panne — Whisper sur le GPU.
+    La transcription est écrite dans le stockage ; le résultat ne porte que la langue et le moteur."""
+    video_id = inputs["video_id"]
     data = None
-    with workspace(task) as ws:
-        src = ws.fetch(source_key(video.id))
-        if key := scribe_key():
-            try:
-                mp3 = ws.path("audio.mp3")
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000",
-                                "-b:a", "64k", str(mp3)], check=True)
-                data = scribe.to_transcript(scribe.call(mp3, key), duration=video.duration_s or 0.0)
-            except (httpx.HTTPError, subprocess.CalledProcessError, KeyError, ValueError) as e:
-                log.warning("Scribe indisponible pour la vidéo %s (%s) : Whisper", video.id, type(e).__name__)
-        if data is None:
-            # l'audio est décodé par ffmpeg : l'API fichier de faster-whisper casse avec la version de PyAV installée
-            data = whisper_transcript(read_audio(src))
-    put_json(transcript_key(video.id), json.dumps(data, ensure_ascii=False))
-    video.language = data["language"]
+    src = ws.fetch(source_key(video_id))
+    if key := scribe_key():
+        try:
+            mp3 = ws.path("audio.mp3")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000",
+                            "-b:a", "64k", str(mp3)], check=True)
+            data = scribe.to_transcript(scribe.call(mp3, key), duration=inputs["duration_s"] or 0.0)
+        except (httpx.HTTPError, subprocess.CalledProcessError, KeyError, ValueError) as e:
+            log.warning("Scribe indisponible pour la vidéo %s (%s) : Whisper", video_id, type(e).__name__)
+    if data is None:
+        # l'audio est décodé par ffmpeg : l'API fichier de faster-whisper casse avec la version de PyAV installée
+        data = whisper_transcript(read_audio(src))
+    put_json(transcript_key(video_id), json.dumps(data, ensure_ascii=False))
+    return {"language": data["language"], "engine": data.get("engine")}
+
+
+def apply_result(s: Session, task: Task, result: dict) -> None:
+    s.get(Video, task.video_id).language = result["language"]
+
+
+def transcribe(s: Session, task: Task) -> None:
+    run_local(s, task, build_inputs, compute, apply_result)

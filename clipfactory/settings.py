@@ -52,7 +52,26 @@ class Settings(BaseSettings):
     # YouTube bloque l'IP du VPS : aperçu via l'API YouTube Data v3 (clé vide = yt-dlp), téléchargement sur le PC
     youtube_api_key: str = ""
     youtube_ingest_on_gpu: bool = False
-    gpu_eur_per_hour: float = 0.64            # coût GPU estimé (≈ L4 RunPod), remplacé par le coût réel en D2
+    # calcul GPU (spec D2) : mode initial, puis `clip gpu mode` (stocké en base) ; vide = runpod en prod, local ailleurs
+    gpu_mode: Literal["runpod", "local", "hybride"] | None = None
+    runpod_api_key: str = ""                  # VPS seulement : répartiteur et `clip runpod check`
+    runpod_endpoint_id: str = ""
+    runpod_api_url: str = "https://api.runpod.ai/v2"
+    runpod_rest_url: str = "https://rest.runpod.io/v1"
+    runpod_max_inflight: int = 3              # tâches envoyées à RunPod en même temps, au plus
+    runpod_execution_timeout_s: int = 1800    # 30 min par tâche
+    runpod_eur_per_second: float = 0.000165   # L4 ≈ 0,69 $/h × 0,86 ; coût = executionTime RunPod × ce tarif
+    local_gpu_eur_per_hour: float = 0.0       # PC de l'utilisateur : électricité, comptée nulle par défaut
+    dispatch_interval_s: float = 5.0          # un tour du répartiteur RunPod
+    # jetons des workers distants, côté serveur : un par type de machine ; vides = /workers/* fermé
+    worker_token_local: str = ""
+    worker_token_runpod: str = ""
+    remote_lease_s: int = 120                 # bail d'une tâche d'un worker distant (signe de vie toutes les 20 s)
+    # worker GPU distant (PC, RunPod) : aucune base ; API par CF_API_URL et jeton CF_WORKER_TOKEN, fichiers par R2
+    worker_remote: bool = False
+    worker_token: str = ""
+    worker_name: str = ""                     # nom affiché par `clip gpu status` (défaut : nom de la machine)
+    models_dir: Path | None = None            # modèles de détection ; défaut data_dir/models (RunPod : volume réseau)
 
     # environnement (spec D4 §2) : local (PC), staging (plus tard), prod (VPS). En prod : cookie Secure, e-mails par
     # Brevo, démarrage refusé si un réglage requis manque (production_problems)
@@ -100,6 +119,15 @@ class Settings(BaseSettings):
         """Cookie de session réservé au HTTPS : toujours en prod, ailleurs selon CF_COOKIE_SECURE."""
         return self.cookie_secure or self.env == "prod"
 
+    @property
+    def initial_gpu_mode(self) -> str:
+        """Mode GPU tant que `clip gpu mode` n'a rien enregistré en base."""
+        return self.gpu_mode or ("runpod" if self.env == "prod" else "local")
+
+    @property
+    def models_path(self) -> Path:
+        return self.models_dir or self.data_dir / "models"
+
     def production_problems(self) -> list[str]:
         """Réglages requis en prod absents ou invalides : noms seulement, jamais les valeurs (elles finiraient dans
         les journaux). Vide hors prod."""
@@ -131,6 +159,16 @@ class Settings(BaseSettings):
         # l'abonnement Claude (claude_code) est réservé à l'usage personnel : en prod, l'API Anthropic
         if self.brain_backend != "anthropic_api" or not os.environ.get("ANTHROPIC_API_KEY"):
             bad.append("CF_BRAIN_BACKEND=anthropic_api et ANTHROPIC_API_KEY")
+        mode = self.initial_gpu_mode
+        if mode in ("runpod", "hybride"):
+            if not self.runpod_api_key:
+                bad.append("CF_RUNPOD_API_KEY (calcul GPU sur RunPod)")
+            if not self.runpod_endpoint_id:
+                bad.append("CF_RUNPOD_ENDPOINT_ID (calcul GPU sur RunPod)")
+        if (mode in ("local", "hybride") or self.worker_token_local) and len(self.worker_token_local) < 32:
+            bad.append("CF_WORKER_TOKEN_LOCAL (32 caractères minimum : worker GPU du PC)")
+        if self.worker_token_runpod and len(self.worker_token_runpod) < 32:
+            bad.append("CF_WORKER_TOKEN_RUNPOD (32 caractères minimum)")
         return bad
 
 

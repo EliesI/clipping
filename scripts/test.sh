@@ -36,7 +36,7 @@ E2E=none     # none | novideo | full
 WHY_PY=""; WHY_WEB=""; WHY_E2E=""
 API=0; WHY_API=""
 API_RE='^(clipfactory/api/|clipfactory/(accounts|usernames|credits|billing|urls|ratelimit|mailer|site_links|legal|notifications|alerts|account_deletion)\.py$|clipfactory/db/|clipfactory/migrations/)'
-DEPLOY_RE='^(compose\.prod\.yaml$|deploy/|\.github/|docker/[a-z]+\.prod\.Dockerfile$|\.env\.prod\.example$|scripts/check-deploy\.sh$)'
+DEPLOY_RE='^(compose\.prod\.yaml$|compose\.gpu\.yaml$|\.env\.gpu\.example$|deploy/|\.github/|docker/[a-z]+\.prod\.Dockerfile$|\.env\.prod\.example$|scripts/check-deploy\.sh$)'
 DEPLOY=0; WHY_DEPLOY=""
 VIDEO_RE='^(clipfactory/pipeline/|clipfactory/blobstore\.py$|clipfactory/workspace\.py$|clipfactory/storage\.py$|clipfactory/media\.py$|config/templates/|config/profiles/|config/grades/|config/framing\.yaml$|docker/|tests/helpers\.py$)'
 
@@ -85,7 +85,7 @@ if [ "$WEB" = 1 ]; then
   STEPS+=("Site : types|$WHY_WEB|docker compose run --rm web npx tsc --noEmit")
 fi
 if [ "$DEPLOY" = 1 ]; then
-  STEPS+=("Déploiement : compose.prod.yaml et Caddyfile|$WHY_DEPLOY|./scripts/check-deploy.sh")
+  STEPS+=("Déploiement : compose.prod.yaml, compose.gpu.yaml et Caddyfile|$WHY_DEPLOY|./scripts/check-deploy.sh")
 fi
 case "$E2E" in
   full) STEPS+=("e2e complet|$WHY_E2E|docker compose --profile tools run --rm e2e") ;;

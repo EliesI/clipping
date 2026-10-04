@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from clipfactory.db.models import Task, TaskKind, TaskState
 from clipfactory.queue import (MAX_ATTEMPTS, RETRY_DELAYS_S, claim, complete, enqueue, fail, heartbeat, lock_if_owned,
-                               reap_abandoned, utcnow, wait_quota)
+                               reap_abandoned, release, utcnow, wait_quota)
 
 
 def test_claim_marks_running_and_leases(session, video):
@@ -213,3 +213,13 @@ def test_gpu_finishes_a_clip_before_starting_the_next(session, video):
     enqueue(session, TaskKind.RENDER, video_id=video.id)            # clip le plus avancé
     session.commit()
     assert [claim(session, kinds, 600).kind for _ in range(3)] == ["render", "analyze", "refine"]
+
+
+def test_release_puts_back_without_counting_an_attempt(session, video):
+    enqueue(session, TaskKind.RENDER, video_id=video.id)
+    session.commit()
+    t = claim(session, {TaskKind.RENDER}, 600)
+    release(session, t)
+    session.commit()
+    assert (t.state, t.attempts, t.lease_until) == (TaskState.PENDING, 0, None)
+    assert claim(session, {TaskKind.RENDER}, 600).attempts == 1

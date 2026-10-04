@@ -1,10 +1,10 @@
 """Tables de l'usine. Les fichiers sont dans le stockage objet ; la base garde leurs clés,
 les crédits et ce qu'on interroge."""
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -398,7 +398,8 @@ class StripeEvent(Base):
 
 
 class UsageCost(Base):
-    """Coût d'une tâche terminée (durée, GPU estimé, cerveau). Sans clés étrangères : historique conservé."""
+    """Coût d'une tâche terminée (durée, GPU réel ou estimé, cerveau).
+    Sans clés étrangères : historique conservé."""
     __tablename__ = "usage_cost"
     __table_args__ = (Index("ix_usage_cost_user", "user_id"), Index("ix_usage_cost_video", "video_id"))
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -410,8 +411,46 @@ class UsageCost(Base):
     duration_ms: Mapped[int]
     worker: Mapped[str] = mapped_column(String(20), default="local")
     gpu_eur: Mapped[float] = mapped_column(default=0.0)
+    billed_ms: Mapped[int | None]   # RunPod : executionTime facturé (ms) ; None sur le PC
     brain_model: Mapped[str | None] = mapped_column(String(60))
     brain_input_tokens: Mapped[int] = mapped_column(default=0)
     brain_output_tokens: Mapped[int] = mapped_column(default=0)
     brain_eur: Mapped[float] = mapped_column(default=0.0)
     created_at: Mapped[datetime] = _now_col()
+
+
+class AppSetting(Base):
+    """Réglage modifiable à chaud (`clip gpu mode`) : prime sur la valeur initiale de l'environnement."""
+    __tablename__ = "app_setting"
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
+class GpuWorker(Base):
+    """Worker GPU distant vu par l'API des workers (dernier signe de vie) : décide de la bascule du mode hybride."""
+    __tablename__ = "gpu_worker"
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))             # local (PC) | runpod
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GpuJob(Base):
+    """Tâche envoyée à RunPod et pas encore revenue ; suivie par le répartiteur, même après un redémarrage."""
+    __tablename__ = "gpu_job"
+    task_id: Mapped[int] = mapped_column(ForeignKey("task.id", ondelete="CASCADE"), primary_key=True)
+    attempts: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(20))
+    runpod_id: Mapped[str] = mapped_column(String(100))
+    submitted_at: Mapped[datetime] = _now_col()
+
+
+class RunpodBillingDay(Base):
+    """Facture RunPod d'un jour (UTC) du point d'accès, relue chaque heure : rapprochement avec la somme des tâches."""
+    __tablename__ = "runpod_billing_day"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    amount_usd: Mapped[float]
+    amount_eur: Mapped[float]
+    billed_ms: Mapped[int] = mapped_column(BigInteger)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

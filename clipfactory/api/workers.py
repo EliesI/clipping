@@ -1,0 +1,113 @@
+"""API des workers GPU distants (spec D2 §2) : réserver une tâche avec ses entrées, renouveler le bail, rendre le
+résultat ou l'échec. Jeton de worker exigé (Authorization: Bearer …), comparé en temps constant ; un jeton par type
+de machine (local : PC, runpod : machine RunPod en mode tirage). Les fichiers ne passent jamais par ici : ils vont
+au stockage. En prod : https://www.clipy.fr/backend/workers/*, envoyé par Caddy directement à l'API."""
+import hmac
+import re
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.orm import Session, sessionmaker
+
+from clipfactory import gpu_jobs
+from clipfactory.db.models import GPU_KINDS, TaskKind
+from clipfactory.gpu_state import touch_worker
+from clipfactory.pipeline.steps import RUNPOD_KINDS
+from clipfactory.settings import get_settings
+
+router = APIRouter(prefix="/workers")
+
+
+def get_sf() -> sessionmaker[Session]:
+    from clipfactory.db.session import session_factory
+    return session_factory()
+
+
+def worker_kind(request: Request) -> str:
+    """Type de machine du jeton présenté ; 401 sans jeton valable (FastAPI lit le corps avant de résoudre les dépendances : la taille est limitée par Caddy)."""
+    settings = get_settings()
+    given = request.headers.get("authorization", "").removeprefix("Bearer ").strip().encode()
+    found = None
+    for kind, token in (("local", settings.worker_token_local), ("runpod", settings.worker_token_runpod)):
+        if token and hmac.compare_digest(given, token.encode()):
+            found = kind
+    if found is None:
+        raise HTTPException(401, "jeton de worker requis")
+    return found
+
+
+SfDep = Annotated[sessionmaker, Depends(get_sf)]
+KindDep = Annotated[str, Depends(worker_kind)]
+
+
+def _seen(sf: sessionmaker, request: Request, kind: str) -> None:
+    name = re.sub(r"[^A-Za-z0-9_.-]", "", request.headers.get("x-worker-name", ""))[:40] or kind
+    with sf() as s:
+        touch_worker(s, name, kind)
+        s.commit()
+
+
+class ClaimIn(BaseModel):
+    kinds: list[TaskKind] = Field(default_factory=lambda: sorted(GPU_KINDS))
+
+    @field_validator("kinds")
+    @classmethod
+    def _gpu_only(cls, value: list[TaskKind]) -> list[TaskKind]:
+        if not value or not set(value) <= GPU_KINDS:
+            raise ValueError("types de tâches GPU seulement : " + ", ".join(sorted(GPU_KINDS)))
+        return value
+
+
+class TaskRef(BaseModel):
+    task_id: int
+    attempts: int = Field(ge=1)
+
+
+class CompleteIn(TaskRef):
+    result: dict[str, Any]
+
+
+class FailIn(TaskRef):
+    error: str = Field(max_length=20000)
+    permanent: bool = False
+
+
+@router.post("/claim")
+def claim(body: ClaimIn, kind: KindDep, request: Request, sf: SfDep):
+    _seen(sf, request, kind)
+    kinds = set(body.kinds)
+    runpod = kind == "runpod"
+    if runpod:      # RunPod : ni téléchargement YouTube ni tâche réservée au PC
+        kinds &= RUNPOD_KINDS
+    job = gpu_jobs.claim_job(sf, kinds, get_settings().remote_lease_s, worker=kind, runpod=runpod)
+    if job is None:
+        return Response(status_code=204)
+    return job.model_dump()
+
+
+@router.post("/heartbeat")
+def heartbeat(body: TaskRef, kind: KindDep, request: Request, sf: SfDep) -> dict:
+    _seen(sf, request, kind)
+    lease_s = get_settings().remote_lease_s
+    if not gpu_jobs.heartbeat_job(sf, body.task_id, body.attempts, lease_s):
+        raise HTTPException(409, "bail perdu : tâche reprise ailleurs")
+    return {"lease_s": lease_s}
+
+
+@router.post("/complete")
+def complete(body: CompleteIn, kind: KindDep, request: Request, sf: SfDep) -> dict:
+    _seen(sf, request, kind)
+    outcome = gpu_jobs.complete_job(sf, body.task_id, body.attempts, body.result, worker=kind)
+    if outcome == "lost":
+        raise HTTPException(409, "bail perdu : résultat ignoré")
+    return {"status": outcome}
+
+
+@router.post("/fail")
+def fail(body: FailIn, kind: KindDep, request: Request, sf: SfDep) -> dict:
+    _seen(sf, request, kind)
+    outcome = gpu_jobs.fail_job(sf, body.task_id, body.attempts, body.error, body.permanent, worker=kind)
+    if outcome == "lost":
+        raise HTTPException(409, "bail perdu : résultat ignoré")
+    return {"status": outcome}

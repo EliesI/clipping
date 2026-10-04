@@ -10,7 +10,7 @@ from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import and_, case, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from clipfactory.db.models import Task, TaskKind, TaskState
@@ -38,14 +38,21 @@ STAGE_ORDER = case((Task.kind == TaskKind.QA.value, 0), (Task.kind == TaskKind.R
                    (Task.kind == TaskKind.ANALYZE.value, 2), else_=3)
 
 
-def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime | None = None) -> Task | None:
+# tâche réservée au PC (lien YouTube : les IP de datacenter sont bloquées) ; à écarter pour RunPod
+NOT_PC_ONLY = func.coalesce(Task.payload["pc_only"].astext, "") != "true"
+
+
+def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime | None = None, *,
+          exclude_pc_only: bool = False) -> Task | None:
     now = now or utcnow()
     ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
                  or_(Task.not_before.is_(None), Task.not_before <= now))
     abandoned = and_(Task.state == TaskState.RUNNING, Task.lease_until < now,
                      Task.attempts < MAX_ATTEMPTS)  # worker mort : bail expiré (sinon voir reap_abandoned)
-    stmt = (select(Task).where(Task.kind.in_([k.value for k in kinds]), or_(ready, abandoned))
-            .order_by(STAGE_ORDER, Task.id).limit(1).with_for_update(skip_locked=True))
+    stmt = select(Task).where(Task.kind.in_([k.value for k in kinds]), or_(ready, abandoned))
+    if exclude_pc_only:
+        stmt = stmt.where(NOT_PC_ONLY)
+    stmt = (stmt.order_by(STAGE_ORDER, Task.id).limit(1).with_for_update(skip_locked=True))
     task = s.execute(stmt).scalar_one_or_none()
     if task is None:
         s.rollback()
@@ -116,5 +123,12 @@ def wait_quota(s: Session, task: Task, until: datetime) -> None:
     """Met la tâche en attente du quota ; ce passage ne compte pas comme une tentative."""
     task.state = TaskState.WAITING_QUOTA.value
     task.not_before = until
+    task.lease_until = None
+    task.attempts = max(0, task.attempts - 1)
+
+
+def release(s: Session, task: Task) -> None:
+    """Rend une tâche réservée à la file sans compter de tentative (machine distante injoignable à l'envoi)."""
+    task.state = TaskState.PENDING.value
     task.lease_until = None
     task.attempts = max(0, task.attempts - 1)

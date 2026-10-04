@@ -52,12 +52,13 @@ class Heartbeat:
         self._thread.join(timeout=5)
 
 
-def _safe_usage(s: Session, task: Task, duration_ms: int) -> None:
+def _safe_usage(s: Session, task: Task, duration_ms: int, *, worker: str = "local",
+                billed_ms: int | None = None) -> None:
     """Coût de la tâche ; une erreur ici (tarifs illisibles…) est journalisée sans faire échouer la tâche
     (point de sauvegarde : la transaction de la tâche reste valide)."""
     try:
         with s.begin_nested():
-            record_usage(s, task, duration_ms)
+            record_usage(s, task, duration_ms, worker=worker, billed_ms=billed_ms)
     except Exception:
         log.exception("tâche %s : coût non enregistré", task.id)
 
@@ -112,17 +113,20 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
 
 
 def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, error: str, *, permanent: bool,
-                    duration_ms: int) -> None:
+                    duration_ms: int, worker: str = "local", billed_ms: int | None = None) -> str:
+    """Échec d'une tentative : "retry" (reprise dans 1, 5 ou 25 min), "failed" (définitif) ou "lost" (bail perdu)."""
     with sf() as s:
         task = lock_if_owned(s, task_id, attempts)
         if task is None:
             s.rollback()
             log.warning("tâche %s : bail perdu, échec ignoré", task_id)
-            return
-        if fail(s, task, error, permanent=permanent):
+            return "lost"
+        final = fail(s, task, error, permanent=permanent)
+        if final:
             on_final_failure(s, task)
-            _safe_usage(s, task, duration_ms)
+            _safe_usage(s, task, duration_ms, worker=worker, billed_ms=billed_ms)
         s.commit()
+        return "failed" if final else "retry"
 
 
 def _loop(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers: dict[TaskKind, Handler],
@@ -143,6 +147,10 @@ def main(role: str) -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = get_settings()
+    if role == "gpu" and settings.worker_remote:
+        from clipfactory.workers.remote import main as remote_main
+        remote_main()          # PC ou RunPod en mode tirage : aucune connexion à la base
+        return
     sf = session_factory()
     handlers = handlers_for(role)
     kinds = GPU_KINDS if role == "gpu" else IO_KINDS
@@ -153,10 +161,13 @@ def main(role: str) -> None:
     from clipfactory.mailer import deliver_loop
     from clipfactory.pipeline.cleanup import periodic
 
-    with ThreadPoolExecutor(settings.io_concurrency + 3) as pool:
+    from clipfactory.gpu_dispatch import loop as dispatch_loop
+
+    with ThreadPoolExecutor(settings.io_concurrency + 4) as pool:
         pool.submit(periodic, sf)
         pool.submit(deliver_loop, sf)            # e-mails de la file (Brevo en prod, journaux ailleurs)
         pool.submit(watch, sf)                   # alertes de l'administrateur et ménage des tables de passage
+        pool.submit(dispatch_loop, sf)           # calcul GPU : envoi à RunPod selon le mode (clip gpu mode)
         for _ in range(settings.io_concurrency):
             pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
 

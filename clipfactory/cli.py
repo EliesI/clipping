@@ -1,6 +1,7 @@
 """Commande `clip` : passe par l'API (docker compose exec api clip …)."""
 import json
 import shutil
+import time
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
@@ -10,6 +11,8 @@ import httpx
 import typer
 
 from clipfactory.settings import get_settings
+
+GPU_MODES = ("runpod", "local", "hybride")
 
 app = typer.Typer(help="Usine à clips", no_args_is_help=True)
 
@@ -166,10 +169,30 @@ def _usage_cols(r: dict) -> str:
 @app.command()
 def usage(email: str | None = typer.Argument(None, help="compte (e-mail)"),
           depuis: str | None = typer.Option(None, "--depuis", help="vidéos ajoutées depuis AAAA-MM-JJ"),
-          tous: bool = typer.Option(False, "--tous", help="un total par compte")) -> None:
+          tous: bool = typer.Option(False, "--tous", help="un total par compte"),
+          runpod: bool = typer.Option(False, "--runpod", help="facture RunPod par jour et écart avec la somme des "
+                                                              "tâches")) -> None:
     """Minutes, crédits (payés, rendus, sans limite), clips, temps GPU, coût du cerveau et coût total."""
     _check_date(depuis)
     since = {"since": depuis} if depuis else {}
+    if runpod:
+        res = _call("GET", "/admin/runpod-billing", params=since)
+        typer.echo(f"RunPod depuis {res['since']} (jours UTC ; facture relue chaque heure par le worker-io)")
+        typer.echo(f"{'jour':<10} {'facturé €':>10} {'facturé':>9} {'tâches €':>9} {'tâches':>8} {'écart €':>9} "
+                   f"{'écart':>8}")
+
+        def line(label, r):
+            billed = f"{r['billed_eur']:.2f}" if r.get("billed_eur") is not None else "-"
+            gap = f"{r['gap_eur']:+.2f}" if r.get("gap_eur") is not None else "-"
+            pct = f"{r['gap_pct']:.1f} %" if r.get("gap_pct") is not None else "-"
+            secs = lambda v: f"{v / 60:.0f} min" if v is not None else "-"   # noqa: E731
+            typer.echo(f"{label:<10} {billed:>10} {secs(r.get('billed_s')):>9} {r['tasks_eur']:>9.2f} "
+                       f"{secs(r.get('tasks_s')):>8} {gap:>9} {pct:>8}")
+
+        for r in res["days"]:
+            line(r["day"], r)
+        line("total", res["total"])
+        return
     if tous:
         res = _call("GET", "/admin/usage", params={"all": "true", **since})
         typer.echo(f"{'compte':<34} {'vidéos':>6} {USAGE_HEAD}")
@@ -499,3 +522,178 @@ def mail_preview(email: str, locale: str = typer.Option("fr", "--locale", help="
             (out / f"preview-{name}-{locale}.html").write_text(mail.html, encoding="utf-8")
             typer.echo(f"mis en file : {name}")
         s.commit()
+
+
+gpu_app = typer.Typer(help="Calcul GPU : mode (runpod, local, hybride) et état ; dans le conteneur api",
+                      no_args_is_help=True)
+app.add_typer(gpu_app, name="gpu")
+
+
+@gpu_app.command("mode")
+def gpu_mode(mode: str | None = typer.Argument(None, help="runpod | local | hybride (sans argument : affiche)")) -> None:
+    """Mode GPU : runpod (tout sur RunPod), local (PC seul), hybride (PC d'abord, RunPod en renfort ou secours)."""
+    if mode is not None and mode not in GPU_MODES:
+        typer.echo("mode inconnu : runpod, local ou hybride", err=True)
+        raise typer.Exit(2)
+    res = _call("GET", "/admin/gpu") if mode is None else _call("PUT", "/admin/gpu/mode", json={"mode": mode})
+    typer.echo(f"mode GPU : {res['mode']}")
+
+
+@gpu_app.command("status")
+def gpu_status() -> None:
+    """Mode, tâches GPU prêtes, workers vus, tâches en vol sur RunPod."""
+    res = _call("GET", "/admin/gpu")
+    typer.echo(f"mode GPU : {res['mode']} (initial : {res['initial_mode']}) — tâches prêtes : {res['ready']} "
+               f"(réservées au PC : {res['ready_pc_only']}), en cours sur le PC : {res['running_local']}, RunPod "
+               f"{'configuré' if res['runpod_configured'] else 'non configuré'} (au plus {res['max_inflight']})")
+    typer.echo("workers vus :" if res["workers"] else "aucun worker distant vu")
+    for w in res["workers"]:
+        typer.echo(f"  {w['name']:<20} {w['kind']:<7} vu il y a {w['seen_s']} s")
+    for j in res["inflight"]:
+        typer.echo(f"  tâche {j['task_id']} {j['kind']:<10} RunPod {j['runpod_id']} depuis {j['since_s']} s")
+
+
+runpod_app = typer.Typer(help="RunPod Serverless ; dans le conteneur api (clé CF_RUNPOD_API_KEY)",
+                         no_args_is_help=True)
+app.add_typer(runpod_app, name="runpod")
+
+
+@runpod_app.command("check")
+def runpod_check(ping: bool = typer.Option(False, "--ping", help="envoie une tâche de contrôle (démarre une "
+                                                                 "machine : quelques centimes)"),
+                 warm: bool = typer.Option(False, "--warm", help="avec --ping : charge aussi les modèles (premier "
+                                                                 "téléchargement sur le volume réseau)")) -> None:
+    """Santé du point d'accès RunPod ; avec --ping, GPU, stockage et modèles vus par une vraie machine."""
+    from clipfactory import runpod_api
+    client = runpod_api.from_settings()
+    if client is None:
+        typer.echo("CF_RUNPOD_API_KEY et CF_RUNPOD_ENDPOINT_ID absents (voir docs/runpod.md)", err=True)
+        raise typer.Exit(1)
+    try:
+        h = client.health()
+        typer.echo(f"point d'accès {client.endpoint_id} joignable : machines prêtes {h['workers'].get('idle', 0)}, "
+                   f"au travail {h['workers'].get('running', 0)} ; travaux en file {h['jobs'].get('inQueue', 0)}, "
+                   f"en cours {h['jobs'].get('inProgress', 0)}")
+        if not ping:
+            return
+        typer.echo("tâche de contrôle envoyée (démarrage à froid possible : jusqu'à quelques minutes)…")
+        out = client.runsync({"kind": "ping", "warm": warm}, wait_s=300)
+    except runpod_api.RunPodUnavailable as e:
+        typer.echo(f"RunPod : {e}", err=True)
+        raise typer.Exit(1)
+    if out.get("status") != "COMPLETED":
+        typer.echo(f"contrôle inachevé ({out.get('status')}) : relancer dans une minute (le volume garde les "
+                   "modèles déjà téléchargés)", err=True)
+        raise typer.Exit(1)
+    info = out["output"]["result"]
+    typer.echo(f"  GPU : {info.get('gpu') or 'aucun'} (CUDA {'oui' if info.get('cuda') else 'non'})")
+    typer.echo(f"  stockage : {'ok' if info.get('storage') else 'injoignable (clé R2 « workers » ?)'}")
+    typer.echo(f"  modèles ({info.get('models_dir')}) : {', '.join(info.get('models') or []) or 'aucun'}")
+    typer.echo(f"  image : {info.get('revision')} (format {info.get('steps_version')})")
+    if not (info.get("cuda") and info.get("storage")):
+        raise typer.Exit(1)
+
+
+def _probe_duration(path: Path) -> float:
+    from clipfactory.media import probe
+    return probe(path).duration
+
+
+def _pct(x: float | None) -> str:
+    return f"{x * 100:.0f} %" if x is not None else "-"
+
+
+def _print_bench(r: dict) -> None:
+    how = (f"recherche des moments puis {r['passages']} passages ({r['passages_failed']} sans clip ou en échec)"
+           if r["mode"] == "choose" else "clip direct")
+    typer.echo(f"vidéo {r['video_id']} — {r['state']}{' — ' + r['error'] if r.get('error') else ''} — {how}")
+    wall = f"{r['wall_s'] / 60:.1f} min" if r.get("wall_s") is not None else "-"
+    search = f" (recherche {r['preanalysis_wall_s'] / 60:.1f} min)" if r.get("preanalysis_wall_s") is not None else ""
+    typer.echo(f"source {r['source_min']:.1f} min, {r['credits']} crédits tracés, {r['clips']} clips, durée totale "
+               f"{wall}{search}")
+    typer.echo(f"  {'étape':<13} {'tâches':>6} {'temps':>9} {'facturé':>9} {'GPU €':>8} {'cerveau €':>9}  machines")
+    for st in r["stages"]:
+        typer.echo(f"  {st['kind']:<13} {st['tasks']:>6} {st['seconds'] / 60:>7.1f}mn {st['billed_s'] / 60:>7.1f}mn "
+                   f"{st['gpu_eur']:>8.4f} {st['brain_eur']:>9.4f}  {', '.join(st['workers']) or '-'}")
+    typer.echo(f"coût total {r['total_eur']:.4f} € (GPU {r['gpu_eur']:.4f} €, cerveau {r['brain_eur']:.4f} €)")
+    if r.get("preanalysis_eur_per_h") is not None:
+        typer.echo(f"  recherche des moments {r['preanalysis_eur']:.4f} € → {r['preanalysis_eur_per_h']:.4f} €/h de "
+                   "source")
+    if r.get("eur_per_passage_billed") is not None:
+        typer.echo(f"  hors recherche {r['clips_eur']:.4f} € → {r['eur_per_passage_billed']:.4f} € par passage facturé "
+                   f"({r['billed']})")
+    if r.get("eur_per_clip") is not None:
+        typer.echo(f"  rendement : {r['eur_per_clip']:.4f} €/clip obtenu")
+    for o in r["offers"]:
+        typer.echo(f"  {o['offer']:<22} passage vendu {o['passage_price_eur']:.4f} € → marge "
+                   f"{_pct(o['passage_margin'])}")
+        if o.get("included_eur") is not None:
+            typer.echo(f"  {'':<22} {o['preanalysis_h']:g} h de recherche incluses = {o['included_eur']:.2f} € "
+                       f"({_pct(o['included_share'])} du prix) ; heure hors forfait : marge "
+                       f"{_pct(o['overage_margin'])}")
+        if o.get("plan_margin") is not None:
+            typer.echo(f"  {'':<22} formule entièrement consommée : marge {_pct(o['plan_margin'])}")
+    typer.echo("(facture RunPod réelle, temps de chauffe compris : clip usage --runpod le lendemain)")
+
+
+@app.command()
+def bench(fichier: Path = typer.Argument(..., help="vidéo de référence (dans le conteneur api)"),
+          mode: str | None = typer.Option(None, "--mode", help="runpod | local | hybride pendant l'essai "
+                                                                "(rétabli à la fin)"),
+          compte: str = typer.Option("bench@clipy.fr", "--compte", help="compte technique sans limite (bench…)"),
+          profil: str = typer.Option("default", "--profil"),
+          intervalle: float = typer.Option(15.0, "--intervalle", help="secondes entre deux relevés"),
+          max_heures: float = typer.Option(4.0, "--max-heures")) -> None:
+    """Banc d'essai (dans le conteneur api) : FICHIER suit le parcours vendu sur un compte technique sans limite
+    (recherche des moments, passages des moments cochés d'office), puis temps par étape, coût de la recherche par
+    heure de source, coût par clip et marges de chaque formule."""
+    if not fichier.is_file():
+        typer.echo(f"fichier introuvable : {fichier}", err=True)
+        raise typer.Exit(1)
+    if mode is not None and mode not in GPU_MODES:
+        typer.echo("mode inconnu : runpod, local ou hybride", err=True)
+        raise typer.Exit(2)
+    if not compte.strip().lower().startswith("bench"):
+        typer.echo("compte technique seulement : adresse bench…@… (jamais un compte réel)", err=True)
+        raise typer.Exit(2)
+    from clipfactory import blobstore
+    duration = _probe_duration(fichier)
+    prep = _call("POST", "/admin/bench", json={"email": compte, "filename": fichier.name})
+    typer.echo(f"envoi de {fichier.name} ({fichier.stat().st_size / 1e6:.0f} Mo, {duration / 60:.1f} min) dans le "
+               "stockage…")
+    blobstore.put_file(prep["upload_key"], fichier)
+    previous = None
+    if mode is not None:
+        previous = _call("GET", "/admin/gpu")["mode"]
+        _call("PUT", "/admin/gpu/mode", json={"mode": mode})
+    try:
+        v = _call("POST", "/admin/bench/start", json={"email": compte, "upload_key": prep["upload_key"],
+                                                      "duration_s": duration, "profile": profil,
+                                                      "title": fichier.name})
+        typer.echo(f"vidéo {v['video_id']} en file ({v['credits']} crédits tracés, compte sans limite)")
+        deadline = time.monotonic() + max_heures * 3600
+        chosen = False
+        while True:
+            r = _call("GET", f"/admin/bench/{v['video_id']}")
+            if r["state"] == "choosing" and not chosen:
+                try:
+                    c = _call("POST", f"/admin/bench/{v['video_id']}/choose")
+                except typer.Exit:
+                    _print_bench(r)             # choix refusé (aucun moment coché…) : coût de la recherche
+                    raise
+                typer.echo(f"moments cochés d'office choisis : {c['created']} passages en file")
+                chosen = True
+                continue
+            if r["finished"]:
+                break
+            if time.monotonic() > deadline:
+                typer.echo(f"pas fini après {max_heures:g} h : clip status {v['video_id']}", err=True)
+                raise typer.Exit(1)
+            time.sleep(intervalle)
+    finally:
+        if previous is not None and previous != mode:
+            _call("PUT", "/admin/gpu/mode", json={"mode": previous})
+            typer.echo(f"mode GPU rétabli : {previous}")
+    _print_bench(r)
+    if r["state"] != "done" or not r["clips"]:
+        raise typer.Exit(1)

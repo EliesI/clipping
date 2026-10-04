@@ -107,9 +107,23 @@ def test_vps_setup_settings():
         assert expected in text, expected
 
 
-def test_tunnel_override_binds_loopback_only():
-    text = (ROOT / "deploy" / "compose.tunnel.yaml").read_text(encoding="utf-8")
-    assert '"127.0.0.1:5432:5432"' in text
+def test_temporary_database_bridge_is_gone():
+    assert not (ROOT / "deploy" / "compose.tunnel.yaml").exists()
+    remote = (SCRIPTS / "deploy-remote.sh").read_text(encoding="utf-8")
+    assert "FILES+=(-f compose.tunnel.yaml)" not in remote
+    assert "rm -f compose.tunnel.yaml" in remote and "up -d --wait db" in remote
+
+
+def test_deploy_removes_the_bridge_left_on_the_vps(tmp_path):
+    srv = tmp_path / "srv"
+    srv.mkdir()
+    (srv / "compose.tunnel.yaml").write_text("services: {db: {ports: ['127.0.0.1:5432:5432']}}\n")
+    r = remote(tmp_path, SHA, health_ok=True)
+    assert r.returncode == 0, r.stderr
+    assert not (srv / "compose.tunnel.yaml").exists()
+    assert "COMPOSE_FILE=compose.prod.yaml\n" in (srv / ".env").read_text()
+    calls = (tmp_path / "calls").read_text()
+    assert "compose.tunnel.yaml" not in calls and "-f compose.prod.yaml up -d --wait db" in calls
 
 
 def test_deploy_runs_to_the_end_when_piped_through_stdin(tmp_path):
