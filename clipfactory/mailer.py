@@ -24,12 +24,12 @@ from clipfactory.settings import get_settings
 
 log = logging.getLogger("clipfactory.mail")
 BREVO_URL = "https://api.brevo.com/v3/smtp/email"
-TEMPLATES = ("welcome", "verify_email", "reset_password", "clips_ready", "low_credits", "admin_alert")
+TEMPLATES = ("welcome", "verify_email", "reset_password", "clips_ready", "moments_ready", "low_credits", "admin_alert")
 LOCALES = ("fr", "en")
 RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2),
                 timedelta(hours=12))                 # attente après le 1er, 2e… échec ; le suivant est le dernier
 MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
-UNSUBSCRIBE = {"clips_ready", "low_credits"}        # e-mails de notification : lien de désabonnement dans le pied
+UNSUBSCRIBE = {"clips_ready", "moments_ready", "low_credits"}        # e-mails de notification : lien de désabonnement dans le pied
 TEAM = {"fr": "L'équipe Clipy", "en": "The Clipy team"}
 HELP = {"fr": "Le bouton ne marche pas ? Copie ce lien :", "en": "Button not working? Copy this link:"}
 UNSUB = {"fr": "Se désabonner de ces notifications", "en": "Unsubscribe from these notifications"}

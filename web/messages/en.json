@@ -1050,5 +1050,33 @@
       "bad_range": "A part lasts between 10 and 90 seconds.",
       "generic": "Error, try again in a moment"
     }
+  },
+  "progress": {
+    "searching": "Finding the moments…",
+    "lotSummary": "{ready} of {total} clips ready",
+    "eta": "≈ {min} min left",
+    "etaSoon": "less than a minute",
+    "clipN": "Clip {n}",
+    "untitled": "Untitled video",
+    "title": "In progress",
+    "steps": {
+      "queued": "Queued",
+      "download": "Downloading…",
+      "transcribe": "Transcribing…",
+      "choose": "Picking the moment…",
+      "crop": "Reframing…",
+      "render": "Rendering…",
+      "check": "Checking…",
+      "ready": "Ready",
+      "dropped": "Dropped"
+    },
+    "withPct": "{label} {pct}%",
+    "sub": {
+      "viewer_clips": "Viewer clips…",
+      "chat": "Reading the chat…",
+      "audio": "Listening to the audio…",
+      "transcript": "Transcribing…",
+      "brain": "AI picking the moments…"
+    }
   }
 }

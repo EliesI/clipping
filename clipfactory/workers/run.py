@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory.db.models import GPU_KINDS, IO_KINDS, Task, TaskKind
 from clipfactory.alerts import watch
+from clipfactory import progress
 from clipfactory.blobstore import StorageNotFound
 from clipfactory.costs import record_usage
 from clipfactory.errors import PermanentError, QuotaExceeded
@@ -69,6 +70,7 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
         for abandoned in reap_abandoned(s):
             on_final_failure(s, abandoned)
         s.commit()
+    progress.use(None)               # aucun avancement hors d'une tâche
     with sf() as s:
         claimed = claim(s, kinds, lease_s)
     if claimed is None:
@@ -77,6 +79,9 @@ def process_one(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers
     t0 = time.monotonic()
     with Heartbeat(sf, task_id, attempts, lease_s):
         try:
+            # avancement réel (E3) : écrit en base par une session courte, au plus toutes les 5 s
+            from clipfactory.gpu_jobs import progress_job    # import local : gpu_jobs importe ce module
+            progress.use(lambda p: progress_job(sf, task_id, attempts, p))
             with sf() as s:
                 task = s.get(Task, task_id)
                 handlers[TaskKind(task.kind)](s, task)

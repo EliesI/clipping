@@ -8,6 +8,7 @@ from functools import lru_cache
 import httpx
 from sqlalchemy.orm import Session
 
+from clipfactory import progress
 from clipfactory.db.models import Task, Video
 from clipfactory.media import read_audio
 from clipfactory.pipeline import scribe
@@ -38,6 +39,8 @@ def whisper_transcript(audio) -> dict:
     for seg in segments:
         segs.append({"start": seg.start, "end": seg.end, "text": seg.text.strip()})
         raw += [{"w": w.word, "s": w.start, "e": w.end, "p": round(w.probability, 3)} for w in seg.words or []]
+        progress.report("transcribe", 100 * seg.end / max(info.duration, 1))
+    progress.report("transcribe", 100)
     return {"language": info.language, "duration": info.duration, "segments": segs, "words": merge_fragments(raw),
             "engine": "whisper"}
 

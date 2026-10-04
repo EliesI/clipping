@@ -355,3 +355,22 @@ def test_hybrid_does_not_call_runpod_for_immediate_refines(sf, video, monkeypatc
     with sf() as s:
         assert gpu_state.ready_count(s) == 1                 # les refine des passages ne comptent pas
     assert Dispatcher(sf, rp).tick() == 0 and rp.jobs == {}
+
+
+def test_progress_read_from_runpod_is_copied_for_the_current_attempt_only(sf, video, monkeypatch, mode):
+    install_fake_steps(monkeypatch)
+    mode("runpod")
+    (tid,) = add_tasks(sf, video, 1)
+    rp = FakeRunPod()
+    d = Dispatcher(sf, rp)
+    d.tick()
+    rp.jobs["rp-1"]["status"] = "IN_PROGRESS"
+    rp.jobs["rp-1"]["output"] = {"step": "render", "pct": 45, "at": "2026-10-04T20:00:00+00:00"}
+    d.tick()
+    assert task(sf, tid).progress["pct"] == 45
+    with sf() as s:                                  # tâche reprise ailleurs : autre tentative
+        s.get(Task, tid).attempts += 1
+        s.commit()
+    rp.jobs["rp-1"]["output"] = {"step": "render", "pct": 90, "at": "2026-10-04T20:00:10+00:00"}
+    d.tick()
+    assert task(sf, tid).progress["pct"] == 45

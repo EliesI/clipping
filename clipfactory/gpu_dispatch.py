@@ -113,6 +113,8 @@ class Dispatcher:
                     log.warning("tâche %s reprise ailleurs : travail RunPod %s annulé", task_id, runpod_id)
                     self._cancel(runpod_id)
                     self._forget(task_id)
+                elif isinstance(st.get("output"), dict) and "step" in st["output"]:   # progress_update (E3)
+                    gpu_jobs.progress_job(self.sf, task_id, attempts, st["output"])
             elif status == "COMPLETED":
                 out = st.get("output") or {}
                 if out.get("ok"):

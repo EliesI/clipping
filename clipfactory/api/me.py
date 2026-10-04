@@ -80,6 +80,13 @@ def my_activity(request: Request, s: SessionDep) -> dict:
     return {"busy": busy, "ready": clips + videos}
 
 
+@router.get("/me/progress")
+def my_progress(request: Request, s: SessionDep) -> dict:
+    """Avancement des lots et des recherches de moments en cours (E3) : étapes et temps restant estimé."""
+    from clipfactory.progress_view import user_progress
+    return user_progress(s, current_user(request, s).id)
+
+
 @router.get("/me/clips/{clip_id}")
 def my_clip(clip_id: int, request: Request, s: SessionDep) -> dict:
     current_user(request, s)            # le jeton admin ne sert pas ici : page du compte connecté

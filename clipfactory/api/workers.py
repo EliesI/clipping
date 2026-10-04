@@ -64,6 +64,10 @@ class TaskRef(BaseModel):
     attempts: int = Field(ge=1)
 
 
+class HeartbeatIn(TaskRef):
+    progress: dict[str, Any] | None = None      # avancement réel de l'étape (E3), facultatif
+
+
 class CompleteIn(TaskRef):
     result: dict[str, Any]
 
@@ -90,11 +94,13 @@ def claim(body: ClaimIn, kind: KindDep, request: Request, sf: SfDep):
 
 
 @router.post("/heartbeat")
-def heartbeat(body: TaskRef, kind: KindDep, request: Request, sf: SfDep) -> dict:
+def heartbeat(body: HeartbeatIn, kind: KindDep, request: Request, sf: SfDep) -> dict:
     _seen(sf, request, kind)
     lease_s = get_settings().remote_lease_s
     if not gpu_jobs.heartbeat_job(sf, body.task_id, body.attempts, lease_s):
         raise HTTPException(409, "bail perdu : tâche reprise ailleurs")
+    if body.progress:
+        gpu_jobs.progress_job(sf, body.task_id, body.attempts, body.progress)
     return {"lease_s": lease_s}
 
 

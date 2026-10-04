@@ -5,6 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from clipfactory import progress
 from clipfactory.pipeline.analyze.tracking import FrameDets
 from clipfactory.storage import atomic_path
 
@@ -53,6 +54,7 @@ class Detector:
     def detect(self, frames: np.ndarray) -> list[FrameDets]:
         out: list[FrameDets] = []
         for k in range(0, len(frames), self.batch):
+            progress.report("crop", 100 * k / max(len(frames), 1))
             batch = list(frames[k:k + self.batch])
             results = self.yolo.predict(batch, device=0, classes=[0], conf=0.4, imgsz=640, verbose=False)
             for j, (f, r) in enumerate(zip(batch, results)):
