@@ -10,13 +10,18 @@ cd "$DIR"
 PREV=$(head -n 1 DEPLOYED 2>/dev/null || true)
 FILES=(-f compose.prod.yaml)
 COMPOSE_FILE_VALUE="compose.prod.yaml"
-if [ -f compose.tunnel.yaml ]; then FILES+=(-f compose.tunnel.yaml); COMPOSE_FILE_VALUE+=":compose.tunnel.yaml"; fi
 ENVF=()
 [ -f .env ] && ENVF+=(--env-file .env)
 [ -f .env.prod ] && ENVF+=(--env-file .env.prod)       # CLIPY_DOMAIN, ACME_EMAIL, POSTGRES_* : lus pour caddy et db
 # </dev/null : le script arrive par l'entrée standard (ssh … bash -s) ; sans cela, un `docker compose run`
 # lirait la suite du script comme son entrée et l'exécution s'arrêterait là, sans erreur
 dc() { CLIPY_TAG="$TAG" docker compose "${ENVF[@]}" "${FILES[@]}" "$@" </dev/null; }
+# pont provisoire de D4 (PostgreSQL publié pour le worker GPU du PC) : retiré par D2, la base n'est plus exposée
+if [ -f compose.tunnel.yaml ]; then
+  echo "→ retrait du pont provisoire compose.tunnel.yaml (base de nouveau fermée)"
+  rm -f compose.tunnel.yaml
+  dc up -d --wait db
+fi
 
 echo "→ images $TAG"
 dc pull --quiet api web

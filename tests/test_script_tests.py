@@ -93,7 +93,8 @@ def test_billing_change_runs_access_tests(f):
 
 
 @pytest.mark.parametrize("f", ["compose.prod.yaml", "deploy/Caddyfile", ".github/workflows/ci.yml",
-                               "docker/web.prod.Dockerfile", ".env.prod.example", "scripts/check-deploy.sh"])
+                               "docker/web.prod.Dockerfile", ".env.prod.example", "scripts/check-deploy.sh",
+                               "compose.gpu.yaml", ".env.gpu.example", "docker/gpu.prod.Dockerfile"])
 def test_deploy_change_checks_deploy_files(f):
     out = plan(f)
     assert "./scripts/check-deploy.sh" in out
