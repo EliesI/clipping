@@ -103,6 +103,21 @@ def test_runpod_token_never_gets_ingest_remote_nor_pc_only(client, sf, video, mo
     assert client.post("/workers/claim", json={}, headers=auth()).status_code == 200      # le PC fait tout
 
 
+def test_pc_gets_only_youtube_in_runpod_mode(client, sf, video, monkeypatch):
+    from clipfactory.gpu_state import set_mode
+    install_fake_steps(monkeypatch)
+    with sf() as s:
+        set_mode(s, "runpod")
+        s.commit()
+    twitch = add_task(sf, video, TaskKind.TRANSCRIBE)
+    assert client.post("/workers/claim", json={}, headers=auth()).status_code == 204    # Twitch : pour RunPod
+    add_task(sf, video, TaskKind.INGEST_REMOTE)
+    r = client.post("/workers/claim", json={}, headers=auth())
+    assert r.status_code == 200 and r.json()["kind"] == "ingest_remote"
+    with sf() as s:
+        assert s.get(Task, twitch).state == TaskState.PENDING
+
+
 def test_worker_name_is_cleaned(client, sf, video, monkeypatch):
     install_fake_steps(monkeypatch)
     client.post("/workers/claim", json={}, headers=auth(name="pc <script>" + "x" * 60))

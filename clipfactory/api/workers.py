@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory import gpu_jobs
 from clipfactory.db.models import GPU_KINDS, TaskKind
-from clipfactory.gpu_state import touch_worker
+from clipfactory.gpu_state import get_mode, touch_worker
 from clipfactory.pipeline.steps import RUNPOD_KINDS
 from clipfactory.settings import get_settings
 
@@ -80,7 +80,10 @@ def claim(body: ClaimIn, kind: KindDep, request: Request, sf: SfDep):
     runpod = kind == "runpod"
     if runpod:      # RunPod : ni téléchargement YouTube ni tâche réservée au PC
         kinds &= RUNPOD_KINDS
-    job = gpu_jobs.claim_job(sf, kinds, get_settings().remote_lease_s, worker=kind, runpod=runpod)
+    with sf() as s:     # mode runpod : le PC ne prend que les liens YouTube (le reste part sur RunPod)
+        youtube_only = not runpod and get_mode(s) == "runpod"
+    job = gpu_jobs.claim_job(sf, kinds, get_settings().remote_lease_s, worker=kind, runpod=runpod,
+                             youtube_only=youtube_only)
     if job is None:
         return Response(status_code=204)
     return job.model_dump()
