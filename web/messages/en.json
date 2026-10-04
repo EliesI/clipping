@@ -121,13 +121,13 @@
     "pricing": {
       "eyebrow": "Pricing",
       "title": "A plan for every publishing pace",
-      "text": "1 credit = 1 minute of source video. Edits in the editor are free.",
+      "text": "1 clip = 6 credits. Searching for the best moments is included in your plan. Edits in the editor are free.",
       "beta": "Beta",
       "popular": "Most popular",
       "price": "€{price}",
       "perMonth": "/month",
       "credits": "{count} credits per month",
-      "minutes": "Up to {count} minutes of source video",
+      "minutes": "Up to {count} clips per month",
       "includes": {
         "auto": "Automatic framing and subtitles",
         "editor": "Unlimited edits in the editor",
@@ -138,7 +138,8 @@
         "clippeur": "Creator",
         "pro": "Pro"
       },
-      "subscribe": "Subscribe"
+      "subscribe": "Subscribe",
+      "search": "{hours} h of moment search included"
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -146,7 +147,7 @@
       "items": {
         "credit": {
           "q": "What is a credit?",
-          "a": "One credit equals one minute of analysed source video. A 30-minute video uses 30 credits, however many clips you get."
+          "a": "Each clip created costs 6 credits, whatever its length. Searching your videos for the best moments is included in your plan (1.5 h, 5 h or 15 h of video per month), then costs 1 credit per 2 minutes. Edits are free."
         },
         "sources": {
           "q": "Which videos can I import?",
@@ -619,7 +620,7 @@
       },
       "price": {
         "q": "How much does it cost?",
-        "a": "Usage is unlimited during the beta. Paid plans will come later, with credits: 1 credit is 1 minute of source video."
+        "a": "Each clip created costs 6 credits. Searching for the best moments is included in your plan, then costs 1 credit per 2 minutes of video."
       },
       "format": {
         "q": "Which formats can I publish?",
@@ -708,7 +709,7 @@
     "pack": "Pack credits",
     "packHint": "Never reset",
     "total": "Total available",
-    "totalHint": "1 credit = 1 minute of processed video",
+    "totalHint": "1 clip = 6 credits",
     "manage": "Manage subscription",
     "subscribe": "Subscribe",
     "buy": "Buy",
@@ -926,7 +927,7 @@
         },
         "credits": {
           "title": "Credits",
-          "body": "One credit equals one started minute of the processed part of the video (the chosen range, or the whole video). The cost is shown before confirming and the credits are reserved at that moment.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf processing fails before moments are selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Once moments are selected, the credits are considered used, whatever the number of clips obtained. Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
+          "body": "Each clip created costs 6 credits, whatever its length. For a video longer than a clip, the Service first searches for the best moments (\"moment search\"): each plan includes a number of hours of search per period (Découverte 1.5 h, Clippeur 5 h, Pro 15 h, not carried over); beyond that, the search costs 1 credit per started 2 minutes of analysed video. The cost is shown before confirming; search credits are reserved when the video is added, clip credits when the user confirms the chosen moments.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf the moment search fails or finds no moment, its credits are returned. If processing a clip fails before its moment is selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
         },
         "payment": {
           "title": "Payment and invoices",

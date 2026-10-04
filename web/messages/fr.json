@@ -121,13 +121,13 @@
     "pricing": {
       "eyebrow": "Tarifs",
       "title": "Une formule pour chaque rythme de publication",
-      "text": "1 crédit = 1 minute de vidéo source. Les retouches dans l'éditeur sont gratuites.",
+      "text": "1 clip = 6 crédits. La recherche des moments forts est incluse dans ta formule. Les retouches dans l'éditeur sont gratuites.",
       "beta": "Bêta",
       "popular": "Le plus populaire",
       "price": "{price} €",
       "perMonth": "/mois",
       "credits": "{count} crédits par mois",
-      "minutes": "Jusqu'à {count} minutes de vidéo source",
+      "minutes": "Jusqu'à {count} clips par mois",
       "includes": {
         "auto": "Cadrage et sous-titres automatiques",
         "editor": "Retouches illimitées dans l'éditeur",
@@ -138,7 +138,8 @@
         "clippeur": "Clippeur",
         "pro": "Pro"
       },
-      "subscribe": "S'abonner"
+      "subscribe": "S'abonner",
+      "search": "{hours} h de recherche de moments incluses"
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -146,7 +147,7 @@
       "items": {
         "credit": {
           "q": "Qu'est-ce qu'un crédit ?",
-          "a": "Un crédit correspond à une minute de vidéo source analysée. Une vidéo de 30 minutes consomme 30 crédits, quel que soit le nombre de clips obtenus."
+          "a": "Un clip créé coûte 6 crédits, quelle que soit sa durée. La recherche des moments forts dans tes vidéos est incluse dans ta formule (1 h 30, 5 h ou 15 h de vidéo par mois), puis coûte 1 crédit par tranche de 2 minutes. Les retouches sont gratuites."
         },
         "sources": {
           "q": "Quelles vidéos puis-je importer ?",
@@ -619,7 +620,7 @@
       },
       "price": {
         "q": "Combien ça coûte ?",
-        "a": "Pendant la bêta, l'usage est illimité. Les formules payantes arriveront plus tard, avec des crédits : 1 crédit correspond à 1 minute de vidéo source."
+        "a": "Un clip créé coûte 6 crédits. La recherche des moments forts est incluse dans ta formule, puis coûte 1 crédit par tranche de 2 minutes de vidéo."
       },
       "format": {
         "q": "Quels formats puis-je publier ?",
@@ -708,7 +709,7 @@
     "pack": "Crédits des packs",
     "packHint": "Jamais remis à zéro",
     "total": "Total disponible",
-    "totalHint": "1 crédit = 1 minute de vidéo traitée",
+    "totalHint": "1 clip = 6 crédits",
     "manage": "Gérer l'abonnement",
     "subscribe": "S'abonner",
     "buy": "Acheter",
@@ -926,7 +927,7 @@
         },
         "credits": {
           "title": "Crédits",
-          "body": "Un crédit correspond à une minute, commencée, de la portion de vidéo traitée (la plage choisie, ou la vidéo entière). Le coût est affiché avant de confirmer l'ajout et les crédits sont réservés à ce moment.\n\nLes crédits de l'abonnement sont remis à zéro à chaque date anniversaire de l'abonnement : ceux qui n'ont pas servi pendant la période ne sont pas reportés. Les crédits des packs ne sont jamais remis à zéro et restent utilisables après la fin de l'abonnement ; ils ne peuvent être achetés que par un abonné. Les crédits de l'abonnement sont utilisés en premier.\n\nSi le traitement d'une vidéo échoue avant la sélection des moments, ou si la même vidéo a déjà été ajoutée par le compte, les crédits réservés sont rendus automatiquement (ceux de l'abonnement seulement si la période pendant laquelle ils ont été réservés n'est pas terminée). Une fois les moments sélectionnés, les crédits sont considérés comme utilisés, quel que soit le nombre de clips obtenus. Les retouches dans l'éditeur sont gratuites. Les crédits n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
+          "body": "Un clip créé coûte 6 crédits, quelle que soit sa durée. Pour une vidéo plus longue qu'un clip, le Service recherche d'abord les moments forts (« recherche des moments ») : chaque formule inclut un nombre d'heures de recherche par période (Découverte 1 h 30, Clippeur 5 h, Pro 15 h, non reportées) ; au-delà, la recherche coûte 1 crédit par tranche de 2 minutes, commencée, de vidéo analysée. Le coût est affiché avant de confirmer ; les crédits de la recherche sont réservés à l'ajout de la vidéo, ceux des clips quand l'utilisateur valide les moments choisis.\n\nLes crédits de l'abonnement sont remis à zéro à chaque date anniversaire de l'abonnement : ceux qui n'ont pas servi pendant la période ne sont pas reportés. Les crédits des packs ne sont jamais remis à zéro et restent utilisables après la fin de l'abonnement ; ils ne peuvent être achetés que par un abonné. Les crédits de l'abonnement sont utilisés en premier.\n\nSi la recherche des moments échoue ou ne trouve aucun moment, ses crédits sont rendus. Si le traitement d'un clip échoue avant la sélection de son moment, ou si la même vidéo a déjà été ajoutée par le compte, les crédits réservés sont rendus automatiquement (ceux de l'abonnement seulement si la période pendant laquelle ils ont été réservés n'est pas terminée). Les retouches dans l'éditeur sont gratuites. Les crédits n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
         },
         "payment": {
           "title": "Paiement et factures",
