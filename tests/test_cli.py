@@ -380,11 +380,12 @@ def _bench_report(state: str, finished: bool) -> dict:
     return {"video_id": 5, "state": state, "error": None, "mode": "choose", "finished": finished,
             "source_min": 60.0, "credits": 42, "passages": 7, "passages_failed": 1, "clips": 6, "wall_s": 1500,
             "preanalysis_wall_s": 360, "gpu_eur": 0.2, "brain_eur": 0.3, "total_eur": 0.5, "preanalysis_eur": 0.2,
-            "preanalysis_eur_per_h": 0.2, "clips_eur": 0.3, "eur_per_clip": 0.05,
+            "preanalysis_eur_per_h": 0.2, "clips_eur": 0.3, "billed": 7, "eur_per_passage_billed": 0.0429,
+            "eur_per_clip": 0.05,
             "stages": [{"kind": "preanalyze", "tasks": 1, "seconds": 300.0, "billed_s": 290.0, "gpu_eur": 0.05,
                         "brain_eur": 0.15, "workers": ["runpod"]}],
-            "offers": [{"offer": "Pro 79 €/2000", "eur_per_credit": 0.0395, "clip_price_eur": 0.237,
-                        "clip_margin": 0.79, "preanalysis_h": 15, "included_eur": 3.0, "included_share": 0.038,
+            "offers": [{"offer": "Pro 79 €/2000", "eur_per_credit": 0.0395, "passage_price_eur": 0.237,
+                        "passage_margin": 0.79, "preanalysis_h": 15, "included_eur": 3.0, "included_share": 0.038,
                         "overage_margin": 0.83, "plan_margin": 0.61}]}
 
 
@@ -424,7 +425,8 @@ def test_bench_sends_the_file_chooses_waits_and_restores_the_mode(monkeypatch, t
     assert [c[1] for c in calls].count("/admin/bench/5/choose") == 1               # choix fait une seule fois
     modes = [c[2]["mode"] for c in calls if c[1] == "/admin/gpu/mode"]
     assert modes == ["runpod", "local"]                                         # mode rétabli
-    assert "0.2000 €/h de source" in out.output and "0.0500 €/clip" in out.output
+    assert "0.2000 €/h de source" in out.output and "0.0429 € par passage facturé" in out.output
+    assert "0.0500 €/clip" in out.output
     assert "Pro 79 €/2000" in out.output and "marge 79 %" in out.output and "7 passages en file" in out.output
     assert "preanalyze" in out.output and "runpod" in out.output
 
@@ -434,3 +436,26 @@ def test_bench_refuses_a_missing_file_or_a_real_account(tmp_path):
     src = tmp_path / "ref.mp4"
     src.write_bytes(b"x")
     assert runner.invoke(cli.app, ["bench", str(src), "--compte", "moi@clipy.fr"]).exit_code == 2
+
+
+def test_bench_prints_the_report_when_the_choice_is_refused(monkeypatch, tmp_path):
+    from clipfactory import blobstore
+
+    def handler(request):
+        path = request.url.path
+        if path == "/admin/bench":
+            return httpx.Response(200, json={"user_id": 3, "upload_key": "uploads/3/" + "a" * 32 + ".mp4"})
+        if path == "/admin/bench/start":
+            return httpx.Response(201, json={"video_id": 5, "state": "preanalyzing", "credits": 0})
+        if path == "/admin/bench/5/choose":
+            return httpx.Response(400, json={"detail": "aucun moment coché d'office : rien à traiter"})
+        return httpx.Response(200, json=_bench_report("choosing", False))
+
+    monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
+                                                            base_url="http://test"))
+    monkeypatch.setattr(cli, "_probe_duration", lambda path: 3600.0)
+    monkeypatch.setattr(blobstore, "put_file", lambda key, path, content_type=None: None)
+    src = tmp_path / "reference.mp4"
+    src.write_bytes(b"x")
+    out = runner.invoke(cli.app, ["bench", str(src), "--intervalle", "0"])
+    assert out.exit_code == 1 and "0.2000 €/h de source" in out.output

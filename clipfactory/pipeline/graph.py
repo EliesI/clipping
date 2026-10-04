@@ -7,6 +7,9 @@ from clipfactory.db.models import OPEN_TASK_STATES, Clip, ClipState, Task, TaskK
 from clipfactory.queue import enqueue
 
 _FINAL_VIDEO_STATES = (VideoState.NO_CLIPS, VideoState.FAILED, VideoState.DUPLICATE)
+# panne définitive remboursée : jusqu'à la sélection des moments incluse (banc d'essai : passages non facturés)
+REFUNDED_FAILURE_KINDS = (TaskKind.INGEST, TaskKind.INGEST_REMOTE, TaskKind.PREANALYZE, TaskKind.TRANSCRIBE,
+                          TaskKind.SELECT)
 
 
 def video_id_of(s: Session, task: Task) -> int | None:
@@ -78,6 +81,5 @@ def on_final_failure(s: Session, task: Task) -> None:
             video.error = task.error
             # panne jusqu'à la sélection des moments incluse : crédits rendus (une sélection réussie mais pauvre,
             # NO_CLIPS, ne l'est pas)
-            if TaskKind(task.kind) in (TaskKind.INGEST, TaskKind.INGEST_REMOTE, TaskKind.PREANALYZE,
-                                       TaskKind.TRANSCRIBE, TaskKind.SELECT):
+            if TaskKind(task.kind) in REFUNDED_FAILURE_KINDS:
                 credits.refund(s, video, f"échec de l'étape {task.kind}")

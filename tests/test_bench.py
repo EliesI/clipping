@@ -83,12 +83,16 @@ def test_choose_prechecked_creates_the_passages(session, profile):
     assert v.state == VideoState.DONE
     with pytest.raises(bench.BenchRefused, match="not_choosing"):
         bench.choose_prechecked(session, v.id)
-    other = AppUser(email="moi@clipy.fr", password_hash="x", username="moi", unlimited=True)
-    session.add(other)
-    session.flush()
-    v.owner_id, v.state = other.id, VideoState.CHOOSING
-    with pytest.raises(bench.BenchRefused, match="compte technique"):
-        bench.choose_prechecked(session, v.id)
+    v.state = VideoState.CHOOSING
+    for email, unlimited, match in (("moi@clipy.fr", True, "compte technique"),
+                                    ("benchmark@gmail.com", False, "sans limite")):   # vrai client « bench… »
+        other = AppUser(email=email, password_hash="x", username=email[:6], unlimited=unlimited)
+        session.add(other)
+        session.flush()
+        v.owner_id = other.id
+        with pytest.raises(bench.BenchRefused, match=match):
+            bench.choose_prechecked(session, v.id)
+    assert session.query(CreditEntry).filter_by(user_id=other.id).count() == 0
 
 
 def _task(session, video_id, kind, ms, worker, billed, gpu, brain, clip_id=None):
@@ -134,16 +138,23 @@ def test_report_gives_times_costs_and_margins(session, profile):
     assert (tr["tasks"], tr["seconds"], tr["billed_s"], tr["workers"]) == (2, 70.0, 38.0, ["local", "runpod"])
     assert r["total_eur"] == pytest.approx(0.45) and r["preanalysis_eur"] == pytest.approx(0.40)
     assert r["preanalysis_eur_per_h"] == pytest.approx(0.20)
-    assert r["eur_per_clip"] == pytest.approx(0.05)                      # passage sans clip payé par le clip réussi
+    # unité vendue : le passage, facturé même sans clip (NO_CLIPS non remboursé) ; le clip n'est qu'un rendement
+    assert r["billed"] == 2 and r["eur_per_passage_billed"] == pytest.approx(0.025)
+    assert r["eur_per_clip"] == pytest.approx(0.05)
     pro = next(o for o in r["offers"] if o["offer"].startswith("Pro"))
     price = 79 / 2000
-    assert pro["clip_price_eur"] == pytest.approx(6 * price)
-    assert pro["clip_margin"] == pytest.approx(1 - 0.05 / (6 * price))
+    assert pro["passage_price_eur"] == pytest.approx(6 * price)
+    assert pro["passage_margin"] == pytest.approx(1 - 0.025 / (6 * price))
     assert pro["included_eur"] == pytest.approx(15 * 0.20) and pro["included_share"] == pytest.approx(3 / 79)
     assert pro["overage_margin"] == pytest.approx(1 - 0.20 / (30 * price))
-    assert pro["plan_margin"] == pytest.approx(1 - (2000 / 6 * 0.05 + 3) / 79)
+    assert pro["plan_margin"] == pytest.approx(1 - (2000 / 6 * 0.025 + 3) / 79)
     assert [o["offer"] for o in r["offers"]] == ["Découverte 9 €/120", "Clippeur 29 €/600", "Pro 79 €/2000"]
 
+    kids[1].state = VideoState.FAILED                  # panne à la transcription : remboursée, non facturée
+    session.add(Task(kind="transcribe", video_id=kids[1].id, state=TaskState.FAILED))
+    session.commit()
+    r = bench.report(session, parent.id)
+    assert r["billed"] == 1 and r["eur_per_passage_billed"] == pytest.approx(0.05)
     kids[1].state = VideoState.PROCESSING
     session.commit()
     assert bench.report(session, parent.id)["finished"] is False
@@ -159,4 +170,5 @@ def test_report_of_a_direct_clip(session, profile):
     _task(session, v.id, "ingest", 5_000, "local", None, 0.0, 0.0)
     r = bench.report(session, v.id)
     assert (r["mode"], r["finished"], r["preanalysis_eur_per_h"], r["eur_per_clip"]) == ("direct", False, None, None)
-    assert all(o["clip_margin"] is None and o["included_eur"] is None for o in r["offers"])
+    assert r["billed"] == 1 and r["eur_per_passage_billed"] == 0.0     # clip direct : l'unité est la vidéo
+    assert all(o["passage_margin"] == 1 and o["included_eur"] is None for o in r["offers"])

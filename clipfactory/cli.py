@@ -619,10 +619,14 @@ def _print_bench(r: dict) -> None:
     if r.get("preanalysis_eur_per_h") is not None:
         typer.echo(f"  recherche des moments {r['preanalysis_eur']:.4f} € → {r['preanalysis_eur_per_h']:.4f} €/h de "
                    "source")
+    if r.get("eur_per_passage_billed") is not None:
+        typer.echo(f"  hors recherche {r['clips_eur']:.4f} € → {r['eur_per_passage_billed']:.4f} € par passage facturé "
+                   f"({r['billed']})")
     if r.get("eur_per_clip") is not None:
-        typer.echo(f"  clips {r['clips_eur']:.4f} € → {r['eur_per_clip']:.4f} €/clip")
+        typer.echo(f"  rendement : {r['eur_per_clip']:.4f} €/clip obtenu")
     for o in r["offers"]:
-        typer.echo(f"  {o['offer']:<22} clip vendu {o['clip_price_eur']:.4f} € → marge {_pct(o['clip_margin'])}")
+        typer.echo(f"  {o['offer']:<22} passage vendu {o['passage_price_eur']:.4f} € → marge "
+                   f"{_pct(o['passage_margin'])}")
         if o.get("included_eur") is not None:
             typer.echo(f"  {'':<22} {o['preanalysis_h']:g} h de recherche incluses = {o['included_eur']:.2f} € "
                        f"({_pct(o['included_share'])} du prix) ; heure hors forfait : marge "
@@ -672,7 +676,11 @@ def bench(fichier: Path = typer.Argument(..., help="vidéo de référence (dans 
         while True:
             r = _call("GET", f"/admin/bench/{v['video_id']}")
             if r["state"] == "choosing" and not chosen:
-                c = _call("POST", f"/admin/bench/{v['video_id']}/choose")
+                try:
+                    c = _call("POST", f"/admin/bench/{v['video_id']}/choose")
+                except typer.Exit:
+                    _print_bench(r)             # choix refusé (aucun moment coché…) : coût de la recherche
+                    raise
                 typer.echo(f"moments cochés d'office choisis : {c['created']} passages en file")
                 chosen = True
                 continue

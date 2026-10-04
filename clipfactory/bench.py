@@ -11,10 +11,12 @@ from clipfactory import blobstore, pricing
 from clipfactory.accounts import hash_password, normalize_email
 from clipfactory.api.videos import create_video
 from clipfactory.db.models import (
-    AppUser, Clip, ClipState, Moment, Profile, Task, TaskKind, UsageCost, Video, VideoState,
+    AppUser, Clip, ClipState, CreditEntry, CreditKind, Moment, Profile, Task, TaskKind, TaskState, UsageCost, Video,
+    VideoState,
 )
 from clipfactory.landing import load_landing
 from clipfactory.moments_choice import ChoiceError, choose
+from clipfactory.pipeline.graph import REFUNDED_FAILURE_KINDS
 from clipfactory.queue import utcnow
 from clipfactory.settings import get_settings
 from clipfactory.storage import UPLOAD_ID_RE
@@ -69,8 +71,9 @@ def choose_prechecked(s: Session, video_id: int) -> int:
     """Choix automatique du banc : un passage par moment coché d'office ; renvoie le nombre de passages."""
     video = s.get(Video, video_id)
     user = s.get(AppUser, video.owner_id) if video is not None and video.owner_id is not None else None
-    if user is None or not user.email.startswith("bench"):
-        raise BenchRefused("vidéo inconnue ou hors compte technique")
+    if user is None:
+        raise BenchRefused("vidéo inconnue ou sans compte")
+    user = bench_user(s, user.email)          # compte technique sans limite seulement : jamais de crédits débités
     ids = list(s.scalars(select(Moment.id).where(Moment.video_id == video.id, Moment.proposal.is_(True),
                                                  Moment.prechecked.is_(True))))
     if not ids:
@@ -81,27 +84,41 @@ def choose_prechecked(s: Session, video_id: int) -> int:
         raise BenchRefused(f"choix refusé : {e.code}") from None
 
 
-def _offers(per_clip: float | None, per_hour: float | None) -> list[dict]:
-    """Marges par formule : un clip vendu `CLIP_CREDITS` crédits ; heures de recherche incluses (coût pour nous) ;
-    heure au-delà du forfait vendue 3600 / `OVERAGE_S_PER_CREDIT` crédits."""
+def _offers(per_passage: float | None, per_hour: float | None) -> list[dict]:
+    """Marges par formule : l'unité vendue est le passage (ou le clip direct), facturé `CLIP_CREDITS` crédits même
+    s'il ne donne aucun clip ; heures de recherche incluses (coût pour nous) ; heure au-delà du forfait vendue
+    3600 / `OVERAGE_S_PER_CREDIT` crédits."""
     out = []
     overage_credits_h = 3600 / pricing.OVERAGE_S_PER_CREDIT
     for p in load_landing(get_settings().config_dir).plans:
         per_credit = p.price_eur / p.credits
-        clip_price = pricing.CLIP_CREDITS * per_credit
+        price = pricing.CLIP_CREDITS * per_credit
         included = p.preanalysis_h * per_hour if per_hour is not None else None
-        full = (p.credits / pricing.CLIP_CREDITS * per_clip + (included or 0.0)) if per_clip is not None else None
+        full = (p.credits / pricing.CLIP_CREDITS * per_passage + (included or 0.0)) if per_passage is not None else None
         out.append({
             "offer": f"{p.name} {p.price_eur:g} €/{p.credits}", "eur_per_credit": per_credit,
-            "clip_price_eur": clip_price,
-            "clip_margin": 1 - per_clip / clip_price if per_clip is not None else None,
+            "passage_price_eur": price,
+            "passage_margin": 1 - per_passage / price if per_passage is not None else None,
             "preanalysis_h": p.preanalysis_h, "included_eur": included,
             "included_share": included / p.price_eur if included is not None else None,
             "overage_margin": 1 - per_hour / (overage_credits_h * per_credit) if per_hour is not None else None,
-            # formule entièrement consommée : tous les crédits en clips, toutes les heures de recherche utilisées
+            # formule entièrement consommée : tous les crédits en passages, toutes les heures de recherche utilisées
             "plan_margin": 1 - full / p.price_eur if full is not None else None,
         })
     return out
+
+
+def _refunded(s: Session, video: Video) -> bool:
+    """Passage (ou clip direct) remboursé : écriture `refund`, ou, sur un compte sans limite (aucune écriture),
+    doublon ou panne définitive d'une étape remboursée (`graph.REFUNDED_FAILURE_KINDS`). NO_CLIPS reste facturé."""
+    if s.scalar(select(CreditEntry.id).where(CreditEntry.video_id == video.id,
+                                             CreditEntry.kind == CreditKind.REFUND)) is not None:
+        return True
+    if video.state == VideoState.DUPLICATE:
+        return True
+    return video.state == VideoState.FAILED and s.scalar(select(Task.id).where(
+        Task.video_id == video.id, Task.state == TaskState.FAILED,
+        Task.kind.in_([k.value for k in REFUNDED_FAILURE_KINDS]))) is not None
 
 
 def report(s: Session, video_id: int) -> dict | None:
@@ -152,13 +169,18 @@ def report(s: Session, video_id: int) -> dict | None:
     clips = s.scalar(select(func.count()).select_from(Clip).where(Clip.video_id.in_(ids),
                                                                   Clip.state != ClipState.AUTO_REJECTED))
     per_clip = clips_eur / clips if clips else None
+    units = kids if searched else [video]                 # unités facturées 6 crédits : passages, ou clip direct
+    billed = sum(not _refunded(s, u) for u in units)
+    per_passage = clips_eur / billed if billed else None
     finished = video.state not in OPEN_STATES and all(k.state not in OPEN_STATES for k in kids)
     return {"video_id": video.id, "state": video.state, "error": video.error,
-            "mode": "choose" if searched else "direct", "finished": finished, "source_min": round((video.duration_s or 0) / 60, 2),
+            "mode": "choose" if searched else "direct", "finished": finished,
+            "source_min": round((video.duration_s or 0) / 60, 2),
             "credits": sum(v.credits_reserved for v in (video, *kids)), "passages": len(kids),
             "passages_failed": sum(k.state in (VideoState.FAILED, VideoState.NO_CLIPS) for k in kids),
-            "clips": clips, "wall_s": wall(tasks),
+            "billed": billed, "clips": clips, "wall_s": wall(tasks),
             "preanalysis_wall_s": wall([t for t in tasks if t.kind == TaskKind.PREANALYZE]),
             "stages": ordered, "gpu_eur": round(gpu, 4), "brain_eur": round(brain, 4), "total_eur": round(total, 4),
             "preanalysis_eur": round(pre_eur, 4), "preanalysis_eur_per_h": per_hour,
-            "clips_eur": round(clips_eur, 4), "eur_per_clip": per_clip, "offers": _offers(per_clip, per_hour)}
+            "clips_eur": round(clips_eur, 4), "eur_per_passage_billed": per_passage, "eur_per_clip": per_clip,
+            "offers": _offers(per_passage, per_hour)}
