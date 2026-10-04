@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     mail_from: str = "no-reply@clipy.fr"
     mail_from_name: str = "Clipy"
     admin_email: str = ""                    # alertes : tâches en échec, webhook Stripe, sauvegarde échouée
+    # alertes aussi sur Telegram : jeton du bot (@BotFather) et identifiant de la discussion ; vides = e-mail seul
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
     # sauvegardes de la base : bucket à part, clé dédiée (vides en local : identifiants du stockage principal)
     backup_bucket: str = "clipy-backups"
     backup_access_key_id: str = ""

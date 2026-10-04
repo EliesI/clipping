@@ -51,3 +51,21 @@ def test_failed_task_blocked_by_youtube_alerts_admin(sf, video, monkeypatch):
         mails = s.query(EmailOutbox).filter(EmailOutbox.template == "admin_alert").all()
         assert [m.context["kind"] for m in mails] == ["youtube_blocked"]
         assert "yt-cookies" in mails[0].context["text"]
+
+
+def test_alert_also_goes_to_telegram(sf, monkeypatch):
+    from clipfactory import alerts
+    sent = []
+    monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.setenv("CF_TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("CF_TELEGRAM_CHAT_ID", "42")
+    get_settings.cache_clear()
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+    monkeypatch.setattr(alerts.httpx, "post", lambda url, **kw: sent.append((url, kw["json"])) or Resp())
+    with sf() as s:
+        assert alerts.admin_alert(s, "youtube_blocked", "bloqué")
+        assert not alerts.admin_alert(s, "youtube_blocked", "bloqué")     # une fois par heure, Telegram compris
+    assert len(sent) == 1 and sent[0][1]["chat_id"] == "42" and "bloqué" in sent[0][1]["text"]

@@ -716,3 +716,34 @@ def youtube_check() -> None:
         raise typer.Exit(1)
     proxy = "avec proxy" if get_settings().youtube_proxy else "sans proxy"
     typer.echo(f"YouTube répond (cookies, {proxy})")
+
+
+telegram_app = typer.Typer(help="Alertes Telegram (CF_TELEGRAM_BOT_TOKEN, CF_TELEGRAM_CHAT_ID)", no_args_is_help=True)
+app.add_typer(telegram_app, name="telegram")
+
+
+@telegram_app.command("chat-id")
+def telegram_chat_id() -> None:
+    """Identifiants des discussions qui ont écrit au bot (envoyer d'abord un message au bot)."""
+    import httpx
+    token = get_settings().telegram_bot_token
+    if not token:
+        typer.echo("CF_TELEGRAM_BOT_TOKEN vide", err=True)
+        raise typer.Exit(1)
+    updates = httpx.get(f"https://api.telegram.org/bot{token}/getUpdates", timeout=10).json().get("result", [])
+    chats = {u["message"]["chat"]["id"]: u["message"]["chat"].get("first_name", "") for u in updates if "message" in u}
+    if not chats:
+        typer.echo("aucun message reçu : écrire « /start » au bot puis relancer", err=True)
+        raise typer.Exit(1)
+    for cid, name in chats.items():
+        typer.echo(f"{cid}  {name}")
+
+
+@telegram_app.command("test")
+def telegram_test() -> None:
+    """Envoie un message d'essai."""
+    from clipfactory.alerts import telegram
+    if not telegram("✅ Clipy — les alertes Telegram fonctionnent."):
+        typer.echo("échec : vérifier CF_TELEGRAM_BOT_TOKEN et CF_TELEGRAM_CHAT_ID", err=True)
+        raise typer.Exit(1)
+    typer.echo("message envoyé")
