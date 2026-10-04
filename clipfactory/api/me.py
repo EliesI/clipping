@@ -62,6 +62,7 @@ def my_videos(request: Request, s: SessionDep) -> list[dict]:
     videos = s.scalars(select(Video).where(Video.owner_id == user.id).order_by(Video.created_at.desc(), Video.id.desc()))
     return [{"id": v.id, "title": v.title, "channel": v.channel, "duration_s": v.duration_s, "state": v.state,
              "parent_id": v.parent_id, "created_at": v.created_at.isoformat(),
+             "at_s": v.focus_start_s if v.passage else None,          # minutage du moment dans la vidéo d'origine
              "clips": [_card(s, c) for c in v.clips]} for v in videos]
 
 
