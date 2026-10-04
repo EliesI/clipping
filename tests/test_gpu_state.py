@@ -67,3 +67,27 @@ def test_status_lists_workers_and_runpod_jobs(session, video):
     assert st["workers"] == [{"name": "pc-elies", "kind": "local", "seen_s": 4}]
     assert [(j["task_id"], j["kind"], j["runpod_id"]) for j in st["inflight"]] == [(t.id, "render", "rp-abc")]
     assert st["runpod_configured"] is False and st["max_inflight"] == 3
+
+
+def test_ready_count_ignores_immediate_refines(session, video):
+    from clipfactory.db.models import Clip, Moment, Video
+
+    def refine(passage, start, end, duration=600.0):
+        v = Video(url="https://www.twitch.tv/videos/1", profile_id=video.profile_id, passage=passage, fps=30.0,
+                  duration_s=duration)
+        session.add(v)
+        session.flush()
+        m = Moment(video_id=v.id, start_s=start, end_s=end, score=8, hook="", reason="", title_idea="", flags=[],
+                   selected=True, prompt_version="t")
+        session.add(m)
+        session.flush()
+        c = Clip(video_id=v.id, moment_id=m.id, start_s=start, end_s=end)
+        session.add(c)
+        session.flush()
+        enqueue(session, TaskKind.REFINE, video_id=v.id, clip_id=c.id)
+
+    refine(True, 10, 40)                      # passage : résultat immédiat
+    refine(False, 0, 30, duration=30.0)       # source courte gardée entière : immédiat
+    refine(False, 100, 140)                   # moment d'une vidéo longue : ajustement sur le GPU
+    session.commit()
+    assert gpu_state.ready_count(session) == 1

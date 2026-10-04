@@ -1,0 +1,172 @@
+"""Répartiteur RunPod (spec D2 §3), fil du worker-io : selon le mode GPU, réserve les tâches GPU prêtes et les envoie
+au point d'accès RunPod Serverless (au plus CF_RUNPOD_MAX_INFLIGHT en vol), suit leur statut, renouvelle leur bail,
+puis applique le résultat (même logique que POST /workers/complete) ou l'échec (reprises 1, 5, 25 min).
+
+Modes : runpod = tout part sur RunPod ; local = rien (le PC tire ses tâches) ; hybride = RunPod seulement si le PC
+n'a pas donné signe de vie depuis 60 s, ou en renfort au-delà de 3 tâches GPU prêtes (sans les tâches réservées au
+PC ni les REFINE au résultat immédiat, voir gpu_state.ready_count). Jamais de téléchargement YouTube ni de tâche
+`pc_only` (YouTube bloque les IP de datacenter). Les tâches en vol sont dans la table gpu_job : un worker-io
+redémarré reprend leur suivi.
+"""
+import logging
+import time
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from clipfactory import gpu_jobs, gpu_state
+from clipfactory.alerts import admin_alert
+from clipfactory.db.models import GpuJob
+from clipfactory.pipeline.steps import RUNPOD_KINDS
+from clipfactory.queue import utcnow
+from clipfactory.runpod_api import RunPodClient, RunPodNotFound, RunPodUnavailable, from_settings
+from clipfactory.settings import get_settings
+
+log = logging.getLogger("clipfactory.gpu_dispatch")
+HYBRID_BACKLOG = 3                       # hybride : au-delà, RunPod vient en renfort du PC
+DOWN_RETRY = timedelta(seconds=60)       # RunPod injoignable : nouvel envoi au plus tôt 60 s après
+DOWN_ALERT = timedelta(minutes=5)        # mode runpod : alerte si RunPod reste injoignable 5 min
+RUNNING = ("IN_QUEUE", "IN_PROGRESS")
+ENDED_BADLY = ("FAILED", "CANCELLED", "TIMED_OUT")
+# délai d'exécution RunPod par type (sinon CF_RUNPOD_EXECUTION_TIMEOUT_S) : une pré-analyse de rediff de plusieurs
+# heures (audio HLS, Whisper, Opus) peut dépasser 30 min
+EXECUTION_TIMEOUT_S = {"preanalyze": 3600}
+
+
+def execution_timeout_s(kind: str) -> int:
+    return EXECUTION_TIMEOUT_S.get(kind, get_settings().runpod_execution_timeout_s)
+
+
+def should_send(mode: str, local_alive: bool, backlog: int) -> bool:
+    return mode == "runpod" or (mode == "hybride" and (not local_alive or backlog > HYBRID_BACKLOG))
+
+
+class Dispatcher:
+    def __init__(self, sf: sessionmaker[Session], client: RunPodClient):
+        self.sf, self.client = sf, client
+        self.down_since: datetime | None = None
+        self.retry_at: datetime | None = None
+        self.last_billing: datetime | None = None
+
+    def tick(self, now: datetime | None = None) -> int:
+        """Un tour : suivi des tâches en vol, puis envois selon le mode. Renvoie le nombre de tâches envoyées."""
+        now = now or utcnow()
+        with self.sf() as s:
+            mode = gpu_state.get_mode(s)
+        self.poll(mode, now)
+        with self.sf() as s:
+            alive = gpu_state.local_alive(s, now)
+            backlog = gpu_state.ready_count(s, now)
+            inflight = s.scalar(select(func.count()).select_from(GpuJob))
+        sent = 0
+        if should_send(mode, alive, backlog) and (self.retry_at is None or now >= self.retry_at):
+            sent = self.send(inflight, mode, now)
+        self.sync_billing(now)
+        return sent
+
+    def send(self, inflight: int, mode: str, now: datetime) -> int:
+        settings = get_settings()
+        sent = 0
+        while inflight + sent < settings.runpod_max_inflight:
+            job = gpu_jobs.claim_job(self.sf, RUNPOD_KINDS, settings.lease_seconds, worker="runpod", runpod=True)
+            if job is None:
+                break
+            try:
+                runpod_id = self.client.run(job.model_dump(), execution_timeout_s(job.kind))
+            except RunPodUnavailable as e:
+                gpu_jobs.release_job(self.sf, job.task_id, job.attempts)   # sans compter de tentative
+                self._down(mode, str(e), now)
+                break
+            with self.sf() as s:
+                s.add(GpuJob(task_id=job.task_id, attempts=job.attempts, kind=job.kind, runpod_id=runpod_id))
+                s.commit()
+            log.info("tâche %s (%s) envoyée à RunPod : %s", job.task_id, job.kind, runpod_id)
+            self._up()
+            sent += 1
+        return sent
+
+    def poll(self, mode: str, now: datetime) -> None:
+        lease_s = get_settings().lease_seconds
+        with self.sf() as s:
+            rows = [(j.task_id, j.attempts, j.runpod_id) for j in s.scalars(select(GpuJob).order_by(GpuJob.task_id))]
+        for task_id, attempts, runpod_id in rows:
+            try:
+                st = self.client.status(runpod_id)
+            except RunPodNotFound:
+                gpu_jobs.fail_job(self.sf, task_id, attempts, "RunPod : travail introuvable (résultat expiré ?)",
+                                  False, worker="runpod")
+                self._forget(task_id)
+                continue
+            except RunPodUnavailable as e:
+                gpu_jobs.heartbeat_job(self.sf, task_id, attempts, lease_s)    # la machine travaille peut-être
+                self._down(mode, str(e), now)
+                continue
+            self._up()
+            status, billed = st.get("status"), st.get("executionTime")
+            if status in RUNNING:
+                if not gpu_jobs.heartbeat_job(self.sf, task_id, attempts, lease_s):
+                    log.warning("tâche %s reprise ailleurs : travail RunPod %s annulé", task_id, runpod_id)
+                    self._cancel(runpod_id)
+                    self._forget(task_id)
+            elif status == "COMPLETED":
+                out = st.get("output") or {}
+                if out.get("ok"):
+                    gpu_jobs.complete_job(self.sf, task_id, attempts, out.get("result") or {}, worker="runpod",
+                                          billed_ms=billed)
+                else:
+                    gpu_jobs.fail_job(self.sf, task_id, attempts, out.get("message") or "RunPod : réponse sans "
+                                      "résultat", bool(out.get("permanent")), worker="runpod", billed_ms=billed)
+                self._forget(task_id)
+            elif status in ENDED_BADLY:
+                gpu_jobs.fail_job(self.sf, task_id, attempts, f"RunPod {status} : {st.get('error') or 'sans détail'}",
+                                  False, worker="runpod", billed_ms=billed)
+                self._forget(task_id)
+
+    def sync_billing(self, now: datetime) -> None:
+        """Rapprochement de la facture RunPod (tâche 9)."""
+
+    def _forget(self, task_id: int) -> None:
+        with self.sf() as s:
+            s.execute(delete(GpuJob).where(GpuJob.task_id == task_id))
+            s.commit()
+
+    def _cancel(self, runpod_id: str) -> None:
+        try:
+            self.client.cancel(runpod_id)
+        except (RunPodUnavailable, RunPodNotFound):
+            pass
+
+    def _up(self) -> None:
+        if self.down_since is not None:
+            log.info("RunPod de nouveau joignable")
+        self.down_since = self.retry_at = None
+
+    def _down(self, mode: str, error: str, now: datetime) -> None:
+        if self.down_since is None:
+            self.down_since = now
+            log.warning("RunPod injoignable : %s", error)
+        self.retry_at = now + DOWN_RETRY
+        if mode == "runpod" and now - self.down_since >= DOWN_ALERT:
+            minutes = int((now - self.down_since).total_seconds() // 60)
+            with self.sf() as s:
+                admin_alert(s, "runpod_down", f"RunPod injoignable depuis {minutes} min ({error[:500]}). Les tâches "
+                                              "GPU attendent. Bascule possible sur le PC : docker compose exec api "
+                                              "clip gpu mode local (ou hybride).")
+                s.commit()
+
+
+def loop(sf: sessionmaker[Session], interval_s: float | None = None) -> None:
+    settings = get_settings()
+    client = from_settings()
+    if client is None:
+        log.info("RunPod non configuré (CF_RUNPOD_API_KEY, CF_RUNPOD_ENDPOINT_ID) : seul le PC calcule")
+        return
+    dispatcher = Dispatcher(sf, client)
+    log.info("répartiteur RunPod prêt (point d'accès %s)", client.endpoint_id)
+    while True:
+        try:
+            dispatcher.tick()
+        except Exception:   # base pas encore migrée, connexion perdue… : on retente au tour suivant
+            log.exception("répartiteur GPU")
+        time.sleep(interval_s or settings.dispatch_interval_s)

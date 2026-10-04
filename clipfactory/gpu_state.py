@@ -3,11 +3,12 @@
 import socket
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, exists, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from clipfactory.db.models import GPU_KINDS, AppSetting, GpuJob, GpuWorker, Task, TaskState
+from clipfactory.db.models import (GPU_KINDS, AppSetting, Clip, GpuJob, GpuWorker, Moment, Task, TaskKind, TaskState,
+                                   Video)
 from clipfactory.pipeline.steps import RUNPOD_KINDS
 from clipfactory.queue import MAX_ATTEMPTS, NOT_PC_ONLY, utcnow
 from clipfactory.settings import get_settings
@@ -17,6 +18,12 @@ MODE_KEY = "gpu_mode"
 LOCAL_SEEN_S = 60          # PC « présent » s'il a donné signe de vie depuis moins de 60 s
 _GPU = [k.value for k in GPU_KINDS]
 _RUNPOD = [k.value for k in RUNPOD_KINDS]
+# REFINE au résultat immédiat (passage, ou source courte gardée entière) : appliqué sur le serveur à la réservation,
+# sans GPU (même règle que refine.build_inputs) ; il n'appelle donc pas de renfort RunPod
+IMMEDIATE_REFINE = and_(Task.kind == TaskKind.REFINE.value, exists().where(
+    Clip.id == Task.clip_id, Video.id == Clip.video_id, Moment.id == Clip.moment_id,
+    Video.fps.is_not(None), Video.duration_s.is_not(None),
+    or_(Video.passage, and_(Moment.start_s <= 0.05, Moment.end_s >= Video.duration_s - 0.05))))
 
 
 def get_mode(s: Session) -> str:
@@ -45,13 +52,14 @@ def local_alive(s: Session, now: datetime | None = None) -> bool:
 
 def ready_count(s: Session, now: datetime | None = None) -> int:
     """Tâches GPU qu'une machine RunPod pourrait réserver maintenant (même règle que queue.claim) : sans le
-    téléchargement YouTube ni les tâches réservées au PC, qui n'appellent pas de renfort RunPod."""
+    téléchargement YouTube, ni les tâches réservées au PC, ni les REFINE au résultat immédiat, qui n'appellent pas de
+    renfort RunPod."""
     now = now or utcnow()
     ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
                  or_(Task.not_before.is_(None), Task.not_before <= now))
     abandoned = and_(Task.state == TaskState.RUNNING, Task.lease_until < now, Task.attempts < MAX_ATTEMPTS)
     return s.scalar(select(func.count()).select_from(Task)
-                    .where(Task.kind.in_(_RUNPOD), NOT_PC_ONLY, or_(ready, abandoned)))
+                    .where(Task.kind.in_(_RUNPOD), NOT_PC_ONLY, not_(IMMEDIATE_REFINE), or_(ready, abandoned)))
 
 
 def default_worker_name() -> str:

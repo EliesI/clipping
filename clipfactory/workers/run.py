@@ -161,10 +161,13 @@ def main(role: str) -> None:
     from clipfactory.mailer import deliver_loop
     from clipfactory.pipeline.cleanup import periodic
 
-    with ThreadPoolExecutor(settings.io_concurrency + 3) as pool:
+    from clipfactory.gpu_dispatch import loop as dispatch_loop
+
+    with ThreadPoolExecutor(settings.io_concurrency + 4) as pool:
         pool.submit(periodic, sf)
         pool.submit(deliver_loop, sf)            # e-mails de la file (Brevo en prod, journaux ailleurs)
         pool.submit(watch, sf)                   # alertes de l'administrateur et ménage des tables de passage
+        pool.submit(dispatch_loop, sf)           # calcul GPU : envoi à RunPod selon le mode (clip gpu mode)
         for _ in range(settings.io_concurrency):
             pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
 
