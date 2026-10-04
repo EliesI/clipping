@@ -11,6 +11,7 @@ from clipfactory.db.models import BrainCall, Moment, Task, Video, VideoState
 from clipfactory.errors import PermanentError
 from clipfactory.moments.config import load_config
 from clipfactory.moments.detect import Source, detect, parse_source
+from clipfactory.moments.propose import hms
 from clipfactory.settings import get_settings
 from clipfactory.workspace import workspace
 
@@ -41,7 +42,7 @@ def preanalyze(s: Session, task: Task) -> None:
                         output_tokens=det.output_tokens, ok=True))
     for p in det.proposals:
         s.add(Moment(video_id=video.id, start_s=p.start + base, end_s=p.end + base, score=round(p.score, 2), hook="",
-                     reason=p.reason, title_idea=p.title[:200], flags=[], selected=False, prompt_version=version,
+                     reason=p.reason, title_idea=(p.title if p.opus else f"Moment à {hms(base + (p.start + p.end) / 2)}")[:200], flags=[], selected=False, prompt_version=version,
                      proposal=True, prechecked=p.prechecked, sources=[{"detail": r} for r in p.reasons]))
     if det.missing:
         log.info("vidéo %s : signaux absents : %s", video.id, "; ".join(det.missing))

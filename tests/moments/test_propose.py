@@ -42,3 +42,10 @@ def test_empty_transcript_window_is_skipped(monkeypatch):
     segs = [{"start": 0, "end": 10, "text": "a"}]
     monkeypatch.setattr(propose, "chunk_segments", lambda s: [[], segs])
     assert propose.ask_opus(segs, [], Brain(), "fr", ProposeCfg())[0] == []
+
+
+def test_reasons_are_summarised_by_kind():
+    from clipfactory.moments.propose import summarise
+    assert summarise(["son +10 LU", "chat ×3", "son +17 LU", "1 clip de spectateurs (53 vues)", "chat ×5, rires",
+                      "1 clip de spectateurs (11 vues)", "« clippez »", "le chat demande un clip", "« clippez »"]) == \
+        ["2 clips de spectateurs (64 vues)", "« clippez »", "chat ×5, rires", "le chat demande un clip", "son fort ×2"]

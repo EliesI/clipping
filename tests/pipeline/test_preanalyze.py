@@ -46,3 +46,10 @@ def test_no_moment_found_refunds_the_search(session, profile, monkeypatch):
     u, v, t = parent(session, profile)
     pre.preanalyze(session, t)
     assert v.state == VideoState.NO_CLIPS and credits.balance(session, u.id) == (0, 20)
+
+
+def test_untitled_moments_get_the_time_in_the_whole_video(session, profile, monkeypatch):
+    monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(1800, [Proposal(40, 70, 6, "Moment à 0:00:55", "", [])]))
+    u, v, t = parent(session, profile, range_start_s=7200, range_end_s=9000)
+    pre.preanalyze(session, t)
+    assert session.query(Moment).filter_by(video_id=v.id).one().title_idea == "Moment à 2:00:55"

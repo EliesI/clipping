@@ -1,5 +1,6 @@
 """Propositions : Opus relit la transcription annotée des signaux ; sa note et celle des signaux sont combinées ; les
 candidats forts qu'il n'a pas retenus restent proposés ; pré-cochage des meilleurs (et de tous les clips des spectateurs)."""
+import re
 from dataclasses import dataclass, field
 from string import Template
 
@@ -23,6 +24,33 @@ class Proposal:
     prechecked: bool = False
     opus: bool = False
     community: bool = False
+
+
+CLIPS_RE = re.compile(r"^(\d+) clips? de spectateurs \((\d+) vues\)$")
+CHAT_RE = re.compile(r"^chat ×(\d+)(, rires)?$")
+
+
+def summarise(reasons: list[str]) -> list[str]:
+    """Une raison par type : clips des spectateurs additionnés, débit du chat maximal, pics de son comptés,
+    les autres sans doublon."""
+    clips = views = chat = loud = 0
+    laughs = False
+    others: list[str] = []
+    for r in reasons:
+        if m := CLIPS_RE.match(r):
+            clips, views = clips + int(m.group(1)), views + int(m.group(2))
+        elif m := CHAT_RE.match(r):
+            chat, laughs = max(chat, int(m.group(1))), laughs or bool(m.group(2))
+        elif r.startswith("son +"):
+            loud += 1
+        elif r not in others:
+            others.append(r)
+    out = [f"{clips} clip{'s' if clips > 1 else ''} de spectateurs ({views} vues)"] if clips else []
+    out += [o for o in others if o.startswith("«")]
+    out += [f"chat ×{chat}" + (", rires" if laughs else "")] if chat else []
+    out += [o for o in others if not o.startswith("«")]
+    out += [f"son fort ×{loud}"] if loud else []
+    return out
 
 
 def hms(t: float) -> str:
@@ -86,6 +114,10 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         out.append(Proposal(c.start, c.end, 10 * (1 - w) * c.score if moments else 10 * c.score,
                             f"Moment à {hms(mid)}", ", ".join(c.reasons()), c.reasons(),
                             community=any(p.kind == COMMUNITY for p in c.peaks)))
+    for p in out:
+        p.reasons = summarise(p.reasons)
+        if not p.opus:
+            p.reason = ", ".join(p.reasons)
     out = [p for p in out if p.score >= cfg.min_score or p.community]
     out.sort(key=lambda p: -p.score)
     kept: list[Proposal] = []                # fenêtres d'Opus qui se recouvrent : un moment proposé une seule fois
