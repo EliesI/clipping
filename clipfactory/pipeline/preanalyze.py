@@ -7,7 +7,7 @@ from dataclasses import asdict
 import yt_dlp
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore, credits
+from clipfactory import blobstore, credits, youtube_auth
 from clipfactory.brain.prompts import load_prompt
 from clipfactory.db.models import BrainCall, Moment, Task, Video, VideoState
 from clipfactory.errors import PermanentError
@@ -34,7 +34,7 @@ def build_inputs(s: Session, task: Task) -> dict:
     window = window_of(video)
     return {"video_id": video.id, "url": video.url, "source_path": video.source_path,
             "upload": bool(video.source_path) and is_upload_key(video.source_path),
-            "window": list(window) if window else None}
+            "window": list(window) if window else None, "youtube": youtube_auth.for_inputs(video.url)}
 
 
 def compute(inputs: dict, ws: Workspace) -> dict:
@@ -54,11 +54,17 @@ def compute(inputs: dict, ws: Workspace) -> dict:
             published = source_key(video_id)
             ws.publish(local, published, "video/mp4")
     w = inputs["window"]
+    if inputs.get("youtube"):
+        youtube_auth.use(inputs["youtube"])
     try:
         det = detect(source, settings.cache_dir / "moments" / str(video_id), load_config(settings.config_dir),
                      window=tuple(w) if w else None)
     except yt_dlp.utils.DownloadError as e:
+        if youtube_auth.is_blocked(str(e)):     # blocage : réessayé (et signalé à l'administrateur par queue.fail)
+            raise
         raise PermanentError(f"vidéo inaccessible : {str(e).splitlines()[0][:200]}") from e
+    finally:
+        youtube_auth.use(None)
     _, version = load_prompt("propose")
     return {"proposals": [asdict(p) for p in det.proposals], "missing": det.missing,
             "input_tokens": det.input_tokens, "output_tokens": det.output_tokens,

@@ -160,6 +160,14 @@ marquée `pc_only`) ne sont tirés que par le PC. En mode `runpod` seul, les lie
 PC est éteint ; les rediffs Twitch et les fichiers envoyés vont sur RunPod. Garder `CF_YOUTUBE_API_KEY` (aperçu des
 liens) et `CF_YOUTUBE_INGEST_ON_GPU=true` dans `.env.prod`, jusqu'au chantier « téléchargement YouTube autonome ».
 
+**YouTube sans le PC.** Avec `CF_YOUTUBE_COOKIES_B64` (cookies d'un compte Google dédié) et `CF_YOUTUBE_PROXY`
+(proxy ISP IPRoyal) dans `.env.prod`, le worker-io télécharge les liens YouTube et les pré-analyses partent sur RunPod
+avec ces réglages (entrées de la tâche) : le PC n'est plus nécessaire. Cookies : navigation privée connectée au compte
+dédié, extension « Get cookies.txt LOCALLY », fichier dans `secrets/yt-cookies.txt`, puis
+`./scripts/youtube-cookies.sh` depuis le PC (ne jamais se déconnecter de cette session). Contrôle :
+`docker compose exec api clip youtube check`. Alerte `youtube_blocked` à `CF_ADMIN_EMAIL` dès qu'une tâche échoue
+sur « not a bot » ou que l'essai du worker-io (toutes les 6 h) échoue : réexporter les cookies.
+
 ### Bascule de la mise en service
 
 Avant D2, le PC fait tourner `clipy-gpu-prod` (tunnel SSH et accès direct à la base). Le premier déploiement après la

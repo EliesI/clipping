@@ -697,3 +697,22 @@ def bench(fichier: Path = typer.Argument(..., help="vidéo de référence (dans 
     _print_bench(r)
     if r["state"] != "done" or not r["clips"]:
         raise typer.Exit(1)
+
+
+youtube_app = typer.Typer(help="Téléchargements YouTube depuis le VPS (cookies et proxy)", no_args_is_help=True)
+app.add_typer(youtube_app, name="youtube")
+
+
+@youtube_app.command("check")
+def youtube_check() -> None:
+    """Essai réel de YouTube avec les cookies et le proxy de la configuration."""
+    from clipfactory import youtube_auth
+    if not youtube_auth.enabled():
+        typer.echo("aucun cookie YouTube configuré (CF_YOUTUBE_COOKIES_B64) : YouTube reste sur le PC")
+        raise typer.Exit(1)
+    error = youtube_auth.check()
+    if error is not None:
+        typer.echo(f"YouTube bloque : {error}\n{youtube_auth.FIX}", err=True)
+        raise typer.Exit(1)
+    proxy = "avec proxy" if get_settings().youtube_proxy else "sans proxy"
+    typer.echo(f"YouTube répond (cookies, {proxy})")

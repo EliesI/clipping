@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     # YouTube bloque l'IP du VPS : aperçu via l'API YouTube Data v3 (clé vide = yt-dlp), téléchargement sur le PC
     youtube_api_key: str = ""
     youtube_ingest_on_gpu: bool = False
+    # YouTube sans le PC (youtube_auth.py) : cookies d'un compte Google dédié (cookies.txt en base64) et proxy
+    # (http://utilisateur:mot_de_passe@hôte:port) ; cookies vides = YouTube reste sur le PC
+    youtube_cookies_b64: str = ""
+    youtube_proxy: str = ""
+    youtube_check_interval_s: int = 6 * 3600  # essai régulier depuis le worker-io (alerte si YouTube bloque)
     # calcul GPU (spec D2) : mode initial, puis `clip gpu mode` (stocké en base) ; vide = runpod en prod, local ailleurs
     gpu_mode: Literal["runpod", "local", "hybride"] | None = None
     runpod_api_key: str = ""                  # VPS seulement : répartiteur et `clip runpod check`

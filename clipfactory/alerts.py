@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from clipfactory import mailer, ratelimit
+from clipfactory import mailer, ratelimit, youtube_auth
 from clipfactory.accounts import purge_tokens
 from clipfactory.db.models import EmailOutbox, Task, TaskState
 from clipfactory.settings import get_settings
@@ -50,12 +50,30 @@ def housekeeping(s: Session) -> None:
     mailer.purge_sent(s)
 
 
+def check_youtube(s: Session) -> bool:
+    """Essai réel de YouTube avec les cookies et le proxy ; alerte s'il échoue deux fois de suite."""
+    if not youtube_auth.enabled():
+        return False
+    error = youtube_auth.check()
+    if error is not None:
+        time.sleep(30)
+        error = youtube_auth.check()
+    if error is None:
+        log.info("YouTube répond (cookies et proxy)")
+        return False
+    return youtube_auth.alert(s, error)
+
+
 def watch(sf: sessionmaker[Session], interval_s: float = 300) -> None:
+    next_youtube = 0.0
     while True:
         try:
             with sf() as s:
                 check_failed_tasks(s)
                 housekeeping(s)
+                if time.monotonic() >= next_youtube:
+                    next_youtube = time.monotonic() + get_settings().youtube_check_interval_s
+                    check_youtube(s)
                 s.commit()
         except Exception:
             log.exception("surveillance")

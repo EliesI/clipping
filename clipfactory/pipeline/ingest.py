@@ -10,7 +10,7 @@ import yt_dlp
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore, credits
+from clipfactory import blobstore, credits, youtube_auth
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
 from clipfactory.media import LOCAL_ONLY, VideoInfo, probe, untrusted_input
@@ -45,6 +45,7 @@ def download(url: str, dest_dir: Path, section: tuple[float, float] | None = Non
     opts = {"format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b",
             "merge_output_format": "mp4", "outtmpl": str(dest_dir / "dl.%(ext)s"),
             "quiet": True, "noprogress": True, "allowed_extractors": ALLOWED_EXTRACTORS}
+    opts.update(youtube_auth.ydl_opts(url))
     if section is not None:
         # seule la plage est téléchargée (coupe aux images clés : quelques secondes de marge possibles)
         opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [section])
