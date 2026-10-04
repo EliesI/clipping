@@ -60,8 +60,9 @@ def _card(s: Session, clip: Clip) -> dict:
 def my_videos(request: Request, s: SessionDep) -> list[dict]:
     user = current_user(request, s)
     videos = s.scalars(select(Video).where(Video.owner_id == user.id).order_by(Video.created_at.desc(), Video.id.desc()))
-    return [{"id": v.id, "title": v.title, "channel": v.channel, "duration_s": v.duration_s,
-             "created_at": v.created_at.isoformat(), "clips": [_card(s, c) for c in v.clips]} for v in videos]
+    return [{"id": v.id, "title": v.title, "channel": v.channel, "duration_s": v.duration_s, "state": v.state,
+             "parent_id": v.parent_id, "created_at": v.created_at.isoformat(),
+             "clips": [_card(s, c) for c in v.clips]} for v in videos]
 
 
 @router.get("/me/clips/{clip_id}")
