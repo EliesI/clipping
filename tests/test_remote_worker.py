@@ -166,6 +166,33 @@ def test_api_errors_are_typed():
         refused.claim(["render"])
 
 
+@pytest.mark.parametrize("code", [413, 422, 404])
+def test_a_refused_result_fails_the_task_for_good(code):
+    """Résultat refusé (corps trop gros, invalide, mauvaise adresse) : échec définitif, pas un recalcul à fin de bail."""
+    import json
+    sent = []
+
+    def handler(request):
+        sent.append((request.url.path, json.loads(request.content)))
+        if request.url.path == "/workers/complete":
+            return httpx.Response(code)
+        return httpx.Response(200, json={"status": "failed"})
+
+    client = ApiClient(httpx.Client(transport=httpx.MockTransport(handler), base_url="http://api"))
+    assert client.complete(5, 1, {"big": "x"}) == "failed"
+    path, body = sent[-1]
+    assert path == "/workers/fail" and body["permanent"] is True and (body["task_id"], body["attempts"]) == (5, 1)
+    assert body["error"] == f"résultat refusé par l'API : {code}"
+
+
+def test_a_refused_claim_names_the_api_url():
+    """404 au claim (CF_API_URL sans /backend) : erreur explicite, pas une exception HTTP brute."""
+    lost = ApiClient(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404)),
+                                  base_url="https://www.clipy.fr"))
+    with pytest.raises(remote.ApiRefused, match="CF_API_URL"):
+        lost.claim(["render"])
+
+
 def test_runpod_handler_ping_and_job(store, monkeypatch):
     from clipfactory.workers.runpod_handler import handler
     pong = handler({"input": {"kind": "ping"}})

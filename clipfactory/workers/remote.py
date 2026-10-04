@@ -84,6 +84,9 @@ class ApiClient:
         r = self._post("/workers/claim", {"kinds": sorted(str(k) for k in kinds)})
         if r.status_code == 204:
             return None
+        if 400 <= r.status_code < 500:
+            raise ApiRefused(f"/workers/claim : {r.status_code}, vérifier CF_API_URL ({self.http.base_url}), "
+                             "attendu https://www.clipy.fr/backend")
         r.raise_for_status()
         return r.json()
 
@@ -98,6 +101,10 @@ class ApiClient:
         r = self._post("/workers/complete", {"task_id": task_id, "attempts": attempts, "result": result})
         if r.status_code == 409:
             return "lost"
+        if 400 <= r.status_code < 500:
+            # corps trop gros (413), invalide (422), mauvaise adresse (404) : un recalcul n'y changerait rien
+            log.error("tâche %s : résultat refusé par l'API (%s)", task_id, r.status_code)
+            return self.fail(task_id, attempts, f"résultat refusé par l'API : {r.status_code}", permanent=True)
         r.raise_for_status()
         return r.json()["status"]
 
