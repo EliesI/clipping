@@ -8,9 +8,9 @@ from clipfactory.settings import get_settings
 
 
 def test_every_gpu_kind_has_its_three_parts():
-    # INGEST_REMOTE et PREANALYZE sont découpés à la tâche 4b ; rendu et QA à la tâche 4
+    # INGEST_REMOTE et PREANALYZE sont découpés à la tâche 4b
     assert set(steps.STEP_MODULES) == GPU_KINDS - {TaskKind.INGEST_REMOTE, TaskKind.PREANALYZE}
-    for kind in (TaskKind.TRANSCRIBE, TaskKind.REFINE, TaskKind.ANALYZE):
+    for kind in (TaskKind.TRANSCRIBE, TaskKind.REFINE, TaskKind.ANALYZE, TaskKind.RENDER, TaskKind.QA):
         st = steps.step(kind)
         assert callable(st.build_inputs) and callable(st.compute) and callable(st.apply_result)
     assert steps.step("refine") is steps.step(TaskKind.REFINE)        # même cache, nom ou type
