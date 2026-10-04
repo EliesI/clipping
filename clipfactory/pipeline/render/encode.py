@@ -4,6 +4,7 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
+from clipfactory import progress
 from clipfactory.config import Grade
 from clipfactory.media import iter_frames
 from clipfactory.pipeline.analyze.plan import ClipPlan
@@ -69,6 +70,7 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
         enc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=errf)
         gen = iter_frames(src, plan.start, plan.end, plan.src_w, plan.src_h, plan.fps_str)
         written = 0
+        total = max(1, round((plan.end - plan.start) * plan.fps))
         try:
             for i, frame in enumerate(gen):
                 shot, k = plan.locate(i)
@@ -83,6 +85,8 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
                     dbg.stdin.write(debug_frame(frame, out, shot, k, i / plan.fps, face_frac, band,
                                                 title_zone, out_w, out_h).tobytes())
                 written += 1
+                if written % 30 == 0:            # avancement réel (E3), limité à un envoi toutes les 5 s
+                    progress.report("render", 100 * written / total)
         except BrokenPipeError:
             pass  # ffmpeg a échoué : l'erreur est lue ci-dessous
         except BaseException:

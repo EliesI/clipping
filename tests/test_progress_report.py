@@ -49,3 +49,25 @@ def test_task_progress_is_cleared_when_the_task_starts_and_ends(session, video):
     task.progress = {"step": "transcribe", "pct": 40, "at": "t"}
     complete(session, task, 1000)
     assert task.progress is None and task.state == TaskState.DONE
+
+
+def test_whisper_reports_increasing_progress_up_to_100(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from clipfactory.pipeline import transcribe
+
+    class Model:
+        def transcribe(self, audio, **kw):
+            segs = [NS(start=a, end=b, text="x", words=[]) for a, b in ((0, 10), (10, 20), (20, 30))]
+            return iter(segs), NS(language="fr", duration=30.0)
+
+    monkeypatch.setattr(transcribe, "whisper_model", lambda name: Model())
+    monkeypatch.setattr(progress, "MIN_INTERVAL_S", 0.0)
+    sent = []
+    progress.use(sent.append)
+    try:
+        transcribe.whisper_transcript(None)
+    finally:
+        progress.use(None)
+    pcts = [p["pct"] for p in sent if p["step"] == "transcribe"]
+    assert pcts == sorted(pcts) and pcts[-1] == 100 and len(pcts) >= 3
