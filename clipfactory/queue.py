@@ -10,7 +10,7 @@ from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import and_, case, func, or_, select, update
+from sqlalchemy import and_, case, func, not_, or_, select, update
 from sqlalchemy.orm import Session
 
 from clipfactory.db.models import Task, TaskKind, TaskState
@@ -43,7 +43,7 @@ NOT_PC_ONLY = func.coalesce(Task.payload["pc_only"].astext, "") != "true"
 
 
 def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime | None = None, *,
-          exclude_pc_only: bool = False) -> Task | None:
+          exclude_pc_only: bool = False, youtube_only: bool = False) -> Task | None:
     now = now or utcnow()
     ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
                  or_(Task.not_before.is_(None), Task.not_before <= now))
@@ -52,6 +52,8 @@ def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime |
     stmt = select(Task).where(Task.kind.in_([k.value for k in kinds]), or_(ready, abandoned))
     if exclude_pc_only:
         stmt = stmt.where(NOT_PC_ONLY)
+    if youtube_only:    # PC en mode runpod : seulement ce que RunPod ne peut pas faire (YouTube)
+        stmt = stmt.where(or_(Task.kind == TaskKind.INGEST_REMOTE.value, not_(NOT_PC_ONLY)))
     stmt = (stmt.order_by(STAGE_ORDER, Task.id).limit(1).with_for_update(skip_locked=True))
     task = s.execute(stmt).scalar_one_or_none()
     if task is None:
