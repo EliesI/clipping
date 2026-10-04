@@ -121,7 +121,7 @@ def ingest(s: Session, task: Task) -> None:
     video.state = VideoState.PROCESSING
     key = source_key(video.id)
     section = section_of(video)
-    inbox_file = upload = None
+    inbox_file = upload = shared = None
     with workspace(task) as ws:
         if video.url:
             try:
@@ -133,13 +133,15 @@ def ingest(s: Session, task: Task) -> None:
             video.title = info.get("title") or video.title
             video.channel = info.get("channel") or info.get("uploader")
             path = faststart(path, ws.path("source-faststart.mp4"))
-        elif is_upload_key(video.source_path):
-            upload = video.source_path
+        elif is_upload_key(video.source_path) or (video.passage and video.source_path):
+            # passage d'un fichier envoyé : source de la vidéo parente, partagée, jamais supprimée ici
+            upload = video.source_path if is_upload_key(video.source_path) else None
+            shared = video.source_path
             if blobstore.exists(key):     # reprise : source déjà découpée et envoyée par une tentative précédente
                 path = ws.fetch(key)
             else:
                 try:
-                    src = ws.fetch(upload)
+                    src = ws.fetch(shared)
                 except blobstore.StorageNotFound:
                     raise PermanentError("fichier envoyé introuvable (supprimé après 24 h ?) : "
                                          "ajoute-le à nouveau") from None
@@ -181,7 +183,7 @@ def ingest(s: Session, task: Task) -> None:
             credits.refund(s, video, f"doublon de la vidéo {original.id}")
             return
         try:
-            info = probe(path, untrusted=LOCAL_ONLY if upload else None)
+            info = probe(path, untrusted=LOCAL_ONLY if shared else None)
         except subprocess.CalledProcessError as e:
             raise PermanentError(f"fichier vidéo illisible : {e}") from e
         # durée réelle au-delà de ce qui a été payé (durée annoncée fausse) : échec définitif, crédits rendus

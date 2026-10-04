@@ -9,19 +9,24 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Link, useRouter } from "@/i18n/navigation";
 import { type Balance, fetchBalance } from "@/lib/billing";
-import { formatTimecode, minutesFor, parseTimecode } from "@/lib/timecode";
-import { AddVideoError, addVideo, fetchProfiles, MIN_RANGE_S, probeUrl, uploadFile } from "@/lib/videos";
+import { formatTimecode, parseTimecode } from "@/lib/timecode";
+import {
+  AddVideoError, addVideo, CLIP_CREDITS, fetchProfiles, fetchQuote, MAX_CLIP_S, MIN_RANGE_S, probeUrl, type Quote,
+  uploadFile,
+} from "@/lib/videos";
 
 type Source =
-  | { kind: "url"; url: string; title: string; duration: number; profile: string }
-  | { kind: "upload"; uploadId: string; title: string; duration: number; profile: string };
+  | { kind: "url"; url: string; title: string; duration: number; profile: string; maxClip: number }
+  | { kind: "upload"; uploadId: string; title: string; duration: number; profile: string; maxClip: number };
 type Step = "source" | "preview" | "confirm";
-type Range = { start: number; end: number; minutes: number } | { error: "bad_time" | "bad_range" };
+type Range = { start: number; end: number; choose: boolean } | { error: "bad_time" | "bad_range" };
 
 const FIELD = "min-h-10 w-full rounded-md border border-border-strong bg-canvas px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** Ajout d'une vidéo en trois étapes : source (lien ou fichier, barre de progression de l'envoi), aperçu (titre,
- *  durée, plage hh:mm:ss, profil deviné), confirmation (coût, solde après ; bouton désactivé si le solde manque). */
+ *  durée, plage hh:mm:ss, profil deviné), confirmation (coût, solde après ; bouton désactivé si le solde manque).
+ *  Plage plus longue qu'un clip : recherche des moments (incluse dans le forfait ou en crédits), puis écran de choix ;
+ *  sinon un clip, 6 crédits. */
 export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useTranslations("addVideo");
   const router = useRouter();
@@ -37,6 +42,7 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
   const [profile, setProfile] = useState("default");
   const [profiles, setProfiles] = useState<string[]>(["default"]);
   const [balance, setBalance] = useState<Balance | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +74,8 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
     setBusy(true); setError(null);
     try {
       const p = await probeUrl(url.trim());
-      ready({ kind: "url", url: p.url, title: p.title ?? p.url, duration: p.duration_s, profile: p.profile });
+      ready({ kind: "url", url: p.url, title: p.title ?? p.url, duration: p.duration_s, profile: p.profile,
+        maxClip: p.max_clip_s ?? MAX_CLIP_S });
     } catch (e) {
       setError(message(e));
     } finally {
@@ -80,7 +87,8 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
     setBusy(true); setError(null); setProgress(0);
     try {
       const up = await uploadFile(file, setProgress);
-      ready({ kind: "upload", uploadId: up.upload_id, title: up.filename, duration: up.duration_s, profile: "default" });
+      ready({ kind: "upload", uploadId: up.upload_id, title: up.filename, duration: up.duration_s, profile: "default",
+        maxClip: MAX_CLIP_S });
     } catch (e) {
       setError(message(e));
     } finally {
@@ -95,10 +103,18 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
     // fin affichée à la seconde inférieure : la laisser telle quelle garde la vidéo jusqu'au bout
     const end = endValue >= Math.floor(source.duration) ? source.duration : endValue;
     if (start >= end || end - start < MIN_RANGE_S) return { error: "bad_range" };
-    return { start, end, minutes: minutesFor(end - start) };
+    return { start, end, choose: end - start > source.maxClip };
   }, [source, startText, endText]);
   const valid = range !== null && !("error" in range) ? range : null;
-  const missing = valid && balance && !balance.unlimited ? Math.max(0, valid.minutes - balance.total) : 0;
+  // coût : recherche des moments (devis de l'API) ou un clip
+  const cost = valid ? (valid.choose ? (quote?.credits ?? 0) : CLIP_CREDITS) : 0;
+  const missing = valid && balance && !balance.unlimited ? Math.max(0, cost - balance.total) : 0;
+
+  async function toConfirm() {
+    if (!valid) return;
+    setError(null); setQuote(null); setStep("confirm");
+    if (valid.choose) fetchQuote(valid.end - valid.start).then(setQuote).catch(() => setQuote(null));
+  }
 
   async function confirm() {
     if (!source || !valid) return;
@@ -108,10 +124,11 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
         ...(source.kind === "url" ? { url: source.url } : { upload_id: source.uploadId }), profile,
         ...(valid.start > 0 ? { start_s: valid.start } : {}), ...(valid.end < source.duration ? { end_s: valid.end } : {}),
       });
-      toast.success(res.existing ? t("existing") : t("added"));
+      toast.success(res.existing ? t("existing") : res.mode === "choose" ? t("searching") : t("added"));
       reset();
       onOpenChange(false);
-      router.refresh();                   // listes et solde de la barre latérale à jour
+      if (res.mode === "choose") router.push({ pathname: "/app/videos/[id]/moments", params: { id: res.id } });
+      else router.refresh();              // listes et solde de la barre latérale à jour
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -188,18 +205,26 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
           <div className="flex flex-col gap-3">
             <dl className="grid grid-cols-2 gap-3">
               <div className="rounded-lg border border-border bg-canvas p-3">
-                <dt className="text-xs text-ink-muted">{t("cost")}</dt>
-                <dd className="font-heading text-lg font-semibold text-ink">{t("costValue", { count: valid.minutes })}</dd>
+                <dt className="text-xs text-ink-muted">{valid.choose ? t("searchCost") : t("cost")}</dt>
+                <dd className="font-heading text-lg font-semibold text-ink">
+                  {valid.choose && quote && quote.credits === 0 ? t("searchIncluded") : t("costValue", { count: cost })}
+                </dd>
               </div>
               {balance && !balance.unlimited && (
                 <div className="rounded-lg border border-border bg-canvas p-3">
                   <dt className="text-xs text-ink-muted">{t("balanceAfter")}</dt>
                   <dd data-testid="balance-after" className="font-heading text-lg font-semibold tabular-nums text-ink">
-                    {Math.max(0, balance.total - valid.minutes)}
+                    {Math.max(0, balance.total - cost)}
                   </dd>
                 </div>
               )}
             </dl>
+            {valid.choose && (
+              <p className="text-sm text-ink-muted">
+                {t("searchHint", { clip: quote?.clip_credits ?? CLIP_CREDITS })}
+                {quote?.left_s != null && ` ${t("searchLeft", { left: formatTimecode(quote.left_s) })}`}
+              </p>
+            )}
             {balance?.unlimited && <p className="text-sm text-info-ink">{t("unlimited")}</p>}
             {missing > 0 && (
               <div className="flex flex-col gap-2">
@@ -229,10 +254,11 @@ export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; 
             <Button disabled={busy || !url.trim()} aria-busy={busy || undefined} onClick={() => void checkUrl()}>{t("continue")}</Button>
           )}
           {step === "preview" && (
-            <Button disabled={!valid} onClick={() => { setError(null); setStep("confirm"); }}>{t("continue")}</Button>
+            <Button disabled={!valid} onClick={() => void toConfirm()}>{t("continue")}</Button>
           )}
           {step === "confirm" && (
-            <Button disabled={busy || missing > 0} aria-busy={busy || undefined} onClick={() => void confirm()}>{t("confirm")}</Button>
+            <Button disabled={busy || missing > 0 || (valid?.choose && !quote)} aria-busy={busy || undefined}
+              onClick={() => void confirm()}>{valid?.choose ? t("findMoments") : t("confirm")}</Button>
           )}
         </DialogFooter>
       </DialogContent>

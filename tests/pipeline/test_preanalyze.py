@@ -1,0 +1,67 @@
+from clipfactory import credits
+from clipfactory.db.models import AppUser, BrainCall, Moment, Task, TaskKind, Video, VideoState
+from clipfactory.moments.detect import Detection
+from clipfactory.moments.propose import Proposal
+from clipfactory.pipeline import preanalyze as pre
+
+
+def parent(session, profile, **kw):
+    u = AppUser(email="p@ex.fr", password_hash="x", username="p")
+    session.add(u)
+    session.flush()
+    credits.grant_pack(session, u.id, 20, "cs_p")
+    v = Video(profile_id=profile.id, owner_id=u.id, url="https://www.twitch.tv/videos/42", title="Rediff",
+              state=VideoState.PREANALYZING, duration_s=7200, credits_reserved=5, preanalysis_credits=5, **kw)
+    session.add(v)
+    session.flush()
+    credits.reserve(session, u, v, 5)
+    t = Task(kind=TaskKind.PREANALYZE, video_id=v.id)
+    session.add(t)
+    session.flush()
+    return u, v, t
+
+
+def test_proposals_become_choosable_moments_in_original_time(session, profile, monkeypatch):
+    seen = {}
+
+    def fake_detect(source, cache, cfg, **kw):
+        seen.update(kw, ref=source.ref)
+        return Detection(3600, [Proposal(100, 140, 8.2, "Il hurle", "cri", ["son +12 LU", "chat ×6"], prechecked=True),
+                                Proposal(900, 930, 4.0, "Calme", "r", [])], brain_eur=0.1, input_tokens=900,
+                         output_tokens=90)
+    monkeypatch.setattr(pre, "detect", fake_detect)
+    u, v, t = parent(session, profile, range_start_s=1800, range_end_s=5400)
+    pre.preanalyze(session, t)
+    assert seen["ref"] == "42" and seen["window"] == (1800, 5400)
+    rows = session.query(Moment).filter_by(video_id=v.id).order_by(Moment.start_s).all()
+    assert [(m.start_s, m.end_s, m.prechecked, m.proposal) for m in rows] == [(1900, 1940, True, True),
+                                                                             (2700, 2730, False, True)]
+    assert rows[0].sources == [{"detail": "son +12 LU"}, {"detail": "chat ×6"}]
+    assert v.state == VideoState.CHOOSING
+    assert session.query(BrainCall).filter_by(task_id=t.id).one().input_tokens == 900
+
+
+def test_no_moment_found_refunds_the_search(session, profile, monkeypatch):
+    monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(3600, []))
+    u, v, t = parent(session, profile)
+    pre.preanalyze(session, t)
+    assert v.state == VideoState.NO_CLIPS and credits.balance(session, u.id) == (0, 20)
+
+
+def test_untitled_moments_get_the_time_in_the_whole_video(session, profile, monkeypatch):
+    monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(1800, [Proposal(40, 70, 6, "Moment à 0:00:55", "", [])]))
+    u, v, t = parent(session, profile, range_start_s=7200, range_end_s=9000)
+    pre.preanalyze(session, t)
+    assert session.query(Moment).filter_by(video_id=v.id).one().title_idea == "Moment à 2:00:55"
+
+
+def test_uploaded_parent_keeps_its_file_for_the_passages(session, profile, store, monkeypatch, tmp_path):
+    from clipfactory.storage import source_key
+    monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(600, [Proposal(40, 70, 6, "T", "", [], opus=True)]))
+    u, v, t = parent(session, profile)
+    v.url, v.source_path = None, f"uploads/{u.id}/" + "a" * 32 + ".mp4"
+    store.put_bytes(v.source_path, b"video")
+    store.put_bytes(v.source_path + ".json", b"{}")
+    pre.preanalyze(session, t)
+    assert v.source_path == source_key(v.id) and store.exists(source_key(v.id))
+    assert not store.exists(f"uploads/{u.id}/" + "a" * 32 + ".mp4")       # l'envoi temporaire est retiré

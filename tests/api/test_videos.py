@@ -74,7 +74,7 @@ def test_probe_link(client, sf, links):
     account(sf, client)
     r = client.post("/me/videos/probe", json={"url": "https://youtu.be/abc"})
     assert r.status_code == 200 and r.json() == {"url": YT, "title": "Vegas", "channel": "Sara", "duration_s": 600.0,
-                                                 "thumbnail": INFO["thumbnail"], "profile": "default"}
+                                                 "thumbnail": INFO["thumbnail"], "profile": "default", "max_clip_s": 90}
     r = client.post("/me/videos/probe", json={"url": "https://www.twitch.tv/videos/1"})
     assert r.json()["profile"] == "twitch" and r.json()["channel"] == "streamer"
     for url, code in [("pas un lien", "bad_url"), ("ftp://x.y/v", "bad_url"), ("https://x.y/prive", "private"),
@@ -104,34 +104,34 @@ def test_add_video_by_link_reserves_and_queues(client, sf, links):
     known[YT] = INFO
     u = account(sf, client, pack=20)
     client.post("/me/videos/probe", json={"url": YT})
-    r = client.post("/me/videos", json={"url": "https://youtu.be/abc", "start_s": 60, "end_s": 180.5})
+    r = client.post("/me/videos", json={"url": "https://youtu.be/abc", "start_s": 60, "end_s": 120.5})
     assert r.status_code == 201, r.text
-    assert r.json()["credits_reserved"] == 3 and r.json()["existing"] is False
+    assert r.json()["credits_reserved"] == 6 and r.json()["existing"] is False and r.json()["mode"] == "direct"
     assert calls == [YT]                                   # l'ajout réutilise l'aperçu
     with sf() as s:
         v = s.get(Video, r.json()["id"])
         assert (v.owner_id, v.url, v.title, v.channel) == (u.id, YT, "Vegas", "Sara")
-        assert (v.range_start_s, v.range_end_s, v.credits_reserved) == (60, 180.5, 3)
+        assert (v.range_start_s, v.range_end_s, v.credits_reserved) == (60, 120.5, 6)   # un clip : 6 crédits
         assert [t.kind for t in s.query(Task).filter_by(video_id=v.id)] == ["ingest"]
-        assert credits.balance(s, u.id) == (0, 17)
-    again = client.post("/me/videos", json={"url": YT, "start_s": 60, "end_s": 180.5})
+        assert credits.balance(s, u.id) == (0, 14)
+    again = client.post("/me/videos", json={"url": YT, "start_s": 60, "end_s": 120.5})
     assert again.status_code == 200 and again.json()["existing"] is True and again.json()["id"] == r.json()["id"]
     with sf() as s:
-        assert credits.balance(s, u.id) == (0, 17)             # même lien, même plage : aucun débit
+        assert credits.balance(s, u.id) == (0, 14)             # même lien, même plage : aucun débit
 
 
 def test_same_link_other_range_is_a_new_video(client, sf, links):
     links[0][YT] = INFO
     u = account(sf, client, pack=30)
-    first = client.post("/me/videos", json={"url": YT, "start_s": 0, "end_s": 120})
-    other = client.post("/me/videos", json={"url": YT, "start_s": 300, "end_s": 420})   # autre passage de la rediff
+    first = client.post("/me/videos", json={"url": YT, "start_s": 0, "end_s": 60})
+    other = client.post("/me/videos", json={"url": YT, "start_s": 300, "end_s": 360})   # autre passage de la rediff
     assert first.status_code == other.status_code == 201 and other.json()["id"] != first.json()["id"]
     whole = client.post("/me/videos", json={"url": YT})
     whole_again = client.post("/me/videos", json={"url": YT})                           # les deux sans plage
     assert whole.status_code == 201 and whole_again.status_code == 200
     assert whole_again.json()["id"] == whole.json()["id"] and whole_again.json()["existing"] is True
     with sf() as s:
-        assert credits.balance(s, u.id) == (0, 30 - 2 - 2 - 10)
+        assert credits.balance(s, u.id) == (0, 30 - 6 - 6 - 5)   # 2 clips + recherche hors forfait (10 min → 5)
 
 
 def test_whole_video_has_no_range(client, sf, links):
@@ -140,7 +140,8 @@ def test_whole_video_has_no_range(client, sf, links):
     r = client.post("/me/videos", json={"url": YT, "profile": "default"})
     with sf() as s:
         v = s.get(Video, r.json()["id"])
-        assert (v.range_start_s, v.range_end_s, v.credits_reserved) == (None, None, 10)
+        assert (v.range_start_s, v.range_end_s, v.credits_reserved) == (None, None, 5)   # recherche : 1 crédit / 2 min
+        assert (v.state, v.duration_s) == ("preanalyzing", 600)
 
 
 def test_range_bounds(client, sf, links):
@@ -154,7 +155,7 @@ def test_range_bounds(client, sf, links):
         r = client.post("/me/videos", json={"url": f"https://x.y/{i}", **rng})
         assert r.status_code == status, (rng, r.text)
     r = client.post("/me/videos", json={"url": "https://x.y/5", "start_s": 590, "end_s": 600.6})   # durée arrondie
-    assert r.status_code == 201 and r.json()["credits_reserved"] == 1
+    assert r.status_code == 201 and r.json()["credits_reserved"] == 6
     with sf() as s:
         v = s.get(Video, r.json()["id"])
         assert (v.range_start_s, v.range_end_s) == (590, 600.0)
@@ -163,10 +164,10 @@ def test_range_bounds(client, sf, links):
 
 def test_insufficient_credits_is_402_without_video(client, sf, links):
     links[0][YT] = INFO
-    account(sf, client, pack=5)
+    account(sf, client, pack=4)
     r = client.post("/me/videos", json={"url": YT})
     assert r.status_code == 402
-    assert r.json()["detail"] == {"code": "insufficient_credits", "needed": 10, "available": 5}
+    assert r.json()["detail"] == {"code": "insufficient_credits", "needed": 5, "available": 4}
     with sf() as s:
         assert s.query(Video).count() == 0 and s.query(Task).count() == 0
 
@@ -189,8 +190,8 @@ def test_too_many_in_progress(client, sf, profile, links):
     r = other.post("/me/videos", json={"url": YT})
     assert r.status_code == 201                              # compte sans limite : ni plafond ni débit
     with sf() as s:
-        e = s.query(CreditEntry).filter_by(user_id=vip.id).one()
-        assert (e.kind, e.pool, e.delta) == ("usage_unlimited", "none", -10)
+        assert s.query(CreditEntry).filter_by(user_id=vip.id).count() == 0
+        assert s.get(Video, r.json()["id"]).preanalysis_s == 600          # recherche tracée en secondes
 
 
 @pytest.mark.video          # envoi réel et ffprobe
@@ -200,7 +201,7 @@ def test_upload_flow_then_add(client, sf, tmp_path):
     assert done.status_code == 200 and done.json()["filename"] == "talk.mov"
     assert abs(done.json()["duration_s"] - 12) < 0.2
     r = client.post("/me/videos", json={"upload_id": upload_id, "end_s": 11})
-    assert r.status_code == 201 and r.json()["credits_reserved"] == 1 and r.json()["title"] == "talk"
+    assert r.status_code == 201 and r.json()["credits_reserved"] == 6 and r.json()["title"] == "talk"
     with sf() as s:
         assert s.get(Video, r.json()["id"]).source_path == upload_key(u.id, upload_id)
 
@@ -213,7 +214,7 @@ def test_same_upload_twice_returns_existing_video(client, sf, tmp_path):
     again = client.post("/me/videos", json={"upload_id": upload_id})
     assert again.status_code == 200 and again.json() == {**first.json(), "existing": True}
     with sf() as s:
-        assert credits.balance(s, u.id) == (0, 9)
+        assert credits.balance(s, u.id) == (0, 4)
 
 
 def test_upload_rejects_bad_parts_and_other_accounts(client, sf, store):
@@ -309,7 +310,7 @@ def test_probe_via_youtube_api(client, sf, links, monkeypatch):
     r = client.post("/me/videos/probe", json={"url": "https://youtu.be/abc"})
     assert r.status_code == 200, r.text
     assert r.json() == {"url": YT, "title": "Vegas", "channel": "Sara", "duration_s": 3723.0,
-                        "thumbnail": "h.jpg", "profile": "default"}
+                        "thumbnail": "h.jpg", "profile": "default", "max_clip_s": 90}
     assert seen["params"]["id"] == "abc" and seen["timeout"] == 10
     assert links[1] == []                                  # yt-dlp non sollicité
 
@@ -332,8 +333,8 @@ def test_youtube_routes_to_ingest_remote_when_enabled(client, sf, links, monkeyp
     known["https://www.twitch.tv/videos/1"] = INFO
     account(sf, client, pack=20)
     _settings(monkeypatch, gpu=True)
-    a = client.post("/me/videos", json={"url": YT}).json()["id"]
-    b = client.post("/me/videos", json={"url": "https://www.twitch.tv/videos/1"}).json()["id"]
+    a = client.post("/me/videos", json={"url": YT, "end_s": 60}).json()["id"]
+    b = client.post("/me/videos", json={"url": "https://www.twitch.tv/videos/1", "end_s": 60}).json()["id"]
     with sf() as s:
         assert [t.kind for t in s.query(Task).filter_by(video_id=a)] == ["ingest_remote"]
         assert [t.kind for t in s.query(Task).filter_by(video_id=b)] == ["ingest"]

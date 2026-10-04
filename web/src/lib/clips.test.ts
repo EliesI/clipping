@@ -5,8 +5,8 @@ import { filterClips, recentClips, summary } from "./clips";
 const clip = (id: number, status: CardClip["status"]): CardClip =>
   ({ id, title: `c${id}`, duration: 30, status, edited: false, has_render: status === "ready" });
 const VIDEOS: MeVideo[] = [
-  { id: 1, title: "A", channel: null, duration_s: 600, created_at: "2026-01-01", clips: [clip(3, "ready"), clip(1, "to_review")] },
-  { id: 2, title: "B", channel: null, duration_s: 900, created_at: "2026-01-02", clips: [clip(7, "failed"), clip(5, "to_review")] },
+  { id: 1, title: "A", channel: null, duration_s: 600, created_at: "2026-01-01", state: "done", parent_id: null, clips: [clip(3, "ready"), clip(1, "to_review")] },
+  { id: 2, title: "B", channel: null, duration_s: 900, created_at: "2026-01-02", state: "done", parent_id: null, clips: [clip(7, "failed"), clip(5, "to_review")] },
 ];
 
 it("filtre : garde les vidéos qui ont un clip de l'état, avec ces clips seulement", () => {

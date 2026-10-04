@@ -121,13 +121,13 @@
     "pricing": {
       "eyebrow": "Pricing",
       "title": "A plan for every publishing pace",
-      "text": "1 credit = 1 minute of source video. Edits in the editor are free.",
+      "text": "1 clip = 6 credits. Searching for the best moments is included in your plan. Edits in the editor are free.",
       "beta": "Beta",
       "popular": "Most popular",
       "price": "€{price}",
       "perMonth": "/month",
       "credits": "{count} credits per month",
-      "minutes": "Up to {count} minutes of source video",
+      "minutes": "Up to {count} clips per month",
       "includes": {
         "auto": "Automatic framing and subtitles",
         "editor": "Unlimited edits in the editor",
@@ -138,7 +138,8 @@
         "clippeur": "Creator",
         "pro": "Pro"
       },
-      "subscribe": "Subscribe"
+      "subscribe": "Subscribe",
+      "search": "{hours} h of moment search included"
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -146,7 +147,7 @@
       "items": {
         "credit": {
           "q": "What is a credit?",
-          "a": "One credit equals one minute of analysed source video. A 30-minute video uses 30 credits, however many clips you get."
+          "a": "Each clip created costs 6 credits, whatever its length. Searching your videos for the best moments is included in your plan (1.5 h, 5 h or 15 h of video per month), then costs 1 credit per 2 minutes. Edits are free."
         },
         "sources": {
           "q": "Which videos can I import?",
@@ -299,7 +300,11 @@
     "emptyText": "Add a video: your clips will show up here.",
     "noMatchTitle": "No clips with this status",
     "noMatchText": "Try another filter to find your clips.",
-    "showAll": "See all clips"
+    "showAll": "See all clips",
+    "pendingTitle": "Moments to pick",
+    "pendingSearch": "Looking for the best moments…",
+    "pendingChoose": "The moments are ready: pick the ones to turn into clips.",
+    "pendingOpen": "Pick the moments"
   },
   "clip": {
     "back": "My clips",
@@ -615,7 +620,7 @@
       },
       "price": {
         "q": "How much does it cost?",
-        "a": "Usage is unlimited during the beta. Paid plans will come later, with credits: 1 credit is 1 minute of source video."
+        "a": "Each clip created costs 6 credits. Searching for the best moments is included in your plan, then costs 1 credit per 2 minutes of video."
       },
       "format": {
         "q": "Which formats can I publish?",
@@ -704,7 +709,7 @@
     "pack": "Pack credits",
     "packHint": "Never reset",
     "total": "Total available",
-    "totalHint": "1 credit = 1 minute of processed video",
+    "totalHint": "1 clip = 6 credits",
     "manage": "Manage subscription",
     "subscribe": "Subscribe",
     "buy": "Buy",
@@ -769,7 +774,8 @@
       "choose": "Choose a plan",
       "bar": "Monthly credits left",
       "title": "Credits",
-      "buy": "+ Buy credits"
+      "buy": "+ Buy credits",
+      "search": "Moment search: {left} left"
     },
     "title": "Subscription",
     "subtitle": "Your plan, your credits, and a way to add more when you need them.",
@@ -807,7 +813,7 @@
     "duration": "Duration: {duration}",
     "start": "Start",
     "end": "End",
-    "rangeHint": "Keep the whole video or pick a part of at least 10 seconds (hh:mm:ss).",
+    "rangeHint": "Keep the whole video or pick a part of at least 10 seconds (hh:mm:ss). Longer than a clip: we find the best moments for you.",
     "profile": "Profile",
     "profiles": {
       "default": "Standard",
@@ -838,7 +844,7 @@
       "bad_time": "Expected format: hh:mm:ss.",
       "bad_range": "The range must start before it ends and last at least 10 seconds.",
       "too_many": "Wait for a video to finish: 3 are already processing.",
-      "insufficient_credits": "Not enough credits for this range.",
+      "insufficient_credits": "Not enough credits.",
       "unknown_upload": "Upload not found or expired: add the file again.",
       "upload_incomplete": "The upload is not finished: wait for it or try again.",
       "bad_profile": "Unknown profile: pick one from the list.",
@@ -847,7 +853,13 @@
       "generic": "Something went wrong, try again in a moment",
       "email_unverified": "Confirm your email address before adding a video: a link was sent to you.",
       "rate_limited": "Too many attempts, try again in a few minutes."
-    }
+    },
+    "searchCost": "Moment search",
+    "searchIncluded": "Included in your plan",
+    "searchHint": "We find the best moments, then you pick the ones to turn into clips ({clip} credits per clip).",
+    "searchLeft": "Search left this month: {left}.",
+    "findMoments": "Find the moments",
+    "searching": "Moment search started: you can pick your clips in a few minutes."
   },
   "legal": {
     "phone": "Phone",
@@ -915,7 +927,7 @@
         },
         "credits": {
           "title": "Credits",
-          "body": "One credit equals one started minute of the processed part of the video (the chosen range, or the whole video). The cost is shown before confirming and the credits are reserved at that moment.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf processing fails before moments are selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Once moments are selected, the credits are considered used, whatever the number of clips obtained. Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
+          "body": "Each clip created costs 6 credits, whatever its length. For a video longer than a clip, the Service first searches for the best moments (\"moment search\"): each plan includes a number of hours of search per period (Découverte 1.5 h, Clippeur 5 h, Pro 15 h, not carried over); beyond that, the search costs 1 credit per started 2 minutes of analysed video. The cost is shown before confirming; search credits are reserved when the video is added, clip credits when the user confirms the chosen moments.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf the moment search fails or finds no moment, its credits are returned. If processing a clip fails before its moment is selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
         },
         "payment": {
           "title": "Payment and invoices",
@@ -1004,6 +1016,39 @@
           "body": "The website only uses cookies that are essential to its operation, with no statistics or advertising; they therefore require no consent: cf_session (sign-in session, 30 days), NEXT_LOCALE (chosen language, 1 year), theme (light or dark theme, 1 year) and sidebar_state (sidebar collapsed or not). Payment takes place on Stripe's pages, which set their own cookies needed for payment security."
         }
       }
+    }
+  },
+  "moments": {
+    "title": "Pick the moments",
+    "loading": "Loading…",
+    "searching": "Looking for the best moments…",
+    "searchingHint": "We listen to the sound, read the chat and the viewers' clips, then the AI suggests the best moments. It takes a few minutes: you can close this page and come back later from “My clips”.",
+    "none": "No strong moment found: the search was refunded.",
+    "failed": "The search failed: it was refunded. Try again or upload the file.",
+    "done": "The moments were already picked: your clips are coming in “My clips”.",
+    "toClips": "See my clips",
+    "intro": "{count, plural, one {# suggested moment} other {# suggested moments}}, from start to end. The best ones are already checked.",
+    "checkAll": "Check all",
+    "uncheckAll": "Uncheck all",
+    "score": "{score}/10",
+    "extraTitle": "Add a part by hand",
+    "start": "Start",
+    "end": "End",
+    "add": "Add",
+    "remove": "Remove this part",
+    "total": "{count, plural, =0 {No moment picked} one {# moment · {credits} credits} other {# moments · {credits} credits}}",
+    "missing": "You are {count, plural, one {# credit} other {# credits}} short.",
+    "buy": "Buy credits",
+    "create": "Create the clips",
+    "created": "{count, plural, one {# clip started} other {# clips started}}: they arrive one by one in “My clips”.",
+    "errors": {
+      "bad_time": "Expected format: hh:mm:ss.",
+      "bad_length": "A part lasts between 10 and 90 seconds.",
+      "insufficient_credits": "Not enough credits for these moments.",
+      "not_choosing": "The moments were already picked.",
+      "nothing_chosen": "Check at least one moment.",
+      "bad_range": "A part lasts between 10 and 90 seconds.",
+      "generic": "Error, try again in a moment"
     }
   }
 }

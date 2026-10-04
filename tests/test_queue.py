@@ -204,3 +204,12 @@ def test_lock_if_owned_reloads_row_from_database(sf, video):
         b.get(Task, t.id).attempts = attempts + 1  # reprise par un autre worker
         b.commit()
         assert lock_if_owned(a, t.id, attempts) is None
+
+
+def test_gpu_finishes_a_clip_before_starting_the_next(session, video):
+    kinds = {TaskKind.REFINE, TaskKind.ANALYZE, TaskKind.RENDER, TaskKind.QA}
+    enqueue(session, TaskKind.REFINE, video_id=video.id)           # clip suivant, arrivé avant
+    enqueue(session, TaskKind.ANALYZE, video_id=video.id)
+    enqueue(session, TaskKind.RENDER, video_id=video.id)            # clip le plus avancé
+    session.commit()
+    assert [claim(session, kinds, 600).kind for _ in range(3)] == ["render", "analyze", "refine"]

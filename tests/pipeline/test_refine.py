@@ -170,3 +170,21 @@ def test_refine_starts_from_the_moment_not_a_previous_adjustment(session, video,
     clip.start_s = 0.3
     refine(session, enqueue(session, TaskKind.REFINE, clip_id=clip.id))
     assert 0.70 < clip.start_s < 0.85
+
+
+def test_clip_covering_the_whole_short_source_is_kept_even_without_words(session, profile, store, tmp_path):
+    from clipfactory.db.models import Clip, Moment, Task, Video
+    v = Video(profile_id=profile.id, fps=30.0, duration_s=30.0)
+    session.add(v)
+    session.flush()
+    m = Moment(video_id=v.id, start_s=0.0, end_s=30.0, score=5, hook="", reason="", title_idea="t", flags=[],
+               selected=True, prompt_version="x")
+    c = Clip(video_id=v.id, moment=m, start_s=0.0, end_s=30.0)
+    session.add_all([m, c])
+    session.flush()
+    t = Task(kind="refine", clip_id=c.id)
+    session.add(t)
+    session.flush()
+    from clipfactory.pipeline.refine import refine
+    refine(session, t)                                          # pas de transcription lue : aucun mot requis
+    assert (c.start_s, c.end_s) == (0.0, 30.0)

@@ -121,13 +121,13 @@
     "pricing": {
       "eyebrow": "Tarifs",
       "title": "Une formule pour chaque rythme de publication",
-      "text": "1 crédit = 1 minute de vidéo source. Les retouches dans l'éditeur sont gratuites.",
+      "text": "1 clip = 6 crédits. La recherche des moments forts est incluse dans ta formule. Les retouches dans l'éditeur sont gratuites.",
       "beta": "Bêta",
       "popular": "Le plus populaire",
       "price": "{price} €",
       "perMonth": "/mois",
       "credits": "{count} crédits par mois",
-      "minutes": "Jusqu'à {count} minutes de vidéo source",
+      "minutes": "Jusqu'à {count} clips par mois",
       "includes": {
         "auto": "Cadrage et sous-titres automatiques",
         "editor": "Retouches illimitées dans l'éditeur",
@@ -138,7 +138,8 @@
         "clippeur": "Clippeur",
         "pro": "Pro"
       },
-      "subscribe": "S'abonner"
+      "subscribe": "S'abonner",
+      "search": "{hours} h de recherche de moments incluses"
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -146,7 +147,7 @@
       "items": {
         "credit": {
           "q": "Qu'est-ce qu'un crédit ?",
-          "a": "Un crédit correspond à une minute de vidéo source analysée. Une vidéo de 30 minutes consomme 30 crédits, quel que soit le nombre de clips obtenus."
+          "a": "Un clip créé coûte 6 crédits, quelle que soit sa durée. La recherche des moments forts dans tes vidéos est incluse dans ta formule (1 h 30, 5 h ou 15 h de vidéo par mois), puis coûte 1 crédit par tranche de 2 minutes. Les retouches sont gratuites."
         },
         "sources": {
           "q": "Quelles vidéos puis-je importer ?",
@@ -299,7 +300,11 @@
     "emptyText": "Ajoute une vidéo : tes clips apparaîtront ici.",
     "noMatchTitle": "Aucun clip dans cet état",
     "noMatchText": "Essaie un autre filtre pour retrouver tes clips.",
-    "showAll": "Voir tous les clips"
+    "showAll": "Voir tous les clips",
+    "pendingTitle": "Moments à choisir",
+    "pendingSearch": "Recherche des moments forts en cours…",
+    "pendingChoose": "Les moments sont prêts : choisis ceux à transformer en clips.",
+    "pendingOpen": "Choisir les moments"
   },
   "clip": {
     "back": "Mes clips",
@@ -615,7 +620,7 @@
       },
       "price": {
         "q": "Combien ça coûte ?",
-        "a": "Pendant la bêta, l'usage est illimité. Les formules payantes arriveront plus tard, avec des crédits : 1 crédit correspond à 1 minute de vidéo source."
+        "a": "Un clip créé coûte 6 crédits. La recherche des moments forts est incluse dans ta formule, puis coûte 1 crédit par tranche de 2 minutes de vidéo."
       },
       "format": {
         "q": "Quels formats puis-je publier ?",
@@ -704,7 +709,7 @@
     "pack": "Crédits des packs",
     "packHint": "Jamais remis à zéro",
     "total": "Total disponible",
-    "totalHint": "1 crédit = 1 minute de vidéo traitée",
+    "totalHint": "1 clip = 6 crédits",
     "manage": "Gérer l'abonnement",
     "subscribe": "S'abonner",
     "buy": "Acheter",
@@ -769,7 +774,8 @@
       "choose": "Choisir une formule",
       "bar": "Crédits du mois restants",
       "title": "Crédits",
-      "buy": "+ Acheter des crédits"
+      "buy": "+ Acheter des crédits",
+      "search": "Recherche de moments : {left} restantes"
     },
     "title": "Abonnement",
     "subtitle": "Ta formule, tes crédits, et de quoi en ajouter quand il t'en faut plus.",
@@ -807,7 +813,7 @@
     "duration": "Durée : {duration}",
     "start": "Début",
     "end": "Fin",
-    "rangeHint": "Garde la vidéo entière ou choisis un passage d'au moins 10 secondes (hh:mm:ss).",
+    "rangeHint": "Garde la vidéo entière ou choisis un passage d'au moins 10 secondes (hh:mm:ss). Plus long qu'un clip : on cherche les moments forts pour toi.",
     "profile": "Profil",
     "profiles": {
       "default": "Standard",
@@ -838,7 +844,7 @@
       "bad_time": "Format attendu : hh:mm:ss.",
       "bad_range": "La plage doit commencer avant sa fin et durer au moins 10 secondes.",
       "too_many": "Attends la fin d'un traitement : 3 vidéos sont déjà en cours.",
-      "insufficient_credits": "Solde insuffisant pour cette plage.",
+      "insufficient_credits": "Solde insuffisant.",
       "unknown_upload": "Envoi introuvable ou expiré : ajoute le fichier à nouveau.",
       "upload_incomplete": "L'envoi n'est pas terminé : attends la fin ou réessaie.",
       "bad_profile": "Profil inconnu : choisis-en un dans la liste.",
@@ -847,7 +853,13 @@
       "generic": "Erreur, réessaie dans un instant",
       "email_unverified": "Confirme ton adresse e-mail avant d'ajouter une vidéo : un lien t'a été envoyé.",
       "rate_limited": "Trop de tentatives, réessaie dans quelques minutes."
-    }
+    },
+    "searchCost": "Recherche des moments",
+    "searchIncluded": "Incluse dans ta formule",
+    "searchHint": "On cherche les moments forts, puis tu choisis ceux à transformer en clips ({clip} crédits par clip).",
+    "searchLeft": "Recherche restante ce mois-ci : {left}.",
+    "findMoments": "Trouver les moments",
+    "searching": "Recherche des moments lancée : tu pourras choisir tes clips dans quelques minutes."
   },
   "legal": {
     "phone": "Téléphone",
@@ -915,7 +927,7 @@
         },
         "credits": {
           "title": "Crédits",
-          "body": "Un crédit correspond à une minute, commencée, de la portion de vidéo traitée (la plage choisie, ou la vidéo entière). Le coût est affiché avant de confirmer l'ajout et les crédits sont réservés à ce moment.\n\nLes crédits de l'abonnement sont remis à zéro à chaque date anniversaire de l'abonnement : ceux qui n'ont pas servi pendant la période ne sont pas reportés. Les crédits des packs ne sont jamais remis à zéro et restent utilisables après la fin de l'abonnement ; ils ne peuvent être achetés que par un abonné. Les crédits de l'abonnement sont utilisés en premier.\n\nSi le traitement d'une vidéo échoue avant la sélection des moments, ou si la même vidéo a déjà été ajoutée par le compte, les crédits réservés sont rendus automatiquement (ceux de l'abonnement seulement si la période pendant laquelle ils ont été réservés n'est pas terminée). Une fois les moments sélectionnés, les crédits sont considérés comme utilisés, quel que soit le nombre de clips obtenus. Les retouches dans l'éditeur sont gratuites. Les crédits n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
+          "body": "Un clip créé coûte 6 crédits, quelle que soit sa durée. Pour une vidéo plus longue qu'un clip, le Service recherche d'abord les moments forts (« recherche des moments ») : chaque formule inclut un nombre d'heures de recherche par période (Découverte 1 h 30, Clippeur 5 h, Pro 15 h, non reportées) ; au-delà, la recherche coûte 1 crédit par tranche de 2 minutes, commencée, de vidéo analysée. Le coût est affiché avant de confirmer ; les crédits de la recherche sont réservés à l'ajout de la vidéo, ceux des clips quand l'utilisateur valide les moments choisis.\n\nLes crédits de l'abonnement sont remis à zéro à chaque date anniversaire de l'abonnement : ceux qui n'ont pas servi pendant la période ne sont pas reportés. Les crédits des packs ne sont jamais remis à zéro et restent utilisables après la fin de l'abonnement ; ils ne peuvent être achetés que par un abonné. Les crédits de l'abonnement sont utilisés en premier.\n\nSi la recherche des moments échoue ou ne trouve aucun moment, ses crédits sont rendus. Si le traitement d'un clip échoue avant la sélection de son moment, ou si la même vidéo a déjà été ajoutée par le compte, les crédits réservés sont rendus automatiquement (ceux de l'abonnement seulement si la période pendant laquelle ils ont été réservés n'est pas terminée). Les retouches dans l'éditeur sont gratuites. Les crédits n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
         },
         "payment": {
           "title": "Paiement et factures",
@@ -1004,6 +1016,39 @@
           "body": "Le site n'utilise que des cookies indispensables à son fonctionnement, sans statistiques ni publicité ; ils ne demandent donc pas de consentement : cf_session (session de connexion, 30 jours), NEXT_LOCALE (langue choisie, 1 an), theme (thème clair ou sombre, 1 an) et sidebar_state (barre latérale repliée ou non). Le paiement se déroule sur les pages de Stripe, qui dépose ses propres cookies, nécessaires à la sécurité du paiement."
         }
       }
+    }
+  },
+  "moments": {
+    "title": "Choisir les moments",
+    "loading": "Chargement…",
+    "searching": "Recherche des moments forts en cours…",
+    "searchingHint": "On écoute le son, on lit le chat et les clips des spectateurs, puis l'IA propose les meilleurs moments. Ça prend quelques minutes : tu peux fermer cette page et revenir plus tard depuis « Mes clips ».",
+    "none": "Aucun moment fort trouvé : la recherche t'a été remboursée.",
+    "failed": "La recherche a échoué : elle t'a été remboursée. Réessaie ou envoie le fichier.",
+    "done": "Les moments ont déjà été choisis : tes clips arrivent dans « Mes clips ».",
+    "toClips": "Voir mes clips",
+    "intro": "{count, plural, one {# moment proposé} other {# moments proposés}}, du début à la fin de la vidéo. Les meilleurs sont déjà cochés.",
+    "checkAll": "Tout cocher",
+    "uncheckAll": "Tout décocher",
+    "score": "{score}/10",
+    "extraTitle": "Ajouter un passage à la main",
+    "start": "Début",
+    "end": "Fin",
+    "add": "Ajouter",
+    "remove": "Retirer ce passage",
+    "total": "{count, plural, =0 {Aucun moment choisi} one {# moment · {credits} crédits} other {# moments · {credits} crédits}}",
+    "missing": "Il te manque {count, plural, one {# crédit} other {# crédits}}.",
+    "buy": "Acheter des crédits",
+    "create": "Créer les clips",
+    "created": "{count, plural, one {# clip lancé} other {# clips lancés}} : ils arrivent un par un dans « Mes clips ».",
+    "errors": {
+      "bad_time": "Format attendu : hh:mm:ss.",
+      "bad_length": "Un passage dure entre 10 et 90 secondes.",
+      "insufficient_credits": "Solde insuffisant pour ces moments.",
+      "not_choosing": "Les moments ont déjà été choisis.",
+      "nothing_chosen": "Coche au moins un moment.",
+      "bad_range": "Un passage dure entre 10 et 90 secondes.",
+      "generic": "Erreur, réessaie dans un instant"
     }
   }
 }

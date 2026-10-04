@@ -7,7 +7,10 @@ export type Pack = (typeof PACKS)[number];
 export type EntryKind = "grant_monthly" | "expire_monthly" | "grant_pack" | "reserve" | "refund" | "adjust"
   | "usage_unlimited";
 /** `quota` : crédits accordés pour le mois en cours (0 sans abonnement actif), dénominateur de la barre de crédits. */
-export interface Balance { monthly: number; pack: number; total: number; unlimited: boolean; quota?: number }
+export interface Balance {
+  monthly: number; pack: number; total: number; unlimited: boolean; quota?: number;
+  preanalysis_left_s?: number | null;   // recherche des moments restante ce mois-ci (null : illimité)
+}
 export interface Entry {
   id: number; delta: number; pool: "monthly" | "pack" | "none"; kind: EntryKind; video_id: number | null;
   video_title: string | null; note: string | null; created_at: string;

@@ -191,3 +191,16 @@ def test_short_source_keeps_best_moment_even_below_threshold():
     kept = retain(cs, rules, short_source=True)
     assert [(c.start, c.end, c.score) for c in kept] == [(2, 27, 4)]          # ses bornes, pas la vidéo entière
     assert retain([cand(2, 27, 4)], rules) == []                                # source longue : seuil appliqué
+
+
+def test_short_source_keeps_the_whole_clip_and_passage_keeps_its_moment():
+    from clipfactory.config import ProfileRules
+    from clipfactory.pipeline.select import Candidate, cover
+    rules = ProfileRules(min_duration_s=10, max_duration_s=90)
+    late = Candidate(13.8, 29.5, 6, "h", "r", "Requin")             # Opus : début à la première phrase
+    out = cover([late], [late], 30.0, rules)
+    assert [(c.start, c.end, c.title_idea) for c in out] == [(0.0, 30.0, "Requin")]   # les kills muets du début restent
+    talk = Candidate(60, 100, 7, "h", "r", "Kill")
+    out = cover([talk], [talk], 130.0, rules, focus=(45.0, 85.0))   # moment détecté 45–85 s dans le passage
+    assert [(c.start, c.end) for c in out] == [(45.0, 100.0)]
+    assert [(c.start, c.end) for c in cover([], [], 130.0, rules, focus=(45.0, 85.0), fallback_title="M")] == [(45.0, 85.0)]

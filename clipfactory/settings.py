@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     # Adresse de retour à déclarer chez Google : {site_url}/backend/auth/google/callback
     google_client_id: str = ""
     google_client_secret: str = ""
+    twitch_client_id: str = ""        # application Twitch (dev.twitch.tv) : clips des spectateurs d'une rediff
+    twitch_client_secret: str = ""
+    elevenlabs_key: str = ""          # Scribe (ElevenLabs) pour les sous-titres ; vide : Whisper
     # YouTube bloque l'IP du VPS : aperçu via l'API YouTube Data v3 (clé vide = yt-dlp), téléchargement sur le PC
     youtube_api_key: str = ""
     youtube_ingest_on_gpu: bool = False
