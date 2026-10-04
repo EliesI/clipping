@@ -7,6 +7,12 @@ import { Link } from "@/i18n/navigation";
 import type { Balance } from "@/lib/billing";
 import { cn } from "@/lib/utils";
 
+/** 12000 → « 3 h 20 » ; 1800 → « 30 min ». */
+function hours(s: number): string {
+  const m = Math.floor(s / 60), h = Math.floor(m / 60);
+  return h ? `${h} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}` : `${m} min`;
+}
+
 /** Sous cette part du quota, la barre passe en avertissement. */
 const LOW_RATIO = 0.1;
 
@@ -61,6 +67,9 @@ export default function CreditsMeter({ balance }: { balance: Balance }) {
               <span className={cn("block h-full rounded-full", low ? "bg-warning-ink" : "bg-accent")}
                 style={{ width: `${Math.round((left / quota) * 100)}%` }} />
             </span>
+          )}
+          {metered && balance.preanalysis_left_s != null && (
+            <span className="text-xs text-ink-muted tabular-nums">{t("search", { left: hours(balance.preanalysis_left_s) })}</span>
           )}
         </Link>
         {!unlimited && (

@@ -6,10 +6,24 @@ export const MIN_RANGE_S = 10;
 
 export interface Probe {
   url: string; title: string | null; channel: string | null; duration_s: number; thumbnail: string | null;
-  profile: string;
+  profile: string; max_clip_s: number;
 }
 export interface Uploaded { upload_id: string; filename: string; duration_s: number }
-export interface Added { id: number; state: string; title: string | null; existing: boolean; credits_reserved: number }
+export interface Added {
+  id: number; state: string; title: string | null; existing: boolean; credits_reserved: number; mode: "choose" | "direct";
+}
+/** Recherche des moments : part prise sur le forfait, crédits du reste, prix d'un clip, forfait restant (null : illimité). */
+export interface Quote { included_s: number; credits: number; clip_credits: number; left_s: number | null }
+export interface ProposedMoment {
+  id: number; start_s: number; end_s: number; score: number; title: string; reason: string;
+  sources: { detail: string }[]; prechecked: boolean;
+}
+export interface MomentsPage {
+  id: number; state: string; title: string | null; url: string | null; duration_s: number | null;
+  range_start_s: number | null; range_end_s: number | null; clip_credits: number; moments: ProposedMoment[];
+}
+export const CLIP_CREDITS = 6;
+export const MAX_CLIP_S = 90;
 export interface AddBody { url?: string; upload_id?: string; profile: string; start_s?: number; end_s?: number }
 
 /** Erreur d'ajout : `code` de l'API (bad_url, private, unavailable, playlist, no_duration, bad_format, too_big,
@@ -42,6 +56,10 @@ async function call<T>(path: string, init?: RequestInit, fallback?: string): Pro
 export const probeUrl = (url: string) => call<Probe>("/me/videos/probe", jsonInit({ url }));
 export const fetchProfiles = () => call<string[]>("/me/profiles");
 export const addVideo = (body: AddBody) => call<Added>("/me/videos", jsonInit(body), "bad_range");
+export const fetchQuote = (seconds: number) => call<Quote>(`/me/preanalysis/quote?seconds=${Math.ceil(seconds)}`);
+export const fetchMoments = (videoId: number) => call<MomentsPage>(`/me/videos/${videoId}/moments`);
+export const chooseMoments = (videoId: number, momentIds: number[], extra: { start_s: number; end_s: number }[]) =>
+  call<{ created: number }>(`/me/videos/${videoId}/moments`, jsonInit({ moment_ids: momentIds, extra }));
 
 async function putPart(path: string, chunk: Blob): Promise<Response> {
   for (let attempt = 1; ; attempt++) {

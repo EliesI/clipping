@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from clipfactory import blobstore
@@ -63,6 +63,21 @@ def my_videos(request: Request, s: SessionDep) -> list[dict]:
     return [{"id": v.id, "title": v.title, "channel": v.channel, "duration_s": v.duration_s, "state": v.state,
              "parent_id": v.parent_id, "created_at": v.created_at.isoformat(),
              "clips": [_card(s, c) for c in v.clips]} for v in videos]
+
+
+@router.get("/me/activity")
+def my_activity(request: Request, s: SessionDep) -> dict:
+    """Indicateur léger pour rafraîchir « Mes clips » sans recalculer la page : tâches en cours (`busy`) et compteur
+    qui bouge quand un clip finit ou qu'une recherche de moments aboutit (`ready`)."""
+    user = current_user(request, s)
+    mine = select(Video.id).where(Video.owner_id == user.id)
+    busy = s.scalar(select(func.count()).select_from(Task).where(
+        Task.state.in_(OPEN_TASK_STATES),
+        or_(Task.video_id.in_(mine), Task.clip_id.in_(select(Clip.id).where(Clip.video_id.in_(mine))))))
+    clips = s.scalar(select(func.count()).select_from(Clip).where(Clip.video_id.in_(mine), Clip.state != "analyzing"))
+    videos = s.scalar(select(func.count()).select_from(Video).where(
+        Video.owner_id == user.id, Video.state.in_(("choosing", "no_clips", "failed"))))
+    return {"busy": busy, "ready": clips + videos}
 
 
 @router.get("/me/clips/{clip_id}")

@@ -66,3 +66,13 @@ def test_quote_and_probe_tell_the_site_what_to_show(sf, client, links):
     assert client.post("/me/videos/probe", json={"url": YT}).json()["max_clip_s"] == 90
     assert client.get("/me/preanalysis/quote", params={"seconds": 600}).json() == \
         {"included_s": 0, "credits": 5, "clip_credits": 6, "left_s": 0}
+
+
+def test_activity_counts_open_tasks(sf, client, links):
+    u, out = long_video(sf, client, links)
+    assert client.get("/me/activity").json() == {"busy": 1, "ready": 0}      # recherche en cours
+    propose(sf, out["id"], (20, 50))
+    with sf() as s:
+        s.query(Task).filter_by(video_id=out["id"]).update({"state": "done"})
+        s.commit()
+    assert client.get("/me/activity").json() == {"busy": 0, "ready": 1}      # moments à choisir
