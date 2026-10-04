@@ -233,6 +233,36 @@ def test_run_refused_releases_the_task_and_marks_runpod_down(sf, video, monkeypa
     assert d.down_since == t0 and d.retry_at == t0 + timedelta(seconds=60)
 
 
+def test_a_answering_status_does_not_hide_a_broken_run(sf, video, monkeypatch, mode):
+    """/run en panne mais /status répond (tâches en vol) : l'attente de 60 s tient et l'alerte part après 5 min."""
+    from clipfactory.runpod_api import RunPodUnavailable
+    install_fake_steps(monkeypatch)
+    monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@clipy.fr")
+    get_settings.cache_clear()
+    mode("runpod")
+    add_tasks(sf, video, 1)
+    rp = FakeRunPod()
+    d = Dispatcher(sf, rp)
+    assert d.tick() == 1                                     # une tâche en vol, suivie par /status
+    add_tasks(sf, video, 1)
+    runs = []
+
+    def broken(payload, timeout_s):
+        runs.append(payload["task_id"])
+        raise RunPodUnavailable("/run : 502")
+
+    rp.run = broken
+    t0 = utcnow()
+    d.tick(t0)
+    d.tick(t0 + timedelta(seconds=5))                        # /status répond : pas de nouvel essai avant 60 s
+    assert len(runs) == 1 and d.retry_at == t0 + timedelta(seconds=60)
+    d.tick(t0 + timedelta(minutes=6))
+    with sf() as s:
+        alerts = s.query(EmailOutbox).filter(EmailOutbox.template == "admin_alert").all()
+        assert [a.context["kind"] for a in alerts] == ["runpod_down"]
+    get_settings.cache_clear()
+
+
 def test_hybrid_does_not_alert_when_runpod_is_down(sf, video, monkeypatch, mode):
     install_fake_steps(monkeypatch)
     monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@clipy.fr")

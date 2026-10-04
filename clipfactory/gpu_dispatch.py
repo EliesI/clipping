@@ -46,8 +46,10 @@ def should_send(mode: str, local_alive: bool, backlog: int) -> bool:
 class Dispatcher:
     def __init__(self, sf: sessionmaker[Session], client: RunPodClient):
         self.sf, self.client = sf, client
-        self.down_since: datetime | None = None
-        self.retry_at: datetime | None = None
+        # deux états de panne séparés : un /status qui répond ne dit rien de /run (point d'accès faux, file pleine…)
+        self.down_since: datetime | None = None          # /run injoignable depuis
+        self.retry_at: datetime | None = None            # /run : prochain essai
+        self.status_down_since: datetime | None = None   # /status injoignable depuis
         self.last_billing: datetime | None = None
 
     def tick(self, now: datetime | None = None) -> int:
@@ -84,7 +86,7 @@ class Dispatcher:
                 s.add(GpuJob(task_id=job.task_id, attempts=job.attempts, kind=job.kind, runpod_id=runpod_id))
                 s.commit()
             log.info("tâche %s (%s) envoyée à RunPod : %s", job.task_id, job.kind, runpod_id)
-            self._up()
+            self._run_up()
             sent += 1
         return sent
 
@@ -102,9 +104,9 @@ class Dispatcher:
                 continue
             except RunPodUnavailable as e:
                 gpu_jobs.heartbeat_job(self.sf, task_id, attempts, lease_s)    # la machine travaille peut-être
-                self._down(mode, str(e), now)
+                self._status_down(mode, str(e), now)
                 continue
-            self._up()
+            self.status_down_since = None
             status, billed = st.get("status"), st.get("executionTime")
             if status in RUNNING:
                 if not gpu_jobs.heartbeat_job(self.sf, task_id, attempts, lease_s):
@@ -147,18 +149,29 @@ class Dispatcher:
         except (RunPodUnavailable, RunPodNotFound):
             pass
 
-    def _up(self) -> None:
+    def _run_up(self) -> None:
+        """Seul un /run réussi remet l'envoi en service (un /status qui répond ne prouve rien pour /run)."""
         if self.down_since is not None:
             log.info("RunPod de nouveau joignable")
         self.down_since = self.retry_at = None
 
     def _down(self, mode: str, error: str, now: datetime) -> None:
+        """/run en échec : nouvel envoi au plus tôt dans 60 s."""
         if self.down_since is None:
             self.down_since = now
             log.warning("RunPod injoignable : %s", error)
         self.retry_at = now + DOWN_RETRY
-        if mode == "runpod" and now - self.down_since >= DOWN_ALERT:
-            minutes = int((now - self.down_since).total_seconds() // 60)
+        self._alert(mode, self.down_since, error, now)
+
+    def _status_down(self, mode: str, error: str, now: datetime) -> None:
+        if self.status_down_since is None:
+            self.status_down_since = now
+            log.warning("RunPod injoignable (suivi) : %s", error)
+        self._alert(mode, self.status_down_since, error, now)
+
+    def _alert(self, mode: str, since: datetime, error: str, now: datetime) -> None:
+        if mode == "runpod" and now - since >= DOWN_ALERT:
+            minutes = int((now - since).total_seconds() // 60)
             with self.sf() as s:
                 admin_alert(s, "runpod_down", f"RunPod injoignable depuis {minutes} min ({error[:500]}). Les tâches "
                                               "GPU attendent. Bascule possible sur le PC : docker compose exec api "
