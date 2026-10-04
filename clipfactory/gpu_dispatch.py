@@ -27,6 +27,7 @@ log = logging.getLogger("clipfactory.gpu_dispatch")
 HYBRID_BACKLOG = 3                       # hybride : au-delà, RunPod vient en renfort du PC
 DOWN_RETRY = timedelta(seconds=60)       # RunPod injoignable : nouvel envoi au plus tôt 60 s après
 DOWN_ALERT = timedelta(minutes=5)        # mode runpod : alerte si RunPod reste injoignable 5 min
+BILLING_EVERY = timedelta(hours=1)       # relecture de la facture RunPod
 RUNNING = ("IN_QUEUE", "IN_PROGRESS")
 ENDED_BADLY = ("FAILED", "CANCELLED", "TIMED_OUT")
 # délai d'exécution RunPod par type (sinon CF_RUNPOD_EXECUTION_TIMEOUT_S) : une pré-analyse de rediff de plusieurs
@@ -124,7 +125,15 @@ class Dispatcher:
                 self._forget(task_id)
 
     def sync_billing(self, now: datetime) -> None:
-        """Rapprochement de la facture RunPod (tâche 9)."""
+        """Relit la facture RunPod au plus une fois par heure (rapprochement de `clip usage --runpod`)."""
+        if self.last_billing is not None and now - self.last_billing < BILLING_EVERY:
+            return
+        self.last_billing = now
+        from clipfactory import runpod_billing
+        try:
+            runpod_billing.sync(self.sf, self.client, now)
+        except Exception:      # API de facturation en panne ou format changé : le calcul continue
+            log.exception("facture RunPod non relue")
 
     def _forget(self, task_id: int) -> None:
         with self.sf() as s:

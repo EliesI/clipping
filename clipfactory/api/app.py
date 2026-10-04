@@ -60,6 +60,7 @@ async def storage_not_found(request, exc) -> JSONResponse:
 
 from clipfactory.api.account import router as account_router  # noqa: E402
 from clipfactory.api.admin import router as admin_router  # noqa: E402
+from clipfactory.api.admin_gpu import router as admin_gpu_router  # noqa: E402
 from clipfactory.api.billing import router as billing_router  # noqa: E402
 from clipfactory.api.auth import router as auth_router  # noqa: E402
 from clipfactory.api.csp import router as csp_router  # noqa: E402
@@ -76,6 +77,7 @@ app.include_router(auth_router)
 app.include_router(google_router)
 app.include_router(csp_router)
 app.include_router(admin_router)
+app.include_router(admin_gpu_router)
 app.include_router(me_router)
 app.include_router(account_router)
 app.include_router(videos_router)

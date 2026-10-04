@@ -11,6 +11,8 @@ import typer
 
 from clipfactory.settings import get_settings
 
+GPU_MODES = ("runpod", "local", "hybride")
+
 app = typer.Typer(help="Usine à clips", no_args_is_help=True)
 
 
@@ -166,10 +168,30 @@ def _usage_cols(r: dict) -> str:
 @app.command()
 def usage(email: str | None = typer.Argument(None, help="compte (e-mail)"),
           depuis: str | None = typer.Option(None, "--depuis", help="vidéos ajoutées depuis AAAA-MM-JJ"),
-          tous: bool = typer.Option(False, "--tous", help="un total par compte")) -> None:
+          tous: bool = typer.Option(False, "--tous", help="un total par compte"),
+          runpod: bool = typer.Option(False, "--runpod", help="facture RunPod par jour et écart avec la somme des "
+                                                              "tâches")) -> None:
     """Minutes, crédits (payés, rendus, sans limite), clips, temps GPU, coût du cerveau et coût total."""
     _check_date(depuis)
     since = {"since": depuis} if depuis else {}
+    if runpod:
+        res = _call("GET", "/admin/runpod-billing", params=since)
+        typer.echo(f"RunPod depuis {res['since']} (jours UTC ; facture relue chaque heure par le worker-io)")
+        typer.echo(f"{'jour':<10} {'facturé €':>10} {'facturé':>9} {'tâches €':>9} {'tâches':>8} {'écart €':>9} "
+                   f"{'écart':>8}")
+
+        def line(label, r):
+            billed = f"{r['billed_eur']:.2f}" if r.get("billed_eur") is not None else "-"
+            gap = f"{r['gap_eur']:+.2f}" if r.get("gap_eur") is not None else "-"
+            pct = f"{r['gap_pct']:.1f} %" if r.get("gap_pct") is not None else "-"
+            secs = lambda v: f"{v / 60:.0f} min" if v is not None else "-"   # noqa: E731
+            typer.echo(f"{label:<10} {billed:>10} {secs(r.get('billed_s')):>9} {r['tasks_eur']:>9.2f} "
+                       f"{secs(r.get('tasks_s')):>8} {gap:>9} {pct:>8}")
+
+        for r in res["days"]:
+            line(r["day"], r)
+        line("total", res["total"])
+        return
     if tous:
         res = _call("GET", "/admin/usage", params={"all": "true", **since})
         typer.echo(f"{'compte':<34} {'vidéos':>6} {USAGE_HEAD}")
@@ -499,3 +521,73 @@ def mail_preview(email: str, locale: str = typer.Option("fr", "--locale", help="
             (out / f"preview-{name}-{locale}.html").write_text(mail.html, encoding="utf-8")
             typer.echo(f"mis en file : {name}")
         s.commit()
+
+
+gpu_app = typer.Typer(help="Calcul GPU : mode (runpod, local, hybride) et état ; dans le conteneur api",
+                      no_args_is_help=True)
+app.add_typer(gpu_app, name="gpu")
+
+
+@gpu_app.command("mode")
+def gpu_mode(mode: str | None = typer.Argument(None, help="runpod | local | hybride (sans argument : affiche)")) -> None:
+    """Mode GPU : runpod (tout sur RunPod), local (PC seul), hybride (PC d'abord, RunPod en renfort ou secours)."""
+    if mode is not None and mode not in GPU_MODES:
+        typer.echo("mode inconnu : runpod, local ou hybride", err=True)
+        raise typer.Exit(2)
+    res = _call("GET", "/admin/gpu") if mode is None else _call("PUT", "/admin/gpu/mode", json={"mode": mode})
+    typer.echo(f"mode GPU : {res['mode']}")
+
+
+@gpu_app.command("status")
+def gpu_status() -> None:
+    """Mode, tâches GPU prêtes, workers vus, tâches en vol sur RunPod."""
+    res = _call("GET", "/admin/gpu")
+    typer.echo(f"mode GPU : {res['mode']} (initial : {res['initial_mode']}) — tâches prêtes : {res['ready']} "
+               f"(réservées au PC : {res['ready_pc_only']}), en cours sur le PC : {res['running_local']}, RunPod "
+               f"{'configuré' if res['runpod_configured'] else 'non configuré'} (au plus {res['max_inflight']})")
+    typer.echo("workers vus :" if res["workers"] else "aucun worker distant vu")
+    for w in res["workers"]:
+        typer.echo(f"  {w['name']:<20} {w['kind']:<7} vu il y a {w['seen_s']} s")
+    for j in res["inflight"]:
+        typer.echo(f"  tâche {j['task_id']} {j['kind']:<10} RunPod {j['runpod_id']} depuis {j['since_s']} s")
+
+
+runpod_app = typer.Typer(help="RunPod Serverless ; dans le conteneur api (clé CF_RUNPOD_API_KEY)",
+                         no_args_is_help=True)
+app.add_typer(runpod_app, name="runpod")
+
+
+@runpod_app.command("check")
+def runpod_check(ping: bool = typer.Option(False, "--ping", help="envoie une tâche de contrôle (démarre une "
+                                                                 "machine : quelques centimes)"),
+                 warm: bool = typer.Option(False, "--warm", help="avec --ping : charge aussi les modèles (premier "
+                                                                 "téléchargement sur le volume réseau)")) -> None:
+    """Santé du point d'accès RunPod ; avec --ping, GPU, stockage et modèles vus par une vraie machine."""
+    from clipfactory import runpod_api
+    client = runpod_api.from_settings()
+    if client is None:
+        typer.echo("CF_RUNPOD_API_KEY et CF_RUNPOD_ENDPOINT_ID absents (voir docs/runpod.md)", err=True)
+        raise typer.Exit(1)
+    try:
+        h = client.health()
+        typer.echo(f"point d'accès {client.endpoint_id} joignable : machines prêtes {h['workers'].get('idle', 0)}, "
+                   f"au travail {h['workers'].get('running', 0)} ; travaux en file {h['jobs'].get('inQueue', 0)}, "
+                   f"en cours {h['jobs'].get('inProgress', 0)}")
+        if not ping:
+            return
+        typer.echo("tâche de contrôle envoyée (démarrage à froid possible : jusqu'à quelques minutes)…")
+        out = client.runsync({"kind": "ping", "warm": warm}, wait_s=300)
+    except runpod_api.RunPodUnavailable as e:
+        typer.echo(f"RunPod : {e}", err=True)
+        raise typer.Exit(1)
+    if out.get("status") != "COMPLETED":
+        typer.echo(f"contrôle inachevé ({out.get('status')}) : relancer dans une minute (le volume garde les "
+                   "modèles déjà téléchargés)", err=True)
+        raise typer.Exit(1)
+    info = out["output"]["result"]
+    typer.echo(f"  GPU : {info.get('gpu') or 'aucun'} (CUDA {'oui' if info.get('cuda') else 'non'})")
+    typer.echo(f"  stockage : {'ok' if info.get('storage') else 'injoignable (clé R2 « workers » ?)'}")
+    typer.echo(f"  modèles ({info.get('models_dir')}) : {', '.join(info.get('models') or []) or 'aucun'}")
+    typer.echo(f"  image : {info.get('revision')} (format {info.get('steps_version')})")
+    if not (info.get("cuda") and info.get("storage")):
+        raise typer.Exit(1)

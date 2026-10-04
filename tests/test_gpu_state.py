@@ -51,6 +51,8 @@ def test_ready_count_ignores_tasks_reserved_to_the_pc(session, video):
     enqueue(session, TaskKind.PREANALYZE, video_id=video.id, payload={"pc_only": False})  # rediff Twitch
     session.commit()
     assert gpu_state.ready_count(session) == 1
+    assert gpu_state.ready_pc_only_count(session) == 2
+    assert gpu_state.status(session)["ready_pc_only"] == 2
 
 
 def test_status_lists_workers_and_runpod_jobs(session, video):

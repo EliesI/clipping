@@ -306,3 +306,71 @@ def test_billing_portal_setup(monkeypatch):
     monkeypatch.setattr(billing, "setup_portal", unavailable)
     r = runner.invoke(cli.app, ["billing", "portal-setup"])
     assert r.exit_code == 1 and "CF_STRIPE_SECRET_KEY" in r.output
+
+
+@pytest.fixture
+def gpu_api(monkeypatch):
+    calls = []
+    state = {"mode": "runpod", "initial_mode": "runpod", "ready": 2, "ready_pc_only": 3, "running_local": 1, "local_alive": True,
+             "runpod_configured": True, "max_inflight": 3,
+             "workers": [{"name": "pc-elies", "kind": "local", "seen_s": 4}],
+             "inflight": [{"task_id": 12, "kind": "render", "runpod_id": "rp-abc", "since_s": 35}]}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content or b"null")
+        calls.append((request.method, request.url.path, body))
+        if request.url.path == "/admin/gpu/mode":
+            return httpx.Response(200, json={**state, "mode": body["mode"]})
+        if request.url.path == "/admin/gpu":
+            return httpx.Response(200, json=state)
+        if request.url.path == "/admin/runpod-billing":
+            day = {"day": "2026-10-02", "billed_eur": 1.72, "billed_s": 40000, "tasks_eur": 1.2, "tasks_s": 7000,
+                   "gap_eur": 0.52, "gap_pct": 30.2}
+            return httpx.Response(200, json={"since": "2026-10-01", "days": [day],
+                                             "total": {"billed_eur": 1.72, "tasks_eur": 1.2, "gap_eur": 0.52,
+                                                       "gap_pct": 30.2}})
+        return httpx.Response(404, json={"detail": "inconnu"})
+
+    monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
+                                                            base_url="http://test"))
+    return calls
+
+
+def test_gpu_mode_shows_and_sets(gpu_api):
+    assert "mode GPU : runpod" in runner.invoke(cli.app, ["gpu", "mode"]).output
+    out = runner.invoke(cli.app, ["gpu", "mode", "hybride"])
+    assert out.exit_code == 0 and "mode GPU : hybride" in out.output
+    assert gpu_api[-1] == ("PUT", "/admin/gpu/mode", {"mode": "hybride"})
+    assert runner.invoke(cli.app, ["gpu", "mode", "turbo"]).exit_code == 2
+
+
+def test_gpu_status(gpu_api):
+    out = runner.invoke(cli.app, ["gpu", "status"]).output
+    assert "mode GPU : runpod" in out and "prêtes : 2" in out and "réservées au PC : 3" in out
+    assert "pc-elies" in out and "vu il y a 4 s" in out
+    assert "tâche 12" in out and "rp-abc" in out and "35 s" in out
+
+
+def test_usage_runpod_shows_the_gap(gpu_api):
+    out = runner.invoke(cli.app, ["usage", "--runpod", "--depuis", "2026-10-01"])
+    assert out.exit_code == 0
+    assert "2026-10-02" in out.output and "1.72" in out.output and "+0.52" in out.output and "30.2 %" in out.output
+    assert gpu_api[-1][1] == "/admin/runpod-billing"
+
+
+def test_runpod_check(monkeypatch):
+    from clipfactory import runpod_api
+    from tests.gpu_fakes import FakeRunPod
+    rp = FakeRunPod()
+    monkeypatch.setattr(runpod_api, "from_settings", lambda: rp)
+    out = runner.invoke(cli.app, ["runpod", "check"])
+    assert out.exit_code == 0 and "joignable" in out.output and "prêtes 1" in out.output
+    out = runner.invoke(cli.app, ["runpod", "check", "--ping"])
+    assert out.exit_code == 0 and "NVIDIA L4" in out.output and "stockage : ok" in out.output
+    rp.ping_result = {**rp.ping_result, "cuda": False}
+    assert runner.invoke(cli.app, ["runpod", "check", "--ping"]).exit_code == 1
+    rp.down = True
+    assert runner.invoke(cli.app, ["runpod", "check"]).exit_code == 1
+    monkeypatch.setattr(runpod_api, "from_settings", lambda: None)
+    out = runner.invoke(cli.app, ["runpod", "check"])
+    assert out.exit_code == 1 and "CF_RUNPOD_API_KEY" in out.output

@@ -50,16 +50,28 @@ def local_alive(s: Session, now: datetime | None = None) -> bool:
     return last is not None and last > now - timedelta(seconds=LOCAL_SEEN_S)
 
 
+def _claimable(now: datetime):
+    ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
+                 or_(Task.not_before.is_(None), Task.not_before <= now))
+    abandoned = and_(Task.state == TaskState.RUNNING, Task.lease_until < now, Task.attempts < MAX_ATTEMPTS)
+    return or_(ready, abandoned)
+
+
 def ready_count(s: Session, now: datetime | None = None) -> int:
     """Tâches GPU qu'une machine RunPod pourrait réserver maintenant (même règle que queue.claim) : sans le
     téléchargement YouTube, ni les tâches réservées au PC, ni les REFINE au résultat immédiat, qui n'appellent pas de
     renfort RunPod."""
     now = now or utcnow()
-    ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
-                 or_(Task.not_before.is_(None), Task.not_before <= now))
-    abandoned = and_(Task.state == TaskState.RUNNING, Task.lease_until < now, Task.attempts < MAX_ATTEMPTS)
     return s.scalar(select(func.count()).select_from(Task)
-                    .where(Task.kind.in_(_RUNPOD), NOT_PC_ONLY, not_(IMMEDIATE_REFINE), or_(ready, abandoned)))
+                    .where(Task.kind.in_(_RUNPOD), NOT_PC_ONLY, not_(IMMEDIATE_REFINE), _claimable(now)))
+
+
+def ready_pc_only_count(s: Session, now: datetime | None = None) -> int:
+    """Tâches GPU prêtes réservées au PC (téléchargement YouTube, tâches `pc_only`) : elles attendent le PC."""
+    now = now or utcnow()
+    return s.scalar(select(func.count()).select_from(Task)
+                    .where(Task.kind.in_(_GPU), or_(Task.kind == TaskKind.INGEST_REMOTE.value, not_(NOT_PC_ONLY)),
+                           _claimable(now)))
 
 
 def default_worker_name() -> str:
@@ -77,7 +89,7 @@ def status(s: Session, now: datetime | None = None) -> dict:
     running_local = s.scalar(select(func.count()).select_from(Task).where(
         Task.state == TaskState.RUNNING, Task.kind.in_(_GPU), Task.lease_until >= now,
         Task.id.not_in(select(GpuJob.task_id))))
-    return {"mode": get_mode(s), "initial_mode": settings.initial_gpu_mode, "ready": ready_count(s, now),
+    return {"mode": get_mode(s), "initial_mode": settings.initial_gpu_mode, "ready": ready_count(s, now), "ready_pc_only": ready_pc_only_count(s, now),
             "running_local": running_local, "local_alive": local_alive(s, now),
             "runpod_configured": bool(settings.runpod_api_key and settings.runpod_endpoint_id),
             "max_inflight": settings.runpod_max_inflight, "workers": workers, "inflight": inflight}
