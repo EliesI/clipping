@@ -228,6 +228,8 @@ class Video(Base):
     # (passage = moment ± marge, un clip attendu)
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("video.id", ondelete="SET NULL"), index=True)
     passage: Mapped[bool] = mapped_column(default=False, server_default="false")
+    focus_start_s: Mapped[float | None]                   # passage : moment détecté (secondes de la vidéo d'origine)
+    focus_end_s: Mapped[float | None]
     preanalysis_s: Mapped[int | None]                     # secondes pré-analysées (forfait du mois)
     preanalysis_credits: Mapped[int] = mapped_column(default=0, server_default="0")   # dépassement facturé
     created_at: Mapped[datetime] = _now_col()

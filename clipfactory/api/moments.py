@@ -68,7 +68,8 @@ def choose_moments(video_id: int, body: ChooseIn, request: Request, s: SessionDe
         start, end = max(lo, a - PASSAGE_PAD_S), min(hi, b + PASSAGE_PAD_S)
         kid = Video(url=video.url, source_path=video.source_path, title=f"{video.title or 'Vidéo'} · {hms(a)}",
                     channel=video.channel, owner_id=video.owner_id, profile_id=video.profile_id, parent_id=video.id,
-                    passage=True, range_start_s=start, range_end_s=end, credits_reserved=pricing.CLIP_CREDITS)
+                    passage=True, range_start_s=start, range_end_s=end, focus_start_s=a, focus_end_s=b,
+                    credits_reserved=pricing.CLIP_CREDITS)
         s.add(kid)
         kids.append(kid)
     s.flush()
