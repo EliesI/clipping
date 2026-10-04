@@ -73,6 +73,20 @@ def video_finished(s: Session, video: Video) -> bool:
     return True
 
 
+def moments_ready(s: Session, video: Video, count: int) -> bool:
+    """Pré-analyse terminée avec des propositions : lien direct vers l'écran de choix (même réglage que « clips
+    prêts »)."""
+    if video.owner_id is None or count == 0:
+        return False
+    owner = s.get(AppUser, video.owner_id)
+    if owner is None or not owner.notify_clips_ready:
+        return False
+    mailer.queue(s, owner.email, "moments_ready", owner.locale, username=owner.username, title=video.title or "—",
+                 count=count, link=site_links.link("moments", owner.locale, {"video_id": video.id}),
+                 settings_link=site_links.link("settings", owner.locale, onglet="notifications"))
+    return True
+
+
 def monthly_quota(s: Session, user_id: int) -> int:
     """Quota de la période : octrois du mois depuis la dernière remise à zéro (renouvellement + formules supérieures)."""
     last_reset = s.scalar(select(func.max(CreditEntry.id)).where(

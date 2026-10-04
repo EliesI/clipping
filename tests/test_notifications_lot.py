@@ -112,3 +112,42 @@ def test_two_passages_finishing_together_send_one_mail(sf, profile):
     assert errors == []
     with sf() as s:
         assert len(_mails(s)) == 1
+
+
+def _search(s, profile, user):
+    v = Video(url="https://www.youtube.com/watch?v=r", profile_id=profile.id, owner_id=user.id,
+              state=VideoState.PREANALYZING, title="Ma rediff", preanalysis_s=1800)
+    s.add(v)
+    s.flush()
+    return v
+
+
+def test_moments_ready_mail_links_to_choice_screen(session, profile):
+    from clipfactory.notifications import moments_ready
+    u = _user(session)
+    v = _search(session, profile, u)
+    assert moments_ready(session, v, 3)
+    (m,) = _mails(session, "moments_ready")
+    assert m.context["link"].endswith(f"/app/videos/{v.id}/moments") and str(m.context["count"]) == "3"
+
+
+def test_moments_ready_respects_setting(session, profile):
+    from clipfactory.notifications import moments_ready
+    u = _user(session, notify=False)
+    assert not moments_ready(session, _search(session, profile, u), 3)
+    assert _mails(session, "moments_ready") == []
+
+
+def test_no_proposal_no_moments_mail(session, profile, monkeypatch):
+    from clipfactory.db.models import Task, TaskKind
+    from clipfactory.pipeline import preanalyze
+    monkeypatch.setattr(preanalyze.credits, "refund", lambda *a, **k: None)
+    u = _user(session)
+    v = _search(session, profile, u)
+    task = Task(kind=TaskKind.PREANALYZE, video_id=v.id, payload={})
+    session.add(task)
+    session.flush()
+    preanalyze.apply_result(session, task, {"proposals": [], "missing": [], "input_tokens": 0, "output_tokens": 0,
+                                            "brain_backend": "x", "brain_model": "m", "prompt_version": "v",
+                                            "source_key": None})
+    assert v.state == VideoState.NO_CLIPS and _mails(session, "moments_ready") == []

@@ -95,6 +95,8 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
             blobstore.delete(upload_meta_key(upload))
     if result["proposals"]:
         video.state = VideoState.CHOOSING
+        from clipfactory.notifications import moments_ready
+        moments_ready(s, video, len(result["proposals"]))
     else:
         video.state = VideoState.NO_CLIPS
         credits.refund(s, video, "aucun moment trouvé")
