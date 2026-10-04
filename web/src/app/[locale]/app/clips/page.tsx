@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Film, SearchX } from "lucide-react";
+import ActivityWatcher from "@/components/app/ActivityWatcher";
 import AddVideoButton from "@/components/app/video/AddVideoButton";
 import ClipCard from "@/components/app/ClipCard";
 import EmptyState from "@/components/app/EmptyState";
@@ -27,13 +28,38 @@ export default async function MyClips({ params, searchParams }: Props) {
   const filter = parseFilter(sp.etat);
   const ajouter = Array.isArray(sp.ajouter) ? sp.ajouter[0] : sp.ajouter;
   const [{ data }, t, ts] = await Promise.all([apiGet<MeVideo[]>("/me/videos"), getTranslations("clips"), getTranslations("status")]);
-  const videos = data ?? [];
+  const all = data ?? [];
+  // recherche de moments en cours ou à choisir : bloc à part ; vidéo dont les moments sont choisis (sans clip) :
+  // masquée, ses clips arrivent avec les passages
+  const pending = all.filter((v) => v.state === "preanalyzing" || v.state === "choosing");
+  const videos = all.filter((v) => !pending.includes(v) && !(v.state === "done" && v.clips.length === 0 && v.parent_id === null && all.some((o) => o.parent_id === v.id)));
   const counts = countByFilter(videos);
   const shown = filterClips(videos, filter);
+  const working = pending.some((v) => v.state === "preanalyzing")
+    || all.some((v) => v.state === "queued" || v.state === "processing" || v.clips.some((c) => c.status === "rendering"));
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("title")} description={t("subtitle", { count: counts.all })} actions={<AddVideoButton defaultOpen={ajouter === "1"} />} />
-      {videos.length === 0 ? (
+      {working && <ActivityWatcher />}
+      {pending.length > 0 && (
+        <section aria-labelledby="pending-title" className="flex flex-col gap-3">
+          <h2 id="pending-title" className="font-heading text-base font-semibold text-ink">{t("pendingTitle")}</h2>
+          <ul className="flex flex-col gap-2">
+            {pending.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-3">
+                <div className="min-w-0">
+                  <p className="font-medium break-words text-ink">{v.title ?? t("video", { id: v.id })}</p>
+                  <p className="text-sm text-ink-muted">{v.state === "choosing" ? t("pendingChoose") : t("pendingSearch")}</p>
+                </div>
+                <Button asChild variant={v.state === "choosing" ? "primary" : "outline"} size="sm">
+                  <Link href={{ pathname: "/app/videos/[id]/moments", params: { id: v.id } }}>{t("pendingOpen")}</Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {videos.length === 0 && pending.length === 0 ? (
         <EmptyState icon={Film} title={t("emptyTitle")} description={t("emptyText")} action={<AddVideoButton />} />
       ) : (
         <>

@@ -17,7 +17,8 @@ export interface User { id: number; email: string; locale: Locale; username: str
   terms_accepted: boolean; }
 /** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API). */
 export interface Landing {
-  plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number; popular?: boolean }[];
+  plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number; popular?: boolean;
+    preanalysis_h?: number }[];
   demo: { id: number; title: string; duration: number }[];
 }
 /** Contenu de `GET /legal` (config/legal.yaml). */

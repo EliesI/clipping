@@ -133,6 +133,30 @@ def retain(cands: list[Candidate], rules: ProfileRules, short_source: bool = Fal
     return selected
 
 
+def cover(selected: list[Candidate], cands: list[Candidate], duration: float, rules: ProfileRules,
+          focus: tuple[float, float] | None = None, fallback_title: str = "Clip") -> list[Candidate]:
+    """Un seul clip attendu. Source courte (clip Twitch…) : le clip couvre toute la source — l'action muette (kills,
+    actions de jeu) est invisible dans la transcription. Passage de l'écran de choix : le clip couvre au moins le
+    moment détecté (`focus`, secondes de la source), plus ce qu'Opus ajoute autour, dans la durée maximale."""
+    best = max(selected, key=lambda c: c.score) if selected else None
+    if best is None:
+        best = Candidate(0.0, duration, 5.0, "", "moment choisi", fallback_title)
+        cands.append(best)
+    for c in selected:
+        if c is not best:
+            c.rejection = "overlap"
+    if focus is None:
+        best.start, best.end = 0.0, duration
+    else:
+        a, b = focus
+        start, end = min(best.start, a), max(best.end, b)
+        if end - start > rules.max_duration_s:
+            start, end = a, min(b, a + rules.max_duration_s)
+        best.start, best.end = max(0.0, start), min(duration, end)
+    best.rejection = None
+    return [best]
+
+
 def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     settings = get_settings()
     video = s.get(Video, task.video_id)
@@ -161,6 +185,12 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
                 c.start, c.end = words[snapped[0]]["s"], words[snapped[1]]["e"]
             cands.append(c)
     selected = retain(cands, rules, short_source)
+    if video.passage and video.focus_start_s is not None:
+        base = video.range_start_s or 0.0
+        selected = cover(selected, cands, video.duration_s, rules,
+                         focus=(video.focus_start_s - base, video.focus_end_s - base), fallback_title=video.title or "Clip")
+    elif short_source:
+        selected = cover(selected, cands, video.duration_s, rules, fallback_title=video.title or "Clip")
     for c in cands:
         row = Moment(video_id=video.id, start_s=c.start, end_s=c.end, score=c.score, hook=c.hook,
                      reason=c.reason, title_idea=c.title_idea, flags=c.flags, selected=c in selected,

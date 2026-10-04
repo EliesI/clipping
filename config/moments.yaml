@@ -1,0 +1,10 @@
+# Réglages de la détection des moments (clipfactory/moments/config.py) ; à ajuster avec `clip eval lancer`.
+fuse:
+  gap_s: 30
+  pad_s: 15
+  weights: {community_clip: 1.0, chat: 0.8, audio: 0.5, voice: 1.0}
+propose:
+  opus_weight: 0.6
+  max_per_hour: 15
+  precheck_per_hour: 6
+  precheck_min: 6.0

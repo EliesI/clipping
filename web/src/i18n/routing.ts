@@ -24,6 +24,7 @@ export const routing = defineRouting({
     "/app/clips": "/app/clips",
     "/app/clips/[id]": "/app/clips/[id]",
     "/app/clips/[id]/edit": "/app/clips/[id]/edit",
+    "/app/videos/[id]/moments": "/app/videos/[id]/moments",
     "/app/settings": "/app/settings",
     "/app/subscription": { fr: "/app/abonnement", en: "/app/subscription" },
     "/app/help": "/app/help",

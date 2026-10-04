@@ -1,0 +1,37 @@
+# Banc de test de la détection : `clip eval choisir` remplit `rediffs` ; `clip eval lancer` mesure la détection en
+# aveugle sur l'heure la plus clippée de chaque rediff (≈ 5 h d'audio, ~40 min sur le PC).
+# itachi retiré : toutes ses rediffs sont réservées aux abonnés.
+chaines:
+- vladede
+- zapokk
+- poach
+- rebeudeter
+fenetre:
+  mode: plus_clippee
+  duree_h: 1
+rediffs:
+- id: '2886374510'
+  chaine: vladede
+  titre: Encore bourré de la veille...Prison et 5vs5 mode !midas !dfb !subgoal
+  clips: 3
+  heures: 9.2
+  date: '2026-09-28'
+- id: '2885529855'
+  chaine: zapokk
+  titre: '5VS5 MODE RANKED GRIND   !coins #DeltaForce #DeltaForceGame !Holy !discord
+    !builds'
+  clips: 5
+  heures: 5.5
+  date: '2026-09-27'
+- id: '2888926886'
+  chaine: poach
+  titre: 'I''M BACK RECAP TIME🔥38% more !coins | code: poach'
+  clips: 10
+  heures: 10.1
+  date: '2026-10-01'
+- id: '2891057108'
+  chaine: rebeudeter
+  titre: SILENT HILL TOWNFALL TOP JEU HORREUR MERCI
+  clips: 17
+  heures: 4.0
+  date: '2026-10-03'

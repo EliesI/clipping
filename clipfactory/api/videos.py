@@ -21,8 +21,9 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 
-from clipfactory import blobstore, credits, ratelimit
+from clipfactory import blobstore, credits, pricing, ratelimit
 from clipfactory.api.deps import SessionDep, current_user, verified_user
+from clipfactory.config import profile_config
 from clipfactory.db.models import Profile, TaskKind, Video, VideoState
 from clipfactory.media import INTERNAL_HTTP, probe
 from clipfactory.queue import enqueue
@@ -141,7 +142,19 @@ class ProbeIn(BaseModel):
 def probe_link(body: ProbeIn, request: Request, s: SessionDep) -> dict:
     user = verified_user(request, s)
     ratelimit.enforce(s, "probe_user", f"u{user.id}")
-    return _probe(user.id, _http_url(body.url))
+    out = _probe(user.id, _http_url(body.url))
+    prof = s.scalar(select(Profile).where(Profile.name == out["profile"]))
+    # au-delà d'un clip : recherche des moments puis écran de choix (le site compare avec la plage choisie)
+    return {**out, "max_clip_s": profile_config(s, prof.id).rules.max_duration_s if prof else 90}
+
+
+@router.get("/me/preanalysis/quote")
+def preanalysis_quote(seconds: float, request: Request, s: SessionDep) -> dict:
+    """Coût de la recherche des moments pour `seconds` de vidéo : part incluse dans le forfait, crédits du reste."""
+    user = current_user(request, s)
+    included, cost = pricing.preanalysis_cost(s, user, max(0.0, seconds))
+    return {"included_s": included, "credits": cost, "clip_credits": pricing.CLIP_CREDITS,
+            "left_s": None if user.unlimited else pricing.preanalysis_left_s(s, user)}
 
 
 @router.get("/me/profiles")
@@ -252,7 +265,9 @@ def _same(column, value):
 
 def _out(v: Video, existing: bool = False) -> dict:
     return {"id": v.id, "state": v.state, "title": v.title, "existing": existing,
-            "credits_reserved": v.credits_reserved}
+            "credits_reserved": v.credits_reserved,
+            "mode": "choose" if v.state in (VideoState.PREANALYZING, VideoState.CHOOSING) or v.preanalysis_s is not None
+            else "direct"}
 
 
 @router.post("/me/videos", status_code=201)
@@ -297,21 +312,32 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
         if existing is not None:
             response.status_code = 200
             return _out(existing, existing=True)
-    minutes = credits.minutes_for(end - start)
     if not user.unlimited:
         busy = s.scalar(select(func.count()).select_from(Video).where(
-            Video.owner_id == user.id, Video.state.in_((VideoState.QUEUED, VideoState.PROCESSING))))
+            Video.owner_id == user.id, Video.passage.is_(False),    # les passages choisis ne bloquent pas l'ajout
+            Video.state.in_((VideoState.QUEUED, VideoState.PROCESSING, VideoState.PREANALYZING))))
         if busy >= MAX_BUSY:
             raise HTTPException(429, {"code": "too_many", "message": "Attends la fin d'un traitement"})
-    video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
-                  range_start_s=range_start, range_end_s=range_end, credits_reserved=minutes)
+    # plus long qu'un clip : recherche des moments puis écran de choix ; sinon un clip, traité directement
+    choose = end - start > profile_config(s, profile.id).rules.max_duration_s
+    if choose:
+        included, cost = pricing.preanalysis_cost(s, user, end - start)
+        video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
+                      range_start_s=range_start, range_end_s=range_end, credits_reserved=cost,
+                      state=VideoState.PREANALYZING, preanalysis_s=included, preanalysis_credits=cost,
+                      duration_s=duration)   # durée d'origine : bornes des passages (jamais téléchargée en vidéo)
+    else:
+        cost = pricing.CLIP_CREDITS
+        video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
+                      range_start_s=range_start, range_end_s=range_end, credits_reserved=cost)
     s.add(video)
     s.flush()
     try:
-        credits.reserve(s, user, video, minutes)
+        if cost:
+            credits.reserve(s, user, video, cost)
     except credits.InsufficientCredits as e:
         s.rollback()
         raise _err(402, "insufficient_credits", needed=e.needed, available=e.available) from None
-    enqueue(s, ingest_kind(url), video_id=video.id)
+    enqueue(s, TaskKind.PREANALYZE if choose else ingest_kind(url), video_id=video.id)
     s.commit()
     return _out(video)

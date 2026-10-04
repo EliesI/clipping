@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 
-from clipfactory import alerts, billing, credits
+from clipfactory import alerts, billing, credits, pricing
 from clipfactory.api.deps import SessionDep, current_user, verified_user
 from clipfactory.db.models import Video
 from clipfactory.landing import load_landing
@@ -85,7 +85,8 @@ def get_balance(request: Request, s: SessionDep) -> dict:
     # quota du mois (octrois depuis la dernière remise à zéro) : dénominateur de la barre de la barre latérale
     quota = monthly_quota(s, user.id) if row and row.status in ("active", "past_due") else 0
     return {"monthly": monthly, "pack": pack, "total": monthly + pack, "unlimited": user.unlimited,
-            "quota": max(quota, monthly)}
+            "quota": max(quota, monthly),
+            "preanalysis_left_s": None if user.unlimited else pricing.preanalysis_left_s(s, user)}
 
 
 @router.post("/checkout")

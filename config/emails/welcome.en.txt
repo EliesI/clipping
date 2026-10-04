@@ -8,10 +8,10 @@ Welcome to Clipy! Your account is ready. Here is how it works.
 
 1. Add a video: a YouTube link, a Twitch VOD or clip, or a file from your computer. You can keep only part of the video.
 
-2. Clipy finds the best moments, reframes them to vertical 9:16 and adds subtitles. You get an email as soon as your clips are ready.
+2. Clipy finds the best moments (chat, sound, your viewers' clips, your "clip it" calls) and suggests them: you check the ones you want. Each clip is reframed to vertical 9:16 with subtitles, and arrives as soon as it is ready.
 
 3. Review your clips in the editor: start and end, framing, subtitles, font, music. Edits are free. Then download them for TikTok, YouTube Shorts or Instagram Reels.
 
-Credits: 1 credit = 1 minute of analysed video, however many clips you get. Pick a monthly plan or a credit pack (packs never reset) on the Subscription page.
+Credits: 1 clip = 6 credits. Searching for the best moments is included in your plan (1.5 h to 15 h of video per month), then costs 1 credit per 2 minutes. Pick a monthly plan or a credit pack (packs never reset) on the Subscription page.
 
 A question? Write to us at the address below.

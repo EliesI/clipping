@@ -1,4 +1,5 @@
 """Commande `clip` : passe par l'API (docker compose exec api clip …)."""
+import json
 import shutil
 from collections import defaultdict
 from datetime import date
@@ -221,6 +222,162 @@ def credits(target: str = typer.Argument(..., help="e-mail du compte, ou « chec
         extra = f" vidéo {e['video_id']}" if e["video_id"] else ""
         typer.echo(f"  {e['created_at'][:16]}  {e['delta']:>+6}  {e['pool']:<7} {e['kind']:<15}{extra}  "
                    f"{_sans_controle(e['note'] or '')}")
+
+
+@app.command("moments")
+def moments_cmd(source: str = typer.Argument(..., help="Lien (rediff Twitch, YouTube…) ou fichier vidéo"),
+                aveugle: bool = typer.Option(False, "--aveugle", help="Sans les clips des spectateurs"),
+                sans_ia: bool = typer.Option(False, "--sans-ia", help="Signaux seuls, sans Opus (gratuit)"),
+                en_json: bool = typer.Option(False, "--json", help="Sortie JSON brute")) -> None:
+    """Moments forts proposés pour une vidéo (E1, sans compte). À lancer dans le conteneur worker-gpu."""
+    import hashlib
+    from dataclasses import asdict
+
+    from clipfactory.moments.config import load_config
+    from clipfactory.moments.detect import detect, parse_source
+    from clipfactory.moments.propose import hms
+    from clipfactory.settings import get_settings
+    st = get_settings()
+    src = parse_source(source)
+    cache = st.data_dir / "moments" / (src.ref if src.kind == "twitch_vod"
+                                       else hashlib.sha1(src.ref.encode()).hexdigest()[:16])
+    det = detect(src, cache, load_config(st.config_dir), blind=aveugle, use_ai=not sans_ia)
+    if en_json:
+        typer.echo(json.dumps(asdict(det), ensure_ascii=False, indent=2))
+        return
+    for p in det.proposals:
+        typer.echo(f"{'[x]' if p.prechecked else '[ ]'} {hms(p.start)}–{hms(p.end)}  {p.score:4.1f}  {p.title}"
+                   f"  ({', '.join(p.reasons) or p.reason})")
+    typer.echo(f"\n{len(det.proposals)} moments · {sum(p.prechecked for p in det.proposals)} pré-cochés · "
+               f"IA {det.brain_eur:.2f} €")
+    for why in det.missing:
+        typer.echo(f"absent : {why}")
+
+
+eval_app = typer.Typer(help="Banc de test de la détection des moments ; à lancer dans le conteneur worker-gpu",
+                       no_args_is_help=True)
+app.add_typer(eval_app, name="eval")
+
+
+def _eval_file() -> Path:
+    from clipfactory.settings import get_settings
+    return get_settings().config_dir / "eval" / "twitch.yaml"
+
+
+@eval_app.command("choisir")
+def eval_choose(par_chaine: int = typer.Option(1, help="Rediffs par chaîne"),
+                min_heures: float = typer.Option(2.0), min_clips: int = typer.Option(10)) -> None:
+    """Ajoute au banc les dernières rediffs de chaque chaîne (assez longues, assez clippées) ; une petite chaîne sans
+    rediff assez clippée donne sa rediff récente la plus clippée."""
+    import yaml
+
+    from clipfactory.moments.twitch_api import TwitchApi
+    from clipfactory.settings import get_settings
+    st = get_settings()
+    api = TwitchApi(st.twitch_client_id, st.twitch_client_secret)
+    data = yaml.safe_load(_eval_file().read_text(encoding="utf-8"))
+    known = {r["id"] for r in data.get("rediffs") or []}
+    rediffs = list(data.get("rediffs") or [])
+    for login in data["chaines"]:
+        picked, fallback = 0, []
+        for vod in api.archives(login, first=10):
+            if picked >= par_chaine:
+                break
+            if vod.id in known or vod.duration_s < min_heures * 3600:
+                continue
+            n = len(api.clips(vod, limit=300))
+            if n < min_clips:
+                fallback.append((n, vod))
+                continue
+            rediffs.append({"id": vod.id, "chaine": login, "titre": vod.title, "clips": n,
+                            "heures": round(vod.duration_s / 3600, 1), "date": vod.created_at.date().isoformat()})
+            picked += 1
+        for n, vod in sorted(fallback, key=lambda x: -x[0])[: par_chaine - picked]:
+            rediffs.append({"id": vod.id, "chaine": login, "titre": vod.title, "clips": n,
+                            "heures": round(vod.duration_s / 3600, 1), "date": vod.created_at.date().isoformat()})
+            picked += 1
+        typer.echo(f"{login} : {picked} rediff(s) ajoutée(s)")
+    data["rediffs"] = rediffs
+    _eval_file().write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def yt_dlp_errors() -> tuple[type[Exception], ...]:
+    import yt_dlp
+    return (yt_dlp.utils.DownloadError,)
+
+
+def _eval_window(cache: Path, r: dict, fen: dict, api_cfg) -> tuple[float, float]:
+    """Fenêtre de `duree_h` heures : l'heure la plus clippée par les spectateurs (pas de 15 min), sinon `debut_h`.
+    La détection reste aveugle : la fenêtre place seulement la mesure là où la référence existe."""
+    from dataclasses import asdict
+
+    from clipfactory.moments.twitch_api import ClipInfo, TwitchApi, group_clips
+    span, total = fen.get("duree_h", 1) * 3600, r["heures"] * 3600
+    clips_path = cache / "clips.json"
+    if not clips_path.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        api = TwitchApi(get_settings().twitch_client_id, get_settings().twitch_client_secret)
+        clips_path.write_text(json.dumps([asdict(c) for c in api.clips(api.video(str(r["id"])))]))
+    groups = group_clips([ClipInfo(**c) for c in json.loads(clips_path.read_text())], api_cfg.fuse.gap_s)
+    starts = [s * 900.0 for s in range(int(max(total - span, 0) // 900) + 1)]
+    if fen.get("mode") == "plus_clippee" and groups:
+        start = max(starts, key=lambda s: sum(s <= g.t < s + span for g in groups))
+    else:
+        start = min(fen.get("debut_h", 1) * 3600, starts[-1])
+    return start, min(start + span, total)
+
+
+@eval_app.command("lancer")
+def eval_run(sans_ia: bool = typer.Option(False, "--sans-ia", help="Signaux seuls (gratuit)"),
+             etiquette: str = typer.Option("", "--etiquette", help="Nom du lancement dans le rapport"),
+             opus_seul: bool = typer.Option(False, "--opus-seul",
+                                            help="Référence : Opus sur le texte seul (la sélection actuelle)")) -> None:
+    """Détection en aveugle sur chaque rediff du banc ; rappel, volume, coût, écart au lancement précédent."""
+    from dataclasses import asdict
+    from datetime import datetime
+
+    import yaml
+
+    from clipfactory.moments.config import load_config
+    from clipfactory.moments.detect import Source, detect
+    from clipfactory.moments.evaluate import diff, score_vod, summary
+    from clipfactory.moments.twitch_api import ClipGroup, ClipInfo, group_clips
+    from clipfactory.settings import get_settings
+    st = get_settings()
+    cfg = load_config(st.config_dir)
+    data = yaml.safe_load(_eval_file().read_text(encoding="utf-8"))
+    scores = []
+    fen = data.get("fenetre") or {}
+    for r in data.get("rediffs") or []:
+        cache = st.data_dir / "eval" / str(r["id"])
+        window = _eval_window(cache, r, fen, api_cfg=cfg) if fen else None
+        try:
+            det = detect(Source("twitch_vod", str(r["id"])), cache, cfg, blind=True, use_ai=not sans_ia,
+                         signals_to_opus=not opus_seul, window=window)
+        except yt_dlp_errors() as e:      # rediff réservée aux abonnés, supprimée… : signalée, le banc continue
+            typer.echo(f"{r['chaine']:<12} {r['id']}  ignorée : {str(e).splitlines()[0][:120]}")
+            continue
+        clips_path = cache / "clips.json"
+        ref = group_clips([ClipInfo(**c) for c in json.loads(clips_path.read_text())], cfg.fuse.gap_s) \
+            if clips_path.exists() else []
+        if window:
+            ref = [ClipGroup(g.t - window[0], g.count, g.views, g.titles) for g in ref if window[0] <= g.t < window[1]]
+        s = score_vod(str(r["id"]), r["chaine"], det, ref)
+        scores.append(s)
+        rv = "—" if s.recall_views is None else f"{s.recall_views:.0%}"
+        typer.echo(f"{r['chaine']:<12} {r['id']}  {s.hours:4.1f} h  rappel {rv:>4}  "
+                   f"{s.per_hour:4.1f}/h  pré-cochés {s.prechecked_per_hour:3.1f}/h  IA {s.brain_eur:.2f} €")
+    total = summary(scores)
+    runs = st.data_dir / "eval" / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    previous = sorted(runs.glob("*.json"))
+    prev = json.loads(previous[-1].read_text())["total"] if previous else None
+    name = datetime.now().strftime("%Y-%m-%d-%H%M") + (f"-{etiquette}" if etiquette else "")
+    (runs / f"{name}.json").write_text(json.dumps({"total": total, "rediffs": [asdict(s) for s in scores],
+                                                   "sans_ia": sans_ia, "opus_seul": opus_seul}, ensure_ascii=False, indent=2))
+    typer.echo(f"\nTotal : {json.dumps(total, ensure_ascii=False)}")
+    for line in diff(total, prev):
+        typer.echo(f"  {line}")
 
 
 storage_app = typer.Typer(help="Stockage objet (RustFS en local, R2 en ligne) ; à lancer dans le conteneur api : "
