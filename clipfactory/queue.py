@@ -10,7 +10,7 @@ from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.orm import Session
 
 from clipfactory.db.models import Task, TaskKind, TaskState
@@ -32,6 +32,12 @@ def enqueue(s: Session, kind: TaskKind, *, video_id: int | None = None, clip_id:
     return task
 
 
+# un clip va au bout (analyse → rendu → QA) avant que le suivant commence : chaque clip est utilisable dès qu'il est
+# prêt, sans attendre le lot
+STAGE_ORDER = case((Task.kind == TaskKind.QA.value, 0), (Task.kind == TaskKind.RENDER.value, 1),
+                   (Task.kind == TaskKind.ANALYZE.value, 2), else_=3)
+
+
 def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime | None = None) -> Task | None:
     now = now or utcnow()
     ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
@@ -39,7 +45,7 @@ def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime |
     abandoned = and_(Task.state == TaskState.RUNNING, Task.lease_until < now,
                      Task.attempts < MAX_ATTEMPTS)  # worker mort : bail expiré (sinon voir reap_abandoned)
     stmt = (select(Task).where(Task.kind.in_([k.value for k in kinds]), or_(ready, abandoned))
-            .order_by(Task.id).limit(1).with_for_update(skip_locked=True))
+            .order_by(STAGE_ORDER, Task.id).limit(1).with_for_update(skip_locked=True))
     task = s.execute(stmt).scalar_one_or_none()
     if task is None:
         s.rollback()

@@ -16,6 +16,7 @@ class Base(DeclarativeBase):
 class TaskKind(StrEnum):
     INGEST = "ingest"
     INGEST_REMOTE = "ingest_remote"   # même ingestion, exécutée sur le PC (IP résidentielle) : YouTube bloque le VPS
+    PREANALYZE = "preanalyze"         # vidéo longue : moments proposés (audio, chat, clips des spectateurs, IA)
     TRANSCRIBE = "transcribe"
     SELECT = "select"
     METADATA = "metadata"
@@ -27,7 +28,7 @@ class TaskKind(StrEnum):
 
 
 GPU_KINDS: frozenset[TaskKind] = frozenset(
-    {TaskKind.INGEST_REMOTE, TaskKind.TRANSCRIBE, TaskKind.REFINE, TaskKind.ANALYZE, TaskKind.RENDER, TaskKind.QA})
+    {TaskKind.INGEST_REMOTE, TaskKind.PREANALYZE, TaskKind.TRANSCRIBE, TaskKind.REFINE, TaskKind.ANALYZE, TaskKind.RENDER, TaskKind.QA})
 # kinds facturés en temps GPU (le téléchargement sur le PC compte comme l'ingestion : aucun coût GPU)
 GPU_BILLED_KINDS: frozenset[TaskKind] = GPU_KINDS - {TaskKind.INGEST_REMOTE}
 IO_KINDS: frozenset[TaskKind] = frozenset(TaskKind) - GPU_KINDS
@@ -46,6 +47,8 @@ OPEN_TASK_STATES = (TaskState.PENDING, TaskState.RUNNING, TaskState.WAITING_QUOT
 
 class VideoState(StrEnum):
     QUEUED = "queued"
+    PREANALYZING = "preanalyzing"   # vidéo longue : recherche des moments en cours
+    CHOOSING = "choosing"           # moments proposés, en attente du choix de l'utilisateur
     PROCESSING = "processing"
     DONE = "done"
     NO_CLIPS = "no_clips"
@@ -220,7 +223,13 @@ class Video(Base):
     # plage demandée à l'ajout (secondes de la vidéo d'origine) ; None/None : vidéo entière
     range_start_s: Mapped[float | None]
     range_end_s: Mapped[float | None]
-    credits_reserved: Mapped[int] = mapped_column(default=0, server_default="0")   # minutes facturées à l'ajout
+    credits_reserved: Mapped[int] = mapped_column(default=0, server_default="0")   # crédits réservés à l'ajout
+    # écran de choix : une vidéo longue (parente) est pré-analysée ; chaque moment choisi devient une vidéo enfant
+    # (passage = moment ± marge, un clip attendu)
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("video.id", ondelete="SET NULL"), index=True)
+    passage: Mapped[bool] = mapped_column(default=False, server_default="false")
+    preanalysis_s: Mapped[int | None]                     # secondes pré-analysées (forfait du mois)
+    preanalysis_credits: Mapped[int] = mapped_column(default=0, server_default="0")   # dépassement facturé
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()
     owner: Mapped[AppUser | None] = relationship()
@@ -241,6 +250,10 @@ class Moment(Base):
     selected: Mapped[bool]
     rejection_reason: Mapped[str | None] = mapped_column(String(40))
     prompt_version: Mapped[str] = mapped_column(String(40))
+    # proposition de l'écran de choix (temps dans la vidéo d'origine) : raisons et pré-cochage
+    proposal: Mapped[bool] = mapped_column(default=False, server_default="false")
+    sources: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
+    prechecked: Mapped[bool] = mapped_column(default=False, server_default="false")
 
 
 class Clip(Base):
