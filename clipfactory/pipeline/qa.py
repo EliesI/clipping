@@ -17,12 +17,15 @@ from clipfactory.errors import PermanentError
 from clipfactory.media import probe, read_audio
 from clipfactory.montage.store import get_montage
 from clipfactory.pipeline.render.fonts import ass_em_scale, font_file, text_width  # noqa: F401 (réexportés)
-from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
+from clipfactory.pipeline.render.prepare import (
+    NeedsAnalysis, PrepareContext, check_analysed, context_for, prepare_from,
+)
 from clipfactory.pipeline.render.subtitles import group_font_size, group_words, layout_title, title_text
+from clipfactory.pipeline.steps import run_local
 from clipfactory.pipeline.words import words_between
 from clipfactory.settings import get_settings
 from clipfactory.storage import qa_key, read_transcript, source_key
-from clipfactory.workspace import workspace
+from clipfactory.workspace import Workspace
 
 Hear = Callable[[np.ndarray, str | None], list[str]]
 PENALTIES = {"cut_start": 4, "cut_end": 4, "empty_frames": 3, "subtitle_overflow": 2, "loudness": 1, "format": 5, "no_words": 10}
@@ -145,61 +148,73 @@ def cut_ok(edge_db: float, speech_db: float, noise_db: float) -> bool:
     return speech_db < SILENT_CLIP_DB or edge_db <= max(speech_db - CUT_SILENCE_DB, floor_limit)
 
 
-def _whisper_hear(audio: np.ndarray, language: str | None) -> list[str]:
+def _whisper_hear(audio: np.ndarray, language: str | None, model: str | None = None) -> list[str]:
     from clipfactory.pipeline.transcribe import whisper_model
-    segments, _ = whisper_model(get_settings().whisper_model).transcribe(audio, language=language,
-                                                                        word_timestamps=True)
+    segments, _ = whisper_model(model or get_settings().whisper_model).transcribe(audio, language=language,
+                                                                                 word_timestamps=True)
     return [w.word for seg in segments for w in seg.words or []]
 
 
-def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
-    hear = hear or _whisper_hear
+def build_inputs(s: Session, task: Task) -> dict:
     clip = s.get(Clip, task.clip_id)
     video = clip.video
     montage, _ = get_montage(s, clip.id)
-    start, end = (montage.trim.start, montage.trim.end) if montage else (clip.start_s, clip.end_s)
     try:
-        # sans montage : modèle du profil ; avec : modèle, mots et titre effectifs du montage
-        inp = prepare(s, clip, None, montage)
+        check_analysed(clip, montage)
     except NeedsAnalysis as e:
         raise PermanentError("bornes non analysées : relancer l'analyse") from e
-    tpl_row = s.scalar(select(Template).where(Template.name == inp.template_name))
+    # sans montage : modèle du profil ; avec : modèle, mots et titre effectifs du montage
+    ctx = context_for(s, clip, None, montage)
+    tpl_row = s.scalar(select(Template).where(Template.name == ctx.template_name))
     render_row = s.scalar(select(Render).where(Render.clip_id == clip.id, Render.template_id == tpl_row.id))
     if render_row is None:
         raise PermanentError("aucun rendu du modèle du clip à contrôler")
-    with workspace(task) as ws:
-        try:
-            out = ws.fetch(render_row.path)
-        except blobstore.StorageNotFound as e:
-            raise PermanentError("fichier du rendu introuvable dans le stockage") from e
-        info = probe(out)
-        expected = words_between(read_transcript(video.id)["words"], start, end)
-        heard_start, heard_end, words_match = [], [], {}
-        first_ok = last_ok = True  # sans mots attendus, les bornes sont sans objet (no_words bloque)
-        levels = {}
-        if expected:
-            source = ws.fetch(source_key(video.id))
-            edge_start, edge_end, speech, noise = cut_levels(source, start, end)
-            # Début ou fin de la source : pas une coupe (rien avant, rien après), même si la source y est coupée en plein son.
-            first_ok = start < WINDOW_S or cut_ok(edge_start, speech, noise)
-            last_ok = end > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech, noise)
-            levels = {"edge_db_start": round(edge_start, 1), "edge_db_end": round(edge_end, 1),
-                      "speech_db": round(speech, 1), "noise_floor_db": round(noise, 1)}
-            # Retranscription de 3 s sans contexte : Whisper se trompe souvent (« monstre » pour « monstrueux ») ;
-            # gardée pour information, elle ne décide plus des coupes.
-            heard_start = hear(read_audio(out, 0, EDGE_S), video.language)[:3]
-            heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), video.language)[-3:]
-            words_match = {"words_match_start": boundary_ok(expected[0]["w"], heard_start),
-                           "words_match_end": boundary_ok(expected[-1]["w"], heard_end)}
-        fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == video.fps_str
-        shown = inp.words if montage else expected  # sous-titres affichés (mots corrigés dans l'éditeur)
-        score, report = evaluate(first_ok, last_ok, inp.plan.fallback_ratio(),
-                                 overflowing_groups(shown, inp.tpl, title=inp.title), loudness(out), fmt_ok,
-                                 has_words=bool(expected))
-        report["details"].update(levels, heard_start=heard_start, heard_end=heard_end, **words_match)
-        sheet = ws.path("qa.png")
-        contact_sheet(out, sheet)
-        ws.publish(sheet, qa_key(video.id, clip.id), "image/png")
+    return {"ctx": ctx.model_dump(mode="json"), "render_path": render_row.path, "language": video.language,
+            "fps_str": video.fps_str, "whisper_model": get_settings().whisper_model}
+
+
+def compute(inputs: dict, ws: Workspace, hear: Hear | None = None) -> dict:
+    model = inputs["whisper_model"]
+    hear = hear or (lambda audio, language: _whisper_hear(audio, language, model))
+    ctx = PrepareContext.model_validate(inputs["ctx"])
+    try:
+        inp = prepare_from(ctx)
+    except NeedsAnalysis as e:
+        raise PermanentError("bornes non analysées : relancer l'analyse") from e
+    montage = inp.montage
+    start, end = (montage.trim.start, montage.trim.end) if montage else (ctx.start_s, ctx.end_s)
+    try:
+        out = ws.fetch(inputs["render_path"])
+    except blobstore.StorageNotFound as e:
+        raise PermanentError("fichier du rendu introuvable dans le stockage") from e
+    info = probe(out)
+    expected = words_between(read_transcript(ctx.video_id)["words"], start, end)
+    heard_start, heard_end, words_match = [], [], {}
+    first_ok = last_ok = True  # sans mots attendus, les bornes sont sans objet (no_words bloque)
+    levels = {}
+    if expected:
+        source = ws.fetch(source_key(ctx.video_id))
+        edge_start, edge_end, speech, noise = cut_levels(source, start, end)
+        # Début ou fin de la source : pas une coupe (rien avant, rien après), même si la source y est coupée en plein son.
+        first_ok = start < WINDOW_S or cut_ok(edge_start, speech, noise)
+        last_ok = end > probe(source).duration - WINDOW_S or cut_ok(edge_end, speech, noise)
+        levels = {"edge_db_start": round(edge_start, 1), "edge_db_end": round(edge_end, 1),
+                  "speech_db": round(speech, 1), "noise_floor_db": round(noise, 1)}
+        # Retranscription de 3 s sans contexte : Whisper se trompe souvent (« monstre » pour « monstrueux ») ;
+        # gardée pour information, elle ne décide plus des coupes.
+        heard_start = hear(read_audio(out, 0, EDGE_S), inputs["language"])[:3]
+        heard_end = hear(read_audio(out, max(0.0, info.duration - EDGE_S), None), inputs["language"])[-3:]
+        words_match = {"words_match_start": boundary_ok(expected[0]["w"], heard_start),
+                       "words_match_end": boundary_ok(expected[-1]["w"], heard_end)}
+    fmt_ok = (info.width, info.height) == (1080, 1920) and info.fps_str == inputs["fps_str"]
+    shown = inp.words if montage else expected  # sous-titres affichés (mots corrigés dans l'éditeur)
+    score, report = evaluate(first_ok, last_ok, inp.plan.fallback_ratio(),
+                             overflowing_groups(shown, inp.tpl, title=inp.title), loudness(out), fmt_ok,
+                             has_words=bool(expected))
+    report["details"].update(levels, heard_start=heard_start, heard_end=heard_end, **words_match)
+    sheet = ws.path("qa.png")
+    contact_sheet(out, sheet)
+    ws.publish(sheet, qa_key(ctx.video_id, ctx.clip_id), "image/png")
     if montage is not None:  # clip monté : l'utilisateur a choisi ses bornes, on signale sans rejeter
         report["warnings"], report["blocking"] = report["blocking"], []
     else:
@@ -210,8 +225,17 @@ def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
     if inp.tpl.layout == "camsplit":
         # webcam introuvable : rendu avec la mise en page automatique, signalé sans rejeter le clip
         report["details"]["layout"] = "camsplit" if inp.cam is not None else "auto"
-        report["details"]["cam_box"] = video.cam_box    # None : pas cherchée, [] : pas de webcam
+        report["details"]["cam_box"] = ctx.cam_box    # None : pas cherchée, [] : pas de webcam
         if inp.cam is None:
             report.setdefault("warnings", []).append("no_webcam")
-    clip.qa_score, clip.qa_report = score, report
-    clip.state = ClipState.AUTO_REJECTED if report["blocking"] else ClipState.TO_REVIEW
+    state = ClipState.AUTO_REJECTED if report["blocking"] else ClipState.TO_REVIEW
+    return {"qa_score": score, "qa_report": report, "state": state.value}
+
+
+def apply_result(s: Session, task: Task, result: dict) -> None:
+    clip = s.get(Clip, task.clip_id)
+    clip.qa_score, clip.qa_report, clip.state = result["qa_score"], result["qa_report"], ClipState(result["state"])
+
+
+def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
+    run_local(s, task, build_inputs, compute, apply_result, hear=hear)

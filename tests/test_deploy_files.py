@@ -62,7 +62,7 @@ def test_caddyfile_headers_redirect_and_webhook():
 
 def test_secrets_never_tracked():
     ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
-    assert ".env.prod" in ignored and ".env.gpu-prod" in ignored
+    assert ".env.prod" in ignored and "\n.env.gpu\n" in ignored and ".env.gpu-prod" not in ignored
     docker_ignored = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     assert ".env.*" in docker_ignored and "web/node_modules" in docker_ignored
 
@@ -83,3 +83,55 @@ def test_images_workflow_publishes_latest_only_from_main():
     text = (ROOT / ".github" / "workflows" / "images.yml").read_text(encoding="utf-8")
     assert "github.ref == 'refs/heads/main'" in text and ":latest" in text
     assert not re.search(r"^\s+ghcr\.io/.*:latest\s*$", text, re.M)
+
+
+def test_caddy_sends_the_workers_api_straight_to_the_api():
+    text = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    site = text.split("www.{$CLIPY_DOMAIN} {", 1)[1]            # le site canonique (le domaine nu redirige en 308)
+    full = site.split("handle /backend/workers/*", 1)[1].split("\n\t}", 1)[0]
+    assert re.search(r"request_body\s*\{\s*max_size 10MB", full)           # corps limités (exposé à Internet)
+    block = full.split("}", 1)[1]
+    assert "uri strip_prefix /backend" in block and "reverse_proxy api:8000" in block
+    assert site.index("handle /backend/billing/webhook") < site.index("handle /backend/workers/*")
+    assert site.index("handle /backend/workers/*") < site.index("reverse_proxy web:3000")
+
+
+def test_gpu_worker_of_the_pc_has_no_database():
+    gpu = yaml.safe_load((ROOT / "compose.gpu.yaml").read_text(encoding="utf-8"))
+    assert set(gpu["services"]) == {"worker-gpu"}
+    svc = gpu["services"]["worker-gpu"]
+    assert svc["env_file"] == [".env.gpu"] and svc["environment"]["CF_WORKER_REMOTE"] == "1"
+    assert svc["command"] == "python -m clipfactory.workers.run gpu" and "ports" not in svc
+    assert svc["build"]["dockerfile"] == "docker/gpu.prod.Dockerfile"
+    assert "gpu-work:/tmp/clipfactory" in svc["volumes"]          # travail et cache des moments gardés
+    lines = (ROOT / ".env.gpu.example").read_text(encoding="utf-8").splitlines()
+    values = dict(l.split("=", 1) for l in lines if l and not l.startswith("#"))
+    assert not any(k.startswith(("CF_DATABASE", "POSTGRES")) for k in values)
+    # adresse canonique www. : le domaine nu répond par une redirection 308 que httpx ne suit pas
+    assert values["CF_WORKER_REMOTE"] == "1" and values["CF_API_URL"] == "https://www.clipy.fr/backend"
+    assert values["CF_WORKER_TOKEN"] == "" and values["CF_S3_SECRET_ACCESS_KEY"] == ""
+    assert values["CF_S3_BUCKET"] == "clipy-prod" and values["CF_BRAIN_BACKEND"] == "anthropic_api"
+    for key in ("CF_ELEVENLABS_KEY", "CF_TWITCH_CLIENT_ID", "CF_TWITCH_CLIENT_SECRET", "ANTHROPIC_API_KEY",
+                "CF_BRAIN_MODEL", "CF_WHISPER_MODEL", "CF_MODELS_DIR", "CF_CACHE_DIR", "CF_WORKER_NAME"):
+        assert key in values, key
+
+
+def test_gpu_image_is_the_runpod_worker():
+    text = (ROOT / "docker" / "gpu.prod.Dockerfile").read_text(encoding="utf-8")
+    assert '".[gpu,runpod]"' in text and "COPY config ./config" in text
+    assert "COPY prompts ./prompts" in text and "deno.land/install.sh" in text and "unzip" in text
+    assert 'CMD ["python", "-m", "clipfactory.workers.runpod_handler"]' in text
+    assert "CF_DATABASE_URL" not in text and ".env" not in text.replace('CF_ENV_FILE=""', "")
+    images = (ROOT / ".github" / "workflows" / "images.yml").read_text(encoding="utf-8")
+    assert "docker/gpu.prod.Dockerfile" in images and "clipy-gpu" in images
+    gpu = yaml.safe_load(images)["jobs"]["gpu"]
+    tags = next(s["with"]["tags"] for s in gpu["steps"] if s.get("uses", "").startswith("docker/build-push"))
+    assert "github.ref == 'refs/heads/main'" in tags                 # latest seulement sur main
+
+
+def test_env_prod_example_lists_gpu_settings():
+    lines = (ROOT / ".env.prod.example").read_text(encoding="utf-8").splitlines()
+    values = dict(l.split("=", 1) for l in lines if l and not l.startswith("#"))
+    assert values["CF_GPU_MODE"] == "runpod" and values["CF_RUNPOD_MAX_INFLIGHT"] == "3"
+    assert values["CF_RUNPOD_API_KEY"] == values["CF_RUNPOD_ENDPOINT_ID"] == values["CF_WORKER_TOKEN_LOCAL"] == ""
+    assert values["CF_RUNPOD_EUR_PER_SECOND"] == "0.000165"

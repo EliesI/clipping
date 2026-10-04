@@ -104,6 +104,14 @@ Production sur un VPS Hostinger : Docker Compose, Caddy (HTTPS) et images publi�
 précédent (`/srv/clipy/DEPLOYED`). La base est sauvegardée chaque nuit vers R2 (30 jours), avec `restore.sh` pour
 vérifier ou restaurer. Détails, secrets et procédures : `docs/deploiement.md`.
 
+## Calcul GPU (RunPod, PC)
+
+Les étapes GPU tournent sur RunPod Serverless (défaut en production) ou sur le PC (`compose.gpu.yaml`) ; aucune
+machine GPU ne voit la base. Modes `runpod`, `local` et `hybride` : `clip gpu mode [mode]` et `clip gpu status`.
+Contrôle de RunPod : `clip runpod check [--ping]` ; coûts : `clip usage --runpod` et `clip bench <vidéo>`. Pour
+essayer le mode distant en local : `docker compose stop worker-gpu && docker compose --profile distant up -d
+worker-gpu-distant` (service `worker-gpu-distant`). YouTube reste sur le PC. Détails : `docs/runpod.md`.
+
 ## Éditeur de montage
 
 Retouche d'un clip dans le navigateur (aperçu en direct, timeline, inspecteur, rendu), réservée au propriétaire du

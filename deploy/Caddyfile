@@ -46,6 +46,14 @@ www.{$CLIPY_DOMAIN} {
 		rewrite * /billing/webhook
 		reverse_proxy api:8000
 	}
+	# workers GPU distants (PC) : jeton exigé par l'API ; directement vers l'API, sans le relais de Next
+	handle /backend/workers/* {
+		request_body {
+			max_size 10MB
+		}
+		uri strip_prefix /backend
+		reverse_proxy api:8000
+	}
 	# routes de la ligne de commande (jeton d'administration) : seulement depuis le VPS (docker compose exec api clip …)
 	handle /backend/admin* {
 		respond 404

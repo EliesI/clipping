@@ -40,7 +40,9 @@ def test_brain_eur(rates):
     assert costs.brain_eur(c, "fake-model", None, None) == 0.0
 
 
-def test_gpu_task_gets_gpu_cost_and_owner(session, profile, rates):
+def test_gpu_task_gets_gpu_cost_and_owner(session, profile, rates, monkeypatch):
+    monkeypatch.setenv("CF_LOCAL_GPU_EUR_PER_HOUR", "0.64")    # tarif du PC réglé (0 par défaut)
+    get_settings.cache_clear()
     u = AppUser(email="a@ex.fr", password_hash="x", username="aaa")
     session.add(u)
     session.flush()
@@ -75,3 +77,24 @@ def test_brain_task_sums_every_call_and_has_no_gpu_cost(session, video, rates):
     assert (row.brain_model, row.brain_input_tokens, row.brain_output_tokens) == ("fake-model", 1_500_000, 0)
     assert row.brain_eur == pytest.approx(1.5 * 4.0 * 0.5)
     assert session.query(UsageCost).count() == 1
+
+
+def test_pc_gpu_is_free_by_default(session, video, rates, monkeypatch):
+    monkeypatch.delenv("CF_LOCAL_GPU_EUR_PER_HOUR", raising=False)
+    get_settings.cache_clear()
+    row = costs.record_usage(session, enqueue(session, TaskKind.TRANSCRIBE, video_id=video.id), 3_600_000)
+    assert (row.worker, row.gpu_eur, row.billed_ms) == ("local", 0.0, None)
+
+
+def test_runpod_cost_is_billed_time_times_rate(session, video, rates):
+    t = enqueue(session, TaskKind.RENDER, video_id=video.id)
+    row = costs.record_usage(session, t, 95_000, worker="runpod", billed_ms=60_000)   # 35 s d'attente non facturées
+    assert (row.worker, row.billed_ms, row.duration_ms) == ("runpod", 60_000, 95_000)
+    assert row.gpu_eur == pytest.approx(60 * 0.000165)
+
+
+def test_gpu_cost_rules(rates):
+    assert costs.gpu_cost("select", 60_000, "runpod", 60_000) == 0.0        # étape du worker io
+    assert costs.gpu_cost("ingest_remote", 60_000, "runpod", 60_000) == 0.0  # téléchargement : non facturé
+    assert costs.gpu_cost("qa", 60_000, "runpod", None) == 0.0              # temps facturé inconnu
+    assert costs.gpu_cost("qa", 60_000, "local", None) == 0.0

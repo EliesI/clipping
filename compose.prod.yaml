@@ -1,6 +1,7 @@
 # Production sur le VPS (/srv/clipy), mise à jour par scripts/deploy.sh. Images construites par GitHub Actions.
 # CLIPY_TAG (SHA du commit) est écrit par deploy.sh dans /srv/clipy/.env ; les secrets sont dans /srv/clipy/.env.prod
-# (modèle : .env.prod.example). Pas de serveur S3 (R2), pas de worker GPU (D2), aucun port hors 80/443.
+# (modèle : .env.prod.example). Pas de serveur S3 (R2) ; calcul GPU hors du VPS : RunPod (répartiteur
+# du worker-io) ou PC (API /workers) ; aucun port hors 80/443.
 name: clipy
 
 x-logging: &logging

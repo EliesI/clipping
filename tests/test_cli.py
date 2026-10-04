@@ -306,3 +306,156 @@ def test_billing_portal_setup(monkeypatch):
     monkeypatch.setattr(billing, "setup_portal", unavailable)
     r = runner.invoke(cli.app, ["billing", "portal-setup"])
     assert r.exit_code == 1 and "CF_STRIPE_SECRET_KEY" in r.output
+
+
+@pytest.fixture
+def gpu_api(monkeypatch):
+    calls = []
+    state = {"mode": "runpod", "initial_mode": "runpod", "ready": 2, "ready_pc_only": 3, "running_local": 1, "local_alive": True,
+             "runpod_configured": True, "max_inflight": 3,
+             "workers": [{"name": "pc-elies", "kind": "local", "seen_s": 4}],
+             "inflight": [{"task_id": 12, "kind": "render", "runpod_id": "rp-abc", "since_s": 35}]}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content or b"null")
+        calls.append((request.method, request.url.path, body))
+        if request.url.path == "/admin/gpu/mode":
+            return httpx.Response(200, json={**state, "mode": body["mode"]})
+        if request.url.path == "/admin/gpu":
+            return httpx.Response(200, json=state)
+        if request.url.path == "/admin/runpod-billing":
+            day = {"day": "2026-10-02", "billed_eur": 1.72, "billed_s": 40000, "tasks_eur": 1.2, "tasks_s": 7000,
+                   "gap_eur": 0.52, "gap_pct": 30.2}
+            return httpx.Response(200, json={"since": "2026-10-01", "days": [day],
+                                             "total": {"billed_eur": 1.72, "tasks_eur": 1.2, "gap_eur": 0.52,
+                                                       "gap_pct": 30.2}})
+        return httpx.Response(404, json={"detail": "inconnu"})
+
+    monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
+                                                            base_url="http://test"))
+    return calls
+
+
+def test_gpu_mode_shows_and_sets(gpu_api):
+    assert "mode GPU : runpod" in runner.invoke(cli.app, ["gpu", "mode"]).output
+    out = runner.invoke(cli.app, ["gpu", "mode", "hybride"])
+    assert out.exit_code == 0 and "mode GPU : hybride" in out.output
+    assert gpu_api[-1] == ("PUT", "/admin/gpu/mode", {"mode": "hybride"})
+    assert runner.invoke(cli.app, ["gpu", "mode", "turbo"]).exit_code == 2
+
+
+def test_gpu_status(gpu_api):
+    out = runner.invoke(cli.app, ["gpu", "status"]).output
+    assert "mode GPU : runpod" in out and "prêtes : 2" in out and "réservées au PC : 3" in out
+    assert "pc-elies" in out and "vu il y a 4 s" in out
+    assert "tâche 12" in out and "rp-abc" in out and "35 s" in out
+
+
+def test_usage_runpod_shows_the_gap(gpu_api):
+    out = runner.invoke(cli.app, ["usage", "--runpod", "--depuis", "2026-10-01"])
+    assert out.exit_code == 0
+    assert "2026-10-02" in out.output and "1.72" in out.output and "+0.52" in out.output and "30.2 %" in out.output
+    assert gpu_api[-1][1] == "/admin/runpod-billing"
+
+
+def test_runpod_check(monkeypatch):
+    from clipfactory import runpod_api
+    from tests.gpu_fakes import FakeRunPod
+    rp = FakeRunPod()
+    monkeypatch.setattr(runpod_api, "from_settings", lambda: rp)
+    out = runner.invoke(cli.app, ["runpod", "check"])
+    assert out.exit_code == 0 and "joignable" in out.output and "prêtes 1" in out.output
+    out = runner.invoke(cli.app, ["runpod", "check", "--ping"])
+    assert out.exit_code == 0 and "NVIDIA L4" in out.output and "stockage : ok" in out.output
+    rp.ping_result = {**rp.ping_result, "cuda": False}
+    assert runner.invoke(cli.app, ["runpod", "check", "--ping"]).exit_code == 1
+    rp.down = True
+    assert runner.invoke(cli.app, ["runpod", "check"]).exit_code == 1
+    monkeypatch.setattr(runpod_api, "from_settings", lambda: None)
+    out = runner.invoke(cli.app, ["runpod", "check"])
+    assert out.exit_code == 1 and "CF_RUNPOD_API_KEY" in out.output
+
+
+def _bench_report(state: str, finished: bool) -> dict:
+    return {"video_id": 5, "state": state, "error": None, "mode": "choose", "finished": finished,
+            "source_min": 60.0, "credits": 42, "passages": 7, "passages_failed": 1, "clips": 6, "wall_s": 1500,
+            "preanalysis_wall_s": 360, "gpu_eur": 0.2, "brain_eur": 0.3, "total_eur": 0.5, "preanalysis_eur": 0.2,
+            "preanalysis_eur_per_h": 0.2, "clips_eur": 0.3, "billed": 7, "eur_per_passage_billed": 0.0429,
+            "eur_per_clip": 0.05,
+            "stages": [{"kind": "preanalyze", "tasks": 1, "seconds": 300.0, "billed_s": 290.0, "gpu_eur": 0.05,
+                        "brain_eur": 0.15, "workers": ["runpod"]}],
+            "offers": [{"offer": "Pro 79 €/2000", "eur_per_credit": 0.0395, "passage_price_eur": 0.237,
+                        "passage_margin": 0.79, "preanalysis_h": 15, "included_eur": 3.0, "included_share": 0.038,
+                        "overage_margin": 0.83, "plan_margin": 0.61}]}
+
+
+def test_bench_sends_the_file_chooses_waits_and_restores_the_mode(monkeypatch, tmp_path):
+    from clipfactory import blobstore
+    calls, sent = [], []
+    polls = iter([_bench_report("preanalyzing", False), _bench_report("choosing", False),
+                  _bench_report("done", False), _bench_report("done", True)])
+
+    def handler(request):
+        body = json.loads(request.content or b"null")
+        calls.append((request.method, request.url.path, body))
+        path = request.url.path
+        if path == "/admin/bench":
+            return httpx.Response(200, json={"user_id": 3, "upload_key": "uploads/3/" + "a" * 32 + ".mp4"})
+        if path == "/admin/gpu":
+            return httpx.Response(200, json={"mode": "local"})
+        if path == "/admin/gpu/mode":
+            return httpx.Response(200, json={"mode": body["mode"]})
+        if path == "/admin/bench/start":
+            return httpx.Response(201, json={"video_id": 5, "state": "preanalyzing", "credits": 0})
+        if path == "/admin/bench/5/choose":
+            return httpx.Response(201, json={"created": 7})
+        if path == "/admin/bench/5":
+            return httpx.Response(200, json=next(polls))
+        return httpx.Response(404, json={"detail": path})
+
+    monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
+                                                            base_url="http://test"))
+    monkeypatch.setattr(cli, "_probe_duration", lambda path: 3600.0)
+    monkeypatch.setattr(blobstore, "put_file", lambda key, path, content_type=None: sent.append((key, path.name)))
+    src = tmp_path / "reference.mp4"
+    src.write_bytes(b"x")
+    out = runner.invoke(cli.app, ["bench", str(src), "--mode", "runpod", "--intervalle", "0"])
+    assert out.exit_code == 0, out.output
+    assert sent == [("uploads/3/" + "a" * 32 + ".mp4", "reference.mp4")]
+    assert [c[1] for c in calls].count("/admin/bench/5/choose") == 1               # choix fait une seule fois
+    modes = [c[2]["mode"] for c in calls if c[1] == "/admin/gpu/mode"]
+    assert modes == ["runpod", "local"]                                         # mode rétabli
+    assert "0.2000 €/h de source" in out.output and "0.0429 € par passage facturé" in out.output
+    assert "0.0500 €/clip" in out.output
+    assert "Pro 79 €/2000" in out.output and "marge 79 %" in out.output and "7 passages en file" in out.output
+    assert "preanalyze" in out.output and "runpod" in out.output
+
+
+def test_bench_refuses_a_missing_file_or_a_real_account(tmp_path):
+    assert runner.invoke(cli.app, ["bench", "/nulle/part.mp4"]).exit_code == 1
+    src = tmp_path / "ref.mp4"
+    src.write_bytes(b"x")
+    assert runner.invoke(cli.app, ["bench", str(src), "--compte", "moi@clipy.fr"]).exit_code == 2
+
+
+def test_bench_prints_the_report_when_the_choice_is_refused(monkeypatch, tmp_path):
+    from clipfactory import blobstore
+
+    def handler(request):
+        path = request.url.path
+        if path == "/admin/bench":
+            return httpx.Response(200, json={"user_id": 3, "upload_key": "uploads/3/" + "a" * 32 + ".mp4"})
+        if path == "/admin/bench/start":
+            return httpx.Response(201, json={"video_id": 5, "state": "preanalyzing", "credits": 0})
+        if path == "/admin/bench/5/choose":
+            return httpx.Response(400, json={"detail": "aucun moment coché d'office : rien à traiter"})
+        return httpx.Response(200, json=_bench_report("choosing", False))
+
+    monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
+                                                            base_url="http://test"))
+    monkeypatch.setattr(cli, "_probe_duration", lambda path: 3600.0)
+    monkeypatch.setattr(blobstore, "put_file", lambda key, path, content_type=None: None)
+    src = tmp_path / "reference.mp4"
+    src.write_bytes(b"x")
+    out = runner.invoke(cli.app, ["bench", str(src), "--intervalle", "0"])
+    assert out.exit_code == 1 and "0.2000 €/h de source" in out.output

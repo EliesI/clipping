@@ -95,3 +95,14 @@ def test_passages_do_not_block_new_videos(sf, client, links):
     assert client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": ids}).status_code == 201
     links[0]["https://www.youtube.com/watch?v=xyz"] = INFO
     assert client.post("/me/videos", json={"url": "https://www.youtube.com/watch?v=xyz"}).status_code == 201
+
+
+def test_youtube_search_stays_on_the_pc(sf, client, links):
+    known, _ = links
+    twitch = "https://www.twitch.tv/videos/1"
+    known[twitch] = INFO
+    u, out = long_video(sf, client, links)
+    other = client.post("/me/videos", json={"url": twitch}).json()
+    with sf() as s:
+        assert s.query(Task).filter_by(video_id=out["id"]).one().payload == {"pc_only": True}
+        assert s.query(Task).filter_by(video_id=other["id"]).one().payload == {}

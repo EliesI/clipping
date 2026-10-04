@@ -1,6 +1,12 @@
 """Entrées du rendu d'un clip, montage compris : partagées par le worker et l'aperçu de l'éditeur, pour que
-l'aperçu affiche exactement l'ASS du rendu final."""
+l'aperçu affiche exactement l'ASS du rendu final.
+
+`prepare_from` n'utilise pas la base : il tourne aussi sur les workers GPU distants, à partir d'un `PrepareContext`
+construit par le serveur."""
 from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,7 +24,7 @@ from clipfactory.pipeline.render.frame import CamLayout
 from clipfactory.pipeline.render.subtitles import HookTiming, build_ass, plan_hook
 from clipfactory.pipeline.words import Word
 from clipfactory.settings import get_settings
-from clipfactory.storage import read_plan, read_transcript
+from clipfactory.storage import read_plan_key, read_transcript
 
 
 class NeedsAnalysis(Exception):
@@ -42,31 +48,57 @@ class RenderInputs:
     cam: CamLayout | None = None       # mise en page camsplit (modèle camsplit et webcam connue), sinon None
 
 
-def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage | None) -> RenderInputs:
-    plan = read_plan(clip)
-    if plan is None:
-        raise NeedsAnalysis("clip pas encore analysé")
-    if montage is not None:
-        if not covers(plan, montage.trim.start, montage.trim.end):
-            raise NeedsAnalysis("bornes du montage hors de la plage analysée")
-        plan = apply_framing(slice_plan(plan, montage.trim.start, montage.trim.end), montage.framing)
-    elif plan.start < clip.start_s - 1 / plan.fps or plan.end > clip.end_s + 1 / plan.fps:
-        # plan élargi par une analyse enchaînée puis montage effacé : l'automatique reste aux bornes du clip
-        plan = slice_plan(plan, max(plan.start, clip.start_s), min(plan.end, clip.end_s))
+class PrepareContext(BaseModel):
+    """Tout ce que la base apporte au rendu d'un clip ; le plan et la transcription sont relus dans le stockage."""
+    video_id: int
+    clip_id: int
+    start_s: float
+    end_s: float
+    plan_path: str | None
+    template_name: str                  # modèle effectif : celui du montage, sinon celui demandé, sinon le profil
+    template_config: dict[str, Any]
+    title_idea: str | None
+    hook_keyword: str | None
+    cam_box: list[int] | None
+    montage: dict[str, Any] | None
+    stack_face_frac: float
+
+
+def context_for(s: Session, clip: Clip, template_name: str | None, montage: Montage | None) -> PrepareContext:
     name = montage.style.template if montage else (template_name or clip.video.profile.template.name)
     row = s.scalar(select(Template).where(Template.name == name))
     if row is None:
         raise PermanentError(f"modèle de style inconnu : {name}")
-    tpl = effective_template(row.config, montage)
-    all_words = read_transcript(clip.video_id)["words"]
+    return PrepareContext(
+        video_id=clip.video_id, clip_id=clip.id, start_s=clip.start_s, end_s=clip.end_s, plan_path=clip.plan_path,
+        template_name=name, template_config=row.config, title_idea=clip.moment.title_idea,
+        hook_keyword=clip.hook_keyword, cam_box=clip.video.cam_box,
+        montage=montage.model_dump(mode="json") if montage else None,
+        stack_face_frac=load_framing(get_settings().config_dir).stack_face_frac)
+
+
+def prepare_from(ctx: PrepareContext) -> RenderInputs:
+    plan = read_plan_key(ctx.plan_path)
+    if plan is None:
+        raise NeedsAnalysis("clip pas encore analysé")
+    montage = Montage.model_validate(ctx.montage) if ctx.montage is not None else None
+    if montage is not None:
+        if not covers(plan, montage.trim.start, montage.trim.end):
+            raise NeedsAnalysis("bornes du montage hors de la plage analysée")
+        plan = apply_framing(slice_plan(plan, montage.trim.start, montage.trim.end), montage.framing)
+    elif plan.start < ctx.start_s - 1 / plan.fps or plan.end > ctx.end_s + 1 / plan.fps:
+        # plan élargi par une analyse enchaînée puis montage effacé : l'automatique reste aux bornes du clip
+        plan = slice_plan(plan, max(plan.start, ctx.start_s), min(plan.end, ctx.end_s))
+    tpl = effective_template(ctx.template_config, montage)
+    all_words = read_transcript(ctx.video_id)["words"]
     words = effective_words(all_words, montage, plan.start, plan.end)
-    title = effective_title(clip.moment.title_idea, montage)
-    keyword = effective_keyword(clip.hook_keyword, montage)
-    face_frac = load_framing(get_settings().config_dir).stack_face_frac
+    title = effective_title(ctx.title_idea, montage)
+    keyword = effective_keyword(ctx.hook_keyword, montage)
+    face_frac = ctx.stack_face_frac
     cam = None
-    if tpl.layout == "camsplit" and clip.video.cam_box:
+    if tpl.layout == "camsplit" and ctx.cam_box:
         cs = tpl.camsplit
-        cam = CamLayout(tuple(clip.video.cam_box), cs.cam_h, cs.sharpen)
+        cam = CamLayout(tuple(ctx.cam_box), cs.cam_h, cs.sharpen)
         # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé)
         tpl = tpl.model_copy(update={"title_bar": tpl.title_bar.model_copy(
             update={"margin_v": cs.cam_h + cs.title_gap, "avoid_faces": False})})
@@ -75,4 +107,21 @@ def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage 
     ass = build_ass(words, plan.start, plan.end - plan.start, title, tpl, plan.seams(), band=band,
                     hook_keyword=keyword, first_cut=first_cut, bands=montage.bands if montage else ())
     hook = plan_hook(words, plan.start, tpl, keyword, first_cut)
-    return RenderInputs(plan, words, tpl, name, title, keyword, band, first_cut, ass, hook, montage, face_frac, cam)
+    return RenderInputs(plan, words, tpl, ctx.template_name, title, keyword, band, first_cut, ass, hook, montage,
+                        face_frac, cam)
+
+
+def check_analysed(clip: Clip, montage: Montage | None) -> None:
+    """Contrôle côté serveur, avant de réserver un GPU : clip analysé et bornes du montage dans la plage analysée."""
+    plan = read_plan_key(clip.plan_path)
+    if plan is None:
+        raise NeedsAnalysis("clip pas encore analysé")
+    if montage is not None and not covers(plan, montage.trim.start, montage.trim.end):
+        raise NeedsAnalysis("bornes du montage hors de la plage analysée")
+
+
+def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage | None) -> RenderInputs:
+    """Entrées du rendu lues en base (aperçu de l'éditeur) ; un clip pas encore analysé passe avant le modèle."""
+    if not clip.plan_path:
+        raise NeedsAnalysis("clip pas encore analysé")
+    return prepare_from(context_for(s, clip, template_name, montage))

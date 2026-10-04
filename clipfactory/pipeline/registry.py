@@ -16,7 +16,7 @@ Handler = Callable[[Session, Task], None]
 
 HANDLER_PATHS: dict[TaskKind, str] = {
     TaskKind.INGEST: "clipfactory.pipeline.ingest:ingest",
-    TaskKind.INGEST_REMOTE: "clipfactory.pipeline.ingest:ingest",
+    TaskKind.INGEST_REMOTE: "clipfactory.pipeline.ingest_remote:ingest_remote",
     TaskKind.PREANALYZE: "clipfactory.pipeline.preanalyze:preanalyze",
     TaskKind.TRANSCRIBE: "clipfactory.pipeline.transcribe:transcribe",
     TaskKind.SELECT: "clipfactory.pipeline.select:select_moments",
