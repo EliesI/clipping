@@ -15,6 +15,7 @@ class Plan(BaseModel):
     price_eur: float
     credits: int
     popular: bool = False
+    preanalysis_h: float = 0      # recherche des moments incluse par période (heures de vidéo)
 
 
 class Pack(BaseModel):
@@ -30,9 +31,9 @@ class Demo(BaseModel):
 
 class Landing(BaseModel):
     demos: list[Demo] = []
-    plans: list[Plan] = [Plan(key="decouverte", name="Découverte", price_eur=9, credits=120),
-                         Plan(key="clippeur", name="Clippeur", price_eur=29, credits=600, popular=True),
-                         Plan(key="pro", name="Pro", price_eur=79, credits=2000)]
+    plans: list[Plan] = [Plan(key="decouverte", name="Découverte", price_eur=9, credits=120, preanalysis_h=1.5),
+                         Plan(key="clippeur", name="Clippeur", price_eur=29, credits=600, popular=True, preanalysis_h=5),
+                         Plan(key="pro", name="Pro", price_eur=79, credits=2000, preanalysis_h=15)]
     packs: list[Pack] = [Pack(key="100"), Pack(key="500", popular=True), Pack(key="1500")]
 
 

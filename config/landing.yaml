@@ -1,14 +1,14 @@
 # Page d'accueil : clips montrés en démo (fichiers du stockage sous landing/, hors comptes) ; formules affichées (les montants facturés et les crédits
 # accordés viennent des prix Stripe : garder ces valeurs identiques) ; `popular: true` : carte « Le plus populaire »
-# (pages Tarifs et Abonnement)
+# (pages Tarifs et Abonnement) ; `preanalysis_h` : heures de recherche des moments incluses par mois
 demos:
   - {key: landing/demo-1.mp4, title: "La fidélité, ce n'est pas l'exclusivité", duration: 50.1}
   - {key: landing/demo-2.mp4, title: "Il aide son voisin avec l'IA et fait 2,5 M€", duration: 57.6}
   - {key: landing/demo-3.mp4, title: "Mieux vaut un amour vaincu qu'une réussite sans amour", duration: 47.2}
 plans:
-  - {key: decouverte, name: Découverte, price_eur: 9, credits: 120}
-  - {key: clippeur, name: Clippeur, price_eur: 29, credits: 600, popular: true}
-  - {key: pro, name: Pro, price_eur: 79, credits: 2000}
+  - {key: decouverte, name: Découverte, price_eur: 9, credits: 120, preanalysis_h: 1.5}
+  - {key: clippeur, name: Clippeur, price_eur: 29, credits: 600, popular: true, preanalysis_h: 5}
+  - {key: pro, name: Pro, price_eur: 79, credits: 2000, preanalysis_h: 15}
 packs:
   - {key: "100"}
   - {key: "500", popular: true}
