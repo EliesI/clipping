@@ -1050,5 +1050,25 @@
       "bad_range": "Un passage dure entre 10 et 90 secondes.",
       "generic": "Erreur, réessaie dans un instant"
     }
+  },
+  "progress": {
+    "searching": "Recherche des moments…",
+    "lotSummary": "{ready} clips prêts sur {total}",
+    "eta": "≈ {min} min restantes",
+    "etaSoon": "moins d'une minute",
+    "clipN": "Clip {n}",
+    "untitled": "Vidéo sans titre",
+    "title": "En cours",
+    "steps": {
+      "queued": "En file d'attente",
+      "download": "Téléchargement…",
+      "transcribe": "Transcription…",
+      "choose": "Choix du moment…",
+      "crop": "Recadrage…",
+      "render": "Rendu…",
+      "check": "Vérification…",
+      "ready": "Prêt",
+      "dropped": "Écarté"
+    }
   }
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Film, SearchX } from "lucide-react";
 import ActivityWatcher from "@/components/app/ActivityWatcher";
+import ProgressWatcher from "@/components/app/progress/ProgressWatcher";
 import AddVideoButton from "@/components/app/video/AddVideoButton";
 import ClipCard from "@/components/app/ClipCard";
 import EmptyState from "@/components/app/EmptyState";
@@ -12,6 +13,7 @@ import type { Locale } from "@/i18n/routing";
 import { type MeVideo, formatDuration } from "@/lib/backoffice";
 import { CLIP_FILTERS, countByFilter, filterClips, parseFilter } from "@/lib/clips";
 import { apiGet } from "@/lib/session";
+import { isIdle, type Progress } from "@/lib/progress";
 import { cn } from "@/lib/utils";
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ etat?: string | string[]; ajouter?: string | string[] }> };
@@ -27,7 +29,8 @@ export default async function MyClips({ params, searchParams }: Props) {
   const sp = await searchParams;
   const filter = parseFilter(sp.etat);
   const ajouter = Array.isArray(sp.ajouter) ? sp.ajouter[0] : sp.ajouter;
-  const [{ data }, t, ts] = await Promise.all([apiGet<MeVideo[]>("/me/videos"), getTranslations("clips"), getTranslations("status")]);
+  const [{ data }, { data: progress }, t, ts] = await Promise.all([apiGet<MeVideo[]>("/me/videos"),
+    apiGet<Progress>("/me/progress"), getTranslations("clips"), getTranslations("status")]);
   const all = data ?? [];
   // recherche de moments en cours ou à choisir : bloc à part ; vidéo dont les moments sont choisis (sans clip) :
   // masquée, ses clips arrivent avec les passages
@@ -40,7 +43,8 @@ export default async function MyClips({ params, searchParams }: Props) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("title")} description={t("subtitle", { count: counts.all })} actions={<AddVideoButton defaultOpen={ajouter === "1"} />} />
-      {working && <ActivityWatcher />}
+      {/* lots et recherches en cours : avancement détaillé ; reste (rendus à la demande) : indicateur léger */}
+      {progress && !isIdle(progress) ? <ProgressWatcher initial={progress} /> : working && <ActivityWatcher />}
       {pending.length > 0 && (
         <section aria-labelledby="pending-title" className="flex flex-col gap-3">
           <h2 id="pending-title" className="font-heading text-base font-semibold text-ink">{t("pendingTitle")}</h2>
