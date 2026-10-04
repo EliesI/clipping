@@ -9,6 +9,8 @@ x-app: &app
   environment:
     CF_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip
     CF_DATA_DIR: /app/data
+    # jeton du worker GPU distant en développement (non secret ; en prod : CF_WORKER_TOKEN_LOCAL de .env.prod)
+    CF_WORKER_TOKEN_LOCAL: ${CF_WORKER_TOKEN_LOCAL:-dev-worker-token-0123456789abcdef0123}
   volumes: ["./:/app"]
   depends_on:
     db: {condition: service_healthy}
@@ -79,6 +81,24 @@ services:
     environment:
       CF_DATABASE_URL: postgresql+psycopg://clip:clip@db:5432/clip
       CF_DATA_DIR: /app/data
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    command: python -m clipfactory.workers.run gpu
+    restart: unless-stopped
+
+  # Worker GPU en mode distant, comme le PC branché sur la prod : aucune base, l'API (jeton) et le stockage.
+  #   docker compose stop worker-gpu && docker compose --profile distant up -d worker-gpu-distant
+  worker-gpu-distant:
+    <<: *gpu
+    profiles: ["distant"]
+    depends_on: [api]
+    environment:
+      CF_WORKER_REMOTE: "1"
+      CF_API_URL: http://api:8000
+      CF_WORKER_TOKEN: ${CF_WORKER_TOKEN_LOCAL:-dev-worker-token-0123456789abcdef0123}
+      CF_WORKER_NAME: pc-dev
+      CF_ENV_FILE: ""                 # ni .env ni base : stockage RustFS de développement (valeurs par défaut)
+      CF_ELEVENLABS_KEY: ""           # aucun appel Scribe en développement distant
+      CF_DATABASE_URL: postgresql+psycopg://aucune:base@base-interdite.invalid:5432/aucune
       NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
     command: python -m clipfactory.workers.run gpu
     restart: unless-stopped

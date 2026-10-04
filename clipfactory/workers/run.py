@@ -147,6 +147,10 @@ def main(role: str) -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = get_settings()
+    if role == "gpu" and settings.worker_remote:
+        from clipfactory.workers.remote import main as remote_main
+        remote_main()          # PC ou RunPod en mode tirage : aucune connexion à la base
+        return
     sf = session_factory()
     handlers = handlers_for(role)
     kinds = GPU_KINDS if role == "gpu" else IO_KINDS
