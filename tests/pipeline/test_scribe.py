@@ -52,3 +52,17 @@ def test_transcribe_uses_scribe_then_whisper_only_as_fallback(session, video, st
         "language": "fr", "duration": 2.0, "segments": [{"start": 0, "end": 1, "text": "secours"}], "words": []})
     tr.transcribe(session, enqueue(session, TaskKind.TRANSCRIBE, video_id=video.id))
     assert used and read_transcript(video.id)["segments"][0]["text"] == "secours"
+
+
+def test_game_voice_is_dropped_but_a_clear_teammate_is_kept():
+    def w(t, s, sp, lp):
+        return {"text": t, "start": s, "end": s + 0.2, "type": "word", "logprob": lp, "speaker_id": sp}
+    resp = {"language_code": "fra", "words": [
+        w("Il", 7.3, "speaker_0", -0.1), w("aurait", 7.5, "speaker_0", 0.0), w("dû", 7.7, "speaker_0", -0.8),
+        w("être", 7.9, "speaker_0", 0.0), w("là.", 8.1, "speaker_0", 0.0),
+        w("Hack", 9.0, "speaker_1", -1.4), w("pas", 9.2, "speaker_1", -1.7), w("de", 9.4, "speaker_1", -0.1),
+        w("frozen.", 9.6, "speaker_1", -0.9),
+        w("Vas-y", 12.0, "speaker_2", -0.1), w("frérot.", 12.3, "speaker_2", 0.0),
+        w("Un", 15.9, "speaker_0", 0.0), w("petit", 16.1, "speaker_0", 0.0), w("clip.", 16.3, "speaker_0", 0.0)]}
+    texts = [s["text"] for s in scribe.to_transcript(resp, duration=30.0)["segments"]]
+    assert texts == ["Il aurait dû être là.", "Vas-y frérot.", "Un petit clip."]

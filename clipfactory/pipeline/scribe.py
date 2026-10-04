@@ -1,6 +1,7 @@
 """Transcription des clips par ElevenLabs Scribe v2 : plus juste que Whisper sur l'argot, les noms et la parole
-couverte par le son du jeu. Seule la conversation compte : en français, les phrases en anglais (répliques du jeu,
-annonces) sont retirées."""
+couverte par le son du jeu. Seule la conversation compte : les voix sont séparées (diarisation), on garde le streamer
+et les voix bien comprises (potes en vocal) ; les annonces du jeu, mal comprises, et les phrases en anglais d'une
+vidéo en français sont retirées."""
 import math
 import re
 from pathlib import Path
@@ -19,13 +20,16 @@ FR = {"le", "la", "les", "de", "des", "un", "une", "et", "je", "tu", "il", "elle
       "pas", "que", "qui", "moi", "lui", "est", "mais", "avec", "dans", "pour", "du", "au", "en", "ce", "se", "ne",
       "j'ai", "t'es", "frérot", "ouais", "oui", "non", "bon", "putain", "mec"}
 GAP_S = 1.0
+# voix secondaire gardée si elle est bien comprise (un pote en vocal) ; les annonces du jeu le sont mal
+MIN_SPEAKER_LOGPROB = -0.4
 
 
 def call(path: Path, key: str, http: httpx.Client | None = None) -> dict:
     http = http or httpx.Client(timeout=180)
     with path.open("rb") as f:
         r = http.post(SCRIBE_URL, headers={"xi-api-key": key},
-                      data={"model_id": "scribe_v2", "timestamps_granularity": "word", "tag_audio_events": "false"},
+                      data={"model_id": "scribe_v2", "timestamps_granularity": "word", "tag_audio_events": "false",
+                            "diarize": "true"},
                       files={"file": (path.name, f, "audio/mpeg")})
     r.raise_for_status()
     return r.json()
@@ -39,10 +43,22 @@ def _foreign(tokens: list[str], language: str) -> bool:
     return bool(words & EN) and not words & FR
 
 
+def _kept_speakers(items: list[dict]) -> set:
+    """La voix principale (le streamer : le plus de mots) et les autres voix nettement comprises."""
+    by: dict = {}
+    for w in items:
+        by.setdefault(w.get("speaker_id"), []).append(w.get("logprob", 0.0))
+    if not by:
+        return set()
+    main = max(by, key=lambda k: len(by[k]))
+    return {k for k, lps in by.items() if k == main or sum(lps) / len(lps) >= MIN_SPEAKER_LOGPROB}
+
+
 def to_transcript(resp: dict, duration: float) -> dict:
     code = resp.get("language_code") or "fr"
     language = LANG3.get(code, code[:2])
     items = [w for w in resp.get("words", []) if w.get("type") == "word" and w.get("text", "").strip()]
+    items = [w for w in items if w.get("speaker_id") in _kept_speakers(items)]
     sentences: list[list[dict]] = []
     for w in items:
         if sentences and not SENTENCE_END.search(sentences[-1][-1]["text"].strip()) \
