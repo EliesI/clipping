@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 
-from clipfactory import pricing, alerts, billing, credits
+from clipfactory import alerts, billing, credits, pricing
 from clipfactory.api.deps import SessionDep, current_user, verified_user
 from clipfactory.db.models import Video
 from clipfactory.landing import load_landing
