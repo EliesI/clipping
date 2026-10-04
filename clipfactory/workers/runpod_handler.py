@@ -7,7 +7,7 @@ import logging
 import os
 import shutil
 
-from clipfactory import blobstore
+from clipfactory import blobstore, progress
 from clipfactory.pipeline.steps import STEPS_VERSION
 from clipfactory.settings import get_settings
 from clipfactory.workers.remote import execute
@@ -45,7 +45,15 @@ def handler(job: dict) -> dict:
     payload = job.get("input") or {}
     if payload.get("kind") == "ping":
         return ping(bool(payload.get("warm")))
-    return execute(payload)
+    try:                      # avancement réel (E3) : lu par le répartiteur dans /status pendant le calcul
+        import runpod
+        progress.use(lambda p: runpod.serverless.progress_update(job, p))
+    except ImportError:       # tests : pas de SDK RunPod
+        progress.use(None)
+    try:
+        return execute(payload)
+    finally:
+        progress.use(None)
 
 
 def main() -> None:

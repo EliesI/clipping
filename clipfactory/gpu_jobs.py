@@ -13,6 +13,7 @@ from collections.abc import Collection
 from typing import Any, Literal
 
 from pydantic import BaseModel
+from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory.blobstore import StorageNotFound
@@ -98,6 +99,16 @@ def claim_job(sf: Sf, kinds: Collection[TaskKind], lease_s: int, *, worker: str,
 def heartbeat_job(sf: Sf, task_id: int, attempts: int, lease_s: int) -> bool:
     with sf() as s:
         return heartbeat(s, task_id, lease_s, attempts)
+
+
+def progress_job(sf: Sf, task_id: int, attempts: int, progress: dict) -> bool:
+    """Avancement réel (E3) d'une tâche en cours ; ignoré si elle a été reprise ailleurs (autre tentative)."""
+    with sf() as s:
+        n = s.execute(update(Task).where(Task.id == task_id, Task.state == TaskState.RUNNING,
+                                         Task.attempts == attempts)
+                      .values(progress={k: progress[k] for k in ("step", "pct", "at") if k in progress})).rowcount
+        s.commit()
+        return n > 0
 
 
 def complete_job(sf: Sf, task_id: int, attempts: int, result: dict, *, worker: str,

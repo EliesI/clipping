@@ -163,3 +163,17 @@ def test_only_gpu_kinds_can_be_claimed(client, sf, video, monkeypatch):
     assert client.post("/workers/claim", json={"kinds": []}, headers=auth()).status_code == 422
     assert client.post("/workers/claim", json={"kinds": ["qa"]}, headers=auth()).status_code == 204
     assert client.post("/workers/claim", json={"kinds": ["render"]}, headers=auth()).status_code == 200
+
+
+def test_heartbeat_carries_progress(client, sf, video, monkeypatch):
+    install_fake_steps(monkeypatch)
+    tid = add_task(sf, video)
+    client.post("/workers/claim", json={}, headers=auth())
+    ref = {"task_id": tid, "attempts": 1}
+    assert client.post("/workers/heartbeat", json=ref, headers=auth()).status_code == 200
+    with sf() as s:
+        assert s.get(Task, tid).progress is None
+    p = {"step": "transcribe", "pct": 30, "at": "2026-10-04T20:00:00+00:00"}
+    assert client.post("/workers/heartbeat", json={**ref, "progress": p}, headers=auth()).status_code == 200
+    with sf() as s:
+        assert s.get(Task, tid).progress == p
