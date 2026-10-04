@@ -22,8 +22,9 @@ from clipfactory.workspace import workspace
 
 STEPS_VERSION = 1
 
-# INGEST_REMOTE et PREANALYZE rejoignent la liste à la tâche 4b
 STEP_MODULES: dict[TaskKind, str] = {
+    TaskKind.INGEST_REMOTE: "clipfactory.pipeline.ingest_remote",
+    TaskKind.PREANALYZE: "clipfactory.pipeline.preanalyze",
     TaskKind.TRANSCRIBE: "clipfactory.pipeline.transcribe",
     TaskKind.REFINE: "clipfactory.pipeline.refine",
     TaskKind.ANALYZE: "clipfactory.pipeline.analyze.handler",

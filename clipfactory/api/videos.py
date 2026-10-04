@@ -338,6 +338,11 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
     except credits.InsufficientCredits as e:
         s.rollback()
         raise _err(402, "insufficient_credits", needed=e.needed, available=e.available) from None
-    enqueue(s, TaskKind.PREANALYZE if choose else ingest_kind(url), video_id=video.id)
+    if choose:
+        # YouTube bloque les IP de datacenter : la recherche des moments d'un lien YouTube reste sur le PC
+        pc_only = bool(url and youtube_id(url))
+        enqueue(s, TaskKind.PREANALYZE, video_id=video.id, payload={"pc_only": True} if pc_only else None)
+    else:
+        enqueue(s, ingest_kind(url), video_id=video.id)
     s.commit()
     return _out(video)

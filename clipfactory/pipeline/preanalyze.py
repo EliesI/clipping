@@ -1,6 +1,8 @@
 """Étape preanalyze : vidéo longue → moments proposés pour l'écran de choix (détection : clips des spectateurs, chat,
-son, « clippez », Opus). Ne télécharge que l'audio ; un fichier envoyé est lu depuis le stockage."""
+son, « clippez », Opus). Ne télécharge que l'audio ; un fichier envoyé est lu depuis le stockage. Trois temps :
+voir steps.py ; la détection entière tourne sur le worker GPU."""
 import logging
+from dataclasses import asdict
 
 import yt_dlp
 from sqlalchemy.orm import Session
@@ -11,53 +13,87 @@ from clipfactory.db.models import BrainCall, Moment, Task, Video, VideoState
 from clipfactory.errors import PermanentError
 from clipfactory.moments.config import load_config
 from clipfactory.moments.detect import Source, detect, parse_source
-from clipfactory.moments.propose import hms
+from clipfactory.moments.propose import Proposal, hms
+from clipfactory.pipeline.steps import run_local
 from clipfactory.settings import get_settings
 from clipfactory.storage import is_upload_key, source_key, upload_meta_key
-from clipfactory.workspace import workspace
+from clipfactory.workspace import Workspace
 
 log = logging.getLogger(__name__)
 
 
-def preanalyze(s: Session, task: Task) -> None:
-    video = s.get(Video, task.video_id)
-    settings = get_settings()
+def window_of(video: Video) -> tuple[float, float] | None:
     window = (video.range_start_s, video.range_end_s) if video.range_start_s is not None else None
     if window is None and video.range_end_s is not None:
         window = (0.0, video.range_end_s)
-    base = window[0] if window else 0.0
-    with workspace(task) as ws:
-        if video.url:
-            source = parse_source(video.url)
-        else:
-            local = ws.fetch(video.source_path)
-            source = Source("file", str(local))
-            if is_upload_key(video.source_path):
-                # envoi temporaire (supprimé au bout de 24 h) → source de la vidéo, partagée par tous ses passages
-                upload = video.source_path
-                ws.publish(local, source_key(video.id), "video/mp4")
-                video.source_path = source_key(video.id)
-                blobstore.delete(upload)
-                blobstore.delete(upload_meta_key(upload))
-        try:
-            det = detect(source, settings.cache_dir / "moments" / str(video.id), load_config(settings.config_dir),
-                         window=window)
-        except yt_dlp.utils.DownloadError as e:
-            raise PermanentError(f"vidéo inaccessible : {str(e).splitlines()[0][:200]}") from e
+    return window
+
+
+def build_inputs(s: Session, task: Task) -> dict:
+    video = s.get(Video, task.video_id)
+    window = window_of(video)
+    return {"video_id": video.id, "url": video.url, "source_path": video.source_path,
+            "upload": bool(video.source_path) and is_upload_key(video.source_path),
+            "window": list(window) if window else None}
+
+
+def compute(inputs: dict, ws: Workspace) -> dict:
+    """Détection complète sur le worker (audio, chat, clips des spectateurs, Opus), sans base. Un envoi temporaire
+    est publié comme source de la vidéo mais pas supprimé : une reprise doit pouvoir le relire (apply_result s'en
+    charge)."""
+    settings = get_settings()
+    video_id = inputs["video_id"]
+    published = None
+    if inputs["url"]:
+        source = parse_source(inputs["url"])
+    else:
+        local = ws.fetch(inputs["source_path"])
+        source = Source("file", str(local))
+        if inputs["upload"]:
+            # envoi temporaire (supprimé au bout de 24 h) → source de la vidéo, partagée par tous ses passages
+            published = source_key(video_id)
+            ws.publish(local, published, "video/mp4")
+    w = inputs["window"]
+    try:
+        det = detect(source, settings.cache_dir / "moments" / str(video_id), load_config(settings.config_dir),
+                     window=tuple(w) if w else None)
+    except yt_dlp.utils.DownloadError as e:
+        raise PermanentError(f"vidéo inaccessible : {str(e).splitlines()[0][:200]}") from e
     _, version = load_prompt("propose")
-    if det.input_tokens or det.output_tokens:
-        s.add(BrainCall(task_id=task.id, stage="propose", backend=settings.brain_backend, model=settings.brain_model,
-                        prompt_version=version, duration_ms=0, input_tokens=det.input_tokens,
-                        output_tokens=det.output_tokens, ok=True))
-    for p in det.proposals:
+    return {"proposals": [asdict(p) for p in det.proposals], "missing": det.missing,
+            "input_tokens": det.input_tokens, "output_tokens": det.output_tokens,
+            "brain_backend": settings.brain_backend, "brain_model": settings.brain_model,
+            "prompt_version": version, "source_key": published}
+
+
+def apply_result(s: Session, task: Task, result: dict) -> None:
+    video = s.get(Video, task.video_id)
+    window = window_of(video)
+    base = window[0] if window else 0.0
+    version = result["prompt_version"]
+    if result["input_tokens"] or result["output_tokens"]:
+        s.add(BrainCall(task_id=task.id, stage="propose", backend=result["brain_backend"],
+                        model=result["brain_model"], prompt_version=version, duration_ms=0,
+                        input_tokens=result["input_tokens"], output_tokens=result["output_tokens"], ok=True))
+    for p in (Proposal(**d) for d in result["proposals"]):
         s.add(Moment(video_id=video.id, start_s=p.start + base, end_s=p.end + base, score=round(p.score, 2), hook="",
                      reason=p.reason, title_idea=(p.title if p.opus else f"Moment à {hms(base + (p.start + p.end) / 2)}")[:200], flags=[], selected=False, prompt_version=version,
                      proposal=True, prechecked=p.prechecked, sources=[{"detail": r} for r in p.reasons]))
-    if det.missing:
-        log.info("vidéo %s : signaux absents : %s", video.id, "; ".join(det.missing))
-    if det.proposals:
+    if result["missing"]:
+        log.info("vidéo %s : signaux absents : %s", video.id, "; ".join(result["missing"]))
+    if result["source_key"]:
+        upload = video.source_path
+        video.source_path = result["source_key"]
+        if upload and is_upload_key(upload):
+            blobstore.delete(upload)
+            blobstore.delete(upload_meta_key(upload))
+    if result["proposals"]:
         video.state = VideoState.CHOOSING
     else:
         video.state = VideoState.NO_CLIPS
         credits.refund(s, video, "aucun moment trouvé")
     s.flush()
+
+
+def preanalyze(s: Session, task: Task) -> None:
+    run_local(s, task, build_inputs, compute, apply_result)
