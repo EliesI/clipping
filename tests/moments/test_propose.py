@@ -24,6 +24,8 @@ def test_combine_scores_prechecks_and_fills_uncovered_candidates():
     first, second = out
     assert (first.start, round(first.score, 1), first.prechecked, first.reasons) == (95, 8.0, True, ["chat ×6"])
     assert second.start == 900 and second.title.startswith("Moment à 0:15") and second.prechecked
+    # signaux datés gardés pour les repères de rythme de l'éditeur
+    assert first.marks == [[115, CHAT, 0.8, "chat ×6"]] and second.marks[0][0] == 915
 
 
 def test_too_long_and_duplicate_moments_are_dropped():

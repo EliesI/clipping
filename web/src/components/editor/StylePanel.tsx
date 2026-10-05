@@ -3,16 +3,13 @@
 // « framing » (jeu sur fond flou, zone de webcam), « subtitles » (apparence des sous-titres), chacun réinitialisable.
 import { useEffect, useState, type Dispatch } from "react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { putVideoCam } from "@/lib/api";
 import { effectiveLayout, gameBand, templateAction, templateConfig } from "@/lib/layout";
 import type { HistoryAction } from "@/lib/montage";
 import { DEFAULT_HIGHLIGHT, styleValue, titleBar } from "@/lib/panels";
 import type { EditorData, Montage } from "@/lib/types";
-import CamPicker from "./CamPicker";
 import { Check, Choice, Color, Field, FontSelect, Num, Range, Text, type Edit } from "./fields";
 import TemplateCards from "./TemplateCards";
 
@@ -20,12 +17,11 @@ const SECTIONS_KEY = "clipy.editor.styleSections";
 
 interface Props { data: EditorData; montage: Montage; dispatch: Dispatch<HistoryAction>; edit: Edit;
   time: number; onHoverTemplate: (name: string | null) => void; readOnly?: boolean;
-  /** Fenêtre de la zone webcam, aussi ouverte depuis la fenêtre de recadrage. */
-  camOpen: boolean; setCamOpen: (open: boolean) => void;
+  /** Ouvre la fenêtre de la zone webcam (rendue par l'éditeur). */
+  setCamOpen: (open: boolean) => void;
   part: "style" | "framing" | "subtitles"; }
 
-export default function StylePanel({ data, montage: m, dispatch, edit, time, onHoverTemplate, readOnly, camOpen, setCamOpen, part }: Props) {
-  const tc = useTranslations("editor.cam");
+export default function StylePanel({ data, montage: m, dispatch, edit, onHoverTemplate, readOnly, setCamOpen, part }: Props) {
   // sections ouvertes, mémorisées dans le navigateur (au départ : le modèle)
   const [open, setOpen] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "null") ?? ["template", "title"]; } catch { return ["template", "title"]; }
@@ -62,9 +58,6 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
   const eff = effectiveLayout(data, m);
   const showBand = eff.kind === "game" || m.framing.some((s) => s.layout === "GAME");
   const band = gameBand(templateConfig(data, m));
-  const shareCam = (box: number[] | null, all: boolean) => {
-    if (all) putVideoCam(data.video.id, box).catch(() => toast.error(tc("failed")));
-  };
 
   const templateBody = (<>
       <TemplateCards templates={data.templates} current={m.style.template} onHover={onHoverTemplate} disabled={readOnly}
@@ -147,15 +140,6 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
             <AccordionContent>{titleBody}</AccordionContent>
           </AccordionItem>
         </Accordion>
-      )}
-      {/* hors des sections : aussi ouverte depuis la fenêtre de recadrage, section repliée ou non */}
-      {camOpen && (
-        <CamPicker open videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
-                   camH={templateConfig(data, m).camsplit?.cam_h ?? 608}
-                   initial={m.cam_box ?? data.video.cam_box ?? null} onClose={() => setCamOpen(false)}
-                   onApply={(box, all) => { dispatch({ type: "setCamBox", box }); shareCam(box, all); setCamOpen(false); }}
-                   onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }}
-                   onReset={m.cam_box != null ? () => { dispatch({ type: "setCamBox", box: null }); setCamOpen(false); } : undefined} />
       )}
     </>
   );

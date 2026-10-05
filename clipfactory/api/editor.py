@@ -7,12 +7,12 @@ from typing import Annotated
 
 import cv2
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore
+from clipfactory import blobstore, timeline_media
 from clipfactory.api.deps import owned_clip, owned_video
 from clipfactory.api.files import signed_redirect
 from clipfactory.db.models import OPEN_TASK_STATES, Clip, Render, Task, TaskKind, Template
@@ -88,6 +88,9 @@ def make_router(get_session) -> APIRouter:
                       "title": v.title, "cam_box": v.cam_box},
             "plan": plan.model_dump() if plan else None,
             "stack_spans": stack_spans(plan) if plan else [],
+            # repères de rythme : signaux datés du moment (pics de chat, son, « clip » crié…), temps source
+            "beats": [{"t": x["t"], "kind": x.get("kind", ""), "strength": x.get("strength", 0), "detail": x.get("detail", "")}
+                      for x in (clip.moment.sources or []) if "t" in x],
             "words": [all_words[i] for i in idx], "word_offset": idx[0] if idx else 0,
             "templates": templates,
             "fonts": [{"label": label, "ass": ass, "bold": bold,
@@ -176,6 +179,34 @@ def make_router(get_session) -> APIRouter:
     def get_asset(clip_id: int, request: Request, name: str, s: SessionDep) -> RedirectResponse:
         clip = owned_clip(request, s, clip_id)
         return signed_redirect(asset_key(clip.video_id, clip.id, SAFE.sub("_", name)), "fichier importé introuvable")
+
+    @router.get("/clips/{clip_id}/editor/strip.jpg")
+    def strip(clip_id: int, start: float, end: float, request: Request, s: SessionDep) -> Response:
+        """Bande de vignettes de la timeline (une par seconde de [start, end]) ; leur nombre dans X-Frames."""
+        clip = live_clip(request, s, clip_id)
+        if not source_available(clip):
+            raise HTTPException(409, "vidéo source supprimée")
+        try:
+            data, n = timeline_media.strip(clip.video_id, start, end)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except subprocess.SubprocessError as e:
+            raise HTTPException(502, "vignettes indisponibles") from e
+        return Response(data, media_type="image/jpeg",
+                        headers={"X-Frames": str(n), "Cache-Control": "private, max-age=86400"})
+
+    @router.get("/clips/{clip_id}/editor/waveform")
+    def wave(clip_id: int, start: float, end: float, request: Request, s: SessionDep) -> dict:
+        """Forme d'onde du son de [start, end] pour la timeline."""
+        clip = live_clip(request, s, clip_id)
+        if not source_available(clip):
+            raise HTTPException(409, "vidéo source supprimée")
+        try:
+            return timeline_media.waveform(clip.video_id, start, end)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        except subprocess.SubprocessError as e:
+            raise HTTPException(502, "forme d'onde indisponible") from e
 
     @router.get("/fonts")
     def font(name: str) -> FileResponse:

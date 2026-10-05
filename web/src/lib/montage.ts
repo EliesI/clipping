@@ -33,7 +33,9 @@ export type Action =
   | { type: "setFraming"; framing: Montage["framing"] }
   | { type: "setWords"; words: Montage["words"] }
   | { type: "setList"; key: ListKey; items: Item[ListKey][] }
-  | { type: "batch"; actions: Action[] };   // plusieurs retouches en une seule annulation
+  | { type: "batch"; actions: Action[] }   // plusieurs retouches en une seule annulation
+  | { type: "setSplits"; splits: number[] }   // points de coupe du clip (touche C)
+  | { type: "setMarkers"; markers: number[] };
 
 const sorted = (segs: FramingSegment[]) => [...segs].sort((a, b) => a.start - b.start);
 
@@ -106,6 +108,8 @@ export function reduce(m: Montage, a: Action): Montage {
     case "setWords": return { ...m, words: a.words };
     case "setList": return { ...m, [a.key]: a.items };
     case "batch": return a.actions.reduce(reduce, m);
+    case "setSplits": return { ...m, splits: [...a.splits].sort((x, y) => x - y) };
+    case "setMarkers": return { ...m, markers: [...a.markers].sort((x, y) => x - y) };
   }
 }
 

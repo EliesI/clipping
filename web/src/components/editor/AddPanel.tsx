@@ -9,7 +9,7 @@ import type { HistoryAction } from "@/lib/montage";
 import { msg, type Msg } from "@/lib/msg";
 import { apiErrorMsg, assetKind, newBand, newBroll, newMusic } from "@/lib/panels";
 import type { Montage } from "@/lib/types";
-import type { Selection } from "./Timeline";
+import { DRAG_MIME, type Selection } from "./Timeline";
 import { useMsg } from "./useMsg";
 
 /** Bouton de choix de fichier : le champ reste atteignable au clavier (masqué visuellement, pas retiré). */
@@ -57,7 +57,9 @@ export default function AddPanel({ clipId, montage: m, time, assets, onAsset, di
       <h3>{t("heading")}</h3>
       <p className="muted">{t("help")}</p>
       <div className="mb-2 flex flex-col gap-2">
-        <Button type="button" variant="secondary" size="sm" className="w-full" onClick={() => {
+        <Button type="button" variant="secondary" size="sm" className="w-full" draggable title={t("dragHint")}
+                onDragStart={(e) => { e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ kind: "band" })); e.dataTransfer.effectAllowed = "copy"; }}
+                onClick={() => {
           dispatch({ type: "addItem", key: "bands", item: newBand(time, m.trim, t("bandDefault")) });
           onSelect({ track: "bands", id: String(m.bands.length), ids: [String(m.bands.length)] });
         }}>{t("band")}</Button>
@@ -80,7 +82,8 @@ export default function AddPanel({ clipId, montage: m, time, assets, onAsset, di
       {assets.length === 0 && <p className="muted">{t("none")}</p>}
       <ul className="asset-list">
         {assets.map((a) => (
-          <li key={a}>
+          <li key={a} draggable title={t("dragHint")} className="asset-drag"
+              onDragStart={(e) => { e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ kind: "asset", asset: a })); e.dataTransfer.effectAllowed = "copy"; }}>
             <span title={a}>{a}</span>
             {assetKind(a) === "audio"
               ? <Button type="button" variant="ghost" size="sm" onClick={() => addMusic(a, null)}>{t("addMusic")}</Button>
