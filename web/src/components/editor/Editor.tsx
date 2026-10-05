@@ -28,6 +28,7 @@ import LayoutMenu, { useLayoutLabel } from "./LayoutMenu";
 import PhrasesPanel from "./PhrasesPanel";
 import Preview from "./Preview";
 import ReframeDialog from "./ReframeDialog";
+import TimelineMenu, { type MenuAt } from "./TimelineMenu";
 import RenderBar from "./RenderBar";
 import StylePanel from "./StylePanel";
 import Timeline from "./Timeline";
@@ -103,9 +104,8 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   // recadrage et mise en page depuis l'aperçu : segments sélectionnés dans la timeline, sinon celui sous la tête
   const [reframe, setReframe] = useState<Target | null>(null);
   const [camOpen, setCamOpen] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number; sel: Selection } | null>(null);
+  const [menuAt, setMenuAt] = useState<MenuAt | null>(null);
   const targets = useMemo(() => targetsFor(data, montage, selected, time), [data, montage, selected, time]);
-  const menuTargets = useMemo(() => (menuAt ? targetsFor(data, montage, menuAt.sel, time) : []), [data, montage, menuAt, time]);
   const camsplit = effectiveLayout(data, montage).kind === "camsplit";
   const layoutLabel = useLayoutLabel();
   const canFrame = !readOnly && !!data.plan;
@@ -300,7 +300,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering} />}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
                           onSelect={onSelect} onDragChange={onDragChange}
-                          onFramingMenu={canFrame ? (x, y, sel) => setMenuAt({ x, y, sel }) : undefined} />}
+                          onMenu={readOnly ? undefined : setMenuAt} />}
       overlays={<>
         {reframe && (
           <ReframeDialog data={data} montage={montage} target={reframe} time={time} band={subs?.band ?? 0}
@@ -309,10 +309,10 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                          onCamZone={() => { setReframe(null); setTab("style"); setCamOpen(true); }} />
         )}
         {menuAt && (
-          <LayoutMenu open onOpenChange={(o) => { if (!o) setMenuAt(null); }} targets={menuTargets} camsplit={camsplit}
-                      onLayout={(l) => { setLayouts(menuTargets, l); setMenuAt(null); }}
-                      onReframe={() => { setMenuAt(null); openReframe(menuTargets); }}
-                      trigger={<span className="ed-menu-anchor" style={{ left: menuAt.x, top: menuAt.y }} />} />
+          <TimelineMenu at={menuAt} data={data} montage={montage} dispatch={dispatch} onSelect={onSelect}
+                        onClose={() => setMenuAt(null)}
+                        onLayout={canFrame ? (sel, l) => setLayouts(targetsFor(data, montage, sel, menuAt.time), l) : undefined}
+                        onReframe={canFrame ? (sel) => openReframe(targetsFor(data, montage, sel, menuAt.time)) : undefined} />
         )}
       </>} />
   );

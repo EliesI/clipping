@@ -430,10 +430,6 @@
       "deleteOff": "Sélectionne un élément à supprimer (les plans automatiques ne se suppriment pas)",
       "selectTrack": "cliquer pour sélectionner toute la piste",
       "selectedCount": "{n} sélectionnés",
-      "cut": "Retirer",
-      "cutHint": "Retirer une seconde de la vidéo à la tête de lecture (à ajuster sur la piste Coupes)",
-      "cutWords": "Retirer ces mots",
-      "cutWordsHint": "Retirer de la vidéo le passage des mots sélectionnés",
       "cutItem": "coupé"
     },
     "tracks": {
@@ -452,7 +448,7 @@
       "bands": "Bandes de texte",
       "broll": "Plans de coupe (B-roll)",
       "music": "Musique",
-      "cuts": "Passages retirés de la vidéo : glisser pour ajuster, Suppr pour rétablir"
+      "cuts": "Passages retirés de la vidéo : clic droit sur la timeline pour en ajouter, glisser pour ajuster, Suppr pour rétablir"
     },
     "layouts": {
       "S0": "plein cadre",
@@ -654,6 +650,19 @@
       "restoreAll": "Tout rétablir",
       "nothingToCut": "Rien à couper.",
       "tooShort": "Impossible : le clip ferait moins de 5 s."
+    },
+    "timelineMenu": {
+      "at": "À {time}",
+      "split": "Scinder le cadrage ici",
+      "cutHere": "Retirer 1 s de la vidéo ici",
+      "words": "{n, plural, one {# mot sélectionné} other {# mots sélectionnés}}",
+      "cutWords": "Retirer de la vidéo",
+      "hideWords": "Masquer dans les sous-titres",
+      "restore": "{n, plural, one {Rétablir ce passage} other {Rétablir ces # passages}}",
+      "layout": "{n, plural, one {Mise en page} other {Mise en page (# segments)}}",
+      "reframe": "Recadrer…",
+      "merge": "Fusionner",
+      "delete": "Supprimer"
     }
   },
   "settings": {

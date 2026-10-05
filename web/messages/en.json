@@ -430,10 +430,6 @@
       "deleteOff": "Select an item to delete (automatic shots can't be deleted)",
       "selectTrack": "click to select the whole track",
       "selectedCount": "{n} selected",
-      "cut": "Remove",
-      "cutHint": "Remove one second of video at the playhead (adjust it on the Cuts track)",
-      "cutWords": "Remove these words",
-      "cutWordsHint": "Remove the selected words' passage from the video",
       "cutItem": "cut"
     },
     "tracks": {
@@ -452,7 +448,7 @@
       "bands": "Text banners",
       "broll": "Cutaways (B-roll)",
       "music": "Music",
-      "cuts": "Passages removed from the video: drag to adjust, Delete to restore"
+      "cuts": "Passages removed from the video: right-click the timeline to add one, drag to adjust, Delete to restore"
     },
     "layouts": {
       "S0": "full frame",
@@ -654,6 +650,19 @@
       "restoreAll": "Restore all",
       "nothingToCut": "Nothing to cut.",
       "tooShort": "Not possible: the clip would be shorter than 5 s."
+    },
+    "timelineMenu": {
+      "at": "At {time}",
+      "split": "Split the framing here",
+      "cutHere": "Remove 1 s of video here",
+      "words": "{n, plural, one {# selected word} other {# selected words}}",
+      "cutWords": "Remove from the video",
+      "hideWords": "Hide in the subtitles",
+      "restore": "{n, plural, one {Restore this passage} other {Restore these # passages}}",
+      "layout": "{n, plural, one {Layout} other {Layout (# segments)}}",
+      "reframe": "Reframe…",
+      "merge": "Merge",
+      "delete": "Delete"
     }
   },
   "settings": {

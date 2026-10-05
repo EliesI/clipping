@@ -4,13 +4,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent } from "react";
 import { useTranslations } from "next-intl";
-import { Combine, Scissors, ScissorsLineDashed, Trash2 } from "lucide-react";
-import { keptDuration, mergeCuts, wordsCut } from "@/lib/cuts";
+import { Combine, Scissors, Trash2 } from "lucide-react";
 import type { HistoryAction } from "@/lib/montage";
 import { focusOriginListeners } from "@/lib/shortcuts";
 import { LONG_PRESS_MS, TRACKS, buildItems, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
   dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
-import type { DragLimits, SelectMode, Selection, TrackItem } from "@/lib/timeline";
+import type { DragLimits, SelectMode, Selection, Track, TrackItem } from "@/lib/timeline";
 import { effectiveLayout } from "@/lib/layout";
 import type { EditorData, Montage } from "@/lib/types";
 import { useMsg } from "./useMsg";
@@ -21,8 +20,8 @@ interface Props { data: EditorData; montage: Montage; time: number; onSeek: (t: 
   dispatch: Dispatch<HistoryAction>; selected: Selection; onSelect: (s: Selection) => void;
   /** Signale le début et la fin d'un glisser d'élément (l'éditeur ignore alors annuler / rétablir). */
   onDragChange?: (dragging: boolean) => void;
-  /** Clic droit sur un bloc de la piste Cadrage : menu de mise en page à cet endroit, pour la sélection donnée. */
-  onFramingMenu?: (x: number, y: number, sel: Selection) => void; }
+  /** Clic droit sur la timeline : menu d'actions à cet endroit (instant cliqué, sélection mise à jour). */
+  onMenu?: (at: { x: number; y: number; time: number; sel: Selection }) => void; }
 
 /** Variables CSS d'un élément (hauteurs de la règle et des pistes : editor.css, plus grandes sous 768 px). */
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
@@ -32,7 +31,7 @@ type Mode = "move" | "start" | "end";
 type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | null; x0: number; limits: DragLimits;
   last: TrackItem; pushed: boolean };
 
-export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange, onFramingMenu }: Props) {
+export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange, onMenu }: Props) {
   const t = useTranslations("editor");
   const tm = useMsg();
   const [pxPerSec, setPxPerSec] = useState(60);
@@ -132,14 +131,19 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   };
 
   const onContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
-    const el = (ev.target as HTMLElement).closest<HTMLElement>(".item[data-track=framing]");
-    if (!el || !onFramingMenu) return;
+    if (!onMenu) return;
     ev.preventDefault();
-    const id = el.dataset.id!;
-    const sel: Selection = selected?.track === "framing" && selected.ids.includes(id) ? selected
-      : { track: "framing", id, ids: [id] };
+    const el = (ev.target as HTMLElement).closest<HTMLElement>(".item");
+    const at = timeAt(ev.clientX);
+    let sel = selected;
+    if (el) {   // bloc cliqué : il rejoint la sélection (ou la remplace s'il n'en fait pas partie)
+      const track = el.dataset.track as Track;
+      const id = el.dataset.id!;
+      if (!(selected?.track === track && selected.ids.includes(id))) sel = { track, id, ids: [id] };
+    } else sel = null;
     if (sel !== selected) onSelect(sel);
-    onFramingMenu(ev.clientX, ev.clientY, sel);
+    onSeek(Math.min(Math.max(at, view[0]), view[1]));
+    onMenu({ x: ev.clientX, y: ev.clientY, time: at, sel });
   };
 
   const onPointerMove = (ev: ReactPointerEvent<HTMLDivElement>) => {
@@ -183,11 +187,6 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   const merge = mergeSelection(selected, items, montage,
     { stackSpans: data.stack_spans, autoGame: effectiveLayout(data, montage).kind === "game" });
   const remove = deleteSelection(selected, items, montage);
-  // retirer un passage : les mots sélectionnés, sinon une seconde à la tête de lecture (le clip garde au moins 5 s)
-  const cutSpan = selected?.track === "words" ? wordsCut(data, montage, selected.ids.map(Number))
-    : time >= montage.trim.start && time < montage.trim.end ? { start: time, end: Math.min(time + 1, montage.trim.end) } : null;
-  const cutList = cutSpan ? mergeCuts(montage, [cutSpan]) : null;
-  const canCut = !!cutList && keptDuration({ trim: montage.trim, cuts: cutList }) >= 5;
 
   const labelOf = (it: TrackItem) => it.labelKey
     ? `${tm({ key: it.labelKey })}${it.edited ? " ✎" : ""}` : it.label;
@@ -203,11 +202,6 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
           <button type="button" className="tl-btn" title={merge ? t("timeline.mergeHint") : t("timeline.mergeOff")}
                   disabled={!merge} onClick={() => { if (merge) { dispatch(merge); onSelect(null); } }}>
             <Combine aria-hidden="true" />{t("timeline.merge")}
-          </button>
-          <button type="button" className="tl-btn" disabled={!canCut}
-                  title={selected?.track === "words" ? t("timeline.cutWordsHint") : t("timeline.cutHint")}
-                  onClick={() => { if (canCut && cutList) { dispatch({ type: "setList", key: "cuts", items: cutList }); onSelect(null); } }}>
-            <ScissorsLineDashed aria-hidden="true" />{selected?.track === "words" ? t("timeline.cutWords") : t("timeline.cut")}
           </button>
           <button type="button" className="tl-btn" title={remove ? t("timeline.deleteHint") : t("timeline.deleteOff")}
                   disabled={!remove} onClick={() => { if (remove) { dispatch(remove); onSelect(null); } }}>
