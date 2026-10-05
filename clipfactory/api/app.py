@@ -200,9 +200,27 @@ def clip_render(clip_id: int, request: Request, s: SessionDep, template: str | N
                    .where(Render.clip_id == c.id, Template.name == name))
     if row is None:
         raise HTTPException(404, "rendu introuvable")
+    _record_use(request, s, c, download, name)
     slug = get_settings().product_slug
     return signed_redirect(row.path, "rendu introuvable", content_type="video/mp4",
                            download_name=f"{slug}-clip-{c.id}.mp4" if download else None)
+
+
+def _record_use(request: Request, s: Session, clip: Clip, download: bool, template: str) -> None:
+    """Pilotage : lecture (une par jour) ou téléchargement (un par heure) du propriétaire ; rien pour l'admin."""
+    from datetime import timedelta
+
+    from clipfactory import feedback
+    from clipfactory.api.deps import is_admin
+    from clipfactory.montage.store import get_montage
+    if is_admin(request) or clip.video.owner_id is None:
+        return
+    kind, window = ("clip_downloaded", timedelta(hours=1)) if download else ("clip_viewed", timedelta(days=1))
+    if feedback.recent(s, kind, clip.video.owner_id, clip.id, window):
+        return
+    data = {"template": template, "edited": get_montage(s, clip.id)[0] is not None} if download else {}
+    feedback.record(s, kind, user_id=clip.video.owner_id, video_id=clip.video_id, clip_id=clip.id, data=data)
+    s.commit()
 
 
 @app.get("/clips/{clip_id}/qa.png")

@@ -235,6 +235,13 @@ def compute(inputs: dict, ws: Workspace, hear: Hear | None = None) -> dict:
 def apply_result(s: Session, task: Task, result: dict) -> None:
     clip = s.get(Clip, task.clip_id)
     clip.qa_score, clip.qa_report, clip.state = result["qa_score"], result["qa_report"], ClipState(result["state"])
+    if clip.state == ClipState.TO_REVIEW and clip.video.owner_id is not None:     # pilotage : clip livré
+        from clipfactory import feedback
+        feedback.record(s, "clip_ready", user_id=clip.video.owner_id, video_id=clip.video_id, clip_id=clip.id,
+                        moment_id=clip.moment_id, algo=feedback.algo_version(),
+                        data={"start_s": clip.start_s, "end_s": clip.end_s,
+                              "duration_s": round(clip.end_s - clip.start_s, 2), "qa_score": clip.qa_score,
+                              "passage": clip.video.passage})
 
 
 def qa(s: Session, task: Task, hear: Hear | None = None) -> None:
