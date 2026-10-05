@@ -71,9 +71,12 @@ def effective_words(all_words: list[Word], montage: Montage | None, start: float
                 continue
             if e.hidden:
                 continue
-            edited.append({**w, "w": f" {e.text.strip()}" if e.text else w["w"],
-                           "s": e.start if e.start is not None else w["s"],
-                           "e": e.end if e.end is not None else w["e"]})
+            item = {**w, "w": f" {e.text.strip()}" if e.text else w["w"],
+                    "s": e.start if e.start is not None else w["s"],
+                    "e": e.end if e.end is not None else w["e"]}
+            if e.group is not None:
+                item["g"] = e.group
+            edited.append(item)
         words = sorted(edited, key=lambda w: w["s"])
     return words_between(words, start, end)
 

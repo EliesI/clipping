@@ -49,10 +49,13 @@ def group_words(words: list[Word], per_group: int, max_chars: int) -> list[list[
         if not t:
             continue
         item = {**w, "t": t}
-        if cur and (len(cur) == per_group
-                    or sum(len(x["t"]) + 1 for x in cur) + len(t) > max_chars
-                    or w["s"] - cur[-1]["e"] > GAP_S
-                    or re.search(r"[.?!,]$", cur[-1]["w"].strip())):
+        g, prev = w.get("g"), (cur[-1].get("g") if cur else None)
+        if cur and g is not None and g == prev:
+            pass                                       # groupe fusionné dans l'éditeur : jamais coupé
+        elif cur and (g is not None or prev is not None or len(cur) == per_group
+                      or sum(len(x["t"]) + 1 for x in cur) + len(t) > max_chars
+                      or w["s"] - cur[-1]["e"] > GAP_S
+                      or re.search(r"[.?!,]$", cur[-1]["w"].strip())):
             groups.append(cur)
             cur = []
         cur.append(item)

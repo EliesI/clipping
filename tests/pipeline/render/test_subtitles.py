@@ -212,3 +212,14 @@ def test_title_drops_characters_missing_from_the_title_font():
 def test_title_made_only_of_emoji_is_not_drawn():
     ass = build_ass([w(" salut", 0, 0.5)], 0, 1, "😤🔥", TPL, [])
     assert ",Title," not in "\n".join(line for line in ass.splitlines() if line.startswith("Dialogue:"))
+
+
+def test_group_words_keeps_a_merged_group_together():
+    from clipfactory.pipeline.render.subtitles import group_words
+    ws = [{"w": f" mot{i}", "s": i * 0.3, "e": i * 0.3 + 0.25} for i in range(6)]
+    for i in (1, 2, 3):
+        ws[i]["g"] = 7                                       # trois mots fusionnés dans l'éditeur
+    groups = group_words(ws, 2, 18)
+    assert [[x["t"] for x in g] for g in groups] == [["MOT0"], ["MOT1", "MOT2", "MOT3"], ["MOT4", "MOT5"]]
+    plain = group_words([{k: v for k, v in w.items() if k != "g"} for w in ws], 2, 18)
+    assert [len(g) for g in plain] == [2, 2, 2]               # sans groupe : inchangé

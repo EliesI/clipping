@@ -39,6 +39,7 @@ class WordEdit(BaseModel):
     start: float | None = None
     end: float | None = None
     hidden: bool = False
+    group: int | None = None     # mots fusionnés dans l'éditeur : même entier = un seul sous-titre
 
 
 class StyleEdit(BaseModel):

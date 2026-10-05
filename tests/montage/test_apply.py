@@ -151,3 +151,13 @@ def test_slice_plan_keeps_the_game_path():
     plan.shots[0].gx = [i / 100 for i in range(40)]
     p = slice_plan(plan, 102.0, 108.0)
     assert p.shots[0].gx == [i / 100 for i in range(20, 40)] and p.shots[1].gx is None
+
+
+def test_effective_words_carry_the_merge_group():
+    from clipfactory.montage.apply import effective_words
+    from clipfactory.montage.model import Montage
+    words = [{"w": " a", "s": 1.0, "e": 1.2}, {"w": " b", "s": 1.3, "e": 1.5}, {"w": " c", "s": 1.6, "e": 1.8}]
+    m = Montage.model_validate({"trim": {"start": 0, "end": 10}, "style": {"template": "classic"},
+                                "words": {"0": {"group": 3}, "1": {"group": 3}}})
+    out = effective_words(words, m, 0, 10)
+    assert [w.get("g") for w in out] == [3, 3, None]
