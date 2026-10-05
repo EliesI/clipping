@@ -2,7 +2,7 @@
 // Fenêtre de recadrage (double-clic sur l'aperçu, touche X) : l'image source entière avec les cadres montés à
 // l'image, à déplacer et redimensionner à la souris ou au clavier (flèches, Maj : taille), la mise en page du segment
 // et le résultat en direct. Les cadres affichés sont ceux du moteur (composeAt), après bornage.
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -76,11 +76,14 @@ export default function ReframeDialog({ data, montage, target, time, band, onApp
     return () => { video.current = null; v.removeAttribute("src"); v.load(); };
   }, [data.video.id, at]);
 
-  // largeur réelle de la scène (la fenêtre rétrécit sur un petit écran) : les cadres suivent l'image
-  useEffect(() => {
-    const el = stage.current;
+  // largeur réelle de la scène (la fenêtre rétrécit sur un petit écran) : les cadres suivent l'image. Mesurée quand
+  // la scène apparaît : la fenêtre est montée après ce composant, un effet la trouverait encore absente.
+  const stageRef = useCallback((el: HTMLDivElement | null) => {
+    stage.current = el;
     if (!el) return;
-    const ro = new ResizeObserver(() => setViewW(el.clientWidth || 560));
+    const measure = () => setViewW(el.clientWidth || 560);
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -144,7 +147,7 @@ export default function ReframeDialog({ data, montage, target, time, band, onApp
           </div>
         )}
         <div className="ed-reframe-body">
-          <div ref={stage} className="ed-cam-stage ed-reframe-stage" onPointerMove={move} onPointerUp={() => setDrag(null)}>
+          <div ref={stageRef} className="ed-cam-stage ed-reframe-stage" onPointerMove={move} onPointerUp={() => setDrag(null)}>
             <canvas ref={srcCanvas} width={viewW} height={viewH} />
             {rects.map(([x, y, rw, rh], j) => {
               const style = { left: x * scale, top: y * scale, width: rw * scale, height: rh * scale };
