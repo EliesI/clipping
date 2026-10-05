@@ -36,7 +36,7 @@ def next_tasks(s: Session, task: Task) -> None:
             enqueue(s, TaskKind.REFINE, clip_id=clip.id)
     elif kind is TaskKind.REFINE:
         enqueue(s, TaskKind.ANALYZE, clip_id=task.clip_id)
-    elif kind is TaskKind.ANALYZE:
+    elif kind is TaskKind.ANALYZE and task.payload.get("then_render", True):   # analyse seule : aperçu de l'éditeur
         enqueue(s, TaskKind.RENDER, clip_id=task.clip_id, payload=task.payload.get("render", {}))
     elif kind is TaskKind.RENDER and task.payload.get("chain", True):
         enqueue(s, TaskKind.QA, clip_id=task.clip_id)

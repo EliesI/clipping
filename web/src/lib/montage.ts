@@ -1,16 +1,17 @@
-import type { Band, Broll, EditorData, FramingSegment, Montage, Music, Plan, WordEdit } from "./types";
+import type { Band, Broll, Cut, EditorData, FramingSegment, Montage, Music, Plan, WordEdit } from "./types";
 
 /** Montage enregistré, sinon bornes et modèle du clip, le reste vide. */
 export function initialMontage(data: EditorData): Montage {
-  return data.montage ?? {
+  // montage enregistré avant les passages coupés : sans `cuts`
+  return data.montage ? { ...data.montage, cuts: data.montage.cuts ?? [] } : {
     trim: { start: data.clip.start, end: data.clip.end }, framing: [], words: {},
     style: { template: data.clip.template, overrides: {} }, title: {}, hook_keyword: null,
-    bands: [], broll: [], music: [], voice_volume: 1,
+    bands: [], broll: [], music: [], voice_volume: 1, cuts: [],
   };
 }
 
-type ListKey = "bands" | "broll" | "music";
-type Item = { bands: Band; broll: Broll; music: Music };
+type ListKey = "bands" | "broll" | "music" | "cuts";
+type Item = { bands: Band; broll: Broll; music: Music; cuts: Cut };
 
 export type Action =
   | { type: "setTrim"; start: number; end: number }
@@ -20,13 +21,19 @@ export type Action =
   | { type: "setWord"; index: number; edit: WordEdit | null }
   | { type: "setStyle"; field: string; value: unknown }
   | { type: "resetStyle"; field: string }
-  | { type: "setTemplate"; name: string }
+  | { type: "setTemplate"; name: string; dropFraming?: boolean }
+  | { type: "setCamBox"; box: number[] | null }
   | { type: "setTitle"; patch: Montage["title"] }
   | { type: "setKeyword"; word: string | null }
   | { type: "addItem"; key: ListKey; item: Item[ListKey] }
   | { type: "updateItem"; key: ListKey; index: number; patch: Partial<Item[ListKey]> }
   | { type: "removeItem"; key: ListKey; index: number }
-  | { type: "setVoiceVolume"; value: number };
+  | { type: "setVoiceVolume"; value: number }
+  // fusion et suppression de plusieurs éléments en une seule annulation (timeline)
+  | { type: "setFraming"; framing: Montage["framing"] }
+  | { type: "setWords"; words: Montage["words"] }
+  | { type: "setList"; key: ListKey; items: Item[ListKey][] }
+  | { type: "batch"; actions: Action[] };   // plusieurs retouches en une seule annulation
 
 const sorted = (segs: FramingSegment[]) => [...segs].sort((a, b) => a.start - b.start);
 
@@ -68,13 +75,37 @@ export function reduce(m: Montage, a: Action): Montage {
       delete overrides[a.field];
       return { ...m, style: { ...m.style, overrides } };
     }
-    case "setTemplate": return { ...m, style: { template: a.name, overrides: {} } };
+    case "setTemplate": {
+      // les autres réglages repartent de ceux du nouveau modèle ; l'interrupteur des sous-titres et la zone de
+      // webcam choisie sont gardés (avec la mise en page webcam + jeu qu'elle impose)
+      const o = m.style.overrides, keep: Record<string, unknown> = {};
+      if ("subtitles" in o) keep.subtitles = o.subtitles;
+      if (m.cam_box && m.cam_box.length === 4) keep.layout = "camsplit";
+      // autre mise en page de modèle (classique ↔ webcam + jeu) : les recadrages manuels repartent de zéro, sinon
+      // ils masqueraient celle du nouveau modèle
+      return { ...m, style: { template: a.name, overrides: keep }, ...(a.dropFraming ? { framing: [] } : {}) };
+    }
+    case "setCamBox": {
+      // zone choisie : mise en page webcam en haut + jeu en bas ; [] : pas de webcam ; null : celle de la vidéo
+      if (a.box && a.box.length === 4)
+        return { ...m, cam_box: a.box, style: { ...m.style, overrides: { ...m.style.overrides, layout: "camsplit" } } };
+      if (a.box === null) {     // retour à la zone de la vidéo et au cadrage du modèle
+        const overrides = { ...m.style.overrides };
+        delete overrides.layout;
+        return { ...m, cam_box: null, style: { ...m.style, overrides } };
+      }
+      return { ...m, cam_box: a.box };
+    }
     case "setTitle": return { ...m, title: { ...m.title, ...a.patch } };
     case "setKeyword": return { ...m, hook_keyword: a.word };
     case "addItem": return { ...m, [a.key]: [...m[a.key], a.item] };
     case "updateItem": return { ...m, [a.key]: m[a.key].map((it, i) => (i === a.index ? { ...it, ...a.patch } : it)) };
     case "removeItem": return { ...m, [a.key]: m[a.key].filter((_, i) => i !== a.index) };
     case "setVoiceVolume": return { ...m, voice_volume: a.value };
+    case "setFraming": return { ...m, framing: a.framing };
+    case "setWords": return { ...m, words: a.words };
+    case "setList": return { ...m, [a.key]: a.items };
+    case "batch": return a.actions.reduce(reduce, m);
   }
 }
 

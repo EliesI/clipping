@@ -342,9 +342,11 @@
     "clipTitle": "#{id} — {title}",
     "panelsLabel": "Panneaux de l'éditeur",
     "tabs": {
-      "inspector": "Inspecteur",
+      "montage": "Montage",
+      "framing": "Cadrage",
+      "subtitles": "Sous-titres",
       "style": "Style",
-      "add": "Ajouter"
+      "media": "Médias"
     },
     "undo": "Annuler",
     "undoHint": "Annuler (Ctrl+Z)",
@@ -382,16 +384,19 @@
         "qa": "Contrôle…",
         "waiting": "En attente…",
         "done": "Terminé",
-        "failed": "Échec"
+        "failed": "Échec",
+        "analyzed": "Analyse terminée : aperçu à jour"
       },
       "failedDetail": "{detail}",
       "failedUnknown": "Erreur inconnue",
       "warnings": "Avertissements du contrôle",
-      "download": "Télécharger"
+      "download": "Télécharger",
+      "analyze": "Analyser",
+      "analyzeHint": "Met l'aperçu à jour (nouvelles bornes, personne suivie) sans faire de rendu, environ 1 min"
     },
     "preview": {
       "label": "Aperçu du clip",
-      "pending": "Sous-titres disponibles après l'analyse des nouvelles bornes",
+      "pending": "Aperçu à mettre à jour : clique sur « Analyser » (nouvelles bornes ou personne suivie)",
       "invalid": "Sous-titres indisponibles : {detail}",
       "failed": "Sous-titres indisponibles pour l'instant"
     },
@@ -416,33 +421,48 @@
       "ruler": "Cliquer ou glisser pour déplacer la tête de lecture",
       "tick": "{s} s",
       "autoShot": "{label} (plan automatique)",
-      "handleStart": "Tirer pour changer le début",
-      "handleEnd": "Tirer pour changer la fin"
+      "handleStart": "Tirer pour trimmer le début",
+      "handleEnd": "Tirer pour trimmer la fin",
+      "actions": "Actions sur la sélection",
+      "split": "Split",
+      "splitHint": "Split du cadrage à la tête de lecture (C)",
+      "merge": "Fusionner",
+      "mergeHint": "Fusionner les éléments sélectionnés en un seul",
+      "mergeOff": "Sélectionne au moins deux éléments qui se suivent (Maj + clic ou lasso) : cadrage, sous-titres ou bandeaux",
+      "delete": "Supprimer",
+      "deleteHint": "Supprimer la sélection (Suppr) ; les sous-titres sont masqués",
+      "deleteOff": "Sélectionne un élément à supprimer (les plans automatiques ne se suppriment pas)",
+      "selectTrack": "cliquer pour sélectionner toute la piste",
+      "selectedCount": "{n} sélectionnés",
+      "cutItem": "cut"
     },
     "tracks": {
       "clip": "Clip",
       "framing": "Cadrage",
       "words": "Sous-titres",
-      "bands": "Bandes",
+      "bands": "Bandeaux",
       "broll": "B-roll",
-      "music": "Musique"
+      "music": "Musique",
+      "cuts": "Cuts"
     },
     "trackHints": {
-      "clip": "Bornes du clip : glisser pour déplacer, tirer un bord pour couper",
-      "framing": "Cadrage : plans automatiques et segments retouchés",
+      "clip": "Points In / Out : glisser pour déplacer, tirer un bord pour trimmer",
+      "framing": "Cadrage : plans automatiques et plans retouchés",
       "words": "Sous-titres : un bloc par mot",
-      "bands": "Bandes de texte",
+      "bands": "Bandeaux de texte",
       "broll": "Plans de coupe (B-roll)",
-      "music": "Musique"
+      "music": "Musique",
+      "cuts": "Cuts : clic droit sur la timeline pour en ajouter, tirer les bords pour ajuster, Suppr pour les supprimer"
     },
     "layouts": {
-      "S0": "1 personne",
-      "S1": "1 personne",
-      "DUO": "2 personnes",
+      "S0": "plein cadre",
+      "S1": "plein cadre",
+      "DUO": "plein cadre",
       "STACK": "écran partagé",
       "FIT": "image entière",
       "auto": "automatique",
-      "mixed": "mixte"
+      "mixed": "mixte",
+      "GAME": "jeu flou"
     },
     "inspector": {
       "empty": "Clique un élément de la timeline pour le régler.",
@@ -458,12 +478,13 @@
       "segment": "Cadrage retouché",
       "type": "Type",
       "layoutOptions": {
-        "auto": "automatique",
-        "S0": "1 personne (gauche)",
-        "S1": "1 personne (droite)",
-        "DUO": "2 personnes",
-        "FIT": "image entière",
-        "STACK": "écran partagé"
+        "auto": "Automatique",
+        "S0": "Plein cadre",
+        "S1": "Plein cadre",
+        "DUO": "Plein cadre",
+        "FIT": "Image entière",
+        "STACK": "Écran partagé",
+        "GAME": "Jeu sur fond flou"
       },
       "stackUnavailable": "{label} (une seule personne ici)",
       "position": "Position",
@@ -501,7 +522,7 @@
     "style": {
       "template": "Modèle de départ",
       "templateField": "Modèle",
-      "templateHelp": "Changer de modèle efface les réglages ci-dessous.",
+      "templateHelp": "Survole pour voir le modèle sur ton clip, clique pour l'appliquer.",
       "subtitles": "Sous-titres",
       "font": "Police",
       "size": "Taille",
@@ -524,7 +545,14 @@
       "titleShown": "Titre affiché",
       "titleText": "Texte du titre",
       "titleSize": "Taille du titre",
-      "titlePosition": "Position du titre"
+      "titlePosition": "Position du titre",
+      "subtitlesShown": "Afficher les sous-titres",
+      "layout": "Mise en page",
+      "gameBand": "Largeur du jeu gardée",
+      "camZone": "Zone de la webcam",
+      "camZoneHelp": "Dessine la zone de la webcam pour un montage webcam en haut, jeu en bas.",
+      "camZoneButton": "Choisir la zone…",
+      "subtitlesLook": "Apparence des sous-titres"
     },
     "add": {
       "heading": "Ajouter au montage",
@@ -544,6 +572,134 @@
     "fields": {
       "reset": "Réinitialiser {label}",
       "resetHint": "Revenir à la valeur du modèle"
+    },
+    "templates": {
+      "label": "Modèles",
+      "camsplitTag": "webcam + jeu",
+      "classic": {
+        "label": "Classique",
+        "description": "Gros sous-titres en majuscules, mot prononcé surligné en jaune, titre en haut."
+      },
+      "minimal": {
+        "label": "Minimal",
+        "description": "Un mot à la fois, en minuscules, sans contour ; accroche animée."
+      },
+      "gaming": {
+        "label": "Gaming",
+        "description": "Webcam en haut, jeu en bas ; sans webcam, jeu net sur fond flou."
+      }
+    },
+    "cam": {
+      "title": "Zone de la webcam",
+      "help": "Déplace et redimensionne le cadre sur la webcam du streamer.",
+      "apply": "Valider",
+      "none": "Pas de webcam",
+      "cancel": "Annuler",
+      "allClips": "Utiliser pour les autres clips de cette vidéo",
+      "failed": "La zone n'a pas pu être enregistrée pour la vidéo.",
+      "reset": "Zone de la vidéo",
+      "zoom": "Zoom de l'image",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer",
+      "zoomValue": "{pct} %",
+      "zoomHelp": "Ctrl + molette pour zoomer, barres de défilement pour se déplacer.",
+      "result": "Webcam rendue"
+    },
+    "revert": "Version originale",
+    "revertHint": "Annuler toutes les retouches de ce clip",
+    "revertConfirm": "Revenir à la version originale du clip ? Tes retouches seront perdues.",
+    "listen": "Volume d'écoute",
+    "listenHint": "Volume de l'aperçu seulement (le clip rendu n'est pas modifié)",
+    "mute": "Couper le son",
+    "unmute": "Remettre le son",
+    "reframe": {
+      "title": "Recadrer",
+      "range": "De {from} à {to}",
+      "layout": "Mise en page du segment",
+      "helpSingle": "Déplace le cadre, agrandis-le par son coin (flèches, Maj + flèches pour la taille).",
+      "helpStack": "Un cadre par moitié de l'écran : 1 en haut, 2 en bas. Déplace-les et agrandis-les par leur coin.",
+      "helpGame": "Déplace la bande du jeu à gauche ou à droite ; sa largeur se règle dans Style.",
+      "helpCam": "Webcam en haut, jeu en bas : déplace le cadre du jeu ; la zone de la webcam se règle à part.",
+      "helpFit": "Image entière : rien à recadrer. Choisis une autre mise en page pour recadrer.",
+      "frame": "Cadre {n}",
+      "panel": "Moitié {n}",
+      "result": "Résultat",
+      "camZone": "Régler la zone de la webcam…",
+      "cancel": "Annuler",
+      "reset": "Cadrage automatique",
+      "apply": "Appliquer",
+      "forSegment": "Mise en page de ce segment",
+      "forSegments": "{n} segments sélectionnés",
+      "mixed": "mises en page variées",
+      "camsplitNote": "Le modèle place la webcam en haut et le jeu en bas sur tout le clip : seul le cadrage du jeu se règle.",
+      "open": "Recadrer…",
+      "dblClick": "Double-clic ou X : recadrer",
+      "menuHint": "Mise en page du segment (ou de la sélection)",
+      "camsplit": "webcam + jeu",
+      "follow": "Suivre une personne",
+      "followChange": "Suivre quelqu'un d'autre",
+      "followCancel": "Annuler le choix",
+      "followStop": "Ne plus suivre",
+      "followPick": "Clique sur la personne à garder au centre.",
+      "followHelp": "Le cadre suit automatiquement la personne choisie sur tout le segment.",
+      "followPending": "Personne choisie : clique sur « Analyser » sous l'aperçu pour calculer le suivi (≈ 1 min).",
+      "followReady": "Suivi calculé : le cadre reste sur cette personne."
+    },
+    "phrases": {
+      "loading": "Chargement des sous-titres…",
+      "empty": "Aucun sous-titre : ils sont désactivés ou le clip n'a pas de paroles.",
+      "help": "Corrige chaque phrase comme elle s'affiche ; Entrée valide, Échap annule. Clique l'heure pour y aller.",
+      "seek": "Aller à cette phrase",
+      "seekTo": "Aller à {time}",
+      "hook": "accroche",
+      "text": "Texte de la phrase",
+      "hide": "Masquer la phrase"
+    },
+    "timelineMenu": {
+      "at": "À {time}",
+      "split": "Split du cadrage ici",
+      "cutHere": "Ajouter un cut ici",
+      "words": "{n, plural, one {# mot sélectionné} other {# mots sélectionnés}}",
+      "cutWords": "Retirer de la vidéo",
+      "hideWords": "Masquer en sous-titres",
+      "restore": "{n, plural, one {Supprimer ce cut} other {Supprimer ces # cuts}}",
+      "layout": "{n, plural, one {Mise en page} other {Mise en page (# plans)}}",
+      "reframe": "Recadrer…",
+      "merge": "Fusionner",
+      "delete": "Supprimer",
+      "deleteAll": "Supprimer la sélection ({n})"
+    },
+    "selectionBack": "Retour",
+    "voiceVolume": "Volume de la voix",
+    "montage": {
+      "bounds": "Points In / Out",
+      "start": "In (s)",
+      "end": "Out (s)",
+      "duration": "Durée du montage : {duration}",
+      "cuts": "Cuts",
+      "silences": "Couper les silences",
+      "silencesHint": "Jump cuts automatiques sur les silences de plus de 0,6 s",
+      "fillers": "Couper les « euh »",
+      "fillersHint": "Cuts sur les hésitations : euh, heu, hum, mmh…",
+      "cutSummary": "{n, plural, one {# cut} other {# cuts}} ({duration} retirées)",
+      "restoreAll": "Supprimer tous les cuts",
+      "nothingToCut": "Aucun cut à ajouter.",
+      "tooShort": "Impossible : le montage ferait moins de 5 s.",
+      "help": "Transcription : ✂ coupe une phrase de la vidéo, ↺ supprime le cut. Clic droit sur la timeline pour ajouter un cut ailleurs.",
+      "loading": "Chargement de la transcription…",
+      "cutPhrase": "Couper cette phrase de la vidéo",
+      "cutSilence": "silence",
+      "restore": "Supprimer ce cut"
+    },
+    "framing": {
+      "segment": "Plan sous la tête de lecture",
+      "segments": "{n} plans sélectionnés",
+      "range": "De {from} à {to}",
+      "layout": "Mise en page",
+      "reframe": "Recadrer… (X)",
+      "camsplit": "Le modèle place la webcam en haut et le jeu en bas sur tout le clip.",
+      "help": "Sélectionne des plans sur la piste Cadrage (Maj + clic ou lasso) pour les modifier d'un coup.",
+      "template": "Réglages du modèle"
     }
   },
   "settings": {

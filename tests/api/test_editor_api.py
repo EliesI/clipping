@@ -97,6 +97,40 @@ def test_preview_reports_title_band(client, clip_id, sf, store):
     assert off.headers["X-Title-Band"] == "0"
 
 
+def test_preview_json_gives_the_same_ass_and_the_phrases(client, clip_id):
+    ass = client.post(f"/clips/{clip_id}/montage/preview.ass", json=MONTAGE).text
+    r = client.post(f"/clips/{clip_id}/montage/preview", json=MONTAGE)
+    body = r.json()
+    assert r.status_code == 200 and body["ass"] == ass and body["band"] == 0
+    words = [i for p in body["phrases"] for i in p["words"]]
+    assert words and words == sorted(words) and all(p["start"] <= p["end"] for p in body["phrases"])
+    hidden = {**MONTAGE, "words": {str(words[0]): {"hidden": True}}}
+    after = client.post(f"/clips/{clip_id}/montage/preview", json=hidden).json()["phrases"]
+    assert words[0] not in [i for p in after for i in p["words"]]
+
+
+def test_cut_passage_removes_its_words_and_is_validated(client, clip_id):
+    first = client.post(f"/clips/{clip_id}/montage/preview", json=MONTAGE).json()["phrases"][0]
+    cut = {**MONTAGE, "cuts": [{"start": first["start"], "end": first["end"]}]}
+    after = client.post(f"/clips/{clip_id}/montage/preview", json=cut).json()
+    assert not set(first["words"]) & {i for p in after["phrases"] for i in p["words"]}
+    bad = {**MONTAGE, "cuts": [{"start": MONTAGE["trim"]["start"] - 1, "end": MONTAGE["trim"]["start"] + 1}]}
+    r = client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": bad})
+    assert r.status_code == 422 and "hors des bornes" in json.dumps(r.json(), ensure_ascii=False)
+
+
+def test_follow_needs_an_analysis_only_task(client, clip_id, sf):
+    from clipfactory.db.models import Task
+    seg = {"start": 0.0, "end": 3.0, "follow": [1.0, 0.5, 0.4]}
+    mt = {**MONTAGE, "framing": [seg]}
+    assert client.post(f"/clips/{clip_id}/montage/preview", json=mt).status_code == 409   # pas encore analysé
+    r = client.post(f"/clips/{clip_id}/montage/analyze")
+    assert r.status_code == 202 and r.json()["kind"] == "analyze"
+    with sf() as s:
+        assert s.get(Task, r.json()["id"]).payload == {"then_render": False}
+    assert client.post(f"/clips/{clip_id}/montage/analyze").status_code == 409             # déjà en cours
+
+
 def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
     img = np.zeros((40, 40, 3), np.uint8)
     ok, png = cv2.imencode(".png", img)
@@ -107,7 +141,6 @@ def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
 
 
 def test_render_requires_source_and_montage(client, clip_id, sf, store):
-    assert client.post(f"/clips/{clip_id}/montage/render").status_code == 409        # aucun montage
     client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
     r = client.post(f"/clips/{clip_id}/montage/render")
     assert r.status_code == 202
@@ -187,3 +220,66 @@ def test_expired_clip_is_gone_for_every_write(client, clip_id, sf):
               client.put(f"/clips/{clip_id}/assets/a.png", content=b"x"),
               client.post(f"/clips/{clip_id}/montage/render")):
         assert r.status_code == 410 and r.json()["detail"] == "Clip expiré"
+
+
+def test_owner_sets_the_video_webcam_and_editor_shows_it(sf, profile, data_dir, store):
+    from fastapi.testclient import TestClient
+
+    from clipfactory.api.app import app, get_session
+    from clipfactory.db.models import Video
+    from tests.api.conftest import ORIGIN, login, make_user
+
+    def override():
+        with sf() as s:
+            yield s
+    app.dependency_overrides[get_session] = override
+    try:
+        c = TestClient(app, headers={"Origin": ORIGIN})
+        owner = make_user(sf, "cam@ex.fr")
+        make_user(sf, "autre-cam@ex.fr")
+        with sf() as s:
+            v = Video(url="https://x.y/cam", profile_id=profile.id, owner_id=owner.id, width=1920, height=1080)
+            s.add(v)
+            s.commit()
+            vid = v.id
+        login(c, "cam@ex.fr")
+        assert c.put(f"/me/videos/{vid}/cam", json={"box": [16, 266, 304, 168]}).status_code == 200
+        assert c.put(f"/me/videos/{vid}/cam", json={"box": [1800, 266, 304, 168]}).status_code == 422
+        with sf() as s:
+            assert s.get(Video, vid).cam_box == [16, 266, 304, 168]
+        c.cookies.clear()
+        login(c, "autre-cam@ex.fr")
+        assert c.put(f"/me/videos/{vid}/cam", json={"box": []}).status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_editor_data_exposes_the_webcam(client, clip_id, sf):
+    with sf() as s:
+        s.get(Clip, clip_id).video.cam_box = [16, 266, 304, 168]
+        s.commit()
+    assert client.get(f"/clips/{clip_id}/editor").json()["video"]["cam_box"] == [16, 266, 304, 168]
+
+
+def test_render_without_montage_renders_the_original(client, clip_id, sf, store):
+    """Retour à la version originale : sans montage, le rendu relance la chaîne automatique (plus de 409)."""
+    assert client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE}).status_code == 200
+    assert client.put(f"/clips/{clip_id}/montage", json={"version": 1, "montage": None}).status_code == 200
+    r = client.post(f"/clips/{clip_id}/montage/render")
+    assert r.status_code == 202 and r.json()["kind"] in ("render", "analyze")
+
+
+def test_editor_only_offers_templates_still_in_the_config(client, clip_id, sf):
+    from clipfactory.db.models import Template
+    with sf() as s:
+        s.add(Template(name="AncienModele", config={}))
+        s.commit()
+    assert "AncienModele" not in client.get(f"/clips/{clip_id}/editor").json()["templates"]
+
+
+def test_render_refused_while_one_is_running(client, clip_id, sf, store):
+    """Pas deux rendus du même clip en même temps (ex. version originale pendant le rendu d'un montage)."""
+    client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
+    assert client.post(f"/clips/{clip_id}/montage/render").status_code == 202
+    r = client.post(f"/clips/{clip_id}/montage/render")
+    assert r.status_code == 409 and "en cours" in r.json()["detail"]

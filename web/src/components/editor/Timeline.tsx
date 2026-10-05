@@ -4,19 +4,26 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent } from "react";
 import { useTranslations } from "next-intl";
+import { Combine, Scissors, Trash2 } from "lucide-react";
 import type { HistoryAction } from "@/lib/montage";
 import { focusOriginListeners } from "@/lib/shortcuts";
-import { LONG_PRESS_MS, TRACKS, buildItems, touchStep, dragAction, dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
-import type { DragLimits, Track, TrackItem } from "@/lib/timeline";
+import { LONG_PRESS_MS, TRACKS, boxSelect, buildItems, idsOf, selCount, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
+  dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
+import type { DragLimits, SelectMode, Selection, Track, TrackItem } from "@/lib/timeline";
+
+const isSelected = (sel: Selection, track: Track, id: string) => idsOf(sel, track).includes(id);
+import { effectiveLayout } from "@/lib/layout";
 import type { EditorData, Montage } from "@/lib/types";
 import { useMsg } from "./useMsg";
 
-export type Selection = { track: Track; id: string } | null;
+export type { Selection } from "@/lib/timeline";
 
 interface Props { data: EditorData; montage: Montage; time: number; onSeek: (t: number) => void;
   dispatch: Dispatch<HistoryAction>; selected: Selection; onSelect: (s: Selection) => void;
   /** Signale le début et la fin d'un glisser d'élément (l'éditeur ignore alors annuler / rétablir). */
-  onDragChange?: (dragging: boolean) => void; }
+  onDragChange?: (dragging: boolean) => void;
+  /** Clic droit sur la timeline : menu d'actions à cet endroit (instant cliqué, sélection mise à jour). */
+  onMenu?: (at: { x: number; y: number; time: number; sel: Selection }) => void; }
 
 /** Variables CSS d'un élément (hauteurs de la règle et des pistes : editor.css, plus grandes sous 768 px). */
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
@@ -24,15 +31,19 @@ const vars = (v: Record<string, string | number>) => v as CSSProperties;
 type Mode = "move" | "start" | "end";
 // `last` : bornes envoyées en dernier (au départ celles de l'élément) ; `pushed` : une entrée d'historique existe déjà
 type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | null; x0: number; limits: DragLimits;
-  last: TrackItem; pushed: boolean };
+  last: TrackItem; pushed: boolean }
+  // lasso : clic maintenu hors des blocs puis glisser, rectangle libre sur toutes les pistes ; `base` : sélection de
+  // départ (Maj/Ctrl : on y ajoute) ; x0, y0 : point de départ (coordonnées de l'écran)
+  | { kind: "box"; x0: number; y0: number; add: boolean; base: Selection; moved: boolean };
 
-export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange }: Props) {
+export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange, onMenu }: Props) {
   const t = useTranslations("editor");
   const tm = useMsg();
   const [pxPerSec, setPxPerSec] = useState(60);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const view = viewRange(data, montage);
   const items = useMemo(() => buildItems(data, montage), [data, montage]);
   const width = (view[1] - view[0]) * pxPerSec;
@@ -68,7 +79,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
 
   // Démarre l'action d'un appui sur la règle ou un bloc. `drag` : glisser (capture du pointeur) ; sinon simple
   // appui tactile relâché tôt : déplacement de la tête de lecture ou sélection, sans rien déplacer.
-  const begin = (target: HTMLElement, clientX: number, pointerId: number, dragging: boolean) => {
+  const begin = (target: HTMLElement, clientX: number, pointerId: number, dragging: boolean, mode: SelectMode = "single") => {
     const capture = () => { try { contentRef.current?.setPointerCapture(pointerId); } catch { /* pointeur déjà relâché */ } };
     if (target.closest(".ruler")) {
       if (dragging) { drag.current = { kind: "scrub" }; capture(); }
@@ -79,7 +90,8 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     if (!el) return;
     const item = items.find((i) => i.track === el.dataset.track && i.id === el.dataset.id);
     if (!item) return;
-    onSelect({ track: item.track, id: item.id });
+    onSelect(selectItem(selected, item, mode, items));
+    if (mode !== "single") return;             // Maj/Ctrl+clic : sélection seulement, pas de glisser
     if (dragging) {
       const fixed = item.track === "framing" && item.kind === "auto";
       const mode: Mode = target.classList.contains("h-start") ? "start" : target.classList.contains("h-end") ? "end" : "move";
@@ -109,6 +121,13 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   const onPointerDown = (ev: ReactPointerEvent<HTMLDivElement>) => {
     if (ev.button !== 0) return;
     const target = ev.target as HTMLElement;
+    // souris sur une piste, hors des blocs : lasso de sélection (au doigt, la piste défile)
+    if (target.closest(".track") && !target.closest(".item") && ev.pointerType !== "touch") {
+      drag.current = { kind: "box", x0: ev.clientX, y0: ev.clientY, add: ev.shiftKey || ev.ctrlKey || ev.metaKey,
+        base: selected, moved: false };
+      try { contentRef.current?.setPointerCapture(ev.pointerId); } catch { /* pointeur déjà relâché */ }
+      return;
+    }
     if (!target.closest(".ruler, .item")) return;
     if (ev.pointerType === "touch") {
       cancelPending();
@@ -121,7 +140,23 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
       pending.current = p;
       return;
     }
-    begin(target, ev.clientX, ev.pointerId, true);
+    begin(target, ev.clientX, ev.pointerId, true, ev.shiftKey ? "range" : ev.ctrlKey || ev.metaKey ? "toggle" : "single");
+  };
+
+  const onContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
+    if (!onMenu) return;
+    ev.preventDefault();
+    const el = (ev.target as HTMLElement).closest<HTMLElement>(".item");
+    const at = timeAt(ev.clientX);
+    let sel = selected;
+    if (el) {   // bloc cliqué : il rejoint la sélection (ou la remplace s'il n'en fait pas partie)
+      const track = el.dataset.track as Track;
+      const id = el.dataset.id!;
+      if (!isSelected(selected, track, id)) sel = { track, id, ids: [id] };
+    } else sel = null;
+    if (sel !== selected) onSelect(sel);
+    onSeek(Math.min(Math.max(at, view[0]), view[1]));
+    onMenu({ x: ev.clientX, y: ev.clientY, time: at, sel });
   };
 
   const onPointerMove = (ev: ReactPointerEvent<HTMLDivElement>) => {
@@ -133,6 +168,21 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     const d = drag.current;
     if (!d) return;
     if (d.kind === "scrub") { onSeek(timeAt(ev.clientX)); return; }
+    if (d.kind === "box") {
+      if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 4) return;   // simple clic : pas un lasso
+      d.moved = true;
+      const content = contentRef.current!, c = content.getBoundingClientRect();
+      const l = Math.min(d.x0, ev.clientX), r = Math.max(d.x0, ev.clientX);
+      const t = Math.min(d.y0, ev.clientY), b = Math.max(d.y0, ev.clientY);
+      setBox({ left: l - c.left, top: t - c.top, width: r - l, height: b - t });
+      // seulement les blocs entièrement dans le rectangle
+      const hits = [...content.querySelectorAll<HTMLElement>(".item")].filter((el) => {
+        const e = el.getBoundingClientRect();
+        return e.left >= l && e.right <= r && e.top >= t && e.bottom <= b;
+      }).map((el) => ({ track: el.dataset.track as Track, id: el.dataset.id! }));
+      onSelect(boxSelect(hits, d.base, d.add));
+      return;
+    }
     if (!d.mode) return;
     const { start, end } = dragResult(d.item, d.mode, (ev.clientX - d.x0) / pxPerSec, d.limits.range, d.limits.len);
     // comparé aux dernières bornes envoyées : rien si elles n'ont pas bougé
@@ -145,6 +195,11 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   };
 
   const endDrag = () => {
+    const d = drag.current;
+    if (d?.kind === "box") {
+      if (!d.moved && !d.add) onSelect(null);      // clic sur une piste vide : plus rien de sélectionné
+      setBox(null);
+    }
     if (drag.current?.kind === "item" && drag.current.mode) onDragChange?.(false);
     drag.current = null;
   };
@@ -162,12 +217,31 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   for (let c = Math.ceil((view[0] - montage.trim.start) / step) * step; montage.trim.start + c < view[1]; c += step) ticks.push(c);
 
   // libellé affiché d'un bloc : texte du montage tel quel, ou libellé de l'interface traduit (✎ : cadrage retouché)
+  const merge = mergeSelection(selected, items, montage,
+    { stackSpans: data.stack_spans, autoGame: effectiveLayout(data, montage).kind === "game" });
+  const remove = deleteSelection(selected, items, montage);
+
   const labelOf = (it: TrackItem) => it.labelKey
     ? `${tm({ key: it.labelKey })}${it.edited ? " ✎" : ""}` : it.label;
 
   return (
     <section className="timeline" aria-label={t("timeline.label")}>
       <div className="tl-toolbar">
+        <div className="tl-actions" role="toolbar" aria-label={t("timeline.actions")}>
+          <button type="button" className="tl-btn" title={t("timeline.splitHint")} disabled={!data.plan}
+                  onClick={() => { if (data.plan) dispatch({ type: "split", at: time, plan: data.plan }); }}>
+            <Scissors aria-hidden="true" />{t("timeline.split")}
+          </button>
+          <button type="button" className="tl-btn" title={merge ? t("timeline.mergeHint") : t("timeline.mergeOff")}
+                  disabled={!merge} onClick={() => { if (merge) { dispatch(merge); onSelect(null); } }}>
+            <Combine aria-hidden="true" />{t("timeline.merge")}
+          </button>
+          <button type="button" className="tl-btn" title={remove ? t("timeline.deleteHint") : t("timeline.deleteOff")}
+                  disabled={!remove} onClick={() => { if (remove) { dispatch(remove); onSelect(null); } }}>
+            <Trash2 aria-hidden="true" />{t("timeline.delete")}
+          </button>
+          {selCount(selected) > 1 && <span className="tl-count">{t("timeline.selectedCount", { n: selCount(selected) })}</span>}
+        </div>
         <label title={t("timeline.zoomHint")}>
           {t("timeline.zoom")} <input type="range" className="ed-range" min={20} max={400} value={pxPerSec}
                                       onChange={(e) => setPxPerSec(Number(e.target.value))} />
@@ -176,7 +250,10 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
       <div className="tl-body">
         <div className="tl-labels">
           <div />
-          {TRACKS.map((track) => <div key={track} title={t(`trackHints.${track}`)}>{t(`tracks.${track}`)}</div>)}
+          {TRACKS.map((track) => (
+            <button type="button" key={track} className="tl-track-name" title={`${t(`trackHints.${track}`)} — ${t("timeline.selectTrack")}`}
+                    onClick={() => onSelect(selectTrack(track, items))}>{t(`tracks.${track}`)}</button>
+          ))}
         </div>
         {/* zone défilante atteignable au clavier (axe : scrollable-region-focusable) ; les flèches la font défiler
             quand elle a le focus clavier (Tab), pas après un clic (image par image) */}
@@ -184,7 +261,8 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
              aria-label={t("timeline.label")} onPointerDownCapture={focusOriginListeners.pointerdown}
              onFocus={focusOriginListeners.focus} onBlur={focusOriginListeners.blur}>
           <div className="tl-content" ref={contentRef} style={vars({ width, "--tracks": TRACKS.length })}
-               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
+               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
+               onContextMenu={onContextMenu}>
             <div className="ruler" style={{ width }} title={t("timeline.ruler")}>
               {ticks.map((c) => <div key={c} className="tick" style={{ left: x(montage.trim.start + c) }}>{t("timeline.tick", { s: c })}</div>)}
             </div>
@@ -192,7 +270,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
               <div key={track} className="track" data-track={track} style={vars({ "--r": r, width })}>
                 {items.filter((it) => it.track === track).map((it) => {
                   const cls = ["item", it.track, it.kind === "hidden" && "hidden", it.kind === "auto" && "auto",
-                    it.edited && "edited", selected?.track === it.track && selected.id === it.id && "selected"];
+                    it.edited && "edited", isSelected(selected, it.track, it.id) && "selected"];
                   const label = labelOf(it);
                   return (
                     <div key={it.id} className={cls.filter(Boolean).join(" ")} data-track={it.track} data-id={it.id}
@@ -206,6 +284,10 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
                 })}
               </div>
             ))}
+            {(montage.cuts ?? []).map((c, i) => (
+              <div key={`cut${i}`} className="cut-zone" style={{ left: x(c.start), width: Math.max(2, (c.end - c.start) * pxPerSec) }} />
+            ))}
+            {box && <div className="tl-box" style={box} />}
             <div className="outside" style={{ left: 0, width: x(montage.trim.start) }} />
             <div className="outside" style={{ left: x(montage.trim.end), width: Math.max(0, width - x(montage.trim.end)) }} />
             <div className="playhead" style={{ left: head }} />

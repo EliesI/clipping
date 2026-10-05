@@ -1,6 +1,6 @@
 "use client";
 // Barre de rendu : lance le rendu du montage enregistré, suit ses étapes, puis lit et propose le résultat.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,26 +12,34 @@ import { useMsg } from "./useMsg";
 
 /** `blocked` : raison pour laquelle le rendu n'est pas possible maintenant (null : il l'est) ;
  * `onAnalyzed` : rendu terminé après l'analyse de nouvelles bornes (données de l'éditeur à recharger). */
-export default function RenderBar({ clipId, blocked, onAnalyzed }:
-  { clipId: number; blocked: Msg | null; onAnalyzed?: () => void }) {
+export default function RenderBar({ clipId, blocked, onAnalyzed, onRunning, needsAnalysis }:
+  { clipId: number; blocked: Msg | null; onAnalyzed?: () => void; onRunning?: (running: boolean) => void;
+    /** L'aperçu attend une analyse (nouvelles bornes, personne à suivre) : bouton « Analyser ». */
+    needsAnalysis?: boolean }) {
   const t = useTranslations("editor.render");
   const tm = useMsg();
   const { start, status, step } = useRender(clipId, onAnalyzed);
   const [error, setError] = useState<Msg | null>(null);
   const [starting, setStarting] = useState(false);
   const running = starting || (!!step && !step.done);
+  // l'éditeur désactive « Version originale » pendant un rendu
+  useEffect(() => { onRunning?.(running); }, [running, onRunning]);
   const taskId = status?.tasks[0]?.id;
   const blockedText = blocked ? tm(blocked) : undefined;
 
-  const onClick = async () => {
+  const run = async (mode: "render" | "analyze") => {
     setError(null); setStarting(true);
-    try { await start(); } catch (e) { setError(apiErrorMsg(e)); } finally { setStarting(false); }
+    try { await start(mode); } catch (e) { setError(apiErrorMsg(e)); } finally { setStarting(false); }
   };
 
   return (
     <section className="render-bar">
       <div className="render-head">
-        <Button type="button" disabled={!!blocked || running} title={blockedText} onClick={onClick}>{t("button")}</Button>
+        <Button type="button" disabled={!!blocked || running} title={blockedText} onClick={() => { void run("render"); }}>{t("button")}</Button>
+        {needsAnalysis && (
+          <Button type="button" variant="outline" disabled={!!blocked || running} title={t("analyzeHint")}
+                  onClick={() => { void run("analyze"); }}>{t("analyze")}</Button>
+        )}
         {step && <span className={step.failed ? "danger" : step.done ? "ok" : "muted"} role="status">{tm(step.label)}</span>}
         {!step && blockedText && <span className="muted">{blockedText}</span>}
       </div>

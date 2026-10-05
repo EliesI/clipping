@@ -1,7 +1,9 @@
 name: Images
+# main : images de la prod (sha et latest) ; develop : images de test pour le staging (sha et staging), à mettre sur
+# le point d'accès RunPod clipy-gpu-dev par une New Release
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +36,7 @@ jobs:
           tags: |
             ghcr.io/${{ steps.owner.outputs.name }}/clipy-${{ matrix.image }}:${{ github.sha }}
             ${{ github.ref == 'refs/heads/main' && format('ghcr.io/{0}/clipy-{1}:latest', steps.owner.outputs.name, matrix.image) || '' }}
+            ${{ github.ref == 'refs/heads/develop' && format('ghcr.io/{0}/clipy-{1}:staging', steps.owner.outputs.name, matrix.image) || '' }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -67,6 +70,7 @@ jobs:
           tags: |
             ghcr.io/${{ steps.owner.outputs.name }}/clipy-gpu:${{ github.sha }}
             ${{ github.ref == 'refs/heads/main' && format('ghcr.io/{0}/clipy-gpu:latest', steps.owner.outputs.name) || '' }}
+            ${{ github.ref == 'refs/heads/develop' && format('ghcr.io/{0}/clipy-gpu:staging', steps.owner.outputs.name) || '' }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

@@ -1,4 +1,6 @@
 // Dessins de l'aperçu sur le canvas 1080×1920, avec les mêmes règles que le moteur de rendu.
+import { camRect, gameRect, gameRects } from "./framing";
+
 export type Source = HTMLVideoElement | HTMLImageElement;
 
 /** Image source étirée en « cover » dans [x, y, l, h], floutée et assombrie (fonds de band_background et fit_box). */
@@ -33,4 +35,22 @@ export function drawBroll(ctx: CanvasRenderingContext2D, el: Source, sw: number,
     const sc = Math.max(outW / sw, outH / sh);
     ctx.drawImage(el, (outW - sw * sc) / 2, (outH - sh * sc) / 2, sw * sc, sh * sc);
   } else drawFitBox(ctx, el, sw, sh, null, [0, 0, outW, outH]);
+}
+
+/** Comme compose_game : bande de jeu nette (`frac` de la largeur) sur le même jeu flouté, dans `area`. */
+export function drawGame(ctx: CanvasRenderingContext2D, src: Source, sw: number, sh: number, frac: number, x: number,
+                         offsetY: number, area: number[]) {
+  const [ax, ay, aw, ah] = area;
+  drawBlurred(ctx, src, sw, sh, area, 40, 0.85);
+  const [[cx, cy, cw, ch], [dx, dy, dw, dh]] = gameRects(sw, sh, frac, x, aw, ah, offsetY);
+  ctx.drawImage(src, cx, cy, cw, ch, ax + dx, ay + dy, dw, dh);
+}
+
+/** Comme compose_camsplit : webcam sur les `camH` px du haut, jeu recadré (centré sur `gx`) en dessous. */
+export function drawCamsplit(ctx: CanvasRenderingContext2D, src: Source, sw: number, sh: number, box: number[],
+                             camH: number, gx: number, outW: number, outH: number) {
+  const [x, y, w, h] = camRect(box, sw, sh, outW, camH);
+  ctx.drawImage(src, x, y, w, h, 0, 0, outW, camH);
+  const [gx0, gy0, gw, gh] = gameRect(sw, sh, gx, outW, outH - camH);
+  ctx.drawImage(src, gx0, gy0, gw, gh, 0, camH, outW, outH - camH);
 }

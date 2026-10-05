@@ -238,3 +238,15 @@ def test_render_handler_camsplit_with_webcam(session, video, data_dir, store, tm
     ass = store.get_bytes(subs_key(video.id, clip.id, "gaming")).decode()
     dialogues = [line for line in ass.splitlines() if line.startswith("Dialogue:")]
     assert len(dialogues) == 1 and dialogues[0].endswith(",TITRE")       # le titre, aucun sous-titre
+
+
+def test_render_clip_skips_cut_frames_and_audio(tmp_path):
+    from clipfactory.montage.cuts import cut_plan
+    src = make_test_video(tmp_path / "src.mp4", seconds=3, size="640x360")
+    ass = tmp_path / "subs.ass"
+    ass.write_text("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n")
+    skip = [(20, 45)]                                   # 1 s coupée au milieu (0,8–1,8 s)
+    p = cut_plan(plan_for(), skip)
+    written = render_clip(src, p, ass, tmp_path / "out.mp4", "x264", 0.28, skip=skip, src_frames=75)
+    info = probe(tmp_path / "out.mp4")
+    assert written == 50 and abs(info.duration - 2.0) < 0.2

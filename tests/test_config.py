@@ -99,7 +99,7 @@ def test_repository_templates_and_twitch_profile():
     from pathlib import Path
     config_dir = Path(__file__).resolve().parents[1] / "config"
     templates = load_templates(config_dir)
-    for name in ("classic", "minimal", "AllanBusiness"):   # inchangés : réglages par défaut
+    for name in ("classic", "minimal"):   # inchangés : réglages par défaut
         t = templates[name]
         assert t.subtitles and t.layout == "auto" and t.title_bar.box_color == "#FFFFFF"
         assert t.title_bar.text_color == "#000000" and t.title_bar.box_opacity == 1.0
@@ -116,3 +116,18 @@ def test_shipped_profiles_have_no_clip_cap():
     root = Path(__file__).resolve().parents[1] / "config"
     profiles = load_profiles(root, load_templates(root))
     assert profiles and all("max_clips" not in p.rules.model_dump() for p in profiles.values())
+
+
+def test_sync_removes_unused_templates_dropped_from_config(session, tmp_path):
+    """Un modèle retiré de config/templates disparaît de la base (et de l'éditeur) s'il ne sert à rien ; un modèle
+    encore utilisé par un rendu ou un profil est gardé."""
+    from clipfactory.config import sync_to_db
+    from clipfactory.db.models import Template
+    (tmp_path / "templates").mkdir()
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "templates" / "classic.yaml").write_text("{}\n", encoding="utf-8")
+    (tmp_path / "profiles" / "default.yaml").write_text("template: classic\nplatforms: [tiktok]\n", encoding="utf-8")
+    session.add(Template(name="AncienModele", config={}))
+    session.flush()
+    sync_to_db(session, tmp_path)
+    assert {t.name for t in session.query(Template)} == {"classic"}

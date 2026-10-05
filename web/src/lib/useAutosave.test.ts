@@ -7,7 +7,7 @@ import type { Montage } from "./types";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const base: Montage = { trim: { start: 0, end: 10 }, framing: [], words: {}, style: { template: "classic", overrides: {} },
-  title: {}, hook_keyword: null, bands: [], broll: [], music: [], voice_volume: 1 };
+  title: {}, hook_keyword: null, bands: [], broll: [], music: [], voice_volume: 1, cuts: [] };
 
 let puts: { version: number; montage: string; keepalive: boolean; resolve: (r: Response) => void; reject: (e: Error) => void }[];
 let inFlightMax: number;

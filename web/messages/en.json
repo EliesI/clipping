@@ -342,9 +342,11 @@
     "clipTitle": "#{id} — {title}",
     "panelsLabel": "Editor panels",
     "tabs": {
-      "inspector": "Inspector",
+      "montage": "Edit",
+      "framing": "Framing",
+      "subtitles": "Subtitles",
       "style": "Style",
-      "add": "Add"
+      "media": "Media"
     },
     "undo": "Undo",
     "undoHint": "Undo (Ctrl+Z)",
@@ -382,16 +384,19 @@
         "qa": "Checking…",
         "waiting": "Waiting…",
         "done": "Done",
-        "failed": "Failed"
+        "failed": "Failed",
+        "analyzed": "Analysis done: preview updated"
       },
       "failedDetail": "{detail}",
       "failedUnknown": "Unknown error",
       "warnings": "Check warnings",
-      "download": "Download"
+      "download": "Download",
+      "analyze": "Analyze",
+      "analyzeHint": "Updates the preview (new bounds, followed person) without rendering, about 1 min"
     },
     "preview": {
       "label": "Clip preview",
-      "pending": "Subtitles available once the new bounds are analyzed",
+      "pending": "Preview needs updating: click “Analyze” (new bounds or followed person)",
       "invalid": "Subtitles unavailable: {detail}",
       "failed": "Subtitles unavailable for now"
     },
@@ -416,33 +421,48 @@
       "ruler": "Click or drag to move the playhead",
       "tick": "{s} s",
       "autoShot": "{label} (automatic shot)",
-      "handleStart": "Drag to change the start",
-      "handleEnd": "Drag to change the end"
+      "handleStart": "Pull to trim the start",
+      "handleEnd": "Pull to trim the end",
+      "actions": "Selection actions",
+      "split": "Split",
+      "splitHint": "Split the framing at the playhead (C)",
+      "merge": "Merge",
+      "mergeHint": "Merge the selected items into one",
+      "mergeOff": "Select at least two adjacent items (Shift + click or lasso): framing, subtitles or banners",
+      "delete": "Delete",
+      "deleteHint": "Delete the selection (Del); subtitles are hidden",
+      "deleteOff": "Select an item to delete (automatic shots can't be deleted)",
+      "selectTrack": "click to select the whole track",
+      "selectedCount": "{n} selected",
+      "cutItem": "cut"
     },
     "tracks": {
       "clip": "Clip",
       "framing": "Framing",
       "words": "Subtitles",
-      "bands": "Banners",
+      "bands": "Text banners",
       "broll": "B-roll",
-      "music": "Music"
+      "music": "Music",
+      "cuts": "Cuts"
     },
     "trackHints": {
-      "clip": "Clip bounds: drag to move, pull an edge to trim",
-      "framing": "Framing: automatic shots and edited segments",
+      "clip": "In / Out points: drag to move, pull an edge to trim",
+      "framing": "Framing: automatic shots and retouched shots",
       "words": "Subtitles: one block per word",
       "bands": "Text banners",
       "broll": "Cutaways (B-roll)",
-      "music": "Music"
+      "music": "Music",
+      "cuts": "Cuts: right-click the timeline to add one, pull the edges to adjust, Delete to remove"
     },
     "layouts": {
-      "S0": "1 person",
-      "S1": "1 person",
-      "DUO": "2 people",
+      "S0": "full frame",
+      "S1": "full frame",
+      "DUO": "full frame",
       "STACK": "split screen",
-      "FIT": "full frame",
+      "FIT": "whole picture",
       "auto": "automatic",
-      "mixed": "mixed"
+      "mixed": "mixed",
+      "GAME": "blurred game"
     },
     "inspector": {
       "empty": "Click an item in the timeline to adjust it.",
@@ -458,12 +478,13 @@
       "segment": "Edited framing",
       "type": "Type",
       "layoutOptions": {
-        "auto": "automatic",
-        "S0": "1 person (left)",
-        "S1": "1 person (right)",
-        "DUO": "2 people",
-        "FIT": "full frame",
-        "STACK": "split screen"
+        "auto": "Automatic",
+        "S0": "Full frame",
+        "S1": "Full frame",
+        "DUO": "Full frame",
+        "FIT": "Whole picture",
+        "STACK": "Split screen",
+        "GAME": "Game on blurred background"
       },
       "stackUnavailable": "{label} (only one person here)",
       "position": "Position",
@@ -501,7 +522,7 @@
     "style": {
       "template": "Starting template",
       "templateField": "Template",
-      "templateHelp": "Changing the template clears the settings below.",
+      "templateHelp": "Hover to preview a template on your clip, click to apply it.",
       "subtitles": "Subtitles",
       "font": "Font",
       "size": "Size",
@@ -524,7 +545,14 @@
       "titleShown": "Show title",
       "titleText": "Title text",
       "titleSize": "Title size",
-      "titlePosition": "Title position"
+      "titlePosition": "Title position",
+      "subtitlesShown": "Show subtitles",
+      "layout": "Layout",
+      "gameBand": "Game width kept",
+      "camZone": "Webcam area",
+      "camZoneHelp": "Draw the webcam area for a webcam-on-top, game-below layout.",
+      "camZoneButton": "Choose the area…",
+      "subtitlesLook": "Subtitle look"
     },
     "add": {
       "heading": "Add to the edit",
@@ -544,6 +572,134 @@
     "fields": {
       "reset": "Reset {label}",
       "resetHint": "Back to the template value"
+    },
+    "templates": {
+      "label": "Templates",
+      "camsplitTag": "webcam + game",
+      "classic": {
+        "label": "Classic",
+        "description": "Big uppercase subtitles, spoken word highlighted in yellow, title on top."
+      },
+      "minimal": {
+        "label": "Minimal",
+        "description": "One word at a time, lowercase, no outline; animated hook."
+      },
+      "gaming": {
+        "label": "Gaming",
+        "description": "Webcam on top, game below; without a webcam, sharp game on a blurred background."
+      }
+    },
+    "cam": {
+      "title": "Webcam area",
+      "help": "Move and resize the frame over the streamer's webcam.",
+      "apply": "Apply",
+      "none": "No webcam",
+      "cancel": "Cancel",
+      "allClips": "Use for the other clips of this video",
+      "failed": "The area could not be saved for the video.",
+      "reset": "Video's area",
+      "zoom": "Picture zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomValue": "{pct}%",
+      "zoomHelp": "Ctrl + wheel to zoom, scroll bars to move around.",
+      "result": "Rendered webcam"
+    },
+    "revert": "Original version",
+    "revertHint": "Undo every edit of this clip",
+    "revertConfirm": "Go back to the clip's original version? Your edits will be lost.",
+    "listen": "Listening volume",
+    "listenHint": "Preview volume only (the rendered clip is unchanged)",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "reframe": {
+      "title": "Reframe",
+      "range": "From {from} to {to}",
+      "layout": "Segment layout",
+      "helpSingle": "Move the frame, resize it from its corner (arrows, Shift + arrows to resize).",
+      "helpStack": "One frame per half of the screen: 1 on top, 2 at the bottom. Move them and resize them from their corner.",
+      "helpGame": "Move the game band left or right; its width is set in Style.",
+      "helpCam": "Webcam on top, game below: move the game frame; the webcam area is set separately.",
+      "helpFit": "Whole picture: nothing to reframe. Pick another layout to reframe.",
+      "frame": "Frame {n}",
+      "panel": "Half {n}",
+      "result": "Result",
+      "camZone": "Set the webcam area…",
+      "cancel": "Cancel",
+      "reset": "Automatic framing",
+      "apply": "Apply",
+      "forSegment": "Layout of this segment",
+      "forSegments": "{n} selected segments",
+      "mixed": "mixed layouts",
+      "camsplitNote": "The template puts the webcam on top and the game below for the whole clip: only the game framing can be set.",
+      "open": "Reframe…",
+      "dblClick": "Double-click or X: reframe",
+      "menuHint": "Layout of the segment (or the selection)",
+      "camsplit": "webcam + game",
+      "follow": "Follow a person",
+      "followChange": "Follow someone else",
+      "followCancel": "Cancel picking",
+      "followStop": "Stop following",
+      "followPick": "Click the person to keep centered.",
+      "followHelp": "The frame automatically follows the chosen person over the whole segment.",
+      "followPending": "Person chosen: click “Analyze” under the preview to compute the tracking (≈ 1 min).",
+      "followReady": "Tracking computed: the frame stays on this person."
+    },
+    "phrases": {
+      "loading": "Loading subtitles…",
+      "empty": "No subtitles: they are turned off or the clip has no speech.",
+      "help": "Fix each sentence as it is shown; Enter applies, Escape cancels. Click the time to jump there.",
+      "seek": "Go to this sentence",
+      "seekTo": "Go to {time}",
+      "hook": "hook",
+      "text": "Sentence text",
+      "hide": "Hide the sentence"
+    },
+    "timelineMenu": {
+      "at": "At {time}",
+      "split": "Split the framing here",
+      "cutHere": "Add a cut here",
+      "words": "{n, plural, one {# selected word} other {# selected words}}",
+      "cutWords": "Remove from the video",
+      "hideWords": "Hide in subtitles",
+      "restore": "{n, plural, one {Remove this cut} other {Remove these # cuts}}",
+      "layout": "{n, plural, one {Layout} other {Layout (# shots)}}",
+      "reframe": "Reframe…",
+      "merge": "Merge",
+      "delete": "Delete",
+      "deleteAll": "Delete the selection ({n})"
+    },
+    "selectionBack": "Back",
+    "voiceVolume": "Voice volume",
+    "montage": {
+      "bounds": "In / Out points",
+      "start": "In (s)",
+      "end": "Out (s)",
+      "duration": "Edit length: {duration}",
+      "cuts": "Cuts",
+      "silences": "Cut silences",
+      "silencesHint": "Automatic jump cuts on silences longer than 0.6 s",
+      "fillers": "Cut “um”s",
+      "fillersHint": "Cuts on hesitations: um, uh, hmm…",
+      "cutSummary": "{n, plural, one {# cut} other {# cuts}} ({duration} removed)",
+      "restoreAll": "Remove all cuts",
+      "nothingToCut": "No cut to add.",
+      "tooShort": "Not possible: the edit would be shorter than 5 s.",
+      "help": "Transcript: ✂ cuts a sentence from the video, ↺ removes the cut. Right-click the timeline to add a cut elsewhere.",
+      "loading": "Loading the transcript…",
+      "cutPhrase": "Cut this sentence from the video",
+      "cutSilence": "silence",
+      "restore": "Remove this cut"
+    },
+    "framing": {
+      "segment": "Shot under the playhead",
+      "segments": "{n} selected shots",
+      "range": "From {from} to {to}",
+      "layout": "Layout",
+      "reframe": "Reframe… (X)",
+      "camsplit": "The template puts the webcam on top and the game below for the whole clip.",
+      "help": "Select shots on the Framing track (Shift + click or lasso) to change them at once.",
+      "template": "Template settings"
     }
   },
   "settings": {

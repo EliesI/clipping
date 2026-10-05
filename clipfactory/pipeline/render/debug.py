@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 from clipfactory.pipeline.analyze.plan import ShotPlan
-from clipfactory.pipeline.render.frame import single_rect, stack_rects
+from clipfactory.pipeline.render.frame import panel_rects, single_rect, stack_rects
 
 DEBUG_H = 540
 GREEN, YELLOW, WHITE, RED = (0, 255, 0), (0, 220, 255), (255, 255, 255), (0, 0, 255)
@@ -21,10 +21,12 @@ def crop_rects(shot: ShotPlan, k: int, w: int, h: int, face_frac: float, out_w: 
     if layout == "FIT":
         bx, by, bw, bh = shot.box or [0.0, 0.0, 1.0, 1.0]
         return [(int(bx * w), int(by * h), int(bw * w), int(bh * h))]
+    if layout == "STACK" and shot.panels and shot.panels[k]:
+        return panel_rects(w, h, shot.panels[k], out_w, area_h)
     if layout == "STACK":
         return stack_rects(w, h, [v[k] for v in shot.sx], [v[k] for v in shot.sy], shot.size, face_frac,
                            out_w, area_h)
-    return [single_rect(w, h, shot.x[k], shot.zoom[k], out_w, area_h)]
+    return [single_rect(w, h, shot.x[k], shot.zoom[k], out_w, area_h, shot.y[k] if shot.y else None)]
 
 
 def debug_frame(frame: np.ndarray, out: np.ndarray, shot: ShotPlan, k: int, t: float, face_frac: float,

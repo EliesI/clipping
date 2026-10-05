@@ -49,10 +49,13 @@ def group_words(words: list[Word], per_group: int, max_chars: int) -> list[list[
         if not t:
             continue
         item = {**w, "t": t}
-        if cur and (len(cur) == per_group
-                    or sum(len(x["t"]) + 1 for x in cur) + len(t) > max_chars
-                    or w["s"] - cur[-1]["e"] > GAP_S
-                    or re.search(r"[.?!,]$", cur[-1]["w"].strip())):
+        g, prev = w.get("g"), (cur[-1].get("g") if cur else None)
+        if cur and g is not None and g == prev:
+            pass                                       # groupe fusionné dans l'éditeur : jamais coupé
+        elif cur and (g is not None or prev is not None or len(cur) == per_group
+                      or sum(len(x["t"]) + 1 for x in cur) + len(t) > max_chars
+                      or w["s"] - cur[-1]["e"] > GAP_S
+                      or re.search(r"[.?!,]$", cur[-1]["w"].strip())):
             groups.append(cur)
             cur = []
         cur.append(item)
@@ -255,3 +258,20 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         *band_styles,
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         *events, ""])
+
+
+def phrases(words: list[Word], t0: float, tpl: TemplateConfig, hook_keyword: str | None,
+            first_cut: float | None) -> list[dict]:
+    """Découpage affiché par `build_ass` (accroche puis groupes de sous-titres), pour l'éditeur : indices des mots
+    dans la transcription (`i` des mots effectifs) et bornes en temps source."""
+    hook = plan_hook(words, t0, tpl, hook_keyword, first_cut)
+    n = hook.n if hook else 0
+    out = []
+    # bornes en temps source (`s0`, `e0` : mots recalés après des passages coupés)
+    src = lambda w, k: w.get(f"{k}0", w[k])   # noqa: E731
+    if n:
+        out.append({"kind": "hook", "words": [w["i"] for w in words[:n]], "start": src(words[0], "s"),
+                    "end": src(words[n - 1], "e")})
+    for g in group_words(words[n:], tpl.words_per_group, tpl.max_chars) if tpl.subtitles else []:
+        out.append({"kind": "subtitle", "words": [x["i"] for x in g], "start": src(g[0], "s"), "end": src(g[-1], "e")})
+    return out

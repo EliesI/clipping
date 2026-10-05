@@ -151,3 +151,41 @@ def test_slice_plan_keeps_the_game_path():
     plan.shots[0].gx = [i / 100 for i in range(40)]
     p = slice_plan(plan, 102.0, 108.0)
     assert p.shots[0].gx == [i / 100 for i in range(20, 40)] and p.shots[1].gx is None
+
+
+def test_effective_words_carry_the_merge_group():
+    from clipfactory.montage.apply import effective_words
+    from clipfactory.montage.model import Montage
+    words = [{"w": " a", "s": 1.0, "e": 1.2}, {"w": " b", "s": 1.3, "e": 1.5}, {"w": " c", "s": 1.6, "e": 1.8}]
+    m = Montage.model_validate({"trim": {"start": 0, "end": 10}, "style": {"template": "classic"},
+                                "words": {"0": {"group": 3}, "1": {"group": 3}}})
+    out = effective_words(words, m, 0, 10)
+    assert [w.get("g") for w in out] == [3, 3, None]
+
+
+def test_manual_framing_sets_height_panels_and_game_centre():
+    from clipfactory.montage.model import FramingSegment
+    plan = plan_100_110()
+    seg = FramingSegment(start=100.0, end=101.0, layout="STACK", x=0.2, y=0.6,
+                         panels=[[0.25, 0.5, 0.5], [0.75, 0.5, 0.4]])
+    out = apply_framing(plan, [seg])
+    sh = out.shots[0]
+    assert sh.layout[:10] == ["STACK"] * 10 and sh.layout[10] == "S0"
+    assert sh.y[:10] == [0.6] * 10 and sh.y[10] is None
+    assert sh.panels[0] == [[0.25, 0.5, 0.5], [0.75, 0.5, 0.4]] and sh.panels[10] is None
+    assert sh.gx[:10] == [0.2] * 10 and sh.gx[10] == 0.5
+
+
+def test_split_screen_needs_two_people_unless_framed_by_hand():
+    from clipfactory.montage.model import FramingSegment
+    plan = plan_100_110()            # premier plan : une seule personne
+    assert apply_framing(plan, [FramingSegment(start=100.0, end=101.0, layout="STACK")]).shots[0].layout[0] == "S0"
+    seg = FramingSegment(start=100.0, end=101.0, layout="STACK", panels=[[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]])
+    assert apply_framing(plan, [seg]).shots[0].layout[0] == "STACK"
+
+
+def test_effective_words_keep_their_transcript_index():
+    words = [{"w": " a", "s": 101.0, "e": 101.5, "p": 1}, {"w": " bonjour", "s": 103.0, "e": 103.4, "p": 1},
+             {"w": " toi", "s": 104.0, "e": 104.3, "p": 1}]
+    assert [w["i"] for w in effective_words(words, m(words={1: {"text": "salut"}}), 102.0, 108.0)] == [1, 2]
+    assert "i" not in words[1]

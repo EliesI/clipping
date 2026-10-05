@@ -47,3 +47,30 @@ describe("montage", () => {
     expect(h.past).toHaveLength(0);
   });
 });
+
+describe("changement de modèle (éditeur v2)", () => {
+  const m0 = initialMontage({ clip: { start: 0, end: 10, template: "classic" }, montage: null } as unknown as EditorData);
+  it("garde l'interrupteur des sous-titres et la zone webcam, efface les autres réglages", () => {
+    let m = reduce(m0, { type: "setStyle", field: "subtitles", value: false });
+    m = reduce(m, { type: "setStyle", field: "size", value: 99 });
+    m = reduce(m, { type: "setCamBox", box: [10, 10, 300, 170] });
+    m = reduce(m, { type: "setTemplate", name: "gaming" });
+    expect(m.style).toEqual({ template: "gaming", overrides: { subtitles: false, layout: "camsplit" } });
+    expect(m.cam_box).toEqual([10, 10, 300, 170]);
+  });
+  it("choisir une zone webcam passe en webcam + jeu ; « pas de webcam » retire ce forçage", () => {
+    const m = reduce(m0, { type: "setCamBox", box: [10, 10, 300, 170] });
+    expect(m.style.overrides.layout).toBe("camsplit");
+    const off = reduce(m, { type: "setCamBox", box: [] });
+    expect(off.cam_box).toEqual([]);
+  });
+});
+
+describe("zone webcam : retour au cadrage normal", () => {
+  const m0 = initialMontage({ clip: { start: 0, end: 10, template: "classic" }, montage: null } as unknown as EditorData);
+  it("« zone de la vidéo » (null) retire le forçage webcam + jeu", () => {
+    const m = reduce(reduce(m0, { type: "setCamBox", box: [10, 10, 300, 170] }), { type: "setCamBox", box: null });
+    expect(m.cam_box).toBeNull();
+    expect(m.style.overrides).toEqual({});
+  });
+});

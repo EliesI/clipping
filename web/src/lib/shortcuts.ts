@@ -1,10 +1,10 @@
 // Raccourcis clavier de l'éditeur.
-export type Shortcut = "play" | "prev" | "next" | "cut" | "undo" | "redo";
+export type Shortcut = "play" | "prev" | "next" | "cut" | "undo" | "redo" | "delete" | "reframe";
 
 interface Key { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }
 
 /**
- * Action d'une touche : Espace (lecture), ←/→ (image précédente / suivante), C (coupe), Ctrl+Z (annuler),
+ * Action d'une touche : Espace (lecture), ←/→ (image précédente / suivante), C (coupe), X (recadrer), Ctrl+Z (annuler),
  * Ctrl+Y ou Ctrl+Maj+Z (rétablir). Rien quand le focus est dans un champ ; flèches laissées au défilement quand le
  * focus est dans une zone défilante au clavier (`inScrollRegion`) ; annuler / rétablir sont ignorés
  * pendant un glisser de la timeline (il fusionne ses mouvements dans l'entrée courante de l'historique).
@@ -22,6 +22,8 @@ export function shortcutFor(ev: Key, ctx: { inField: boolean; dragging: boolean;
   if (key === "arrowleft") return ctx.inScrollRegion ? null : "prev";
   if (key === "arrowright") return ctx.inScrollRegion ? null : "next";
   if (key === "c") return "cut";
+  if (key === "x") return ctx.dragging ? null : "reframe";
+  if (key === "delete" || key === "backspace") return ctx.dragging ? null : "delete";
   return null;
 }
 
@@ -31,7 +33,8 @@ const FIELD = "input, textarea, select, [contenteditable=true], [role=combobox],
   "[role=option], [role=tab], [role=tablist]";
 
 export function isFieldTarget(el: Element | null): boolean {
-  return !!el?.closest(FIELD);
+  // une fenêtre ouverte (zone de la webcam…) garde ses touches : rien n'atteint l'éditeur derrière elle
+  return !!el?.closest(FIELD) || !!el?.closest("[role=dialog]");
 }
 
 /** Zone défilante au clavier (attribut `data-arrow-scroll`, ex. la timeline) : les flèches y font défiler, sauf si

@@ -9,6 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from clipfactory import blobstore
+from clipfactory.api.admin import CamIn
 from clipfactory.api.deps import SessionDep, current_user, owned_clip
 from clipfactory.api.files import signed_redirect
 from clipfactory.db.models import Clip, ClipEdit, OPEN_TASK_STATES, Render, Task, Template, Video
@@ -151,3 +152,18 @@ def landing_video(n: int) -> RedirectResponse:
     if not 1 <= n <= len(demos):
         raise HTTPException(404, "démo introuvable")
     return signed_redirect(demos[n - 1].key, "démo introuvable", content_type="video/mp4")
+
+
+@router.put("/me/videos/{video_id}/cam")
+def my_video_cam(video_id: int, body: CamIn, request: Request, s: SessionDep) -> dict:
+    """Zone de webcam choisie dans l'éditeur, appliquée à toute la vidéo (prochains rendus de ses clips) :
+    rectangle, [] (pas de webcam) ou null (nouvelle détection). Mêmes règles que la route d'administration."""
+    from clipfactory.api.deps import owned_video
+    video = owned_video(request, s, video_id)
+    if body.box and video.width and video.height:
+        x, y, w, h = body.box
+        if x + w > video.width or y + h > video.height:
+            raise HTTPException(422, f"rectangle hors de l'image ({video.width}×{video.height})")
+    video.cam_box = body.box
+    s.commit()
+    return {"video_id": video.id, "cam_box": video.cam_box}

@@ -26,11 +26,11 @@ export default function AddPanel({ clipId, montage: m, time, assets, onAsset, di
 
   const addBroll = (asset: string, duration: number | null) => {
     dispatch({ type: "addItem", key: "broll", item: newBroll(asset, duration, time, m.trim) });
-    onSelect({ track: "broll", id: String(m.broll.length) });
+    onSelect({ track: "broll", id: String(m.broll.length), ids: [String(m.broll.length)] });
   };
   const addMusic = (asset: string, duration: number | null) => {
     dispatch({ type: "addItem", key: "music", item: newMusic(asset, duration, time, m.trim) });
-    onSelect({ track: "music", id: String(m.music.length) });
+    onSelect({ track: "music", id: String(m.music.length), ids: [String(m.music.length)] });
   };
 
   const upload = (kind: "broll" | "music") => async (ev: ChangeEvent<HTMLInputElement>) => {
@@ -59,7 +59,7 @@ export default function AddPanel({ clipId, montage: m, time, assets, onAsset, di
       <div className="mb-2 flex flex-col gap-2">
         <Button type="button" variant="secondary" size="sm" className="w-full" onClick={() => {
           dispatch({ type: "addItem", key: "bands", item: newBand(time, m.trim, t("bandDefault")) });
-          onSelect({ track: "bands", id: String(m.bands.length) });
+          onSelect({ track: "bands", id: String(m.bands.length), ids: [String(m.bands.length)] });
         }}>{t("band")}</Button>
         <Button asChild variant="secondary" size="sm" className={FILE_BUTTON}>
           <label>{t("broll")}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LONG_PRESS_MS, TOUCH_SLOP, buildItems, touchStep, dragAction, dragLimits, dragResult, viewRange } from "./timeline";
+import { LONG_PRESS_MS, TOUCH_SLOP, buildItems, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction, dragLimits, dragResult, viewRange } from "./timeline";
 import type { TrackItem } from "./timeline";
 import type { EditorData, Montage } from "./types";
 
@@ -86,5 +86,103 @@ describe("appui tactile sur la timeline", () => {
   it("appui long immobile : le glisser démarre", () => {
     expect(touchStep(LONG_PRESS_MS, 0, 0)).toBe("drag");
     expect(touchStep(LONG_PRESS_MS + 50, 5, 5)).toBe("drag");
+  });
+});
+
+describe("sélection multiple, fusion et suppression", () => {
+  const d2 = { ...data, plan: { ...data.plan!, shots: [
+    { a: 0, b: 30, layout: Array(30).fill("S0"), x: Array(30).fill(0.5), zoom: Array(30).fill(1080), sx: null, sy: null, size: null, box: null },
+    { a: 30, b: 100, layout: Array(70).fill("S1"), x: Array(70).fill(0.5), zoom: Array(70).fill(1080), sx: null, sy: null, size: null, box: null }] },
+    words: [{ w: " a", s: 101, e: 101.3, p: 1 }, { w: " b", s: 101.4, e: 101.6, p: 1 }, { w: " c", s: 101.7, e: 102, p: 1 }] } as unknown as EditorData;
+  const m2 = { trim: { start: 100, end: 110 }, words: {}, bands: [], broll: [], music: [],
+    framing: [{ start: 105, end: 106, layout: "FIT" }, { start: 106, end: 107, layout: "GAME", x: 0.4 }, { start: 108, end: 109, layout: "S0" }] } as unknown as Montage;
+  const items = buildItems(d2, m2);
+
+  it("Maj+clic : plage sur la piste ; Ctrl+clic : ajout ; nom de piste : toute la piste", () => {
+    const one = selectItem(null, items.find((i) => i.id === "seg-0")!, "single", items);
+    expect(one).toEqual({ track: "framing", id: "seg-0", ids: ["seg-0"] });
+    const range = selectItem(one, items.find((i) => i.id === "seg-2")!, "range", items);
+    expect(range?.ids).toEqual(["seg-0", "seg-1", "auto-1", "seg-2"].filter((id) => range!.ids.includes(id)));
+    expect(range?.ids).toContain("seg-1");
+    const toggled = selectItem(one, items.find((i) => i.id === "seg-2")!, "toggle", items);
+    expect(toggled?.ids).toEqual(["seg-0", "seg-2"]);
+    expect(selectTrack("words", items)?.ids).toEqual(["40", "41", "42"]);
+  });
+
+  it("fusionner deux segments contigus : un seul, réglages du premier", () => {
+    const a = mergeSelection({ track: "framing", id: "seg-0", ids: ["seg-0", "seg-1"] }, items, m2);
+    expect(a).toMatchObject({ type: "setFraming" });
+    const framing = (a as { framing: Montage["framing"] }).framing;
+    expect(framing).toEqual([{ start: 105, end: 107, layout: "FIT" }, { start: 108, end: 109, layout: "S0" }]);
+  });
+
+  it("fusionner avec un trou : refusé", () => {
+    expect(mergeSelection({ track: "framing", id: "seg-1", ids: ["seg-1", "seg-2"] }, items, m2)).toBeNull();
+  });
+
+  it("fusionner des mots : un seul groupe ; supprimer des mots : masqués", () => {
+    const sel = { track: "words" as const, id: "40", ids: ["40", "41", "42"] };
+    const merged = mergeSelection(sel, items, m2) as { type: string; words: Montage["words"] };
+    expect(merged.type).toBe("setWords");
+    const groups = new Set(["40", "41", "42"].map((k) => merged.words[k].group));
+    expect(groups.size).toBe(1);
+    const del = deleteSelection({ track: "words", id: "40", ids: ["40", "41"] }, items, m2) as { words: Montage["words"] };
+    expect(del.words["40"].hidden && del.words["41"].hidden).toBe(true);
+  });
+
+  it("supprimer un plan automatique : sans effet ; des segments : retirés", () => {
+    expect(deleteSelection({ track: "framing", id: "auto-0", ids: ["auto-0"] }, items, m2)).toBeNull();
+    const del = deleteSelection({ track: "framing", id: "seg-0", ids: ["seg-0", "seg-2", "auto-1"] }, items, m2) as { framing: Montage["framing"] };
+    expect(del.framing).toEqual([{ start: 106, end: 107, layout: "GAME", x: 0.4 }]);
+  });
+});
+
+describe("fusion du cadrage : montage toujours valide", () => {
+  const d3 = { ...data, stack_spans: [[100, 103]], plan: { ...data.plan!, shots: [
+    { a: 0, b: 30, layout: Array(30).fill("STACK"), x: Array(30).fill(0.5), zoom: Array(30).fill(1080), sx: [[0.2], [0.8]], sy: [[0.3], [0.3]], size: [0.1, 0.1], box: null },
+    { a: 30, b: 100, layout: Array(70).fill("S0"), x: Array(70).fill(0.5), zoom: Array(70).fill(1080), sx: null, sy: null, size: null, box: null }] } } as unknown as EditorData;
+  const m3 = { trim: { start: 100, end: 110 }, words: {}, bands: [], broll: [], music: [], framing: [] } as unknown as Montage;
+  const items3 = buildItems(d3, m3);
+  it("écran partagé étendu hors de sa plage : refusé", () => {
+    expect(mergeSelection({ track: "framing", id: "auto-0", ids: ["auto-0", "auto-1"] }, items3, m3,
+                          { stackSpans: d3.stack_spans, autoGame: false })).toBeNull();
+  });
+  it("jeu sur fond flou automatique : la fusion de plans auto ne recopie pas leur cadrage", () => {
+    const a = mergeSelection({ track: "framing", id: "auto-1", ids: ["auto-1"].concat("auto-0") }, items3, m3,
+                             { stackSpans: d3.stack_spans, autoGame: true }) as { framing: Montage["framing"] };
+    expect(a.framing).toEqual([{ start: 100, end: 110 }]);
+  });
+  it("plage : contiguïté mesurée sur la fin la plus lointaine", () => {
+    const m4 = { ...m3, framing: [{ start: 100, end: 101, layout: "FIT" }, { start: 104, end: 105, layout: "FIT" }] } as unknown as Montage;
+    const it4 = buildItems(d3, m4);
+    const a = mergeSelection({ track: "framing", id: "seg-0", ids: ["seg-0", "auto-0", "auto-1", "seg-1"] }, it4, m4,
+                             { stackSpans: [], autoGame: false }) as { framing: Montage["framing"] } | null;
+    expect(a?.framing).toEqual([{ start: 100, end: 110, layout: "FIT" }]);
+  });
+});
+
+describe("sélection au lasso", () => {
+  it("blocs de plusieurs pistes ; la piste principale est la première ; le clip n'est jamais pris", async () => {
+    const { boxSelect, idsOf, selCount } = await import("./timeline");
+    const sel = boxSelect([{ track: "words", id: "2" }, { track: "clip", id: "clip" }, { track: "framing", id: "seg-0" },
+      { track: "words", id: "3" }], null, false);
+    expect(sel).toMatchObject({ track: "framing", id: "seg-0", ids: ["seg-0"] });
+    expect(idsOf(sel, "words")).toEqual(["2", "3"]);
+    expect(selCount(sel)).toBe(3);
+    expect(boxSelect([], null, false)).toBeNull();
+  });
+  it("une seule piste : sélection simple ; Maj/Ctrl ajoute à la sélection existante", async () => {
+    const { boxSelect, idsOf } = await import("./timeline");
+    const one = boxSelect([{ track: "words", id: "1" }], null, false);
+    expect(one).toEqual({ track: "words", id: "1", ids: ["1"] });
+    const more = boxSelect([{ track: "bands", id: "0" }], one, true);
+    expect(idsOf(more, "words")).toEqual(["1"]);
+    expect(idsOf(more, "bands")).toEqual(["0"]);
+  });
+  it("suppression sur plusieurs pistes : une seule annulation", async () => {
+    const { deleteSelection } = await import("./timeline");
+    const m = { framing: [], words: {}, bands: [{ start: 1, end: 2 }], broll: [], music: [], cuts: [] } as unknown as Montage;
+    const a = deleteSelection({ track: "words", id: "1", ids: ["1"], groups: { words: ["1"], bands: ["0"] } }, [], m);
+    expect(a?.type).toBe("batch");
   });
 });
