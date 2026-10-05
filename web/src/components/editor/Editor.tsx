@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, ArrowLeft, Captions, ChevronDown, Crop, Loader2, Music, Palette, Pause, Play, RectangleVertical, Redo2, RotateCcw,
+import { AlertTriangle, ArrowLeft, Captions, CircleHelp, ChevronDown, Crop, Loader2, Music, Palette, Pause, Play, RectangleVertical, Redo2, RotateCcw,
   ScissorsLineDashed, SkipBack, TextQuote, Undo2, Volume2, VolumeX, Webcam } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
@@ -27,6 +27,7 @@ import FramingPanel from "./FramingPanel";
 import MontagePanel from "./MontagePanel";
 import { Range } from "./fields";
 import EditorLayout, { type PanelId } from "./EditorLayout";
+import HelpPanel from "./HelpPanel";
 import Inspector from "./Inspector";
 import LayoutIcon from "./LayoutIcon";
 import LayoutMenu, { useLayoutLabel } from "./LayoutMenu";
@@ -378,6 +379,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
           <Range label={t("voiceVolume")} min={0} max={1.5} step={0.01} value={montage.voice_volume}
                  format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => edit("voice", { type: "setVoiceVolume", value: v })} />
         </>) },
+        { id: "help", label: t("tabs.help"), icon: <CircleHelp aria-hidden="true" />, content: <HelpPanel /> },
       ]}
       selection={selected ? { onBack: () => setSelected(null), content: panel(
         <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}

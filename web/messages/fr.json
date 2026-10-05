@@ -347,7 +347,8 @@
       "subtitles": "Sous-titres",
       "style": "Style",
       "media": "Médias",
-      "transcript": "Texte"
+      "transcript": "Texte",
+      "help": "Aide"
     },
     "undo": "Annuler",
     "undoHint": "Annuler (Ctrl+Z)",
@@ -751,7 +752,45 @@
       "side": "Largeur du panneau",
       "timeline": "Hauteur de la timeline"
     },
-    "tooShortTrim": "Le clip doit garder au moins 5 s."
+    "tooShortTrim": "Le clip doit garder au moins 5 s.",
+    "help": {
+      "keys": "Raccourcis clavier",
+      "mouse": "Souris et gestes",
+      "key": {
+        "Espace": "Espace",
+        "Maj": "Maj",
+        "Suppr": "Suppr",
+        "Ctrl": "Ctrl"
+      },
+      "do": {
+        "play": "Lecture / pause",
+        "rewind": "Reculer de 2 s",
+        "pause": "Pause (et vitesse normale)",
+        "faster": "Lecture, puis plus vite (×1,5, ×2)",
+        "frame": "Image précédente / suivante",
+        "second": "Reculer / avancer d'1 s",
+        "editPoint": "Point de montage précédent / suivant",
+        "markIn": "Point In à la tête de lecture",
+        "markOut": "Point Out à la tête de lecture",
+        "split": "Couper la sélection, sinon toutes les pistes",
+        "delete": "Supprimer la sélection (mots : couper)",
+        "marker": "Poser ou retirer un repère",
+        "reframe": "Recadrer le plan",
+        "undo": "Annuler",
+        "redo": "Rétablir"
+      },
+      "tip": {
+        "click": "Clic sur la règle ou un mot du texte : la lecture y va.",
+        "lasso": "Glisser dans une zone vide de la timeline : sélection au lasso (blocs entièrement dedans).",
+        "multi": "Maj + clic : plage ; Ctrl + clic : ajouter ou retirer un bloc de la sélection.",
+        "rightClick": "Clic droit sur la timeline : couper, retirer, mise en page, recadrer…",
+        "snap": "Magnétisme 🧲 : les bords s'aimantent ; Alt pendant le glisser pour le suspendre.",
+        "zoom": "Ctrl + molette sur la timeline : zoom autour du pointeur ; ⤢ : tout le clip.",
+        "drop": "Glisser un fichier de Médias sur la timeline pour le placer.",
+        "transcript": "Texte : glisser sur des mots pour les sélectionner ; double-clic ou taper pour les corriger ; pastilles de pause : un clic les coupe.",
+        "resize": "Glisser les traits entre les zones pour les agrandir ; double-clic : taille par défaut."
+      }
+    }
   },
   "settings": {
     "title": "Paramètres",

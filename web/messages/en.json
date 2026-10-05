@@ -347,7 +347,8 @@
       "subtitles": "Subtitles",
       "style": "Style",
       "media": "Media",
-      "transcript": "Text"
+      "transcript": "Text",
+      "help": "Help"
     },
     "undo": "Undo",
     "undoHint": "Undo (Ctrl+Z)",
@@ -751,7 +752,45 @@
       "side": "Panel width",
       "timeline": "Timeline height"
     },
-    "tooShortTrim": "The clip must keep at least 5 s."
+    "tooShortTrim": "The clip must keep at least 5 s.",
+    "help": {
+      "keys": "Keyboard shortcuts",
+      "mouse": "Mouse and gestures",
+      "key": {
+        "Espace": "Space",
+        "Maj": "Shift",
+        "Suppr": "Delete",
+        "Ctrl": "Ctrl"
+      },
+      "do": {
+        "play": "Play / pause",
+        "rewind": "Back 2 s",
+        "pause": "Pause (and normal speed)",
+        "faster": "Play, then faster (×1.5, ×2)",
+        "frame": "Previous / next frame",
+        "second": "Back / forward 1 s",
+        "editPoint": "Previous / next edit point",
+        "markIn": "In point at the playhead",
+        "markOut": "Out point at the playhead",
+        "split": "Split the selection, otherwise all tracks",
+        "delete": "Delete the selection (words: cut)",
+        "marker": "Add or remove a marker",
+        "reframe": "Reframe the shot",
+        "undo": "Undo",
+        "redo": "Redo"
+      },
+      "tip": {
+        "click": "Click the ruler or a word of the text to jump there.",
+        "lasso": "Drag in an empty area of the timeline: lasso selection (blocks fully inside).",
+        "multi": "Shift + click: range; Ctrl + click: add or remove a block from the selection.",
+        "rightClick": "Right-click the timeline: split, remove, layout, reframe…",
+        "snap": "Snapping 🧲: edges stick together; hold Alt while dragging to suspend it.",
+        "zoom": "Ctrl + wheel on the timeline: zoom around the pointer; ⤢: whole clip.",
+        "drop": "Drag a file from Media onto the timeline to place it.",
+        "transcript": "Text: drag over words to select them; double-click or type to fix them; pause chips: one click cuts them.",
+        "resize": "Drag the lines between areas to resize them; double-click: default size."
+      }
+    }
   },
   "settings": {
     "title": "Settings",

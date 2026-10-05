@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronDown, ChevronUp, Combine, Captions, Keyboard, Magnet, Maximize2, Scissors, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Combine, Captions, Magnet, Maximize2, Scissors, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { useTimelineMedia } from "@/lib/useTimelineMedia";
 import type { HistoryAction } from "@/lib/montage";
 import { focusOriginListeners } from "@/lib/shortcuts";
@@ -334,9 +334,6 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
                   aria-label={t("timeline.words")} onClick={() => setShowWords((v) => !v)}>
             <Captions aria-hidden="true" />
           </button>
-          <span className="tl-btn tl-icon tl-keys" tabIndex={0} role="note" title={t("hint")} aria-label={t("hint")}>
-            <Keyboard aria-hidden="true" />
-          </span>
           {selCount(selected) > 1 && <span className="tl-count">{t("timeline.selectedCount", { n: selCount(selected) })}</span>}
         </div>
         <div className="tl-transport">{transport}</div>

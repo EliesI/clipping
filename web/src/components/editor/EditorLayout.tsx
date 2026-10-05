@@ -26,7 +26,7 @@ function useSizes(): [Sizes, (patch: Partial<Sizes>) => void] {
   return [sizes, (patch) => setSizes((s) => ({ ...s, ...patch }))];
 }
 
-export type PanelId = "transcript" | "montage" | "framing" | "subtitles" | "style" | "media";
+export type PanelId = "transcript" | "montage" | "framing" | "subtitles" | "style" | "media" | "help";
 export interface PanelDef { id: PanelId; label: string; content: ReactNode; icon?: ReactNode }
 
 const WIDE = "(min-width: 768px)";
