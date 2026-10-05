@@ -1,12 +1,13 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, ChevronDown, Crop, Loader2, Music, Palette, Pause, Play, Redo2, RotateCcw, ScissorsLineDashed, SkipBack, Type, Undo2, Volume2, VolumeX } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Captions, ChevronDown, Crop, Loader2, Music, Palette, Pause, Play, RectangleVertical, Redo2, RotateCcw,
+  ScissorsLineDashed, SkipBack, TextQuote, Undo2, Volume2, VolumeX, Webcam } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
-import { fetchEditor } from "@/lib/api";
+import { fetchEditor, putVideoCam } from "@/lib/api";
 import { historyReducer, initialMontage, reduce, type Action, type HistoryAction } from "@/lib/montage";
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
@@ -17,7 +18,8 @@ import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
 import { revertToOriginal } from "@/lib/revert";
-import { effectiveLayout, templateAction } from "@/lib/layout";
+import { effectiveLayout, templateAction, templateConfig } from "@/lib/layout";
+import { useRender } from "@/lib/useRender";
 import { commonLayout, segmentAt, targetsFor, updateTargets, withLayout, type Target } from "@/lib/reframe";
 import type { Layout } from "@/lib/types";
 import AddPanel from "./AddPanel";
@@ -32,7 +34,9 @@ import PhrasesPanel from "./PhrasesPanel";
 import Preview from "./Preview";
 import ReframeDialog from "./ReframeDialog";
 import TimelineMenu, { type MenuAt } from "./TimelineMenu";
-import RenderBar from "./RenderBar";
+import CamPicker from "./CamPicker";
+import ExportButton from "./ExportButton";
+import Transcript from "./Transcript";
 import StylePanel from "./StylePanel";
 import Timeline from "./Timeline";
 import type { Selection } from "./Timeline";
@@ -99,9 +103,9 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const pending = montage !== save.saved;
   const onEnded = useCallback(() => setPlaying(false), []);
   const [selected, setSelected] = useState<Selection>(null);
-  const [tab, setTabState] = useState<PanelId>("montage");
+  const [tab, setTabState] = useState<PanelId | null>("subtitles");
   // changer d'onglet referme les réglages du bloc choisi dans la timeline
-  const setTab = useCallback((id: PanelId) => { setTabState(id); setSelected(null); }, []);
+  const setTab = useCallback((id: PanelId | null) => { setTabState(id); setSelected(null); }, []);
   const [assets, setAssets] = useState(data.assets);
   const onAsset = useCallback((name: string) => setAssets((a) => (a.includes(name) ? a : [...a, name].sort())), []);
   const onSelect = useCallback((s: Selection) => { setSelected(s); }, []);
@@ -203,31 +207,44 @@ function EditorBody({ clipId, data, onReload, onRestart }:
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  const styleProps = { data, montage, dispatch, edit, time, onHoverTemplate: setHoverTemplate, readOnly, camOpen, setCamOpen };
+  const styleProps = { data, montage, dispatch, edit, time, onHoverTemplate: setHoverTemplate, readOnly, setCamOpen };
+  const render = useRender(clipId, onReload);
 
   const label = saveLabel(save.state, save.messages, pending);
   const blocked = renderBlocked({ readOnly, state: save.state, pending,
     untouched: data.montage === null && save.version === data.version });
   const labelText = label ? tm(label) : "";
 
+  // zone de la webcam : appliquée au montage, et à tous les clips de la vidéo si la case est cochée
+  const shareCam = (box: number[] | null, all: boolean) => {
+    if (all) putVideoCam(data.video.id, box).catch(() => toast.error(t("cam.failed")));
+  };
+  const needsAnalysis = subs?.notice?.key === "editor.preview.pending";
+  const analyze = async () => {
+    try { await render.start("analyze"); } catch (e) { toast.error(tm(apiErrorMsg(e))); }
+  };
+  const busy = !!render.step && !render.step.done;
+
   const header = (
     <>
       <header className="ed-top">
+        <Link href={{ pathname: "/app/clips/[id]", params: { id: clipId } }} className="ed-back-link" aria-label={t("backToClip")}><ArrowLeft aria-hidden="true" /></Link>
         <h1 className="ed-title" title={data.clip.title}>{t("clipTitle", { id: data.clip.id, title: data.clip.title })}</h1>
         <div className="ed-actions">
           <span className="save-state" data-save={save.state} role="status" title={labelText}>{labelText}</span>
-          <Button type="button" variant="secondary" size="sm" title={t("undoHint")} aria-label={t("undo")}
+          <Button type="button" variant="ghost" size="icon" title={t("undoHint")} aria-label={t("undo")}
                   disabled={readOnly || history.past.length === 0} onClick={() => dispatch({ type: "undo" })}>
-            <Undo2 aria-hidden="true" /><span className="max-sm:sr-only">{t("undo")}</span>
+            <Undo2 aria-hidden="true" />
           </Button>
-          <Button type="button" variant="secondary" size="sm" title={t("redoHint")} aria-label={t("redo")}
+          <Button type="button" variant="ghost" size="icon" title={t("redoHint")} aria-label={t("redo")}
                   disabled={readOnly || history.future.length === 0} onClick={() => dispatch({ type: "redo" })}>
-            <Redo2 aria-hidden="true" /><span className="max-sm:sr-only">{t("redo")}</span>
+            <Redo2 aria-hidden="true" />
           </Button>
           <Button type="button" variant="outline" size="sm" title={t("revertHint")} aria-label={t("revert")}
                   disabled={!canRevert} onClick={() => { void revert(); }}>
             <RotateCcw aria-hidden="true" /><span className="max-sm:sr-only">{t("revert")}</span>
           </Button>
+          <ExportButton render={render} blocked={blocked} onRunning={setRendering} />
         </div>
       </header>
       {readOnly && <div className="ed-banner" role="status">{t("readOnly")}</div>}
@@ -240,46 +257,62 @@ function EditorBody({ clipId, data, onReload, onRestart }:
     </>
   );
 
+  // barre d'outils de l'aperçu (format, mise en page, zone webcam, recadrage) et l'aperçu lui-même
   const preview = (
     <>
-      <div className="ed-preview" onDoubleClick={() => openReframe()} title={canFrame ? t("reframe.dblClick") : undefined}>
+      <div className="ed-stage-bar" role="toolbar" aria-label={t("stageBar")}>
+        <span className="ed-chip" aria-label={t("format")}><RectangleVertical aria-hidden="true" />9:16</span>
         {canFrame && (
-          <div className="ed-preview-tools">
-            <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
-                        onReframe={() => openReframe()}
-                        trigger={
-                          <button type="button" className="ed-preview-layout" title={t("reframe.menuHint")}
-                                  onDoubleClick={(e) => e.stopPropagation()}>
-                            <LayoutIcon layout={camsplit ? "CAM" : commonLayout(targets) ?? "auto"} className="ed-layout-icon" />
-                            <span>{camsplit ? t("reframe.camsplit") : layoutLabel(targets)}</span>
-                            <ChevronDown aria-hidden="true" />
-                          </button>
-                        } />
-          </div>
+          <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
+                      onReframe={() => openReframe()}
+                      trigger={
+                        <button type="button" className="ed-chip" title={t("reframe.menuHint")}>
+                          <LayoutIcon layout={camsplit ? "CAM" : commonLayout(targets) ?? "auto"} className="ed-layout-icon" />
+                          {t("layoutChip", { layout: camsplit ? t("reframe.camsplit") : layoutLabel(targets) })}
+                          <ChevronDown aria-hidden="true" />
+                        </button>
+                      } />
         )}
+        <button type="button" className="ed-chip" disabled={!canFrame} title={t("reframe.dblClick")} onClick={() => openReframe()}>
+          <Crop aria-hidden="true" />{t("reframe.open")}
+        </button>
+        <button type="button" className="ed-chip" disabled={readOnly || !data.source_available} title={t("style.camZoneHelp")}
+                onClick={() => setCamOpen(true)}>
+          <Webcam aria-hidden="true" />{t("webcam")}
+        </button>
+        {needsAnalysis && (
+          <Button type="button" size="sm" disabled={!!blocked || busy} title={t("render.analyzeHint")} onClick={() => { void analyze(); }}>
+            {t("render.analyze")}
+          </Button>
+        )}
+      </div>
+      <div className="ed-preview" onDoubleClick={() => openReframe()} title={canFrame ? t("reframe.dblClick") : undefined}>
         <Preview data={data} montage={shown} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
                  time={time} onTime={onTime} onEnded={onEnded} listen={listen} />
       </div>
       {subs?.notice && <p className="preview-notice" role="status">{tm(subs.notice)}</p>}
-      <div className="transport">
-        <Button type="button" variant="ghost" size="icon" title={t("toStart")} aria-label={t("toStart")}
-                onClick={() => onSeek(montage.trim.start)}><SkipBack aria-hidden="true" /></Button>
-        <Button type="button" size="icon" title={t("playPause")} aria-label={playing ? t("pause") : t("play")}
-                onClick={togglePlay}>{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button>
-        <span className="time">
-          {fmtTime(Math.max(0, data.plan ? outOffset(time, cutFrame(data.plan, montage)) : time - montage.trim.start), locale)}
-          {" / "}{fmtTime(keptDuration(montage), locale)}
-        </span>
-        <label className="listen" title={t("listenHint")}>
-          <Button type="button" variant="ghost" size="icon" aria-label={listen > 0 ? t("mute") : t("unmute")}
-                  onClick={() => setListen(listen > 0 ? 0 : 0.4)}>
-            {listen > 0 ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
-          </Button>
-          <input type="range" className="ed-range" min={0} max={100} value={Math.round(listen * 100)} aria-label={t("listen")}
-                 onChange={(e) => setListen(Number(e.target.value) / 100)} />
-        </label>
-      </div>
-      <p className="hint">{t("hint")}</p>
+    </>
+  );
+
+  // lecture, au centre de la barre de la timeline
+  const transport = (
+    <>
+      <Button type="button" variant="ghost" size="icon" title={t("toStart")} aria-label={t("toStart")}
+              onClick={() => onSeek(montage.trim.start)}><SkipBack aria-hidden="true" /></Button>
+      <Button type="button" size="icon" title={t("playPause")} aria-label={playing ? t("pause") : t("play")}
+              onClick={togglePlay}>{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button>
+      <span className="time">
+        {fmtTime(Math.max(0, data.plan ? outOffset(time, cutFrame(data.plan, montage)) : time - montage.trim.start), locale)}
+        {" / "}{fmtTime(keptDuration(montage), locale)}
+      </span>
+      <label className="listen" title={t("listenHint")}>
+        <Button type="button" variant="ghost" size="icon" aria-label={listen > 0 ? t("mute") : t("unmute")}
+                onClick={() => setListen(listen > 0 ? 0 : 0.4)}>
+          {listen > 0 ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+        </Button>
+        <input type="range" className="ed-range" min={0} max={100} value={Math.round(listen * 100)} aria-label={t("listen")}
+               onChange={(e) => setListen(Number(e.target.value) / 100)} />
+      </label>
     </>
   );
 
@@ -287,23 +320,28 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const panel = (content: React.ReactNode) => (
     <fieldset className="ed-fieldset" disabled={readOnly} onBlur={endEdit}>{content}</fieldset>
   );
+  const transcript = (
+    <Transcript data={data} montage={montage} time={time} playing={playing} readOnly={readOnly}
+                dispatch={dispatch} onSeek={onSeek} />
+  );
 
   return (
-    <EditorLayout header={header} preview={preview} tab={tab} onTab={setTab}
+    <EditorLayout header={header} preview={preview} transcript={transcript} tab={tab} onTab={setTab}
+      transcriptLabel={t("tabs.transcript")} transcriptIcon={<TextQuote aria-hidden="true" />}
       panels={[
-        { id: "montage", label: t("tabs.montage"), icon: <ScissorsLineDashed aria-hidden="true" />, content: panel(
-          <MontagePanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
-                        dispatch={dispatch} edit={edit} onSeek={onSeek} />) },
+        { id: "subtitles", label: t("tabs.subtitles"), icon: <Captions aria-hidden="true" />, content: panel(<>
+          <StylePanel part="subtitles" {...styleProps} />
+          <PhrasesPanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
+                        dispatch={dispatch} onSeek={onSeek} />
+        </>) },
         { id: "framing", label: t("tabs.framing"), icon: <Crop aria-hidden="true" />, content: panel(
           <FramingPanel montage={montage} targets={targets} camsplit={camsplit} disabled={!canFrame}
                         onLayout={(l) => setLayouts(targets, l)} onReframe={() => openReframe()}>
             <StylePanel part="framing" {...styleProps} />
           </FramingPanel>) },
-        { id: "subtitles", label: t("tabs.subtitles"), icon: <Type aria-hidden="true" />, content: panel(<>
-          <StylePanel part="subtitles" {...styleProps} />
-          <PhrasesPanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
-                        dispatch={dispatch} onSeek={onSeek} />
-        </>) },
+        { id: "montage", label: t("tabs.montage"), icon: <ScissorsLineDashed aria-hidden="true" />, content: panel(
+          <MontagePanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
+                        dispatch={dispatch} edit={edit} onSeek={onSeek} />) },
         { id: "style", label: t("tabs.style"), icon: <Palette aria-hidden="true" />, content: panel(
           <StylePanel part="style" {...styleProps} />) },
         { id: "media", label: t("tabs.media"), icon: <Music aria-hidden="true" />, content: panel(<>
@@ -316,17 +354,23 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       selection={selected ? { onBack: () => setSelected(null), content: panel(
         <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
                    onSelect={onSelect} />) } : null}
-      renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering}
-                           needsAnalysis={subs?.notice?.key === "editor.preview.pending"} />}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
-                          onSelect={onSelect} onDragChange={onDragChange}
+                          onSelect={onSelect} onDragChange={onDragChange} transport={transport}
                           onMenu={readOnly ? undefined : setMenuAt} />}
       overlays={<>
         {reframe && (
           <ReframeDialog data={data} montage={montage} target={reframe} time={time} band={subs?.band ?? 0}
                          onClose={() => setReframe(null)}
                          onApply={(framing) => { dispatch({ type: "setFraming", framing }); setReframe(null); }}
-                         onCamZone={() => { setReframe(null); setTab("framing"); setCamOpen(true); }} />
+                         onCamZone={() => { setReframe(null); setCamOpen(true); }} />
+        )}
+        {camOpen && (
+          <CamPicker open videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
+                     camH={templateConfig(data, montage).camsplit?.cam_h ?? 608}
+                     initial={montage.cam_box ?? data.video.cam_box ?? null} onClose={() => setCamOpen(false)}
+                     onApply={(box, all) => { dispatch({ type: "setCamBox", box }); shareCam(box, all); setCamOpen(false); }}
+                     onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }}
+                     onReset={montage.cam_box != null ? () => { dispatch({ type: "setCamBox", box: null }); setCamOpen(false); } : undefined} />
         )}
         {menuAt && (
           <TimelineMenu at={menuAt} data={data} montage={montage} dispatch={dispatch} onSelect={onSelect}

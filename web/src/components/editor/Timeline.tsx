@@ -1,10 +1,12 @@
 "use client";
-// Timeline à pistes : règle en secondes du clip, bornes, cadrage, sous-titres, bandes, B-roll et musique.
+// Timeline à pistes, façon Opus Clip : lecture et zoom dans sa barre ; règle, cadrage, vidéo (vignettes, forme d'onde
+// du son et bornes In / Out), cuts, puis bandeaux, B-roll, musique et mots seulement s'ils servent.
 // Cliquer sur la règle déplace la tête de lecture ; glisser un bloc (ou ses poignées) le déplace ou le redimensionne.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent } from "react";
+import type { Dispatch, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Combine, Scissors, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Combine, Captions, Scissors, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { useTimelineMedia } from "@/lib/useTimelineMedia";
 import type { HistoryAction } from "@/lib/montage";
 import { focusOriginListeners } from "@/lib/shortcuts";
 import { LONG_PRESS_MS, TRACKS, boxSelect, buildItems, idsOf, selCount, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
@@ -23,10 +25,13 @@ interface Props { data: EditorData; montage: Montage; time: number; onSeek: (t: 
   /** Signale le début et la fin d'un glisser d'élément (l'éditeur ignore alors annuler / rétablir). */
   onDragChange?: (dragging: boolean) => void;
   /** Clic droit sur la timeline : menu d'actions à cet endroit (instant cliqué, sélection mise à jour). */
-  onMenu?: (at: { x: number; y: number; time: number; sel: Selection }) => void; }
+  onMenu?: (at: { x: number; y: number; time: number; sel: Selection }) => void;
+  /** Lecture (au centre de la barre de la timeline). */
+  transport?: ReactNode; }
 
-/** Variables CSS d'un élément (hauteurs de la règle et des pistes : editor.css, plus grandes sous 768 px). */
-const vars = (v: Record<string, string | number>) => v as CSSProperties;
+/** Pistes toujours affichées ; les autres seulement si elles ont des blocs (les mots : sur demande). */
+const ALWAYS: Track[] = ["framing", "clip", "cuts"];
+
 
 type Mode = "move" | "start" | "end";
 // `last` : bornes envoyées en dernier (au départ celles de l'élément) ; `pushed` : une entrée d'historique existe déjà
@@ -36,7 +41,7 @@ type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | nu
   // départ (Maj/Ctrl : on y ajoute) ; x0, y0 : point de départ (coordonnées de l'écran)
   | { kind: "box"; x0: number; y0: number; add: boolean; base: Selection; moved: boolean };
 
-export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange, onMenu }: Props) {
+export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange, onMenu, transport }: Props) {
   const t = useTranslations("editor");
   const tm = useMsg();
   const [pxPerSec, setPxPerSec] = useState(60);
@@ -47,6 +52,17 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   const view = viewRange(data, montage);
   const items = useMemo(() => buildItems(data, montage), [data, montage]);
   const width = (view[1] - view[0]) * pxPerSec;
+  const [collapsed, setCollapsed] = useState(false);
+  const [showWords, setShowWords] = useState(false);
+  const { strip, wave } = useTimelineMedia(data.clip.id, view, data.source_available && !collapsed);
+  // pistes affichées, dans l'ordre ; la vidéo est plus haute (vignettes et forme d'onde)
+  const shown = TRACKS.filter((tr) => ALWAYS.includes(tr) || (tr === "words" ? showWords : items.some((i) => i.track === tr)));
+  const rowTop = (r: number) => {
+    const before = shown.slice(0, r), video = before.filter((tr) => tr === "clip").length;
+    return `calc(var(--ruler-h) + var(--track-h) * ${before.length - video} + var(--video-h) * ${video})`;
+  };
+  const rowH = (tr: Track) => (tr === "clip" ? "var(--video-h)" : "var(--track-h)");
+  const totalH = rowTop(shown.length);
   const x = (t: number) => toPx(t, view, pxPerSec);
 
   // la vue s'élargit quand on tire le début du clip vers la gauche : on compense le défilement
@@ -224,34 +240,64 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   const labelOf = (it: TrackItem) => it.labelKey
     ? `${tm({ key: it.labelKey })}${it.edited ? " ✎" : ""}` : it.label;
 
+  // vignettes posées tous les `tile` px, chacune l'image de la seconde qui tombe sous elle
+  const tile = strip ? Math.max(24, strip.frameW * 32 / strip.frameH) : 0;
+  const tiles: { left: number; k: number }[] = [];
+  if (strip) for (let px = 0; px < width; px += tile) {
+    const k = Math.min(strip.n - 1, Math.max(0, Math.floor(toTime(px + tile / 2, view, pxPerSec) - strip.lo)));
+    tiles.push({ left: px, k });
+  }
+  const wavePath = wave && wave.peaks.length ? (() => {
+    const x0 = x(wave.start), step = pxPerSec / wave.rate;
+    const top = wave.peaks.map((v, k) => `${(x0 + k * step).toFixed(1)},${(50 - v / 2).toFixed(1)}`);
+    const bottom = wave.peaks.map((v, k) => `${(x0 + k * step).toFixed(1)},${(50 + v / 2).toFixed(1)}`).reverse();
+    return `M${top.join("L")}L${bottom.join("L")}Z`;
+  })() : null;
+
   return (
-    <section className="timeline" aria-label={t("timeline.label")}>
+    <section className="timeline" aria-label={t("timeline.label")} data-collapsed={collapsed || undefined}>
       <div className="tl-toolbar">
         <div className="tl-actions" role="toolbar" aria-label={t("timeline.actions")}>
-          <button type="button" className="tl-btn" title={t("timeline.splitHint")} disabled={!data.plan}
-                  onClick={() => { if (data.plan) dispatch({ type: "split", at: time, plan: data.plan }); }}>
-            <Scissors aria-hidden="true" />{t("timeline.split")}
+          <button type="button" className="tl-btn" onClick={() => setCollapsed((c) => !c)}
+                  title={collapsed ? t("timeline.show") : t("timeline.hide")} aria-expanded={!collapsed}>
+            {collapsed ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+            <span className="tl-btn-label">{collapsed ? t("timeline.show") : t("timeline.hide")}</span>
           </button>
-          <button type="button" className="tl-btn" title={merge ? t("timeline.mergeHint") : t("timeline.mergeOff")}
-                  disabled={!merge} onClick={() => { if (merge) { dispatch(merge); onSelect(null); } }}>
-            <Combine aria-hidden="true" />{t("timeline.merge")}
+          <button type="button" className="tl-btn tl-icon" title={t("timeline.splitHint")} aria-label={t("timeline.split")}
+                  disabled={!data.plan} onClick={() => { if (data.plan) dispatch({ type: "split", at: time, plan: data.plan }); }}>
+            <Scissors aria-hidden="true" />
           </button>
-          <button type="button" className="tl-btn" title={remove ? t("timeline.deleteHint") : t("timeline.deleteOff")}
-                  disabled={!remove} onClick={() => { if (remove) { dispatch(remove); onSelect(null); } }}>
-            <Trash2 aria-hidden="true" />{t("timeline.delete")}
+          <button type="button" className="tl-btn tl-icon" title={remove ? t("timeline.deleteHint") : t("timeline.deleteOff")}
+                  aria-label={t("timeline.delete")} disabled={!remove} onClick={() => { if (remove) { dispatch(remove); onSelect(null); } }}>
+            <Trash2 aria-hidden="true" />
+          </button>
+          <button type="button" className="tl-btn tl-icon" title={merge ? t("timeline.mergeHint") : t("timeline.mergeOff")}
+                  aria-label={t("timeline.merge")} disabled={!merge} onClick={() => { if (merge) { dispatch(merge); onSelect(null); } }}>
+            <Combine aria-hidden="true" />
+          </button>
+          <button type="button" className="tl-btn tl-icon" aria-pressed={showWords} title={t("timeline.wordsHint")}
+                  aria-label={t("timeline.words")} onClick={() => setShowWords((v) => !v)}>
+            <Captions aria-hidden="true" />
           </button>
           {selCount(selected) > 1 && <span className="tl-count">{t("timeline.selectedCount", { n: selCount(selected) })}</span>}
         </div>
-        <label title={t("timeline.zoomHint")}>
-          {t("timeline.zoom")} <input type="range" className="ed-range" min={20} max={400} value={pxPerSec}
-                                      onChange={(e) => setPxPerSec(Number(e.target.value))} />
-        </label>
+        <div className="tl-transport">{transport}</div>
+        <div className="tl-zoom" title={t("timeline.zoomHint")}>
+          <button type="button" className="tl-btn tl-icon" aria-label={t("timeline.zoomOut")}
+                  onClick={() => setPxPerSec((v) => Math.max(20, Math.round(v / 1.5)))}><ZoomOut aria-hidden="true" /></button>
+          <input type="range" className="ed-range" min={20} max={400} value={pxPerSec} aria-label={t("timeline.zoom")}
+                 onChange={(e) => setPxPerSec(Number(e.target.value))} />
+          <button type="button" className="tl-btn tl-icon" aria-label={t("timeline.zoomIn")}
+                  onClick={() => setPxPerSec((v) => Math.min(400, Math.round(v * 1.5)))}><ZoomIn aria-hidden="true" /></button>
+        </div>
       </div>
+      {!collapsed && (
       <div className="tl-body">
-        <div className="tl-labels">
+        <div className="tl-labels" style={{ height: totalH }}>
           <div />
-          {TRACKS.map((track) => (
-            <button type="button" key={track} className="tl-track-name" title={`${t(`trackHints.${track}`)} — ${t("timeline.selectTrack")}`}
+          {shown.map((track) => (
+            <button type="button" key={track} className="tl-track-name" style={{ height: rowH(track) }}
+                    title={`${t(`trackHints.${track}`)} — ${t("timeline.selectTrack")}`}
                     onClick={() => onSelect(selectTrack(track, items))}>{t(`tracks.${track}`)}</button>
           ))}
         </div>
@@ -260,14 +306,29 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
         <div className="tl-scroll" ref={scrollRef} data-scroll-x data-arrow-scroll tabIndex={0} role="group"
              aria-label={t("timeline.label")} onPointerDownCapture={focusOriginListeners.pointerdown}
              onFocus={focusOriginListeners.focus} onBlur={focusOriginListeners.blur}>
-          <div className="tl-content" ref={contentRef} style={vars({ width, "--tracks": TRACKS.length })}
+          <div className="tl-content" ref={contentRef} style={{ width, height: totalH }}
                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
                onContextMenu={onContextMenu}>
             <div className="ruler" style={{ width }} title={t("timeline.ruler")}>
               {ticks.map((c) => <div key={c} className="tick" style={{ left: x(montage.trim.start + c) }}>{t("timeline.tick", { s: c })}</div>)}
             </div>
-            {TRACKS.map((track, r) => (
-              <div key={track} className="track" data-track={track} style={vars({ "--r": r, width })}>
+            {shown.map((track, r) => (
+              <div key={track} className="track" data-track={track} style={{ top: rowTop(r), height: rowH(track), width }}>
+                {track === "clip" && (
+                  <div className="tl-media" aria-hidden="true">
+                    <div className="tl-strip">
+                      {strip && tiles.map(({ left, k }) => (
+                        <span key={left} style={{ left, width: tile, backgroundImage: `url(${strip.url})`,
+                          backgroundSize: `${(strip.n * tile).toFixed(1)}px 100%`, backgroundPosition: `${(-k * tile).toFixed(1)}px 0` }} />
+                      ))}
+                    </div>
+                    {wavePath && (
+                      <svg className="tl-wave" width={width} height="100%" viewBox={`0 0 ${width} 100`} preserveAspectRatio="none">
+                        <path d={wavePath} />
+                      </svg>
+                    )}
+                  </div>
+                )}
                 {items.filter((it) => it.track === track).map((it) => {
                   const cls = ["item", it.track, it.kind === "hidden" && "hidden", it.kind === "auto" && "auto",
                     it.edited && "edited", isSelected(selected, it.track, it.id) && "selected"];
@@ -277,7 +338,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
                          style={{ left: x(it.start), width: Math.max(4, (it.end - it.start) * pxPerSec) }}
                          title={it.kind === "auto" ? t("timeline.autoShot", { label }) : label}>
                       {it.resizable && <span className="h h-start" title={t("timeline.handleStart")} />}
-                      {label}
+                      {it.track === "clip" ? null : label}
                       {it.resizable && <span className="h h-end" title={t("timeline.handleEnd")} />}
                     </div>
                   );
@@ -294,6 +355,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

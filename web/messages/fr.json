@@ -346,7 +346,8 @@
       "framing": "Cadrage",
       "subtitles": "Sous-titres",
       "style": "Style",
-      "media": "Médias"
+      "media": "Médias",
+      "transcript": "Texte"
     },
     "undo": "Annuler",
     "undoHint": "Annuler (Ctrl+Z)",
@@ -392,7 +393,12 @@
       "warnings": "Avertissements du contrôle",
       "download": "Télécharger",
       "analyze": "Analyser",
-      "analyzeHint": "Met l'aperçu à jour (nouvelles bornes, personne suivie) sans faire de rendu, environ 1 min"
+      "analyzeHint": "Met l'aperçu à jour (nouvelles bornes, personne suivie) sans faire de rendu, environ 1 min",
+      "export": "Exporter",
+      "exportHint": "Faire le rendu du montage enregistré",
+      "result": "Rendu",
+      "resultHelp": "Le clip monté, prêt à publier.",
+      "close": "Fermer"
     },
     "preview": {
       "label": "Aperçu du clip",
@@ -434,7 +440,13 @@
       "deleteOff": "Sélectionne un élément à supprimer (les plans automatiques ne se suppriment pas)",
       "selectTrack": "cliquer pour sélectionner toute la piste",
       "selectedCount": "{n} sélectionnés",
-      "cutItem": "cut"
+      "cutItem": "cut",
+      "show": "Afficher la timeline",
+      "hide": "Masquer la timeline",
+      "words": "Mots",
+      "wordsHint": "Afficher ou masquer la piste des mots",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer"
     },
     "tracks": {
       "clip": "Clip",
@@ -700,6 +712,33 @@
       "camsplit": "Le modèle place la webcam en haut et le jeu en bas sur tout le clip.",
       "help": "Sélectionne des plans sur la piste Cadrage (Maj + clic ou lasso) pour les modifier d'un coup.",
       "template": "Réglages du modèle"
+    },
+    "backToClip": "Retour au clip",
+    "stageBar": "Outils de l'aperçu",
+    "format": "Format vertical 9:16",
+    "layoutChip": "Mise en page : {layout}",
+    "webcam": "Webcam",
+    "transcript": {
+      "label": "Transcription",
+      "text": "Texte du clip",
+      "cleanup": "Nettoyage",
+      "silences": "Couper les silences",
+      "fillers": "Couper les « euh »",
+      "restoreAll": "Supprimer tous les cuts",
+      "cutCount": "{n, plural, one {# cut} other {# cuts}}",
+      "nothingToCut": "Aucun cut à ajouter.",
+      "tooShort": "Impossible : le montage ferait moins de 5 s.",
+      "selection": "{n, plural, one {# mot} other {# mots}}",
+      "cut": "Couper",
+      "restore": "Rétablir",
+      "hide": "Masquer des sous-titres",
+      "show": "Afficher en sous-titres",
+      "fix": "Corriger",
+      "apply": "Valider",
+      "pauseCut": "Couper cette pause",
+      "pauseRestore": "Rétablir cette pause",
+      "empty": "Pas de paroles dans ce clip.",
+      "help": "Clic sur un mot : la lecture y va. Glisser sur des mots pour les sélectionner, puis Couper (ou Suppr), Masquer ou Corriger. Les pastilles sont les pauses : un clic les coupe."
     }
   },
   "settings": {

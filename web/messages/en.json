@@ -346,7 +346,8 @@
       "framing": "Framing",
       "subtitles": "Subtitles",
       "style": "Style",
-      "media": "Media"
+      "media": "Media",
+      "transcript": "Text"
     },
     "undo": "Undo",
     "undoHint": "Undo (Ctrl+Z)",
@@ -392,7 +393,12 @@
       "warnings": "Check warnings",
       "download": "Download",
       "analyze": "Analyze",
-      "analyzeHint": "Updates the preview (new bounds, followed person) without rendering, about 1 min"
+      "analyzeHint": "Updates the preview (new bounds, followed person) without rendering, about 1 min",
+      "export": "Export",
+      "exportHint": "Render the saved edit",
+      "result": "Render",
+      "resultHelp": "The edited clip, ready to post.",
+      "close": "Close"
     },
     "preview": {
       "label": "Clip preview",
@@ -434,7 +440,13 @@
       "deleteOff": "Select an item to delete (automatic shots can't be deleted)",
       "selectTrack": "click to select the whole track",
       "selectedCount": "{n} selected",
-      "cutItem": "cut"
+      "cutItem": "cut",
+      "show": "Show the timeline",
+      "hide": "Hide the timeline",
+      "words": "Words",
+      "wordsHint": "Show or hide the words track",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     },
     "tracks": {
       "clip": "Clip",
@@ -700,6 +712,33 @@
       "camsplit": "The template puts the webcam on top and the game below for the whole clip.",
       "help": "Select shots on the Framing track (Shift + click or lasso) to change them at once.",
       "template": "Template settings"
+    },
+    "backToClip": "Back to the clip",
+    "stageBar": "Preview tools",
+    "format": "Vertical 9:16 format",
+    "layoutChip": "Layout: {layout}",
+    "webcam": "Webcam",
+    "transcript": {
+      "label": "Transcript",
+      "text": "Clip text",
+      "cleanup": "Cleanup",
+      "silences": "Cut silences",
+      "fillers": "Cut “um”s",
+      "restoreAll": "Remove all cuts",
+      "cutCount": "{n, plural, one {# cut} other {# cuts}}",
+      "nothingToCut": "No cut to add.",
+      "tooShort": "Not possible: the edit would be shorter than 5 s.",
+      "selection": "{n, plural, one {# word} other {# words}}",
+      "cut": "Cut",
+      "restore": "Restore",
+      "hide": "Hide from subtitles",
+      "show": "Show in subtitles",
+      "fix": "Fix",
+      "apply": "Apply",
+      "pauseCut": "Cut this pause",
+      "pauseRestore": "Restore this pause",
+      "empty": "No speech in this clip.",
+      "help": "Click a word to jump there. Drag over words to select them, then Cut (or Delete), Hide or Fix. Chips are pauses: one click cuts them."
     }
   },
   "settings": {
