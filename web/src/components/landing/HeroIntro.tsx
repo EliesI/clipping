@@ -34,11 +34,12 @@ export default function HeroIntro({ lead, accent, children }: { lead: string; ac
     <>
       <motion.h1 id="hero-title" initial={false}
         animate={done ? { y: 0, scale: 1 } : { y: 48, scale: 1.1 }} transition={{ duration: 0.9, ease: EASE }}
-        className="mt-6 font-heading text-[clamp(2.5rem,7vw,4.5rem)] leading-[1.05] font-bold tracking-tight sm:whitespace-nowrap">
+        className="mt-6 text-center font-heading text-[clamp(2.5rem,7vw,4.5rem)] leading-[1.08] font-bold tracking-tight">
         <span className="sr-only">{full}</span>
         <span aria-hidden="true">
           {[...full].map((ch, i) => {
             if (i >= shown) return null;
+            if (i === lead.length) return <br key={i} />;   // deux lignes centrées : l'accroche, puis le mot clé
             const age = shown - 1 - i;
             const inAccent = i > lead.length;
             return (
