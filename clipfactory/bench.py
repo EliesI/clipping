@@ -41,7 +41,7 @@ def bench_user(s: Session, email: str) -> AppUser:
         taken = lambda name: s.scalar(select(AppUser.id).where(AppUser.username == name)) is not None  # noqa: E731
         user = AppUser(email=email, password_hash=hash_password(secrets.token_urlsafe(32)),
                        username=suggest_username("bench", taken), email_verified_at=utcnow(), unlimited=True,
-                       notify_clips_ready=False)
+                       notify_clips_ready=False, exclude_from_stats=True)
         s.add(user)
         s.flush()
     elif not user.unlimited:

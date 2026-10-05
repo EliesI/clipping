@@ -117,6 +117,8 @@ class AppUser(Base):
     terms_version: Mapped[str | None] = mapped_column(String(20))                         # version de config/legal.yaml
     notify_clips_ready: Mapped[bool] = mapped_column(default=True, server_default="true")  # e-mail « clips prêts »
     unlimited: Mapped[bool] = mapped_column(default=False, server_default="false")   # bêta : aucun débit, tout est tracé
+    # écarté des indicateurs de pilotage (`clip stats`) : comptes du banc, comptes de test de l'administrateur
+    exclude_from_stats: Mapped[bool] = mapped_column(default=False, server_default="false")
     created_at: Mapped[datetime] = _now_col()
 
 
@@ -252,6 +254,7 @@ class Moment(Base):
     selected: Mapped[bool]
     rejection_reason: Mapped[str | None] = mapped_column(String(40))
     prompt_version: Mapped[str] = mapped_column(String(40))
+    algo: Mapped[str | None] = mapped_column(String(80))   # version de l'algorithme qui l'a proposé (pilotage)
     # proposition de l'écran de choix (temps dans la vidéo d'origine) : raisons et pré-cochage
     proposal: Mapped[bool] = mapped_column(default=False, server_default="false")
     sources: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
@@ -456,3 +459,19 @@ class RunpodBillingDay(Base):
     amount_eur: Mapped[float]
     billed_ms: Mapped[int] = mapped_column(BigInteger)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FeedbackEvent(Base):
+    """Journal des actions des utilisateurs sur les moments proposés et les clips (pilotage du choix des clips) :
+    ajout seul, effacé avec le compte, purgé après 24 mois."""
+    __tablename__ = "feedback_event"
+    __table_args__ = (Index("ix_feedback_kind_at", "kind", "at"), Index("ix_feedback_user", "user_id"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = _now_col()
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    video_id: Mapped[int | None] = mapped_column(ForeignKey("video.id", ondelete="SET NULL"))
+    clip_id: Mapped[int | None] = mapped_column(ForeignKey("clip.id", ondelete="SET NULL"))
+    moment_id: Mapped[int | None] = mapped_column(ForeignKey("moment.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    algo: Mapped[str | None] = mapped_column(String(80))
