@@ -51,7 +51,7 @@ met à jour par `docker compose -f compose.gpu.yaml up -d --build`.
    clé du cerveau et des services (voir le tableau).
 4. Volume réseau `clipy-models` : 50 Go, dans un centre de données qui propose des L4.
 5. Point d'accès `clipy-gpu` : image `ghcr.io/eliesi/clipy-gpu:<sha>`, GPU L4 24 Go, 0 machine active, 3 machines au
-   plus, inactivité 60 s, délai d'exécution **3600 s** (la pré-analyse d'une longue rediff dépasse 30 min ; les
+   plus, inactivité 60 s, délai d'exécution **7200 s** (la pré-analyse d'une longue rediff dépasse 30 min ; les
    autres tâches sont plafonnées à `CF_RUNPOD_EXECUTION_TIMEOUT_S`, 1800 s par défaut, côté VPS), FlashBoot, disque
    40 Go, CUDA 12.8 au moins, volume monté sur `/runpod-volume`.
 
