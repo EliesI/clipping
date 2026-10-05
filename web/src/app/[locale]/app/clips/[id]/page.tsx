@@ -3,7 +3,6 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
 import { ArrowLeft, Download, Pencil, VideoOff } from "lucide-react";
-import CopyButton from "@/components/app/CopyButton";
 import EditorLink from "@/components/app/EditorLink";
 import StatusBadge from "@/components/app/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -28,18 +27,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return clip ? { title: clip.title } : {};
 }
 
-function TextRow({ label, text, copy }: { label: string; text: string; copy: { copy: string; copied: string; failed: string } }) {
-  return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-ink-faint">{label}</p>
-        <p className="text-sm break-words whitespace-pre-line text-ink">{text}</p>
-      </div>
-      <CopyButton text={text} labels={copy} />
-    </div>
-  );
-}
-
 // session vérifiée à chaque navigation par apiGet / sessionUser (la garde de app/layout.tsx ne tourne qu'au chargement)
 export default async function ClipPage({ params }: Props) {
   const { locale, id } = await params;
@@ -49,8 +36,6 @@ export default async function ClipPage({ params }: Props) {
   ]);
   if (!clip) notFound();
   const src = clip.render_url ? `${BACKEND}${clip.render_url}` : null;
-  const copy = { copy: t("copy"), copied: t("copied"), failed: t("copyFailed") };
-  const platform = (p: string) => (t.has(`platforms.${p}` as "platforms.tiktok") ? t(`platforms.${p}` as "platforms.tiktok") : p);
   return (
     <div className="flex flex-col gap-6">
       <Button asChild variant="ghost" size="sm" className="self-start">
@@ -86,21 +71,6 @@ export default async function ClipPage({ params }: Props) {
               </Button>
             )}
           </header>
-          {Object.keys(clip.metadata).length > 0 && (
-            <section className="flex flex-col gap-4" aria-labelledby="texts-title">
-              <h2 id="texts-title" className="font-heading text-lg font-bold text-ink">{t("texts")}</h2>
-              {Object.entries(clip.metadata).map(([p, m]) => (
-                <Card key={p} className="gap-4 py-5">
-                  <CardHeader className="px-5"><CardTitle><h3>{platform(p)}</h3></CardTitle></CardHeader>
-                  <CardContent className="flex flex-col gap-4 px-5">
-                    {m.title && <TextRow label={t("fieldTitle")} text={m.title} copy={copy} />}
-                    <TextRow label={t("fieldDescription")} text={m.description} copy={copy} />
-                    {m.hashtags.length > 0 && <TextRow label={t("fieldHashtags")} text={m.hashtags.join(" ")} copy={copy} />}
-                  </CardContent>
-                </Card>
-              ))}
-            </section>
-          )}
           <Card className="gap-3 py-5">
             <CardHeader className="px-5"><CardTitle><h2>{t("qa")}</h2></CardTitle></CardHeader>
             <CardContent className="flex flex-col gap-2 px-5 text-sm">

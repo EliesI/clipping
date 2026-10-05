@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from clipfactory import credits
 from clipfactory.db.models import OPEN_TASK_STATES, Clip, ClipState, Task, TaskKind, Video, VideoState
+from clipfactory.settings import get_settings
 from clipfactory.queue import enqueue
 
 _FINAL_VIDEO_STATES = (VideoState.NO_CLIPS, VideoState.FAILED, VideoState.DUPLICATE)
@@ -30,7 +31,7 @@ def next_tasks(s: Session, task: Task) -> None:
     elif kind is TaskKind.SELECT:
         clips = s.scalars(select(Clip).where(Clip.video_id == task.video_id,
                                              Clip.state == ClipState.ANALYZING).order_by(Clip.id)).all()
-        if clips:
+        if clips and get_settings().metadata_enabled:   # titres, légendes et hashtags : coupés pour l'instant
             enqueue(s, TaskKind.METADATA, video_id=task.video_id)
         for clip in clips:
             enqueue(s, TaskKind.REFINE, clip_id=clip.id)
