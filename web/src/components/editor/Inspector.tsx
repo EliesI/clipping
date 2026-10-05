@@ -13,7 +13,7 @@ import type { Selection } from "./Timeline";
 interface Props { data: EditorData; montage: Montage; selected: Selection; assets: string[];
   dispatch: Dispatch<HistoryAction>; edit: Edit; onSelect: (s: Selection) => void; }
 
-const LAYOUTS: (Layout | "")[] = ["", "S0", "S1", "DUO", "FIT", "STACK"];
+const LAYOUTS: (Layout | "")[] = ["", "S0", "S1", "DUO", "FIT", "GAME", "STACK"];
 
 /** Traductions de l'inspecteur et format des temps dans la langue de la page. */
 function useInspector() {

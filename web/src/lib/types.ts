@@ -1,12 +1,13 @@
-export type Layout = "S0" | "S1" | "DUO" | "STACK" | "FIT";
+export type Layout = "S0" | "S1" | "DUO" | "STACK" | "FIT" | "GAME";
 export interface Shot { a: number; b: number; layout: Layout[]; x: number[]; zoom: number[];
-  sx: number[][] | null; sy: number[][] | null; size: number[] | null; box: number[] | null; }
+  sx: number[][] | null; sy: number[][] | null; size: number[] | null; box: number[] | null; gx?: number[] | null; }
 export interface Plan { start: number; end: number; fps: number; fps_str: string; src_w: number; src_h: number;
   frames: number; shots: Shot[]; }
 export interface Word { w: string; s: number; e: number; p: number; }
 export interface FontInfo { label: string; ass: string; bold: boolean; scale: number; }
 export interface FramingSegment { start: number; end: number; layout?: Layout | null; x?: number | null; zoom?: number | null; }
-export interface WordEdit { text?: string | null; start?: number | null; end?: number | null; hidden?: boolean; }
+export interface WordEdit { text?: string | null; start?: number | null; end?: number | null; hidden?: boolean;
+  group?: number | null; }
 export interface Band { start: number; end: number; text: string; y: number; font: string; bold: boolean; size: number;
   color: string; background: string; padding: number; full_width: boolean; }
 export interface Broll { start: number; end: number; asset: string; fit: "cover" | "contain"; sound: boolean; offset: number; }
@@ -20,10 +21,12 @@ export interface Montage {
   hook_keyword: string | null;
   bands: Band[]; broll: Broll[]; music: Music[];
   voice_volume: number;
+  cam_box?: number[] | null;   // zone de webcam choisie ([] : pas de webcam ; absente : celle de la vidéo)
 }
 export interface EditorData {
   clip: { id: number; start: number; end: number; title: string; hook_keyword: string | null; template: string; state: string };
-  video: { id: number; width: number; height: number; fps: number; duration: number; title: string | null };
+  video: { id: number; width: number; height: number; fps: number; duration: number; title: string | null;
+    cam_box?: number[] | null };
   plan: Plan | null; stack_spans: [number, number][];
   words: Word[]; word_offset: number;
   templates: Record<string, Record<string, unknown>>;

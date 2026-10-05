@@ -442,7 +442,8 @@
       "STACK": "écran partagé",
       "FIT": "image entière",
       "auto": "automatique",
-      "mixed": "mixte"
+      "mixed": "mixte",
+      "GAME": "Jeu flou"
     },
     "inspector": {
       "empty": "Clique un élément de la timeline pour le régler.",
@@ -463,7 +464,8 @@
         "S1": "1 personne (droite)",
         "DUO": "2 personnes",
         "FIT": "image entière",
-        "STACK": "écran partagé"
+        "STACK": "écran partagé",
+        "GAME": "jeu sur fond flou"
       },
       "stackUnavailable": "{label} (une seule personne ici)",
       "position": "Position",

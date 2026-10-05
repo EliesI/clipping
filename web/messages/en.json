@@ -442,7 +442,8 @@
       "STACK": "split screen",
       "FIT": "full frame",
       "auto": "automatic",
-      "mixed": "mixed"
+      "mixed": "mixed",
+      "GAME": "Blurred game"
     },
     "inspector": {
       "empty": "Click an item in the timeline to adjust it.",
@@ -463,7 +464,8 @@
         "S1": "1 person (right)",
         "DUO": "2 people",
         "FIT": "full frame",
-        "STACK": "split screen"
+        "STACK": "split screen",
+        "GAME": "game on blurred background"
       },
       "stackUnavailable": "{label} (only one person here)",
       "position": "Position",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./__fixtures__/framing.json";
-import { clipStart, composeRects, frameAt, singleRect, stackRects } from "./framing";
+import { camRect, clipStart, composeRects, frameAt, gameRect, gameRects, singleRect, stackRects } from "./framing";
 import type { Montage, Plan } from "./types";
 
 describe("formules du moteur", () => {
@@ -41,5 +41,18 @@ describe("composeRects", () => {
   it("avec bandeau : bandeau en haut, image cadrée en dessous sur 1920 − bandeau (comme compose)", () => {
     expect(composeRects("FIT", 236)).toEqual({ band: [0, 0, 1080, 236], areaH: 1684, panels: [[0, 236, 1080, 1684]] });
     expect(composeRects("STACK", 236).panels).toEqual([[0, 236, 1080, 842], [0, 1078, 1080, 842]]);
+  });
+});
+
+describe("jeu sur fond flou et webcam (mêmes formules que le moteur)", () => {
+  it.each(fixture.game)("gameRects %#", ({ args, rects }) => {
+    expect(gameRects(...(args as [number, number, number, number, number, number, number]))).toEqual(rects);
+  });
+  it.each(fixture.cam)("camRect %#", ({ args, rect }) => {
+    const [box, w, h, ow, ch] = args as [number[], number, number, number, number];
+    expect(camRect(box, w, h, ow, ch)).toEqual(rect);
+  });
+  it.each(fixture.gamecrop)("gameRect %#", ({ args, rect }) => {
+    expect(gameRect(...(args as [number, number, number, number, number]))).toEqual(rect);
   });
 });

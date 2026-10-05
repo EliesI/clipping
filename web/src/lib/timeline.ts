@@ -8,7 +8,7 @@ export interface TrackItem { track: Track; id: string; start: number; end: numbe
   labelKey?: string; resizable: boolean; kind?: string; edited?: boolean; }
 /** Pistes dans l'ordre d'affichage (libellés : `editor.tracks.<piste>`). */
 export const TRACKS: Track[] = ["clip", "framing", "words", "bands", "broll", "music"];
-const LAYOUTS = new Set(["S0", "S1", "DUO", "STACK", "FIT"]);
+const LAYOUTS = new Set(["S0", "S1", "DUO", "STACK", "FIT", "GAME"]);
 const layoutKey = (layout: string | null | undefined) =>
   `editor.layouts.${!layout ? "auto" : LAYOUTS.has(layout) ? layout : "mixed"}`;
 

@@ -5,7 +5,8 @@ import { useEffect, useRef } from "react";
 import JASSUB from "jassub";
 import { useTranslations } from "next-intl";
 import { BACKEND, EMPTY_ASS } from "@/lib/api";
-import { drawBlurred, drawBroll, drawFitBox, type Source } from "@/lib/draw";
+import { drawBlurred, drawBroll, drawCamsplit, drawFitBox, drawGame, type Source } from "@/lib/draw";
+import { effectiveLayout, gameBand, templateConfig } from "@/lib/layout";
 import { clipStart, composeRects, frameAt, singleRect, stackRects } from "@/lib/framing";
 import type { EditorData, Montage } from "@/lib/types";
 
@@ -128,12 +129,22 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
         else if (playing && Math.abs(t - reported.current) >= TIME_STEP) { reported.current = t; onTime(t); }
         const ctx = c.getContext("2d")!;
         const w = data.video.width, h = data.video.height, f = frameAt(plan, t, montage);
+        const eff = effectiveLayout(data, montage);
+        // comme prepare_from : modèle camsplit sans webcam → jeu sur fond flou centré, sauf segments du montage
+        const auto = eff.kind === "game" && !f.segLayout;
+        const raw = auto ? "GAME" : f.layout;
         // comme compose() : bandeau titre en haut, image cadrée sur la hauteur restante
-        const layout = f.layout === "STACK" && !(f.sx && f.sy && f.size) ? "S0" : f.layout;
-        const comp = composeRects(layout, band, OUT_W, OUT_H);
+        const layout = raw === "STACK" && !(f.sx && f.sy && f.size) ? "S0" : raw;
+        const comp = composeRects(layout, eff.kind === "camsplit" ? 0 : band, OUT_W, OUT_H);
         ctx.fillStyle = "black"; ctx.fillRect(0, 0, OUT_W, OUT_H);
-        if (comp.band) drawBlurred(ctx, v, w, h, comp.band, 32, 0.6);   // band_background
-        if (layout === "FIT") {   // capture d'écran : zone utile sur fond flou (fit_box)
+        if (eff.kind === "camsplit") {   // webcam en haut, jeu en bas, pour tout le clip
+          drawCamsplit(ctx, v, w, h, eff.box, eff.camH, f.gx, OUT_W, OUT_H);
+        } else if (comp.band) drawBlurred(ctx, v, w, h, comp.band, 32, 0.6);   // band_background
+        if (eff.kind === "camsplit") { /* déjà dessiné */ }
+        else if (layout === "GAME") {   // jeu sur fond flou (compose_game)
+          const g = gameBand(templateConfig(data, montage));
+          drawGame(ctx, v, w, h, g.frac, auto ? 0.5 : f.x, g.offsetY, comp.panels[0]);
+        } else if (layout === "FIT") {   // capture d'écran : zone utile sur fond flou (fit_box)
           drawFitBox(ctx, v, w, h, f.box, comp.panels[0]);
         } else if (layout === "STACK") {
           stackRects(w, h, f.sx!, f.sy!, f.size!, FACE_FRAC, OUT_W, comp.areaH)
