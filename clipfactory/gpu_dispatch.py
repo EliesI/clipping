@@ -32,7 +32,7 @@ RUNNING = ("IN_QUEUE", "IN_PROGRESS")
 ENDED_BADLY = ("FAILED", "CANCELLED", "TIMED_OUT")
 # délai d'exécution RunPod par type (sinon CF_RUNPOD_EXECUTION_TIMEOUT_S) : une pré-analyse de rediff de plusieurs
 # heures (audio HLS, Whisper, Opus) peut dépasser 30 min
-EXECUTION_TIMEOUT_S = {"preanalyze": 3600}
+EXECUTION_TIMEOUT_S = {"preanalyze": 7200}      # 2 h : une rediff de 8 h et plus
 
 
 def execution_timeout_s(kind: str) -> int:

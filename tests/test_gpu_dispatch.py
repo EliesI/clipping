@@ -309,7 +309,7 @@ def test_preanalyze_gets_a_longer_runpod_timeout(sf, video, monkeypatch, mode):
         s.commit()
     rp = FakeRunPod()
     assert Dispatcher(sf, rp).tick() == 1
-    assert rp.jobs["rp-1"]["timeout_s"] == 3600
+    assert rp.jobs["rp-1"]["timeout_s"] == 7200
 
 
 def test_runpod_never_gets_the_tasks_reserved_to_the_pc(sf, video, monkeypatch, mode):
