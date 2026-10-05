@@ -82,7 +82,7 @@ MONTAGE = {"trim": {"start": 0.0, "end": 6.0}, "style": {"template": "classic"}}
 OWNER_ROUTES = [
     ("put", "/clips/{clip}/montage", {"json": {"version": 0, "montage": MONTAGE}}, 200),
     ("put", "/clips/{clip}/assets/img.png", {"content": "png"}, 200),
-    ("post", "/clips/{clip}/montage/render", {}, 409),               # aucun montage enregistré : refus métier
+    ("post", "/clips/{clip}/montage/render", {}, 202),               # aucun montage : rendu de la version originale
     ("post", "/clips/{clip}/montage/preview.ass", {"json": MONTAGE}, 409),  # clip non analysé : refus métier
     ("get", "/clips/{clip}/qa.png", {}, 307),
     ("get", "/clips/{clip}/thumb.jpg", {}, 307),
