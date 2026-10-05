@@ -177,6 +177,7 @@ def make_router(get_session) -> APIRouter:
             task = enqueue(s, TaskKind.ANALYZE, clip_id=clip.id, payload={"render": {"chain": True}})
         else:
             task = enqueue(s, TaskKind.RENDER, clip_id=clip.id, payload={"chain": True})
+        _record_edit(request, s, clip, montage)
         s.commit()
         return {"id": task.id, "kind": task.kind, "state": task.state}
 
@@ -222,3 +223,27 @@ def _identify(path: Path, ext: str) -> tuple[str, float | None]:
         return "audio", float(out.strip())
     except Exception as e:
         raise HTTPException(415, "fichier audio ou vidéo illisible, ou sans la piste attendue") from e
+
+
+def _record_edit(request: Request, s: Session, clip: Clip, montage: Montage) -> None:
+    """Pilotage : retouche rendue par le propriétaire (écart des bornes avec celles proposées, sous-titres ou cadrage
+    changés) ; jamais bloquant."""
+    from sqlalchemy import func
+
+    from clipfactory import feedback
+    from clipfactory.api.deps import is_admin
+    from clipfactory.db.models import FeedbackEvent
+    owner = clip.video.owner_id
+    if owner is None or is_admin(request):
+        return
+    try:
+        with s.begin_nested():
+            n = s.scalar(select(func.count()).select_from(FeedbackEvent).where(
+                FeedbackEvent.kind == "clip_edited", FeedbackEvent.clip_id == clip.id)) or 0
+    except Exception:  # noqa: BLE001
+        n = 0
+    feedback.record(s, "clip_edited", user_id=owner, video_id=clip.video_id, clip_id=clip.id,
+                    data={"start_delta_s": round(montage.trim.start - clip.start_s, 2),
+                          "end_delta_s": round(montage.trim.end - clip.end_s, 2),
+                          "subtitles_changed": bool(montage.words), "layout_changed": bool(montage.framing),
+                          "render_n": n + 1})

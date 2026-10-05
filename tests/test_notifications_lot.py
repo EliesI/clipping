@@ -173,3 +173,20 @@ def test_clip_still_analyzing_is_not_counted(session, profile):
     assert video_finished(session, kids[1])
     (m,) = _mails(session)
     assert str(m.context["count"]) == "1"
+
+
+def test_proposals_carry_the_algo_version(session, profile, monkeypatch):
+    from clipfactory.db.models import Task, TaskKind
+    from clipfactory.moments.propose import Proposal
+    from clipfactory.pipeline import preanalyze
+    u = _user(session)
+    v = _search(session, profile, u)
+    task = Task(kind=TaskKind.PREANALYZE, video_id=v.id, payload={})
+    session.add(task)
+    session.flush()
+    base = {"missing": [], "input_tokens": 0, "output_tokens": 0, "brain_backend": "x", "brain_model": "m",
+            "prompt_version": "v", "source_key": None}
+    prop = Proposal(start=10, end=40, score=8, title="t", reason="r", reasons=[], prechecked=True, opus=True)
+    from dataclasses import asdict
+    preanalyze.apply_result(session, task, {**base, "proposals": [asdict(prop)], "algo": "p|c|r"})
+    assert session.query(Moment).filter_by(video_id=v.id).one().algo == "p|c|r"

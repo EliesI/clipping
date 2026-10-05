@@ -16,7 +16,7 @@ router = APIRouter()
 def list_moments(video_id: int, request: Request, s: SessionDep) -> dict:
     video = owned_video(request, s, video_id)
     rows = s.scalars(select(Moment).where(Moment.video_id == video.id, Moment.proposal.is_(True))
-                     .order_by(Moment.start_s)).all()
+                     .order_by(Moment.start_s, Moment.id)).all()
     return {"id": video.id, "state": video.state, "title": video.title, "url": video.url,
             "duration_s": video.duration_s, "range_start_s": video.range_start_s, "range_end_s": video.range_end_s,
             "clip_credits": pricing.CLIP_CREDITS,

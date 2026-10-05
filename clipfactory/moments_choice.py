@@ -4,7 +4,7 @@ valide."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from clipfactory import credits, pricing
+from clipfactory import credits, feedback, pricing
 from clipfactory.api.videos import ingest_kind
 from clipfactory.db.models import AppUser, Moment, Video, VideoState
 from clipfactory.queue import enqueue
@@ -76,4 +76,22 @@ def choose(s: Session, video: Video, user: AppUser, moment_ids: list[int],
     for kid in kids:
         enqueue(s, ingest_kind(kid.url), video_id=kid.id)
     video.state = VideoState.DONE
+    _record_choice(s, video, user, picked, extra)
     return kids
+
+
+def _record_choice(s: Session, video: Video, user: AppUser, picked: list[Moment],
+                   extra: list[tuple[float, float]]) -> None:
+    """Pilotage : chaque proposition de l'écran (rang = ordre d'affichage), cochée ou non, et les ajouts à la main."""
+    shown = s.scalars(select(Moment).where(Moment.video_id == video.id, Moment.proposal.is_(True))
+                      .order_by(Moment.start_s, Moment.id)).all()
+    chosen = {m.id for m in picked}
+    for m in picked:
+        m.selected = True
+    feedback.record(s, "choice_made", user_id=user.id, video_id=video.id, algo=shown[0].algo if shown else None,
+                    data={"proposals": [{"moment_id": m.id, "rank": i, "score": m.score, "prechecked": m.prechecked,
+                                         "checked": m.id in chosen,
+                                         "sources": [x.get("detail") for x in m.sources or []],
+                                         "start_s": m.start_s, "end_s": m.end_s} for i, m in enumerate(shown, 1)],
+                          "manual": [{"start_s": a, "end_s": b} for a, b in extra],
+                          "range": [video.range_start_s, video.range_end_s]})
