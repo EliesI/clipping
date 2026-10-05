@@ -16,7 +16,7 @@ export default function LandingPage({ landing, signedIn, theme }: {
   landing: Landing; signedIn: boolean; theme: ThemeChoice;
 }) {
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
+    <div className="landing-page min-h-dvh bg-canvas text-ink">
       <LandingHeader signedIn={signedIn} theme={theme} />
       <LandingMotion>
         <main>
