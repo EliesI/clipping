@@ -666,7 +666,8 @@
       "layout": "{n, plural, one {Mise en page} other {Mise en page (# segments)}}",
       "reframe": "Recadrer…",
       "merge": "Fusionner",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "deleteAll": "Supprimer la sélection ({n})"
     },
     "selectionBack": "Retour",
     "voiceVolume": "Volume de la voix",

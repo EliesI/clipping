@@ -32,7 +32,8 @@ export type Action =
   // fusion et suppression de plusieurs éléments en une seule annulation (timeline)
   | { type: "setFraming"; framing: Montage["framing"] }
   | { type: "setWords"; words: Montage["words"] }
-  | { type: "setList"; key: ListKey; items: Item[ListKey][] };
+  | { type: "setList"; key: ListKey; items: Item[ListKey][] }
+  | { type: "batch"; actions: Action[] };   // plusieurs retouches en une seule annulation
 
 const sorted = (segs: FramingSegment[]) => [...segs].sort((a, b) => a.start - b.start);
 
@@ -104,6 +105,7 @@ export function reduce(m: Montage, a: Action): Montage {
     case "setFraming": return { ...m, framing: a.framing };
     case "setWords": return { ...m, words: a.words };
     case "setList": return { ...m, [a.key]: a.items };
+    case "batch": return a.actions.reduce(reduce, m);
   }
 }
 

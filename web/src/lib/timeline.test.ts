@@ -162,22 +162,27 @@ describe("fusion du cadrage : montage toujours valide", () => {
 });
 
 describe("sélection au lasso", () => {
-  const its = [
-    { track: "words", id: "1", start: 1, end: 1.5, label: "a", resizable: true },
-    { track: "words", id: "2", start: 2, end: 2.5, label: "b", resizable: true },
-    { track: "words", id: "3", start: 4, end: 4.5, label: "c", resizable: true },
-    { track: "bands", id: "0", start: 1, end: 5, label: "x", resizable: true },
-  ] as TrackItem[];
-  it("les blocs de la piste touchés par le lasso, dans les deux sens", async () => {
-    const { boxSelect } = await import("./timeline");
-    expect(boxSelect(its, "words", 1.2, 2.1, null, false)).toEqual({ track: "words", id: "1", ids: ["1", "2"] });
-    expect(boxSelect(its, "words", 2.1, 1.2, null, false)?.ids).toEqual(["1", "2"]);
-    expect(boxSelect(its, "words", 3, 3.5, null, false)).toBeNull();
+  it("blocs de plusieurs pistes ; la piste principale est la première ; le clip n'est jamais pris", async () => {
+    const { boxSelect, idsOf, selCount } = await import("./timeline");
+    const sel = boxSelect([{ track: "words", id: "2" }, { track: "clip", id: "clip" }, { track: "framing", id: "seg-0" },
+      { track: "words", id: "3" }], null, false);
+    expect(sel).toMatchObject({ track: "framing", id: "seg-0", ids: ["seg-0"] });
+    expect(idsOf(sel, "words")).toEqual(["2", "3"]);
+    expect(selCount(sel)).toBe(3);
+    expect(boxSelect([], null, false)).toBeNull();
   });
-  it("Maj/Ctrl : ajoutés à la sélection de la même piste", async () => {
-    const { boxSelect } = await import("./timeline");
-    const sel = { track: "words" as const, id: "3", ids: ["3"] };
-    expect(boxSelect(its, "words", 1.2, 2.1, sel, true)).toEqual({ track: "words", id: "3", ids: ["3", "1", "2"] });
-    expect(boxSelect(its, "words", 3, 3.5, sel, true)).toEqual(sel);
+  it("une seule piste : sélection simple ; Maj/Ctrl ajoute à la sélection existante", async () => {
+    const { boxSelect, idsOf } = await import("./timeline");
+    const one = boxSelect([{ track: "words", id: "1" }], null, false);
+    expect(one).toEqual({ track: "words", id: "1", ids: ["1"] });
+    const more = boxSelect([{ track: "bands", id: "0" }], one, true);
+    expect(idsOf(more, "words")).toEqual(["1"]);
+    expect(idsOf(more, "bands")).toEqual(["0"]);
+  });
+  it("suppression sur plusieurs pistes : une seule annulation", async () => {
+    const { deleteSelection } = await import("./timeline");
+    const m = { framing: [], words: {}, bands: [{ start: 1, end: 2 }], broll: [], music: [], cuts: [] } as unknown as Montage;
+    const a = deleteSelection({ track: "words", id: "1", ids: ["1"], groups: { words: ["1"], bands: ["0"] } }, [], m);
+    expect(a?.type).toBe("batch");
   });
 });

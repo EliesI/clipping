@@ -666,7 +666,8 @@
       "layout": "{n, plural, one {Layout} other {Layout (# segments)}}",
       "reframe": "Reframe…",
       "merge": "Merge",
-      "delete": "Delete"
+      "delete": "Delete",
+      "deleteAll": "Delete the selection ({n})"
     },
     "selectionBack": "Back",
     "voiceVolume": "Voice volume",

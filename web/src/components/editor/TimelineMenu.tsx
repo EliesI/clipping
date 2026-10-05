@@ -13,7 +13,7 @@ import { effectiveLayout } from "@/lib/layout";
 import type { HistoryAction } from "@/lib/montage";
 import { fmtTime } from "@/lib/panels";
 import { commonLayout, targetsFor } from "@/lib/reframe";
-import { buildItems, deleteSelection, mergeSelection, type Selection } from "@/lib/timeline";
+import { buildItems, deleteSelection, idsOf, mergeSelection, selCount, type Selection, type Track } from "@/lib/timeline";
 import type { Cut, EditorData, Layout, Montage } from "@/lib/types";
 import LayoutIcon from "./LayoutIcon";
 import { LAYOUT_CHOICES } from "./ReframeDialog";
@@ -41,16 +41,21 @@ export default function TimelineMenu({ at, data, montage: m, dispatch, onSelect,
     return keptDuration({ trim: m.trim, cuts }) >= 5 && JSON.stringify(cuts) !== JSON.stringify(m.cuts) ? cuts : null;
   };
   const here = inClip ? cutsWith({ start: time, end: Math.min(time + 1, m.trim.end) }) : null;
-  const words = sel?.track === "words" ? cutsWith(wordsCut(data, m, sel.ids.map(Number))) : null;
+  const wordIds = idsOf(sel, "words"), cutIds = idsOf(sel, "cuts");
+  const words = wordIds.length ? cutsWith(wordsCut(data, m, wordIds.map(Number))) : null;
+  const one = (track: Track, ids: string[]): Selection => (ids.length ? { track, id: ids[0], ids } : null);
   const items = buildItems(data, m);
   const merge = mergeSelection(sel, items, m,
     { stackSpans: data.stack_spans, autoGame: effectiveLayout(data, m).kind === "game" });
-  const remove = sel?.track === "cuts" ? null : deleteSelection(sel, items, m);
-  const restore = sel?.track === "cuts" ? deleteSelection(sel, items, m) : null;
-  const framing = sel?.track === "framing" && onLayout ? targetsFor(data, m, sel, time) : [];
+  const multi = !!sel?.groups;
+  // « Supprimer » : toute la sélection (mots masqués, passages rétablis, blocs retirés), sauf mots ou coupes seuls
+  const remove = sel && (multi || (sel.track !== "words" && sel.track !== "cuts")) ? deleteSelection(sel, items, m) : null;
+  const hideWords = deleteSelection(one("words", wordIds), items, m);
+  const restore = deleteSelection(one("cuts", cutIds), items, m);
+  const framing = idsOf(sel, "framing").length && onLayout ? targetsFor(data, m, sel, time) : [];
   const current = commonLayout(framing);
   const camsplit = effectiveLayout(data, m).kind === "camsplit";
-  const n = sel?.ids.length ?? 0;
+  const n = selCount(sel);
 
   return (
     <DropdownMenu open onOpenChange={(o) => { if (!o) onClose(); }} modal={false}>
@@ -64,21 +69,21 @@ export default function TimelineMenu({ at, data, montage: m, dispatch, onSelect,
           <ScissorsLineDashed aria-hidden="true" />{t("cutHere")}
         </DropdownMenuItem>
 
-        {sel?.track === "words" && <>
+        {wordIds.length > 0 && <>
           <DropdownMenuSeparator />
-          <DropdownMenuLabel>{t("words", { n })}</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("words", { n: wordIds.length })}</DropdownMenuLabel>
           <DropdownMenuItem disabled={!words} onSelect={() => run(words && { type: "setList", key: "cuts", items: words }, true)}>
             <ScissorsLineDashed aria-hidden="true" />{t("cutWords")}
           </DropdownMenuItem>
-          <DropdownMenuItem disabled={!remove} onSelect={() => run(remove, true)}>
+          <DropdownMenuItem disabled={!hideWords} onSelect={() => run(hideWords, true)}>
             <EyeOff aria-hidden="true" />{t("hideWords")}
           </DropdownMenuItem>
         </>}
 
-        {sel?.track === "cuts" && <>
+        {cutIds.length > 0 && <>
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={!restore} onSelect={() => run(restore, true)}>
-            <RotateCcw aria-hidden="true" />{t("restore", { n })}
+            <RotateCcw aria-hidden="true" />{t("restore", { n: cutIds.length })}
           </DropdownMenuItem>
         </>}
 
@@ -102,13 +107,13 @@ export default function TimelineMenu({ at, data, montage: m, dispatch, onSelect,
           </DropdownMenuItem>
         </>}
 
-        {(merge || (remove && sel?.track !== "words")) && <DropdownMenuSeparator />}
+        {(merge || remove) && <DropdownMenuSeparator />}
         {merge && (
           <DropdownMenuItem onSelect={() => run(merge, true)}><Combine aria-hidden="true" />{t("merge")}</DropdownMenuItem>
         )}
-        {remove && sel?.track !== "words" && (
+        {remove && (
           <DropdownMenuItem variant="destructive" onSelect={() => run(remove, true)}>
-            <Trash2 aria-hidden="true" />{t("delete")}<DropdownMenuShortcut>Suppr</DropdownMenuShortcut>
+            <Trash2 aria-hidden="true" />{multi ? t("deleteAll", { n }) : t("delete")}<DropdownMenuShortcut>Suppr</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

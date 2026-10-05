@@ -110,8 +110,9 @@ export function touchStep(elapsed: number, dx: number, dy: number): TouchStep {
 
 // ---- Sélection multiple, fusion et suppression (une sélection reste sur une seule piste) ----
 
-/** `id` : élément principal (inspecteur) ; `ids` : tous les éléments sélectionnés de la piste. */
-export type Selection = { track: Track; id: string; ids: string[] } | null;
+/** `id` : élément principal (inspecteur) ; `ids` : les éléments sélectionnés de sa piste ; `groups` : sélection au
+ *  lasso sur plusieurs pistes (éléments par piste, piste principale comprise). */
+export type Selection = { track: Track; id: string; ids: string[]; groups?: Partial<Record<Track, string[]>> } | null;
 export type SelectMode = "single" | "range" | "toggle";
 
 const ofTrack = (items: TrackItem[], track: Track) =>
@@ -131,14 +132,32 @@ export function selectItem(sel: Selection, item: TrackItem, mode: SelectMode, it
   return { track: item.track, id: sel.id, ids: list.slice(a, b + 1) };
 }
 
-/** Sélection au lasso (clic maintenu sur une piste puis glisser) : les blocs de la piste qui touchent [t0, t1] ;
- *  avec `add` (Maj/Ctrl), ajoutés à la sélection de la même piste. */
-export function boxSelect(items: TrackItem[], track: Track, t0: number, t1: number, sel: Selection, add: boolean): Selection {
-  const [lo, hi] = t0 < t1 ? [t0, t1] : [t1, t0];
-  const hit = ofTrack(items, track).filter((i) => i.end > lo && i.start < hi).map((i) => i.id);
-  const ids = add && sel?.track === track ? [...sel.ids, ...hit.filter((id) => !sel.ids.includes(id))] : hit;
-  if (!ids.length) return add ? sel : null;
-  return { track, id: add && sel?.track === track ? sel.id : ids[0], ids };
+/** Sélection au lasso (rectangle libre, sur plusieurs pistes) : `hits`, les blocs entièrement dans le rectangle ;
+ *  avec `add` (Maj/Ctrl), ajoutés à la sélection. Piste principale : la première de la liste des pistes. */
+export function boxSelect(hits: { track: Track; id: string }[], sel: Selection, add: boolean): Selection {
+  const groups: Partial<Record<Track, string[]>> = {};
+  if (add && sel) for (const t of TRACKS) { const ids = idsOf(sel, t); if (ids.length) groups[t] = [...ids]; }
+  for (const h of hits) {
+    if (h.track === "clip") continue;
+    const ids = (groups[h.track] ??= []);
+    if (!ids.includes(h.id)) ids.push(h.id);
+  }
+  const track = TRACKS.find((t) => groups[t]?.length);
+  if (!track) return add ? sel : null;
+  const ids = groups[track]!;
+  const multi = TRACKS.filter((t) => groups[t]?.length).length > 1;
+  return { track, id: add && sel?.track === track ? sel.id : ids[0], ids, ...(multi ? { groups } : {}) };
+}
+
+/** Éléments sélectionnés d'une piste (sélection sur une ou plusieurs pistes). */
+export function idsOf(sel: Selection, track: Track): string[] {
+  if (!sel) return [];
+  return sel.groups?.[track] ?? (sel.track === track ? sel.ids : []);
+}
+
+/** Nombre d'éléments sélectionnés, toutes pistes confondues. */
+export function selCount(sel: Selection): number {
+  return sel ? (sel.groups ? Object.values(sel.groups).reduce((n, ids) => n + (ids?.length ?? 0), 0) : sel.ids.length) : 0;
 }
 
 /** Clic sur le nom d'une piste : toute la piste. */
@@ -162,7 +181,7 @@ export interface MergeCtx { stackSpans: [number, number][]; autoGame: boolean }
  *  doit rester valide pour check_montage). */
 export function mergeSelection(sel: Selection, items: TrackItem[], m: Montage,
                                ctx: MergeCtx = { stackSpans: [], autoGame: false }): Action | null {
-  if (!sel || sel.ids.length < 2) return null;
+  if (!sel || sel.ids.length < 2 || sel.groups) return null;   // fusion : une seule piste
   const chosen = ofTrack(items, sel.track).filter((i) => sel.ids.includes(i.id));
   if (sel.track === "framing") {
     if (!contiguous(chosen)) return null;
@@ -204,6 +223,13 @@ export function mergeSelection(sel: Selection, items: TrackItem[], m: Montage,
 /** Suppression des éléments sélectionnés en une seule action ; null si rien n'est supprimable (plans auto, clip). */
 export function deleteSelection(sel: Selection, items: TrackItem[], m: Montage): Action | null {
   if (!sel) return null;
+  if (sel.groups) {   // plusieurs pistes : chacune sa suppression, en une seule annulation
+    const actions = TRACKS.map((t) => {
+      const ids = idsOf(sel, t);
+      return ids.length ? deleteSelection({ track: t, id: ids[0], ids }, items, m) : null;
+    }).filter((a): a is Action => !!a);
+    return actions.length > 1 ? { type: "batch", actions } : actions[0] ?? null;
+  }
   if (sel.track === "framing") {
     const idx = new Set(sel.ids.filter((i) => i.startsWith("seg-")).map((i) => Number(i.slice(4))));
     return idx.size ? { type: "setFraming", framing: m.framing.filter((_, i) => !idx.has(i)) } : null;

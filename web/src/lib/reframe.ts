@@ -2,7 +2,7 @@
 // réglages tirés des cadres déplacés dans la fenêtre de recadrage.
 import type { Composed } from "./compose";
 import { canStack } from "./panels";
-import type { Selection } from "./timeline";
+import { idsOf, type Selection } from "./timeline";
 import type { EditorData, FramingSegment, Layout, Montage } from "./types";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -46,7 +46,7 @@ export function segmentAt(data: EditorData, m: Montage, t: number): Target | nul
 /** Segments visés par la sélection de la timeline (segments retouchés et plans automatiques, chacun pour sa partie
  *  pas encore retouchée), sinon celui sous la tête de lecture. */
 export function targetsFor(data: EditorData, m: Montage, sel: Selection, t: number): Target[] {
-  const ids = sel?.track === "framing" ? sel.ids : [];
+  const ids = idsOf(sel, "framing");
   const out: Target[] = [];
   for (const id of ids) {
     if (id.startsWith("seg-")) {
