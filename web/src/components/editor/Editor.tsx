@@ -11,6 +11,7 @@ import { historyReducer, initialMontage, reduce, type Action, type HistoryAction
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
+import { buildItems, deleteSelection } from "@/lib/timeline";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
@@ -144,6 +145,11 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       case "prev": onSeek(Math.max(0, time - 1 / fps)); break;
       case "next": onSeek(Math.min(data.video.duration, time + 1 / fps)); break;
       case "cut": if (data.plan) dispatch({ type: "split", at: time, plan: data.plan }); break;
+      case "delete": {
+        const a = deleteSelection(selected, buildItems(data, montage), montage);
+        if (a) { dispatch(a); setSelected(null); }
+        break;
+      }
       case "undo": dispatch({ type: "undo" }); break;
       case "redo": dispatch({ type: "redo" }); break;
     }

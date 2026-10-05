@@ -27,7 +27,11 @@ export type Action =
   | { type: "addItem"; key: ListKey; item: Item[ListKey] }
   | { type: "updateItem"; key: ListKey; index: number; patch: Partial<Item[ListKey]> }
   | { type: "removeItem"; key: ListKey; index: number }
-  | { type: "setVoiceVolume"; value: number };
+  | { type: "setVoiceVolume"; value: number }
+  // fusion et suppression de plusieurs éléments en une seule annulation (timeline)
+  | { type: "setFraming"; framing: Montage["framing"] }
+  | { type: "setWords"; words: Montage["words"] }
+  | { type: "setList"; key: ListKey; items: Item[ListKey][] };
 
 const sorted = (segs: FramingSegment[]) => [...segs].sort((a, b) => a.start - b.start);
 
@@ -89,6 +93,9 @@ export function reduce(m: Montage, a: Action): Montage {
     case "updateItem": return { ...m, [a.key]: m[a.key].map((it, i) => (i === a.index ? { ...it, ...a.patch } : it)) };
     case "removeItem": return { ...m, [a.key]: m[a.key].filter((_, i) => i !== a.index) };
     case "setVoiceVolume": return { ...m, voice_volume: a.value };
+    case "setFraming": return { ...m, framing: a.framing };
+    case "setWords": return { ...m, words: a.words };
+    case "setList": return { ...m, [a.key]: a.items };
   }
 }
 

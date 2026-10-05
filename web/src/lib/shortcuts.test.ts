@@ -85,3 +85,11 @@ describe("timeline : clic ou clavier", () => {
     expect(isScrollRegionTarget(el)).toBe(true);
   });
 });
+
+describe("suppression de la sélection", () => {
+  it("Suppr et Retour arrière suppriment, sauf dans un champ", () => {
+    expect(shortcutFor({ key: "Delete" } as KeyboardEvent, { inField: false, dragging: false })).toBe("delete");
+    expect(shortcutFor({ key: "Backspace" } as KeyboardEvent, { inField: false, dragging: false })).toBe("delete");
+    expect(shortcutFor({ key: "Delete" } as KeyboardEvent, { inField: true, dragging: false })).toBeNull();
+  });
+});

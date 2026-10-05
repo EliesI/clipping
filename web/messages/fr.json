@@ -417,7 +417,18 @@
       "tick": "{s} s",
       "autoShot": "{label} (plan automatique)",
       "handleStart": "Tirer pour changer le début",
-      "handleEnd": "Tirer pour changer la fin"
+      "handleEnd": "Tirer pour changer la fin",
+      "actions": "Actions sur la sélection",
+      "split": "Scinder",
+      "splitHint": "Couper le cadrage à la tête de lecture (C)",
+      "merge": "Fusionner",
+      "mergeHint": "Fusionner les éléments sélectionnés en un seul",
+      "mergeOff": "Sélectionne au moins deux éléments qui se suivent (Maj+clic) : cadrage, sous-titres ou bandeaux",
+      "delete": "Supprimer",
+      "deleteHint": "Supprimer la sélection (Suppr) ; les sous-titres sont masqués",
+      "deleteOff": "Sélectionne un élément à supprimer (les plans automatiques ne se suppriment pas)",
+      "selectTrack": "cliquer pour sélectionner toute la piste",
+      "selectedCount": "{n} sélectionnés"
     },
     "tracks": {
       "clip": "Clip",

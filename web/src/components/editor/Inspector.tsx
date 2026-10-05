@@ -67,7 +67,8 @@ function ShotPanel({ data, montage: m, index, dispatch, onSelect }: Props & { in
     if (!free) return;
     const seg = { start: +free.start.toFixed(3), end: +free.end.toFixed(3) };
     dispatch({ type: "upsertSegment", index: null, seg });
-    onSelect({ track: "framing", id: `seg-${insertedIndex(m.framing, seg)}` });
+    const id = `seg-${insertedIndex(m.framing, seg)}`;
+    onSelect({ track: "framing", id, ids: [id] });
   };
   return (
     <>

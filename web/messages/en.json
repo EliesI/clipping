@@ -417,7 +417,18 @@
       "tick": "{s} s",
       "autoShot": "{label} (automatic shot)",
       "handleStart": "Drag to change the start",
-      "handleEnd": "Drag to change the end"
+      "handleEnd": "Drag to change the end",
+      "actions": "Selection actions",
+      "split": "Split",
+      "splitHint": "Cut the framing at the playhead (C)",
+      "merge": "Merge",
+      "mergeHint": "Merge the selected items into one",
+      "mergeOff": "Select at least two adjacent items (Shift+click): framing, subtitles or text bands",
+      "delete": "Delete",
+      "deleteHint": "Delete the selection (Del); subtitles are hidden",
+      "deleteOff": "Select an item to delete (automatic shots can't be deleted)",
+      "selectTrack": "click to select the whole track",
+      "selectedCount": "{n} selected"
     },
     "tracks": {
       "clip": "Clip",

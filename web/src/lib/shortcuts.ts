@@ -1,5 +1,5 @@
 // Raccourcis clavier de l'éditeur.
-export type Shortcut = "play" | "prev" | "next" | "cut" | "undo" | "redo";
+export type Shortcut = "play" | "prev" | "next" | "cut" | "undo" | "redo" | "delete";
 
 interface Key { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }
 
@@ -22,6 +22,7 @@ export function shortcutFor(ev: Key, ctx: { inField: boolean; dragging: boolean;
   if (key === "arrowleft") return ctx.inScrollRegion ? null : "prev";
   if (key === "arrowright") return ctx.inScrollRegion ? null : "next";
   if (key === "c") return "cut";
+  if (key === "delete" || key === "backspace") return ctx.dragging ? null : "delete";
   return null;
 }
 
