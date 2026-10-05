@@ -576,7 +576,10 @@
       "cancel": "Cancel",
       "allClips": "Use for the other clips of this video",
       "failed": "The area could not be saved for the video."
-    }
+    },
+    "revert": "Original version",
+    "revertHint": "Undo every edit of this clip",
+    "revertConfirm": "Go back to the clip's original version? Your edits will be lost."
   },
   "settings": {
     "title": "Settings",

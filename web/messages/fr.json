@@ -576,7 +576,10 @@
       "cancel": "Annuler",
       "allClips": "Utiliser pour les autres clips de cette vidéo",
       "failed": "La zone n'a pas pu être enregistrée pour la vidéo."
-    }
+    },
+    "revert": "Version originale",
+    "revertHint": "Annuler toutes les retouches de ce clip",
+    "revertConfirm": "Revenir à la version originale du clip ? Tes retouches seront perdues."
   },
   "settings": {
     "title": "Paramètres",

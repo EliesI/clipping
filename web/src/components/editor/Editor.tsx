@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, Loader2, Pause, Play, Redo2, SkipBack, Undo2 } from "lucide-react";
+import { AlertTriangle, Loader2, Pause, Play, Redo2, RotateCcw, SkipBack, Undo2 } from "lucide-react";
+import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
@@ -13,6 +14,7 @@ import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcut
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
+import { revertToOriginal } from "@/lib/revert";
 import AddPanel from "./AddPanel";
 import EditorLayout, { type PanelId } from "./EditorLayout";
 import Inspector from "./Inspector";
@@ -34,6 +36,11 @@ export default function Editor({ clipId }: { clipId: number }) {
   // après l'analyse de nouvelles bornes : plan et écrans partagés possibles à jour ; le corps de l'éditeur
   // reste monté, son montage et son historique sont gardés
   const reload = useCallback(() => { fetchEditor(clipId).then(setData).catch(() => {}); }, [clipId]);
+  // retour à la version originale : données relues et corps remonté (montage, historique et enregistrement neufs)
+  const [generation, setGeneration] = useState(0);
+  const restart = useCallback(() => {
+    fetchEditor(clipId).then((d) => { setData(d); setGeneration((g) => g + 1); }).catch(() => {});
+  }, [clipId]);
   if (error) return (
     <div className="p-4 md:p-6">
       <EmptyState icon={AlertTriangle} title={t("openFailed")} description={tm(error)}
@@ -45,11 +52,12 @@ export default function Editor({ clipId }: { clipId: number }) {
       <Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("loading")}
     </p>
   );
-  return <EditorBody clipId={clipId} data={data} onReload={reload} />;
+  return <EditorBody key={generation} clipId={clipId} data={data} onReload={reload} onRestart={restart} />;
 }
 
 // Monté une fois les données chargées : l'état du montage et l'enregistrement démarrent donc sur le bon montage.
-function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorData; onReload: () => void }) {
+function EditorBody({ clipId, data, onReload, onRestart }:
+  { clipId: number; data: EditorData; onReload: () => void; onRestart: () => void }) {
   const t = useTranslations("editor");
   const tm = useMsg();
   const locale = useLocale();
@@ -95,6 +103,21 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   const onTime = useCallback((t: number) => { if (!seeking.current) setTime(t); }, []);
   // effet du parent : il passe après ceux de l'aperçu, qui a donc déjà calé la vidéo sur la position demandée
   useEffect(() => { seeking.current = false; }, [time, playing]);
+
+  // version originale : uniquement s'il y a quelque chose à défaire, après confirmation
+  const [reverting, setReverting] = useState(false);
+  const canRevert = !readOnly && !reverting && (data.montage !== null || history.past.length > 0 || save.version !== data.version);
+  const revert = async () => {
+    if (!window.confirm(t("revertConfirm"))) return;
+    setReverting(true);
+    try {
+      await revertToOriginal(clipId, save.version, data.montage !== null || save.version !== data.version);
+      onRestart();
+    } catch (e) {
+      toast.error(tm(apiErrorMsg(e)));
+      setReverting(false);
+    }
+  };
 
   const togglePlay = () => {
     if (playing) { setPlaying(false); return; }
@@ -149,6 +172,10 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
           <Button type="button" variant="secondary" size="sm" title={t("redoHint")} aria-label={t("redo")}
                   disabled={readOnly || history.future.length === 0} onClick={() => dispatch({ type: "redo" })}>
             <Redo2 aria-hidden="true" /><span className="max-sm:sr-only">{t("redo")}</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" title={t("revertHint")} aria-label={t("revert")}
+                  disabled={!canRevert} onClick={() => { void revert(); }}>
+            <RotateCcw aria-hidden="true" /><span className="max-sm:sr-only">{t("revert")}</span>
           </Button>
         </div>
       </header>
