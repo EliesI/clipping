@@ -9,7 +9,7 @@ import { ChevronDown, ChevronUp, Combine, Captions, Scissors, Trash2, ZoomIn, Zo
 import { useTimelineMedia } from "@/lib/useTimelineMedia";
 import type { HistoryAction } from "@/lib/montage";
 import { focusOriginListeners } from "@/lib/shortcuts";
-import { LONG_PRESS_MS, TRACKS, boxSelect, buildItems, idsOf, selCount, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
+import { LONG_PRESS_MS, TRACKS, boxSelect, buildItems, idsOf, selCount, splitAt, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
   dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
 import type { DragLimits, SelectMode, Selection, Track, TrackItem } from "@/lib/timeline";
 
@@ -236,6 +236,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   const merge = mergeSelection(selected, items, montage,
     { stackSpans: data.stack_spans, autoGame: effectiveLayout(data, montage).kind === "game" });
   const remove = deleteSelection(selected, items, montage);
+  const split = splitAt(data.plan, montage, selected, time);
 
   const labelOf = (it: TrackItem) => it.labelKey
     ? `${tm({ key: it.labelKey })}${it.edited ? " ✎" : ""}` : it.label;
@@ -264,7 +265,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
             <span className="tl-btn-label">{collapsed ? t("timeline.show") : t("timeline.hide")}</span>
           </button>
           <button type="button" className="tl-btn tl-icon" title={t("timeline.splitHint")} aria-label={t("timeline.split")}
-                  disabled={!data.plan} onClick={() => { if (data.plan) dispatch({ type: "split", at: time, plan: data.plan }); }}>
+                  disabled={!split} onClick={() => { if (split) { dispatch(split); if (selected) onSelect(null); } }}>
             <Scissors aria-hidden="true" />
           </button>
           <button type="button" className="tl-btn tl-icon" title={remove ? t("timeline.deleteHint") : t("timeline.deleteOff")}

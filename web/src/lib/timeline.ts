@@ -1,5 +1,5 @@
 import type { Action } from "./montage";
-import type { EditorData, FramingSegment, Montage } from "./types";
+import type { EditorData, FramingSegment, Montage, Plan } from "./types";
 
 export type Track = "clip" | "cuts" | "framing" | "words" | "bands" | "broll" | "music";
 /** `label` : texte du montage (mot, bande, fichier) affiché tel quel ; `labelKey` : libellé de l'interface à traduire
@@ -244,4 +244,45 @@ export function deleteSelection(sel: Selection, items: TrackItem[], m: Montage):
     return { type: "setList", key: sel.track, items: m[sel.track].filter((_, i) => !idx.has(i)) } as Action;
   }
   return null;
+}
+
+const SPLITTABLE: Track[] = ["framing", "bands", "broll", "music"];
+const MIN_PART = 0.05;
+
+/** Couper à l'instant `t` (touche C) : les éléments sélectionnés qui le contiennent ; sans sélection, toutes les
+ *  pistes (cadrage, bandeaux, B-roll, musique). Une bande ou un fichier coupé donne deux éléments identiques, la
+ *  seconde moitié reprenant le fichier là où la première s'arrête. Une seule annulation. */
+export function splitAt(plan: Plan | null, m: Montage, sel: Selection, t: number): Action | null {
+  const tracks = sel ? SPLITTABLE.filter((tr) => idsOf(sel, tr).length) : SPLITTABLE;
+  const actions: Action[] = [];
+  const inside = (it: { start: number; end: number }) => it.start + MIN_PART < t && t < it.end - MIN_PART;
+  for (const tr of tracks) {
+    const ids = sel ? new Set(idsOf(sel, tr)) : null;
+    if (tr === "framing") {
+      if (!plan) continue;
+      if (ids) {   // le segment retouché ou le plan automatique choisi doit contenir l'instant
+        const hit = [...ids].some((id) => {
+          if (id.startsWith("seg-")) { const g = m.framing[Number(id.slice(4))]; return !!g && inside(g); }
+          const sh = plan.shots[Number(id.slice(5))];
+          return !!sh && inside({ start: plan.start + sh.a / plan.fps, end: plan.start + sh.b / plan.fps });
+        });
+        if (!hit) continue;
+      }
+      actions.push({ type: "split", at: t, plan });
+      continue;
+    }
+    const key = tr as "bands" | "broll" | "music";
+    const list = m[key] as { start: number; end: number; offset?: number }[];
+    let changed = false;
+    const next = list.flatMap((it, i) => {
+      if ((ids && !ids.has(String(i))) || !inside(it)) return [it];
+      changed = true;
+      const at = Math.round(t * 1000) / 1000;
+      const second = "offset" in it ? { ...it, start: at, offset: Math.round(((it.offset ?? 0) + at - it.start) * 1000) / 1000 }
+        : { ...it, start: at };
+      return [{ ...it, end: at }, second];
+    });
+    if (changed) actions.push({ type: "setList", key, items: next } as Action);
+  }
+  return actions.length > 1 ? { type: "batch", actions } : actions[0] ?? null;
 }

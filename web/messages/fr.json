@@ -431,7 +431,7 @@
       "handleEnd": "Tirer pour trimmer la fin",
       "actions": "Actions sur la sélection",
       "split": "Split",
-      "splitHint": "Split du cadrage à la tête de lecture (C)",
+      "splitHint": "Couper à la tête de lecture (C) : la sélection, sinon toutes les pistes",
       "merge": "Fusionner",
       "mergeHint": "Fusionner les éléments sélectionnés en un seul",
       "mergeOff": "Sélectionne au moins deux éléments qui se suivent (Maj + clic ou lasso) : cadrage, sous-titres ou bandeaux",
@@ -669,7 +669,7 @@
     },
     "timelineMenu": {
       "at": "À {time}",
-      "split": "Split du cadrage ici",
+      "split": "Couper toutes les pistes ici",
       "cutHere": "Ajouter un cut ici",
       "words": "{n, plural, one {# mot sélectionné} other {# mots sélectionnés}}",
       "cutWords": "Retirer de la vidéo",
@@ -679,7 +679,8 @@
       "reframe": "Recadrer…",
       "merge": "Fusionner",
       "delete": "Supprimer",
-      "deleteAll": "Supprimer la sélection ({n})"
+      "deleteAll": "Supprimer la sélection ({n})",
+      "splitSelection": "Couper la sélection ici"
     },
     "selectionBack": "Retour",
     "voiceVolume": "Volume de la voix",

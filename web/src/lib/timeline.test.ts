@@ -186,3 +186,27 @@ describe("sélection au lasso", () => {
     expect(a?.type).toBe("batch");
   });
 });
+
+describe("couper (C)", () => {
+  const plan = { start: 0, end: 10, fps: 10, fps_str: "10/1", src_w: 1920, src_h: 1080, frames: 100,
+    shots: [{ a: 0, b: 100, layout: [], x: [], zoom: [], sx: null, sy: null, size: null, box: null }] } as unknown as import("./types").Plan;
+  const m = { trim: { start: 0, end: 10 }, framing: [], words: {}, cuts: [],
+    bands: [{ start: 1, end: 5, text: "a" }, { start: 6, end: 9, text: "b" }],
+    broll: [{ start: 2, end: 8, asset: "x.mp4", offset: 1 }], music: [] } as unknown as Montage;
+  it("sans sélection : toutes les pistes qui passent sous la tête de lecture", async () => {
+    const { splitAt } = await import("./timeline");
+    const a = splitAt(plan, m, null, 3);
+    expect(a?.type).toBe("batch");
+    const acts = (a as { actions: { type: string; key?: string; items?: { start: number; end: number; offset?: number }[] }[] }).actions;
+    expect(acts.map((x) => x.key ?? x.type)).toEqual(["split", "bands", "broll"]);
+    expect(acts[1].items!.map((b) => [b.start, b.end])).toEqual([[1, 3], [3, 5], [6, 9]]);
+    expect(acts[2].items!.map((b) => [b.start, b.end, b.offset])).toEqual([[2, 3, 1], [3, 8, 2]]);
+  });
+  it("avec sélection : seulement les éléments choisis, s'ils contiennent l'instant", async () => {
+    const { splitAt } = await import("./timeline");
+    const a = splitAt(plan, m, { track: "bands", id: "1", ids: ["1"] }, 7);
+    expect(a).toMatchObject({ type: "setList", key: "bands" });
+    expect(splitAt(plan, m, { track: "bands", id: "1", ids: ["1"] }, 3)).toBeNull();
+    expect(splitAt(plan, m, { track: "words", id: "4", ids: ["4"] }, 3)).toBeNull();
+  });
+});

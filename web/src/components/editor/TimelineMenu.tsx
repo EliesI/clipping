@@ -13,7 +13,7 @@ import { effectiveLayout } from "@/lib/layout";
 import type { HistoryAction } from "@/lib/montage";
 import { fmtTime } from "@/lib/panels";
 import { commonLayout, targetsFor } from "@/lib/reframe";
-import { buildItems, deleteSelection, idsOf, mergeSelection, selCount, type Selection, type Track } from "@/lib/timeline";
+import { buildItems, deleteSelection, idsOf, mergeSelection, selCount, splitAt, type Selection, type Track } from "@/lib/timeline";
 import type { Cut, EditorData, Layout, Montage } from "@/lib/types";
 import LayoutIcon from "./LayoutIcon";
 import { LAYOUT_CHOICES } from "./ReframeDialog";
@@ -56,14 +56,15 @@ export default function TimelineMenu({ at, data, montage: m, dispatch, onSelect,
   const current = commonLayout(framing);
   const camsplit = effectiveLayout(data, m).kind === "camsplit";
   const n = selCount(sel);
+  const split = splitAt(data.plan, m, sel, time);
 
   return (
     <DropdownMenu open onOpenChange={(o) => { if (!o) onClose(); }} modal={false}>
       <DropdownMenuTrigger asChild><span className="ed-menu-anchor" style={{ left: at.x, top: at.y }} /></DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="ed-layout-menu">
         <DropdownMenuLabel>{t("at", { time: fmtTime(Math.max(0, time - m.trim.start), locale) })}</DropdownMenuLabel>
-        <DropdownMenuItem disabled={!data.plan} onSelect={() => { if (data.plan) run({ type: "split", at: time, plan: data.plan }); }}>
-          <Scissors aria-hidden="true" />{t("split")}<DropdownMenuShortcut>C</DropdownMenuShortcut>
+        <DropdownMenuItem disabled={!split} onSelect={() => run(split, !!sel)}>
+          <Scissors aria-hidden="true" />{sel ? t("splitSelection") : t("split")}<DropdownMenuShortcut>C</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!here} onSelect={() => run(here && { type: "setList", key: "cuts", items: here })}>
           <ScissorsLineDashed aria-hidden="true" />{t("cutHere")}

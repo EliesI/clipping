@@ -12,7 +12,7 @@ import { historyReducer, initialMontage, reduce, type Action, type HistoryAction
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
-import { buildItems, deleteSelection } from "@/lib/timeline";
+import { buildItems, deleteSelection, splitAt } from "@/lib/timeline";
 import { cutFrame, keptDuration, outOffset } from "@/lib/cuts";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
@@ -190,7 +190,11 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       case "play": togglePlay(); break;
       case "prev": onSeek(Math.max(0, time - 1 / fps)); break;
       case "next": onSeek(Math.min(data.video.duration, time + 1 / fps)); break;
-      case "cut": if (data.plan) dispatch({ type: "split", at: time, plan: data.plan }); break;
+      case "cut": {   // sélection : ses éléments ; sinon toutes les pistes, à la tête de lecture
+        const a = splitAt(data.plan, montage, selected, time);
+        if (a) { dispatch(a); if (selected) setSelected(null); }
+        break;
+      }
       case "reframe": openReframe(); break;
       case "delete": {
         const a = deleteSelection(selected, buildItems(data, montage), montage);

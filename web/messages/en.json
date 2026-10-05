@@ -431,7 +431,7 @@
       "handleEnd": "Pull to trim the end",
       "actions": "Selection actions",
       "split": "Split",
-      "splitHint": "Split the framing at the playhead (C)",
+      "splitHint": "Split at the playhead (C): the selection, otherwise all tracks",
       "merge": "Merge",
       "mergeHint": "Merge the selected items into one",
       "mergeOff": "Select at least two adjacent items (Shift + click or lasso): framing, subtitles or banners",
@@ -669,7 +669,7 @@
     },
     "timelineMenu": {
       "at": "At {time}",
-      "split": "Split the framing here",
+      "split": "Split all tracks here",
       "cutHere": "Add a cut here",
       "words": "{n, plural, one {# selected word} other {# selected words}}",
       "cutWords": "Remove from the video",
@@ -679,7 +679,8 @@
       "reframe": "Reframe…",
       "merge": "Merge",
       "delete": "Delete",
-      "deleteAll": "Delete the selection ({n})"
+      "deleteAll": "Delete the selection ({n})",
+      "splitSelection": "Split the selection here"
     },
     "selectionBack": "Back",
     "voiceVolume": "Voice volume",
