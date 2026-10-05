@@ -170,20 +170,20 @@ function CutMock({ clipId }: { clipId?: number }) {
         <span className="mr-2 hidden items-center gap-1 rounded-md bg-scrim px-2 py-1 text-[10px] font-medium text-white sm:flex">
           <ScanFace aria-hidden="true" className="size-3" />{t("face")}
         </span>
-        <div className="relative h-[195px] w-[138px] overflow-hidden rounded-[1.4rem] border-[2.5px] border-accent/80 bg-hero p-2 shadow-[0_14px_35px_color-mix(in_srgb,var(--accent)_30%,transparent)] sm:h-[210px] sm:w-[150px]">
+        <div className="relative h-[195px] w-[138px] overflow-hidden rounded-[1.4rem] border-[2.5px] border-accent/80 bg-night p-2 shadow-[0_14px_35px_color-mix(in_srgb,var(--accent)_30%,transparent)] sm:h-[210px] sm:w-[150px]">
           {clipId && (
             <video aria-hidden="true" src={`${BACKEND}/landing/demos/${clipId}/video`} autoPlay loop muted playsInline preload="metadata"
               className="absolute inset-0 size-full object-cover" />
           )}
-          <span aria-hidden="true" className="absolute inset-0 bg-linear-to-b from-hero/40 via-transparent to-hero/80" />
+          <span aria-hidden="true" className="absolute inset-0 bg-linear-to-b from-night/40 via-transparent to-night/80" />
           <span className="relative z-10 inline-flex items-center gap-1 rounded-full bg-accent px-1.5 py-0.5 font-mono text-[8px] font-bold text-white">
-            <span aria-hidden="true" className="size-1 animate-pulse rounded-full bg-hero-ink" />{t("auto916")}
+            <span aria-hidden="true" className="size-1 animate-pulse rounded-full bg-night-ink" />{t("auto916")}
           </span>
           {/* cadre de suivi du visage, coins en équerre */}
-          <span aria-hidden="true" className="absolute inset-x-3 top-8 bottom-12 flex animate-pulse flex-col justify-between rounded-md border border-hero-accent/80 p-1">
-            <span className="flex justify-between"><i className="-mt-1 -ml-1 size-2 border-t-2 border-l-2 border-hero-accent" /><i className="-mt-1 -mr-1 size-2 border-t-2 border-r-2 border-hero-accent" /></span>
+          <span aria-hidden="true" className="absolute inset-x-3 top-8 bottom-12 flex animate-pulse flex-col justify-between rounded-md border border-night-accent/80 p-1">
+            <span className="flex justify-between"><i className="-mt-1 -ml-1 size-2 border-t-2 border-l-2 border-night-accent" /><i className="-mt-1 -mr-1 size-2 border-t-2 border-r-2 border-night-accent" /></span>
             <span className="flex justify-center"><b className="rounded bg-accent px-1.5 py-0.5 text-[7px] font-bold tracking-wider text-white uppercase">{t("aiTrack")}</b></span>
-            <span className="flex justify-between"><i className="-mb-1 -ml-1 size-2 border-b-2 border-l-2 border-hero-accent" /><i className="-mr-1 -mb-1 size-2 border-r-2 border-b-2 border-hero-accent" /></span>
+            <span className="flex justify-between"><i className="-mb-1 -ml-1 size-2 border-b-2 border-l-2 border-night-accent" /><i className="-mr-1 -mb-1 size-2 border-r-2 border-b-2 border-night-accent" /></span>
           </span>
         </div>
         <span className="ml-2 hidden items-center gap-1 rounded-md bg-scrim px-2 py-1 text-[10px] font-medium text-white sm:flex">
@@ -206,12 +206,12 @@ function ExportMock({ clipId, active, reduced }: { clipId?: number; active: bool
   const nets = [{ L: TikTokLogo, n: "TikTok" }, { L: InstagramLogo, n: "Reels" }, { L: YouTubeLogo, n: "Shorts" }];
   return (
     <div className="relative z-10 flex h-full w-full items-center gap-2.5 sm:gap-3">
-      <div className="relative h-[220px] w-[110px] shrink-0 overflow-hidden rounded-[1.25rem] border-2 border-brand-fuchsia/80 bg-hero p-1.5 shadow-[0_10px_28px_color-mix(in_srgb,var(--brand-fuchsia)_30%,transparent)] sm:h-[235px] sm:w-[120px]">
+      <div className="relative h-[220px] w-[110px] shrink-0 overflow-hidden rounded-[1.25rem] border-2 border-brand-fuchsia/80 bg-night p-1.5 shadow-[0_10px_28px_color-mix(in_srgb,var(--brand-fuchsia)_30%,transparent)] sm:h-[235px] sm:w-[120px]">
         {clipId && (
           <video aria-hidden="true" src={`${BACKEND}/landing/demos/${clipId}/video`} autoPlay loop muted playsInline preload="metadata"
             className="absolute inset-0 size-full object-cover" />
         )}
-        <span aria-hidden="true" className="absolute inset-0 bg-linear-to-b from-hero/50 via-transparent to-hero/85" />
+        <span aria-hidden="true" className="absolute inset-0 bg-linear-to-b from-night/50 via-transparent to-night/85" />
         <span className="relative z-10 inline-flex items-center gap-0.5 rounded-full bg-scrim px-1.5 py-0.5 text-[7.5px] font-bold text-white">
           <Sparkles aria-hidden="true" className="size-2" />{t("highlight")}
         </span>
@@ -247,7 +247,7 @@ function ExportMock({ clipId, active, reduced }: { clipId?: number; active: bool
             <motion.span aria-hidden="true" className="pointer-events-none absolute right-6 bottom-1 z-30"
               animate={{ x: [35, 0, 0, 0, 25, 35], y: [30, -6, -6, -6, 18, 30], scale: [1, 1, 0.78, 1, 1, 1] }}
               transition={{ duration: 4.6, repeat: Infinity, times: [0, 0.36, 0.44, 0.54, 0.85, 1], ease: "easeInOut" }}>
-              <svg viewBox="0 0 24 24" className="size-5 drop-shadow-lg"><path d="M3 3l7.5 18 2.5-6.5L19.5 12 3 3z" fill="var(--hero-ink)" stroke="var(--hero)" strokeWidth="1.8" strokeLinejoin="round" /></svg>
+              <svg viewBox="0 0 24 24" className="size-5 drop-shadow-lg"><path d="M3 3l7.5 18 2.5-6.5L19.5 12 3 3z" fill="var(--night-ink)" stroke="var(--night)" strokeWidth="1.8" strokeLinejoin="round" /></svg>
               <motion.span className="absolute -top-1 -left-1 size-4 rounded-full bg-brand-fuchsia/60"
                 animate={{ opacity: [0, 0, 0.9, 0, 0], scale: [0.5, 0.5, 2.2, 2.5, 0] }}
                 transition={{ duration: 4.6, repeat: Infinity, times: [0, 0.42, 0.45, 0.6, 1] }} />

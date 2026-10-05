@@ -7,6 +7,7 @@ export type TokenName =
   | "success" | "success-ink" | "warning" | "warning-ink"
   | "danger" | "danger-ink" | "info" | "info-ink"
   | "hero" | "hero-ink" | "hero-muted" | "hero-accent" | "hero-accent-end" | "brand-indigo" | "brand-fuchsia"
+  | "night" | "night-ink" | "night-accent"
   | SidebarToken;
 
 /** Variables du composant `sidebar` de shadcn, alias de nos tokens (même valeur dans les deux thèmes). */
@@ -35,8 +36,9 @@ export const TOKENS: Record<"light" | "dark", Record<TokenName, string>> = {
     "danger-solid": "#991B1B", scrim: "rgba(0,0,0,0.6)",
     success: "#DCFCE7", "success-ink": "#166534", warning: "#FEF3C7", "warning-ink": "#92400E",
     danger: "#FEE2E2", "danger-ink": "#991B1B", info: "#DBEAFE", "info-ink": "#1E40AF",
-    hero: "#08060F", "hero-ink": "#F4F3FA", "hero-muted": "#DEDAEE", "hero-accent": "#C4B5FD", "hero-accent-end": "#F0ABFC",
+    hero: "#FBFAFF", "hero-ink": "#14121F", "hero-muted": "#3D3A52", "hero-accent": "#5B21B6", "hero-accent-end": "#86198F",
     "brand-indigo": "#4F46E5", "brand-fuchsia": "#C026D3",
+    night: "#08060F", "night-ink": "#F4F3FA", "night-accent": "#C4B5FD",
   }),
   dark: withSidebar({
     canvas: "#0B0B10", surface: "#13131A", "surface-raised": "#1B1B24",
@@ -48,6 +50,7 @@ export const TOKENS: Record<"light" | "dark", Record<TokenName, string>> = {
     danger: "#3A1414", "danger-ink": "#F87171", info: "#0F1F3D", "info-ink": "#60A5FA",
     hero: "#08060F", "hero-ink": "#F4F3FA", "hero-muted": "#DEDAEE", "hero-accent": "#C4B5FD", "hero-accent-end": "#F0ABFC",
     "brand-indigo": "#4F46E5", "brand-fuchsia": "#C026D3",
+    night: "#08060F", "night-ink": "#F4F3FA", "night-accent": "#C4B5FD",
   }),
 };
 

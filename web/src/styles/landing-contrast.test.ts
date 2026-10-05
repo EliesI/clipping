@@ -26,11 +26,15 @@ function stack(base: string, ...layers: [string, number][]): string {
   }
   return "#" + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
 }
-/** Pire cas du fond du héros (HeroBackground) : dégradé tournant à 50 % sur sa couleur la plus claire, puis les
- *  taches qui peuvent se croiser derrière le texte (fuchsia 30 %, violet 45 %, indigo 35 %), sans le flou ni le
- *  vignettage qui ne font qu'assombrir. */
-const heroWorst = (color: "accent" | "brand-fuchsia" | "brand-indigo") => (t: Theme) => stack(TOKENS[t].hero,
-  [TOKENS[t][color], 0.5], [TOKENS[t]["brand-fuchsia"], 0.3], [TOKENS[t].accent, 0.45], [TOKENS[t]["brand-indigo"], 0.35]);
+/** Intensités du fond du héros (HeroBackground) par thème : dégradé tournant, taches fuchsia, violette, indigo. */
+const HERO_ALPHA = { light: [0.15, 0.1, 0.12, 0.1], dark: [0.5, 0.3, 0.45, 0.35] } as const;
+/** Pire cas du fond du héros : dégradé tournant sur sa couleur la plus claire, puis les taches qui peuvent se
+ *  croiser derrière le texte, sans le flou ni le vignettage qui ne font que les atténuer. */
+const heroWorst = (color: "accent" | "brand-fuchsia" | "brand-indigo") => (t: Theme) => {
+  const [c, f, a, i] = HERO_ALPHA[t];
+  return stack(TOKENS[t].hero, [TOKENS[t][color], c], [TOKENS[t]["brand-fuchsia"], f], [TOKENS[t].accent, a],
+    [TOKENS[t]["brand-indigo"], i]);
+};
 
 const PAIRS: Pair[] = [
   // héros sombre (dégradé violet et noir) : titre, mot clé en dégradé, texte, badge, liens, légende du carrousel
@@ -76,8 +80,8 @@ const PAIRS: Pair[] = [
   // bento : badges, onglets de sous-titres, aperçu des styles sur fond sombre
   { label: "bento : icône et badge", fg: tok("accent-ink"), bg: tok("accent-soft"), min: 4.5 },
   { label: "bento : onglet actif", fg: white, bg: tok("accent"), min: 4.5 },
-  { label: "bento : aperçu de sous-titre", fg: tok("hero-ink"), bg: tok("hero"), min: 4.5 },
-  { label: "bento : mot fort du style Impact", fg: tok("hero-accent"), bg: tok("hero"), min: 4.5 },
+  { label: "bento : aperçu de sous-titre (fond toujours sombre)", fg: tok("night-ink"), bg: tok("night"), min: 4.5 },
+  { label: "bento : mot fort du style Impact", fg: tok("night-accent"), bg: tok("night"), min: 4.5 },
   // encadré final violet : tout le texte en blanc plein (translucide, il tombe sous 4,5 sur le violet clair du thème sombre)
   { label: "encadré final : titre sur accent", fg: white, bg: tok("accent"), min: 4.5 },
   { label: "encadré final : titre sur accent-hover", fg: white, bg: tok("accent-hover"), min: 4.5 },
