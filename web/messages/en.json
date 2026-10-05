@@ -122,16 +122,16 @@
       "title3": "on repeat.",
       "cards": {
         "link": {
-          "badge": "Step 1: paste your link",
+          "badge": "Step 1: the link",
           "corner": "10 s"
         },
         "cut": {
-          "badge": "Step 2: AI frames and cuts",
-          "corner": "Auto 9:16"
+          "badge": "Step 2: AI framing",
+          "corner": "9:16"
         },
         "edit": {
-          "badge": "Step 3: edit and export",
-          "corner": "Ready to post"
+          "badge": "Step 3: export",
+          "corner": "MP4"
         }
       }
     },

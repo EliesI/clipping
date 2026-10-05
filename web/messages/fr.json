@@ -122,16 +122,16 @@
       "title3": "à la chaîne.",
       "cards": {
         "link": {
-          "badge": "Étape 1 : colle ton lien",
+          "badge": "Étape 1 : le lien",
           "corner": "10 s"
         },
         "cut": {
-          "badge": "Étape 2 : l'IA cadre et découpe",
-          "corner": "Auto 9:16"
+          "badge": "Étape 2 : cadrage IA",
+          "corner": "9:16"
         },
         "edit": {
-          "badge": "Étape 3 : retouche et exporte",
-          "corner": "Prêt à poster"
+          "badge": "Étape 3 : export",
+          "corner": "MP4"
         }
       }
     },

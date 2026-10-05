@@ -103,11 +103,11 @@ export default function HowItWorks({ demo = [] }: { demo?: Landing["demo"] }) {
               className={cn("group relative flex flex-col justify-between rounded-[1.75rem] border bg-surface p-6 transition duration-300 sm:p-7",
                 i === active ? cn("-translate-y-1.5", TONE[i].card) : "border-border shadow-soft hover:border-border-strong")}>
               <div className="mb-4 flex items-center justify-between gap-2">
-                <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold text-ink", TONE[i].soft)}>
+                <span className={cn("inline-flex min-w-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold whitespace-nowrap text-ink", TONE[i].soft)}>
                   <span aria-hidden="true" className={cn("grid size-5 place-items-center rounded-full text-[10px] font-bold", TONE[i].dot)}>{i + 1}</span>
                   {t(`cards.${k}.badge`)}
                 </span>
-                <span className="font-mono text-[11px] font-medium text-ink-faint">{t(`cards.${k}.corner`)}</span>
+                <span className="shrink-0 font-mono text-[11px] font-medium whitespace-nowrap text-ink-faint">{t(`cards.${k}.corner`)}</span>
               </div>
               <div className="relative mb-6 flex h-[280px] w-full flex-col justify-between overflow-hidden rounded-lg border border-border bg-surface-raised p-3.5 sm:h-[300px]">
                 <div aria-hidden="true" className="absolute inset-0 opacity-70 transition-opacity group-hover:opacity-90"
@@ -192,7 +192,7 @@ function CutMock({ clipId }: { clipId?: number }) {
       </div>
       <div className="relative z-10 flex items-center justify-between rounded-md border border-border bg-surface px-3 py-1.5 shadow-soft">
         <span className="flex items-center gap-1.5 text-[10px] font-semibold text-ink-muted"><Sparkles aria-hidden="true" className="size-3 text-accent-ink" />{t("subs")}</span>
-        <span className="font-mono text-[9px] font-bold text-accent-ink">{t("wordByWord")}</span>
+        <span className="font-mono text-[9px] font-bold whitespace-nowrap text-accent-ink">{t("wordByWord")}</span>
       </div>
     </>
   );

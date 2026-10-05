@@ -18,10 +18,10 @@ export default function SubtitleStyles() {
               style === s ? "bg-accent text-white" : "text-ink-muted hover:text-ink")}>{t(`${s}.name`)}</button>
         ))}
       </div>
-      <div role="tabpanel" className="grid flex-1 place-items-center rounded-md bg-scrim px-3 py-6 text-center text-white">
+      <div role="tabpanel" className="grid flex-1 place-items-center rounded-md bg-hero px-3 py-6 text-center text-hero-ink">
         {style === "bold" && (
-          <p className="font-heading text-xl font-black tracking-tight uppercase [text-shadow:0_2px_0_var(--scrim)]">
-            {t("bold.before")} <span className="text-warning">{t("bold.word")}</span> {t("bold.after")}
+          <p className="font-heading text-xl font-black tracking-tight uppercase [text-shadow:0_2px_0_var(--hero)]">
+            {t("bold.before")} <span className="text-hero-accent">{t("bold.word")}</span> {t("bold.after")}
           </p>
         )}
         {style === "highlight" && (
