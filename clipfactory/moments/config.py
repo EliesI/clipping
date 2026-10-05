@@ -30,7 +30,6 @@ class AudioCfg(BaseModel):
 
 
 class VoiceCfg(BaseModel):
-    pattern: str = r"^clip(pe|pez|per|pé|ez|s)?$"
     lookback_s: float = 60.0     # « clippez » : le moment visé est dans la minute qui précède
 
 
