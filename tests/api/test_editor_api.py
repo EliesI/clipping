@@ -233,3 +233,11 @@ def test_render_without_montage_renders_the_original(client, clip_id, sf, store)
     assert client.put(f"/clips/{clip_id}/montage", json={"version": 1, "montage": None}).status_code == 200
     r = client.post(f"/clips/{clip_id}/montage/render")
     assert r.status_code == 202 and r.json()["kind"] in ("render", "analyze")
+
+
+def test_editor_only_offers_templates_still_in_the_config(client, clip_id, sf):
+    from clipfactory.db.models import Template
+    with sf() as s:
+        s.add(Template(name="AncienModele", config={}))
+        s.commit()
+    assert "AncienModele" not in client.get(f"/clips/{clip_id}/editor").json()["templates"]

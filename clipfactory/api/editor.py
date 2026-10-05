@@ -67,8 +67,15 @@ def make_router(get_session) -> APIRouter:
     def editor_data(clip_id: int, request: Request, s: SessionDep) -> dict:
         clip = live_clip(request, s, clip_id)
         v = clip.video
-        templates = {t.name: t.config for t in s.scalars(select(Template))}
+        # modèles proposés : ceux encore dans config/templates (un modèle retiré mais gardé en base pour d'anciens
+        # rendus n'est plus proposé), plus celui du montage s'il en utilise encore un
+        from clipfactory.config import load_templates
+        from clipfactory.settings import get_settings
+        offered = set(load_templates(get_settings().config_dir))
         montage, version = get_montage(s, clip.id)
+        if montage is not None:
+            offered.add(montage.style.template)
+        templates = {t.name: t.config for t in s.scalars(select(Template)) if t.name in offered}
         plan = read_plan(clip)
         all_words = [] if v.source_expired_at else read_transcript(v.id)["words"]
         lo, hi = clip.start_s - MAX_EXTEND_S - 1, clip.end_s + MAX_EXTEND_S + 1
