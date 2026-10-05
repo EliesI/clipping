@@ -44,14 +44,15 @@
     "nav": {
       "features": "Features",
       "pricing": "Pricing",
-      "faq": "FAQ"
+      "faq": "FAQ",
+      "how": "How it works"
     },
     "login": "Log in",
     "signup": "Create an account",
     "myClips": "My clips",
     "hero": {
-      "badge": "Open beta",
-      "title": "Your long videos become ready-to-post <em>vertical clips</em>.",
+      "badge": "Open beta · Twitch and YouTube VODs",
+      "title": "One long video. <em>Vertical clips</em> on repeat.",
       "text": "{product} finds the best moments, frames the speaker in 9:16 and adds animated subtitles. Fine-tune if you like, then download your clips, ready to publish on TikTok, Shorts and Reels.",
       "primary": "Create an account",
       "open": "Open my clips",
@@ -61,7 +62,10 @@
     "preview": {
       "label": "Preview: example generated clips",
       "placeholder": "Example clip",
-      "caption": "Clips generated automatically from a long video."
+      "caption": "Clips generated automatically from a long video.",
+      "prev": "Previous clip",
+      "next": "Next clip",
+      "goTo": "Show clip {n}"
     },
     "demo": {
       "unmute": "Turn sound on",
@@ -74,16 +78,31 @@
       "steps": {
         "link": {
           "title": "Paste a link",
-          "text": "YouTube, a Twitch replay or your own file: we handle the rest."
+          "text": "YouTube, a Twitch replay or your own file: we handle the rest.",
+          "short": "YouTube, Twitch or file"
         },
         "cut": {
           "title": "AI cuts it",
-          "text": "It picks the best moments, frames the speaker and animates the subtitles."
+          "text": "It picks the best moments, frames the speaker and animates the subtitles.",
+          "short": "9:16 framing and subtitles"
         },
         "edit": {
           "title": "Tweak and publish",
-          "text": "Adjust in the editor if needed, download and post."
+          "text": "Adjust in the editor if needed, download and post.",
+          "short": "Editor and download"
         }
+      },
+      "text": "From your video link to a clip ready to post: Clipy handles the cutting, framing and subtitles.",
+      "stepLabel": "Step {n}",
+      "mock": {
+        "source": "Twitch VOD · 3 h 12",
+        "url": "https://www.twitch.tv/videos/2245781903",
+        "file": "File",
+        "scan": "Finding the best moments…",
+        "track": "Face tracking",
+        "subs": "Animated subtitles",
+        "ready": "Clip ready for",
+        "download": "Download the MP4"
       }
     },
     "features": {
@@ -115,6 +134,33 @@
         "campaign": {
           "title": "Campaign rules",
           "text": "Length, format and required mentions are respected automatically."
+        }
+      },
+      "mock": {
+        "analysis": "VOD peaks",
+        "peak": "Highlight",
+        "hookAt": "“clip!” at 1:07:32",
+        "tracking": "Face tracked",
+        "editor": "Bounds, framing, text, cuts: everything is edited in the browser.",
+        "vod": "Twitch VOD",
+        "file": "Video file",
+        "styles": {
+          "label": "Subtitle styles",
+          "bold": {
+            "name": "Impact",
+            "before": "AND THEN HE HITS",
+            "word": "THE SHOT",
+            "after": "OF THE YEAR"
+          },
+          "highlight": {
+            "name": "Highlight",
+            "before": "NOBODY",
+            "word": "SAW IT COMING"
+          },
+          "minimal": {
+            "name": "Clean",
+            "text": "And then, nobody saw it coming."
+          }
         }
       }
     },
@@ -171,13 +217,52 @@
       "title": "Ready to transform your next video?",
       "text": "Create your account in seconds and get your first clips today.",
       "button": "Create an account",
-      "open": "Open my clips"
+      "open": "Open my clips",
+      "note": "Nothing to install, no credit card to create your account."
     },
     "footer": {
       "tagline": "Ready-to-post vertical clips from your long videos.",
       "product": "Product",
       "account": "Account",
       "copyright": "© {year} {product}"
+    },
+    "menu": "Menu",
+    "menuClose": "Close the menu",
+    "prompt": {
+      "label": "Your video link",
+      "file": "File",
+      "create": "Create",
+      "examples": {
+        "base": "Paste a YouTube link or a Twitch VOD to create your clips…",
+        "twitch": "https://www.twitch.tv/videos/2245781903",
+        "youtube": "https://www.youtube.com/watch?v=podcast-episode-42"
+      }
+    },
+    "band": {
+      "label": "Formats and sources",
+      "title": "Built for short formats, from your long videos",
+      "items": {
+        "tiktok": {
+          "name": "TikTok",
+          "tag": "9:16 format"
+        },
+        "shorts": {
+          "name": "YouTube Shorts",
+          "tag": "Vertical HD"
+        },
+        "reels": {
+          "name": "Instagram Reels",
+          "tag": "Reels and stories"
+        },
+        "twitch": {
+          "name": "Twitch",
+          "tag": "VODs"
+        },
+        "youtube": {
+          "name": "YouTube",
+          "tag": "Videos and podcasts"
+        }
+      }
     }
   },
   "auth": {

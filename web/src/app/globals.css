@@ -62,3 +62,8 @@
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
 }
+
+/* Accueil : bandeau des plateformes qui défile en boucle (moitié de piste = une liste complète) */
+@keyframes landing-marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+.landing-marquee-track { animation: landing-marquee 45s linear infinite; }
+.landing-marquee:hover .landing-marquee-track { animation-play-state: paused; }

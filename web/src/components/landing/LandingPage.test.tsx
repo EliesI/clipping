@@ -7,7 +7,9 @@ import fr from "../../../messages/fr.json";
 import en from "../../../messages/en.json";
 import type { Landing } from "@/lib/session";
 
+const push = vi.fn();
 vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push }),
   getPathname: ({ locale }: { href: string; locale: string }) => `/${locale}${locale === "fr" ? "/app/abonnement" : "/app/subscription"}`,
   Link: ({ href, children, ...rest }: { href: string | { pathname: string; query?: Record<string, string> };
     children: React.ReactNode }) =>
@@ -56,12 +58,28 @@ it("héros : titre, nom du produit via BRAND, deux boutons", () => {
   expect(document.getElementById("how")).not.toBeNull();
 });
 
-it("aperçu : trois clips de démo au plus, dans une rangée qui défile volontairement", () => {
+it("aperçu : carrousel de trois clips de démo au plus, flèches et points", () => {
   view();
   const preview = screen.getByRole("figure", { name: "Aperçu : exemples de clips générés" });
   expect(preview.querySelectorAll("video")).toHaveLength(3);
   expect(within(preview).queryByLabelText("En trop")).toBeNull();
-  expect(preview.querySelector("[data-scroll-x]")?.className).toContain("overflow-x-auto");
+  const dots = within(preview).getAllByRole("button", { name: /Afficher le clip/ });
+  expect(dots).toHaveLength(3);
+  expect(dots[0].getAttribute("aria-current")).toBe("true");
+  fireEvent.click(within(preview).getByRole("button", { name: "Clip suivant" }));
+  expect(dots[1].getAttribute("aria-current")).toBe("true");
+});
+
+it("barre « Colle ton lien » : vers l'ajout de vidéo, après l'inscription si besoin", async () => {
+  const { promptTarget } = await import("./LinkPrompt");
+  expect(promptTarget(true, "https://www.twitch.tv/videos/1"))
+    .toEqual({ pathname: "/app", query: { ajouter: "1", lien: "https://www.twitch.tv/videos/1" } });
+  expect(promptTarget(false, "")).toEqual({ pathname: "/inscription", query: { suite: "/app?ajouter=1" } });
+  view();
+  const form = screen.getAllByRole("search", { name: "Lien de ta vidéo" })[0];
+  fireEvent.change(within(form).getByRole("textbox"), { target: { value: "https://youtu.be/x" } });
+  fireEvent.submit(form);
+  expect(push).toHaveBeenCalledWith({ pathname: "/inscription", query: { suite: "/app?ajouter=1&lien=https%3A%2F%2Fyoutu.be%2Fx" } });
 });
 
 it("aperçu sans clips (API muette) : trois emplacements neutres", () => {

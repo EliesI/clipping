@@ -44,14 +44,15 @@
     "nav": {
       "features": "Fonctionnalités",
       "pricing": "Tarifs",
-      "faq": "FAQ"
+      "faq": "FAQ",
+      "how": "Comment ça marche"
     },
     "login": "Connexion",
     "signup": "Créer un compte",
     "myClips": "Mes clips",
     "hero": {
-      "badge": "Bêta ouverte",
-      "title": "Tes vidéos longues deviennent des <em>clips verticaux</em> prêts à poster.",
+      "badge": "Bêta ouverte · rediffs Twitch et YouTube",
+      "title": "Une vidéo longue. Des <em>clips verticaux</em> à la chaîne.",
       "text": "{product} repère les meilleurs moments, cadre l'orateur en 9:16 et ajoute des sous-titres animés. Tu retouches si tu veux, puis tu télécharges tes clips, prêts à publier sur TikTok, Shorts et Reels.",
       "primary": "Créer un compte",
       "open": "Ouvrir mes clips",
@@ -61,7 +62,10 @@
     "preview": {
       "label": "Aperçu : exemples de clips générés",
       "placeholder": "Exemple de clip",
-      "caption": "Clips générés automatiquement à partir d'une vidéo longue."
+      "caption": "Clips générés automatiquement à partir d'une vidéo longue.",
+      "prev": "Clip précédent",
+      "next": "Clip suivant",
+      "goTo": "Afficher le clip {n}"
     },
     "demo": {
       "unmute": "Activer le son",
@@ -74,16 +78,31 @@
       "steps": {
         "link": {
           "title": "Colle un lien",
-          "text": "YouTube, rediffusion Twitch ou ton propre fichier : on s'occupe du reste."
+          "text": "YouTube, rediffusion Twitch ou ton propre fichier : on s'occupe du reste.",
+          "short": "YouTube, Twitch ou fichier"
         },
         "cut": {
           "title": "L'IA découpe",
-          "text": "Elle choisit les meilleurs moments, cadre l'orateur et anime les sous-titres."
+          "text": "Elle choisit les meilleurs moments, cadre l'orateur et anime les sous-titres.",
+          "short": "Cadrage 9:16 et sous-titres"
         },
         "edit": {
           "title": "Retouche et publie",
-          "text": "Ajuste dans l'éditeur si besoin, télécharge et poste."
+          "text": "Ajuste dans l'éditeur si besoin, télécharge et poste.",
+          "short": "Éditeur et téléchargement"
         }
+      },
+      "text": "Du lien de ta vidéo au clip prêt à poster : Clipy s'occupe du découpage, du cadrage et des sous-titres.",
+      "stepLabel": "Étape {n}",
+      "mock": {
+        "source": "Rediffusion Twitch · 3 h 12",
+        "url": "https://www.twitch.tv/videos/2245781903",
+        "file": "Fichier",
+        "scan": "Recherche des meilleurs moments…",
+        "track": "Suivi du visage",
+        "subs": "Sous-titres animés",
+        "ready": "Clip prêt pour",
+        "download": "Télécharger le MP4"
       }
     },
     "features": {
@@ -115,6 +134,33 @@
         "campaign": {
           "title": "Règles de campagne",
           "text": "Durée, format et mentions obligatoires respectés automatiquement."
+        }
+      },
+      "mock": {
+        "analysis": "Pics de la rediffusion",
+        "peak": "Moment fort",
+        "hookAt": "« clip ! » à 1:07:32",
+        "tracking": "Visage suivi",
+        "editor": "Bornes, cadrage, texte, cuts : tout se retouche dans le navigateur.",
+        "vod": "Rediff Twitch",
+        "file": "Fichier vidéo",
+        "styles": {
+          "label": "Styles de sous-titres",
+          "bold": {
+            "name": "Impact",
+            "before": "ET LÀ IL FAIT",
+            "word": "LE TIR",
+            "after": "DE L'ANNÉE"
+          },
+          "highlight": {
+            "name": "Surligné",
+            "before": "PERSONNE NE",
+            "word": "S'Y ATTENDAIT"
+          },
+          "minimal": {
+            "name": "Sobre",
+            "text": "Et là, personne ne s'y attendait."
+          }
         }
       }
     },
@@ -171,13 +217,52 @@
       "title": "Prêt à transformer ta prochaine vidéo ?",
       "text": "Crée ton compte en quelques secondes et obtiens tes premiers clips aujourd'hui.",
       "button": "Créer un compte",
-      "open": "Ouvrir mes clips"
+      "open": "Ouvrir mes clips",
+      "note": "Aucune installation, aucune carte bancaire pour créer ton compte."
     },
     "footer": {
       "tagline": "Des clips verticaux prêts à poster, à partir de tes vidéos longues.",
       "product": "Produit",
       "account": "Compte",
       "copyright": "© {year} {product}"
+    },
+    "menu": "Menu",
+    "menuClose": "Fermer le menu",
+    "prompt": {
+      "label": "Lien de ta vidéo",
+      "file": "Fichier",
+      "create": "Créer",
+      "examples": {
+        "base": "Colle un lien YouTube ou une rediff Twitch pour créer tes clips…",
+        "twitch": "https://www.twitch.tv/videos/2245781903",
+        "youtube": "https://www.youtube.com/watch?v=podcast-episode-42"
+      }
+    },
+    "band": {
+      "label": "Formats et sources",
+      "title": "Pensé pour les formats courts, depuis tes vidéos longues",
+      "items": {
+        "tiktok": {
+          "name": "TikTok",
+          "tag": "Format 9:16"
+        },
+        "shorts": {
+          "name": "YouTube Shorts",
+          "tag": "Vertical HD"
+        },
+        "reels": {
+          "name": "Instagram Reels",
+          "tag": "Reels et stories"
+        },
+        "twitch": {
+          "name": "Twitch",
+          "tag": "Rediffusions"
+        },
+        "youtube": {
+          "name": "YouTube",
+          "tag": "Vidéos et podcasts"
+        }
+      }
     }
   },
   "auth": {
