@@ -15,10 +15,12 @@ def test_request_covers_the_minute_before():
 
 REQUESTS = ["Clippez ça !", "clippez", "clippe ça frérot", "clip ça", "clip ce moment", "clipe-moi ça",
             "faut clipper ça", "il faut le clip", "quelqu'un clip", "vous pouvez clipper", "allez clippez",
-            "faites un clip", "faites-en un clip", "mets ça en clip", "mettez-le en clip", "clip it", "clip that"]
+            "faites un clip", "faites-en un clip", "mets ça en clip", "mettez-le en clip", "clip it", "clip that",
+            "CLIP !", "Clip, clip, clip !", "clippe !", "clip clip", "oh putain clip"]
 NOUNS = ["mon secret pour les clips TikTok", "j'ai vu ton clip d'hier", "un clip de spectateur", "mes clips",
          "les clips de la semaine", "regarde ce clip", "le clip a fait 2000 vues", "je clippe tous les jours",
-         "c'est pas un clip", "une éclipse", "clips"]
+         "c'est pas un clip", "une éclipse", "clips", "allez voir mes clips sur TikTok", "tu peux regarder le clip",
+         "va voir le clip", "met le clip en pause", "regarde ce clip !"]
 
 
 def test_requests_are_detected():
