@@ -750,3 +750,47 @@ def telegram_test() -> None:
         typer.echo("échec : vérifier CF_TELEGRAM_BOT_TOKEN et CF_TELEGRAM_CHAT_ID", err=True)
         raise typer.Exit(1)
     typer.echo("message envoyé")
+
+
+stats_app = typer.Typer(help="Indicateurs de pilotage du choix des clips ; dans le conteneur api", no_args_is_help=True)
+app.add_typer(stats_app, name="stats")
+
+
+@stats_app.command("show")
+def stats_show(depuis: int = typer.Option(30, "--depuis", help="période, en jours"),
+               as_json: bool = typer.Option(False, "--json", help="sortie JSON")) -> None:
+    """Moments ratés (A), mauvais moments (B), mauvaises coupes (C), par version de l'algorithme."""
+    from datetime import datetime, timedelta, timezone
+
+    from clipfactory import stats
+    from clipfactory.db.session import session_factory
+    with session_factory()() as s:
+        res = stats.compute(s, datetime.now(timezone.utc) - timedelta(days=depuis))
+    typer.echo(stats.render_json(res) if as_json else stats.render_text(res))
+
+
+def _set_excluded(email: str, value: bool) -> None:
+    from sqlalchemy import update
+
+    from clipfactory.db.models import AppUser
+    from clipfactory.db.session import session_factory
+    with session_factory()() as s:
+        n = s.execute(update(AppUser).where(AppUser.email == email.strip().lower())
+                      .values(exclude_from_stats=value)).rowcount
+        s.commit()
+    if not n:
+        typer.echo(f"aucun compte {email}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"{email} : {'exclu des' if value else 'compté dans les'} indicateurs")
+
+
+@stats_app.command("exclude")
+def stats_exclude(email: str) -> None:
+    """Écarte un compte des indicateurs (compte de test)."""
+    _set_excluded(email, True)
+
+
+@stats_app.command("include")
+def stats_include(email: str) -> None:
+    """Remet un compte dans les indicateurs."""
+    _set_excluded(email, False)
