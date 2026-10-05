@@ -84,7 +84,10 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
     for p in (Proposal(**d) for d in result["proposals"]):
         s.add(Moment(video_id=video.id, start_s=p.start + base, end_s=p.end + base, score=round(p.score, 2), hook="",
                      reason=p.reason, title_idea=(p.title if p.opus else f"Moment à {hms(base + (p.start + p.end) / 2)}")[:200], flags=[], selected=False, prompt_version=version,
-                     proposal=True, prechecked=p.prechecked, algo=result.get("algo"), sources=[{"detail": r} for r in p.reasons]))
+                     proposal=True, prechecked=p.prechecked, algo=result.get("algo"),
+                     # raisons affichées, puis signaux datés (repères de rythme de l'éditeur, temps de la vidéo)
+                     sources=[{"detail": r} for r in p.reasons]
+                     + [{"t": round(t + base, 2), "kind": k, "strength": f, "detail": d} for t, k, f, d in p.marks]))
     if result["missing"]:
         log.info("vidéo %s : signaux absents : %s", video.id, "; ".join(result["missing"]))
     if result["source_key"]:

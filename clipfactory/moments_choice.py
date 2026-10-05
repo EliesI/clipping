@@ -91,7 +91,7 @@ def _record_choice(s: Session, video: Video, user: AppUser, picked: list[Moment]
     feedback.record(s, "choice_made", user_id=user.id, video_id=video.id, algo=shown[0].algo if shown else None,
                     data={"proposals": [{"moment_id": m.id, "rank": i, "score": m.score, "prechecked": m.prechecked,
                                          "checked": m.id in chosen,
-                                         "sources": [x.get("detail") for x in m.sources or []],
+                                         "sources": [x.get("detail") for x in m.sources or [] if "t" not in x],
                                          "start_s": m.start_s, "end_s": m.end_s} for i, m in enumerate(shown, 1)],
                           "manual": [{"start_s": a, "end_s": b} for a, b in extra],
                           "range": [video.range_start_s, video.range_end_s]})

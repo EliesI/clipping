@@ -12,6 +12,9 @@ describe("raccourcis", () => {
     expect(shortcutFor(k("ArrowRight"), free)).toBe("next");
     expect(shortcutFor(k("c"), free)).toBe("cut");
     expect(shortcutFor(k("x"), free)).toBe("reframe");
+    expect(["j", "k", "l", "i", "o", "m", "arrowup", "arrowdown"].map((key) => shortcutFor(k(key), free)))
+      .toEqual(["rewind", "pause", "faster", "markIn", "markOut", "marker", "prevEdit", "nextEdit"]);
+    expect(shortcutFor(k("arrowright", { shiftKey: true }), free)).toBe("fwd1s");
     expect(shortcutFor(k("c", { ctrlKey: true }), free)).toBeNull();   // copier, pas couper
   });
   it("annuler, rétablir par Ctrl+Y ou Ctrl+Maj+Z", () => {

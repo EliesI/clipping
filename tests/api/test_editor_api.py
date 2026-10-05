@@ -131,6 +131,24 @@ def test_follow_needs_an_analysis_only_task(client, clip_id, sf):
     assert client.post(f"/clips/{clip_id}/montage/analyze").status_code == 409             # déjà en cours
 
 
+def test_timeline_strip_and_waveform(client, clip_id):
+    r = client.get(f"/clips/{clip_id}/editor/strip.jpg", params={"start": 0.4, "end": 2.6})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.headers["x-frames"] == "3"
+    assert r.content[:2] == b"\xff\xd8"
+    w = client.get(f"/clips/{clip_id}/editor/waveform", params={"start": 0, "end": 2}).json()
+    assert w["start"] == 0 and w["rate"] == 20 and 30 <= len(w["peaks"]) <= 40 and max(w["peaks"]) <= 100
+    assert client.get(f"/clips/{clip_id}/editor/waveform", params={"start": 5, "end": 2}).status_code == 422
+
+
+def test_editor_data_gives_dated_beats_only(client, clip_id, sf):
+    with sf() as s:
+        clip = s.get(Clip, clip_id)
+        clip.moment.sources = [{"detail": "chat ×5"}, {"t": 1.5, "kind": "chat", "strength": 0.8, "detail": "chat ×5"}]
+        s.commit()
+    assert client.get(f"/clips/{clip_id}/editor").json()["beats"] == [
+        {"t": 1.5, "kind": "chat", "strength": 0.8, "detail": "chat ×5"}]
+
+
 def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
     img = np.zeros((40, 40, 3), np.uint8)
     ok, png = cv2.imencode(".png", img)

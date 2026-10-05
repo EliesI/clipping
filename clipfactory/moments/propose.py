@@ -24,6 +24,8 @@ class Proposal:
     prechecked: bool = False
     opus: bool = False
     community: bool = False
+    # signaux datés du moment (repères de rythme de l'éditeur) : [instant (s, plage analysée), type, force, détail]
+    marks: list[list] = field(default_factory=list)
 
 
 CLIPS_RE = re.compile(r"^(\d+) clips? de spectateurs \((\d+) vues\)$")
@@ -92,6 +94,10 @@ def _overlaps(a0: float, a1: float, c: Candidate, margin: float = 15) -> bool:
     return a0 - margin < c.end and c.start < a1 + margin
 
 
+def _marks(peaks) -> list[list]:
+    return sorted([round(p.t, 2), p.kind, round(float(p.strength), 2), p.detail] for p in peaks)
+
+
 def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeCfg,
             duration_s: float) -> list[Proposal]:
     w = cfg.opus_weight
@@ -106,14 +112,15 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         reasons = [r for i in near for r in candidates[i].reasons()]
         out.append(Proposal(mo.start, mo.end, 10 * (w * mo.score / 10 + (1 - w) * signal), mo.title_idea, mo.reason,
                             reasons, opus=True,
-                            community=any(p.kind == COMMUNITY for i in near for p in candidates[i].peaks)))
+                            community=any(p.kind == COMMUNITY for i in near for p in candidates[i].peaks),
+                            marks=_marks(p for i in near for p in candidates[i].peaks)))
     for i, c in enumerate(candidates):
         if i in used or c.score < cfg.min_signal:
             continue
         mid = (c.start + c.end) / 2
         out.append(Proposal(c.start, c.end, 10 * (1 - w) * c.score if moments else 10 * c.score,
                             f"Moment à {hms(mid)}", ", ".join(c.reasons()), c.reasons(),
-                            community=any(p.kind == COMMUNITY for p in c.peaks)))
+                            community=any(p.kind == COMMUNITY for p in c.peaks), marks=_marks(c.peaks)))
     for p in out:
         p.reasons = summarise(p.reasons)
         if not p.opus:

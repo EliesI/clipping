@@ -346,7 +346,9 @@
       "framing": "Framing",
       "subtitles": "Subtitles",
       "style": "Style",
-      "media": "Media"
+      "media": "Media",
+      "transcript": "Text",
+      "help": "Help"
     },
     "undo": "Undo",
     "undoHint": "Undo (Ctrl+Z)",
@@ -359,7 +361,7 @@
     "playPause": "Play / pause (Space)",
     "play": "Play",
     "pause": "Pause",
-    "hint": "Space: play · ← →: frame by frame · C: split framing · Ctrl+Z / Ctrl+Y: undo / redo",
+    "hint": "Space: play · J/K/L: back, pause, faster · ←/→: frame by frame (Shift: 1 s) · ↑/↓: edit point · I/O: In/Out points · C: split · M: marker · X: reframe · Ctrl+Z: undo",
     "save": {
       "saving": "Saving…",
       "conflict": "Version conflict",
@@ -392,7 +394,12 @@
       "warnings": "Check warnings",
       "download": "Download",
       "analyze": "Analyze",
-      "analyzeHint": "Updates the preview (new bounds, followed person) without rendering, about 1 min"
+      "analyzeHint": "Updates the preview (new bounds, followed person) without rendering, about 1 min",
+      "export": "Export",
+      "exportHint": "Render the saved edit",
+      "result": "Render",
+      "resultHelp": "The edited clip, ready to post.",
+      "close": "Close"
     },
     "preview": {
       "label": "Clip preview",
@@ -425,7 +432,7 @@
       "handleEnd": "Pull to trim the end",
       "actions": "Selection actions",
       "split": "Split",
-      "splitHint": "Split the framing at the playhead (C)",
+      "splitHint": "Split at the playhead (C): the selection, otherwise all tracks",
       "merge": "Merge",
       "mergeHint": "Merge the selected items into one",
       "mergeOff": "Select at least two adjacent items (Shift + click or lasso): framing, subtitles or banners",
@@ -434,7 +441,17 @@
       "deleteOff": "Select an item to delete (automatic shots can't be deleted)",
       "selectTrack": "click to select the whole track",
       "selectedCount": "{n} selected",
-      "cutItem": "cut"
+      "cutItem": "cut",
+      "show": "Show the timeline",
+      "hide": "Hide the timeline",
+      "words": "Words",
+      "wordsHint": "Show or hide the words track",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "magnet": "Snapping",
+      "magnetHint": "Snapping: edges stick to other blocks, cuts, markers and the playhead (hold Alt while dragging to suspend)",
+      "fit": "Fit to clip",
+      "marker": "Marker: click to jump, double-click to remove (M adds or removes a marker at the playhead)"
     },
     "tracks": {
       "clip": "Clip",
@@ -567,7 +584,8 @@
       "none": "No files imported for this clip.",
       "addMusic": "+ Music",
       "addBroll": "+ B-roll",
-      "bandDefault": "Text"
+      "bandDefault": "Text",
+      "dragHint": "Drag onto the timeline to place it"
     },
     "fields": {
       "reset": "Reset {label}",
@@ -657,7 +675,7 @@
     },
     "timelineMenu": {
       "at": "At {time}",
-      "split": "Split the framing here",
+      "split": "Split all tracks here",
       "cutHere": "Add a cut here",
       "words": "{n, plural, one {# selected word} other {# selected words}}",
       "cutWords": "Remove from the video",
@@ -667,7 +685,8 @@
       "reframe": "Reframe…",
       "merge": "Merge",
       "delete": "Delete",
-      "deleteAll": "Delete the selection ({n})"
+      "deleteAll": "Delete the selection ({n})",
+      "splitSelection": "Split the selection here"
     },
     "selectionBack": "Back",
     "voiceVolume": "Voice volume",
@@ -700,6 +719,77 @@
       "camsplit": "The template puts the webcam on top and the game below for the whole clip.",
       "help": "Select shots on the Framing track (Shift + click or lasso) to change them at once.",
       "template": "Template settings"
+    },
+    "backToClip": "Back to the clip",
+    "stageBar": "Preview tools",
+    "format": "Vertical 9:16 format",
+    "layoutChip": "Layout: {layout}",
+    "webcam": "Webcam",
+    "transcript": {
+      "label": "Transcript",
+      "text": "Clip text",
+      "cleanup": "Cleanup",
+      "silences": "Cut silences",
+      "fillers": "Cut “um”s",
+      "restoreAll": "Remove all cuts",
+      "cutCount": "{n, plural, one {# cut} other {# cuts}}",
+      "nothingToCut": "No cut to add.",
+      "tooShort": "Not possible: the edit would be shorter than 5 s.",
+      "selection": "{n, plural, one {# word} other {# words}}",
+      "cut": "Cut",
+      "restore": "Restore",
+      "hide": "Hide from subtitles",
+      "show": "Show in subtitles",
+      "fix": "Fix",
+      "apply": "Apply",
+      "pauseCut": "Cut this pause",
+      "pauseRestore": "Restore this pause",
+      "empty": "No speech in this clip.",
+      "help": "Click a word to jump there. Double-click (or type over a selection) to edit the text. Drag over words to select them, then Cut (Delete), Hide or Fix. Chips are pauses: one click cuts them."
+    },
+    "resize": {
+      "left": "Transcript width",
+      "side": "Panel width",
+      "timeline": "Timeline height"
+    },
+    "tooShortTrim": "The clip must keep at least 5 s.",
+    "help": {
+      "keys": "Keyboard shortcuts",
+      "mouse": "Mouse and gestures",
+      "key": {
+        "Espace": "Space",
+        "Maj": "Shift",
+        "Suppr": "Delete",
+        "Ctrl": "Ctrl"
+      },
+      "do": {
+        "play": "Play / pause",
+        "rewind": "Back 2 s",
+        "pause": "Pause (and normal speed)",
+        "faster": "Play, then faster (×1.5, ×2)",
+        "frame": "Previous / next frame",
+        "second": "Back / forward 1 s",
+        "editPoint": "Previous / next edit point",
+        "markIn": "In point at the playhead",
+        "markOut": "Out point at the playhead",
+        "split": "Split the selection, otherwise all tracks",
+        "delete": "Delete the selection (words: cut)",
+        "marker": "Add or remove a marker",
+        "reframe": "Reframe the shot",
+        "undo": "Undo",
+        "redo": "Redo"
+      },
+      "tip": {
+        "click": "Click the ruler or a word of the text to jump there.",
+        "lasso": "Drag in an empty area of the timeline: lasso selection (blocks fully inside).",
+        "multi": "Shift + click: range; Ctrl + click: add or remove a block from the selection.",
+        "rightClick": "Right-click the timeline: split, remove, layout, reframe…",
+        "snap": "Snapping 🧲: edges stick together; hold Alt while dragging to suspend it.",
+        "zoom": "Ctrl + wheel on the timeline: zoom around the pointer; ⤢: whole clip.",
+        "drop": "Drag a file from Media onto the timeline to place it.",
+        "transcript": "Text: drag over words to select them; double-click or type to fix them; pause chips: one click cuts them.",
+        "resize": "Drag the lines between areas to resize them; double-click: default size."
+      }
     }
   },
   "settings": {

@@ -346,7 +346,9 @@
       "framing": "Cadrage",
       "subtitles": "Sous-titres",
       "style": "Style",
-      "media": "Médias"
+      "media": "Médias",
+      "transcript": "Texte",
+      "help": "Aide"
     },
     "undo": "Annuler",
     "undoHint": "Annuler (Ctrl+Z)",
@@ -359,7 +361,7 @@
     "playPause": "Lecture / pause (Espace)",
     "play": "Lecture",
     "pause": "Pause",
-    "hint": "Espace : lecture · ← → : image par image · C : couper le cadrage · Ctrl+Z / Ctrl+Y : annuler / rétablir",
+    "hint": "Espace : lecture · J/K/L : reculer, pause, plus vite · ←/→ : image par image (Maj : 1 s) · ↑/↓ : point de montage · I/O : points In/Out · C : couper · M : repère · X : recadrer · Ctrl+Z : annuler",
     "save": {
       "saving": "Enregistrement…",
       "conflict": "Conflit de version",
@@ -392,7 +394,12 @@
       "warnings": "Avertissements du contrôle",
       "download": "Télécharger",
       "analyze": "Analyser",
-      "analyzeHint": "Met l'aperçu à jour (nouvelles bornes, personne suivie) sans faire de rendu, environ 1 min"
+      "analyzeHint": "Met l'aperçu à jour (nouvelles bornes, personne suivie) sans faire de rendu, environ 1 min",
+      "export": "Exporter",
+      "exportHint": "Faire le rendu du montage enregistré",
+      "result": "Rendu",
+      "resultHelp": "Le clip monté, prêt à publier.",
+      "close": "Fermer"
     },
     "preview": {
       "label": "Aperçu du clip",
@@ -425,7 +432,7 @@
       "handleEnd": "Tirer pour trimmer la fin",
       "actions": "Actions sur la sélection",
       "split": "Split",
-      "splitHint": "Split du cadrage à la tête de lecture (C)",
+      "splitHint": "Couper à la tête de lecture (C) : la sélection, sinon toutes les pistes",
       "merge": "Fusionner",
       "mergeHint": "Fusionner les éléments sélectionnés en un seul",
       "mergeOff": "Sélectionne au moins deux éléments qui se suivent (Maj + clic ou lasso) : cadrage, sous-titres ou bandeaux",
@@ -434,7 +441,17 @@
       "deleteOff": "Sélectionne un élément à supprimer (les plans automatiques ne se suppriment pas)",
       "selectTrack": "cliquer pour sélectionner toute la piste",
       "selectedCount": "{n} sélectionnés",
-      "cutItem": "cut"
+      "cutItem": "cut",
+      "show": "Afficher la timeline",
+      "hide": "Masquer la timeline",
+      "words": "Mots",
+      "wordsHint": "Afficher ou masquer la piste des mots",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer",
+      "magnet": "Magnétisme",
+      "magnetHint": "Magnétisme : les bords s'aimantent aux autres blocs, cuts, repères et à la tête de lecture (Alt pendant le glisser pour le suspendre)",
+      "fit": "Ajuster au clip",
+      "marker": "Repère : clic pour y aller, double-clic pour le retirer (M pose ou retire un repère à la tête de lecture)"
     },
     "tracks": {
       "clip": "Clip",
@@ -567,7 +584,8 @@
       "none": "Aucun fichier importé pour ce clip.",
       "addMusic": "+ Musique",
       "addBroll": "+ B-roll",
-      "bandDefault": "Texte"
+      "bandDefault": "Texte",
+      "dragHint": "Glisser sur la timeline pour le placer"
     },
     "fields": {
       "reset": "Réinitialiser {label}",
@@ -657,7 +675,7 @@
     },
     "timelineMenu": {
       "at": "À {time}",
-      "split": "Split du cadrage ici",
+      "split": "Couper toutes les pistes ici",
       "cutHere": "Ajouter un cut ici",
       "words": "{n, plural, one {# mot sélectionné} other {# mots sélectionnés}}",
       "cutWords": "Retirer de la vidéo",
@@ -667,7 +685,8 @@
       "reframe": "Recadrer…",
       "merge": "Fusionner",
       "delete": "Supprimer",
-      "deleteAll": "Supprimer la sélection ({n})"
+      "deleteAll": "Supprimer la sélection ({n})",
+      "splitSelection": "Couper la sélection ici"
     },
     "selectionBack": "Retour",
     "voiceVolume": "Volume de la voix",
@@ -700,6 +719,77 @@
       "camsplit": "Le modèle place la webcam en haut et le jeu en bas sur tout le clip.",
       "help": "Sélectionne des plans sur la piste Cadrage (Maj + clic ou lasso) pour les modifier d'un coup.",
       "template": "Réglages du modèle"
+    },
+    "backToClip": "Retour au clip",
+    "stageBar": "Outils de l'aperçu",
+    "format": "Format vertical 9:16",
+    "layoutChip": "Mise en page : {layout}",
+    "webcam": "Webcam",
+    "transcript": {
+      "label": "Transcription",
+      "text": "Texte du clip",
+      "cleanup": "Nettoyage",
+      "silences": "Couper les silences",
+      "fillers": "Couper les « euh »",
+      "restoreAll": "Supprimer tous les cuts",
+      "cutCount": "{n, plural, one {# cut} other {# cuts}}",
+      "nothingToCut": "Aucun cut à ajouter.",
+      "tooShort": "Impossible : le montage ferait moins de 5 s.",
+      "selection": "{n, plural, one {# mot} other {# mots}}",
+      "cut": "Couper",
+      "restore": "Rétablir",
+      "hide": "Masquer des sous-titres",
+      "show": "Afficher en sous-titres",
+      "fix": "Corriger",
+      "apply": "Valider",
+      "pauseCut": "Couper cette pause",
+      "pauseRestore": "Rétablir cette pause",
+      "empty": "Pas de paroles dans ce clip.",
+      "help": "Clic sur un mot : la lecture y va. Double-clic (ou taper sur une sélection) : modifier le texte. Glisser sur des mots pour les sélectionner, puis Couper (Suppr), Masquer ou Corriger. Les pastilles sont les pauses : un clic les coupe."
+    },
+    "resize": {
+      "left": "Largeur de la transcription",
+      "side": "Largeur du panneau",
+      "timeline": "Hauteur de la timeline"
+    },
+    "tooShortTrim": "Le clip doit garder au moins 5 s.",
+    "help": {
+      "keys": "Raccourcis clavier",
+      "mouse": "Souris et gestes",
+      "key": {
+        "Espace": "Espace",
+        "Maj": "Maj",
+        "Suppr": "Suppr",
+        "Ctrl": "Ctrl"
+      },
+      "do": {
+        "play": "Lecture / pause",
+        "rewind": "Reculer de 2 s",
+        "pause": "Pause (et vitesse normale)",
+        "faster": "Lecture, puis plus vite (×1,5, ×2)",
+        "frame": "Image précédente / suivante",
+        "second": "Reculer / avancer d'1 s",
+        "editPoint": "Point de montage précédent / suivant",
+        "markIn": "Point In à la tête de lecture",
+        "markOut": "Point Out à la tête de lecture",
+        "split": "Couper la sélection, sinon toutes les pistes",
+        "delete": "Supprimer la sélection (mots : couper)",
+        "marker": "Poser ou retirer un repère",
+        "reframe": "Recadrer le plan",
+        "undo": "Annuler",
+        "redo": "Rétablir"
+      },
+      "tip": {
+        "click": "Clic sur la règle ou un mot du texte : la lecture y va.",
+        "lasso": "Glisser dans une zone vide de la timeline : sélection au lasso (blocs entièrement dedans).",
+        "multi": "Maj + clic : plage ; Ctrl + clic : ajouter ou retirer un bloc de la sélection.",
+        "rightClick": "Clic droit sur la timeline : couper, retirer, mise en page, recadrer…",
+        "snap": "Magnétisme 🧲 : les bords s'aimantent ; Alt pendant le glisser pour le suspendre.",
+        "zoom": "Ctrl + molette sur la timeline : zoom autour du pointeur ; ⤢ : tout le clip.",
+        "drop": "Glisser un fichier de Médias sur la timeline pour le placer.",
+        "transcript": "Texte : glisser sur des mots pour les sélectionner ; double-clic ou taper pour les corriger ; pastilles de pause : un clic les coupe.",
+        "resize": "Glisser les traits entre les zones pour les agrandir ; double-clic : taille par défaut."
+      }
     }
   },
   "settings": {
