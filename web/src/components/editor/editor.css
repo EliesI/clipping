@@ -171,6 +171,9 @@
     background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--danger-ink) 16%, transparent) 0 5px, transparent 5px 10px); }
   .outside { position: absolute; top: var(--ruler-h); bottom: 0; background: color-mix(in srgb, var(--canvas) 60%, transparent);
     pointer-events: none; z-index: 3; }
+  /* lasso de sélection, sur la piste où il a commencé */
+  .tl-box { position: absolute; top: calc(var(--ruler-h) + var(--track-h) * var(--r)); height: var(--track-h); z-index: 6;
+    pointer-events: none; border: 1px dashed var(--focus); background: color-mix(in srgb, var(--focus) 14%, transparent); }
   .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 5; pointer-events: none; }
 }
 

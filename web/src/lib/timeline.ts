@@ -131,6 +131,16 @@ export function selectItem(sel: Selection, item: TrackItem, mode: SelectMode, it
   return { track: item.track, id: sel.id, ids: list.slice(a, b + 1) };
 }
 
+/** Sélection au lasso (clic maintenu sur une piste puis glisser) : les blocs de la piste qui touchent [t0, t1] ;
+ *  avec `add` (Maj/Ctrl), ajoutés à la sélection de la même piste. */
+export function boxSelect(items: TrackItem[], track: Track, t0: number, t1: number, sel: Selection, add: boolean): Selection {
+  const [lo, hi] = t0 < t1 ? [t0, t1] : [t1, t0];
+  const hit = ofTrack(items, track).filter((i) => i.end > lo && i.start < hi).map((i) => i.id);
+  const ids = add && sel?.track === track ? [...sel.ids, ...hit.filter((id) => !sel.ids.includes(id))] : hit;
+  if (!ids.length) return add ? sel : null;
+  return { track, id: add && sel?.track === track ? sel.id : ids[0], ids };
+}
+
 /** Clic sur le nom d'une piste : toute la piste. */
 export function selectTrack(track: Track, items: TrackItem[]): Selection {
   const ids = ofTrack(items, track).map((i) => i.id);

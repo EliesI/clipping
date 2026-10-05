@@ -160,3 +160,24 @@ describe("fusion du cadrage : montage toujours valide", () => {
     expect(a?.framing).toEqual([{ start: 100, end: 110, layout: "FIT" }]);
   });
 });
+
+describe("sélection au lasso", () => {
+  const its = [
+    { track: "words", id: "1", start: 1, end: 1.5, label: "a", resizable: true },
+    { track: "words", id: "2", start: 2, end: 2.5, label: "b", resizable: true },
+    { track: "words", id: "3", start: 4, end: 4.5, label: "c", resizable: true },
+    { track: "bands", id: "0", start: 1, end: 5, label: "x", resizable: true },
+  ] as TrackItem[];
+  it("les blocs de la piste touchés par le lasso, dans les deux sens", async () => {
+    const { boxSelect } = await import("./timeline");
+    expect(boxSelect(its, "words", 1.2, 2.1, null, false)).toEqual({ track: "words", id: "1", ids: ["1", "2"] });
+    expect(boxSelect(its, "words", 2.1, 1.2, null, false)?.ids).toEqual(["1", "2"]);
+    expect(boxSelect(its, "words", 3, 3.5, null, false)).toBeNull();
+  });
+  it("Maj/Ctrl : ajoutés à la sélection de la même piste", async () => {
+    const { boxSelect } = await import("./timeline");
+    const sel = { track: "words" as const, id: "3", ids: ["3"] };
+    expect(boxSelect(its, "words", 1.2, 2.1, sel, true)).toEqual({ track: "words", id: "3", ids: ["3", "1", "2"] });
+    expect(boxSelect(its, "words", 3, 3.5, sel, true)).toEqual(sel);
+  });
+});
