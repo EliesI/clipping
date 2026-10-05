@@ -2,6 +2,7 @@
 # accordés viennent des prix Stripe : garder ces valeurs identiques) ; `popular: true` : carte « Le plus populaire »
 # (pages Tarifs et Abonnement) ; `preanalysis_h` : heures de recherche des moments incluses par mois
 demos:
+  - {key: landing/demo-4.mp4, title: "Pourquoi il ne veut pas d'enfants", duration: 44.7}
   - {key: landing/demo-1.mp4, title: "La fidélité, ce n'est pas l'exclusivité", duration: 50.1}
   - {key: landing/demo-2.mp4, title: "Il aide son voisin avec l'IA et fait 2,5 M€", duration: 57.6}
   - {key: landing/demo-3.mp4, title: "Mieux vaut un amour vaincu qu'une réussite sans amour", duration: 47.2}
