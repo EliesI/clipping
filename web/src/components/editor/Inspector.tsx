@@ -13,7 +13,7 @@ import type { Selection } from "./Timeline";
 interface Props { data: EditorData; montage: Montage; selected: Selection; assets: string[];
   dispatch: Dispatch<HistoryAction>; edit: Edit; onSelect: (s: Selection) => void; }
 
-const LAYOUTS: (Layout | "")[] = ["", "S0", "S1", "DUO", "FIT", "GAME", "STACK"];
+const LAYOUTS: (Layout | "")[] = ["", "S0", "STACK", "FIT", "GAME"];
 
 /** Traductions de l'inspecteur et format des temps dans la langue de la page. */
 function useInspector() {
@@ -97,7 +97,7 @@ function SegmentPanel({ data, montage: m, index, dispatch, edit, onSelect }: Pro
       <Field label={t("type")} id={`seg-layout-${index}`}>
         <Choice id={`seg-layout-${index}`} value={seg.layout ?? ""}
                 onChange={(v) => set("layout", { layout: (v || null) as Layout | null })}
-                options={LAYOUTS.map((v) => {
+                options={(seg.layout && !LAYOUTS.includes(seg.layout) ? [...LAYOUTS, seg.layout] : LAYOUTS).map((v) => {
                   const l = t(`layoutOptions.${v || "auto"}`);
                   return { value: v, disabled: v === "STACK" && !stackOk && seg.layout !== "STACK",
                     label: v === "STACK" && !stackOk ? t("stackUnavailable", { label: l }) : l };

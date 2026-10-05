@@ -448,14 +448,14 @@
       "music": "Music"
     },
     "layouts": {
-      "S0": "1 person",
-      "S1": "1 person",
-      "DUO": "2 people",
+      "S0": "full frame",
+      "S1": "full frame",
+      "DUO": "full frame",
       "STACK": "split screen",
-      "FIT": "full frame",
+      "FIT": "whole picture",
       "auto": "automatic",
       "mixed": "mixed",
-      "GAME": "Blurred game"
+      "GAME": "blurred game"
     },
     "inspector": {
       "empty": "Click an item in the timeline to adjust it.",
@@ -471,13 +471,13 @@
       "segment": "Edited framing",
       "type": "Type",
       "layoutOptions": {
-        "auto": "automatic",
-        "S0": "1 person (left)",
-        "S1": "1 person (right)",
-        "DUO": "2 people",
-        "FIT": "full frame",
-        "STACK": "split screen",
-        "GAME": "game on blurred background"
+        "auto": "Automatic",
+        "S0": "Full frame",
+        "S1": "Full frame",
+        "DUO": "Full frame",
+        "FIT": "Whole picture",
+        "STACK": "Split screen",
+        "GAME": "Game on blurred background"
       },
       "stackUnavailable": "{label} (only one person here)",
       "position": "Position",

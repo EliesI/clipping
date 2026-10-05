@@ -448,14 +448,14 @@
       "music": "Musique"
     },
     "layouts": {
-      "S0": "1 personne",
-      "S1": "1 personne",
-      "DUO": "2 personnes",
+      "S0": "plein cadre",
+      "S1": "plein cadre",
+      "DUO": "plein cadre",
       "STACK": "écran partagé",
       "FIT": "image entière",
       "auto": "automatique",
       "mixed": "mixte",
-      "GAME": "Jeu flou"
+      "GAME": "jeu flou"
     },
     "inspector": {
       "empty": "Clique un élément de la timeline pour le régler.",
@@ -471,13 +471,13 @@
       "segment": "Cadrage retouché",
       "type": "Type",
       "layoutOptions": {
-        "auto": "automatique",
-        "S0": "1 personne (gauche)",
-        "S1": "1 personne (droite)",
-        "DUO": "2 personnes",
-        "FIT": "image entière",
-        "STACK": "écran partagé",
-        "GAME": "jeu sur fond flou"
+        "auto": "Automatique",
+        "S0": "Plein cadre",
+        "S1": "Plein cadre",
+        "DUO": "Plein cadre",
+        "FIT": "Image entière",
+        "STACK": "Écran partagé",
+        "GAME": "Jeu sur fond flou"
       },
       "stackUnavailable": "{label} (une seule personne ici)",
       "position": "Position",

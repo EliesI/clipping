@@ -16,7 +16,7 @@ import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
 import { revertToOriginal } from "@/lib/revert";
-import { effectiveLayout } from "@/lib/layout";
+import { effectiveLayout, templateAction } from "@/lib/layout";
 import { commonLayout, segmentAt, targetsFor, updateTargets, withLayout, type Target } from "@/lib/reframe";
 import type { Layout } from "@/lib/types";
 import AddPanel from "./AddPanel";
@@ -88,7 +88,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   // survol d'une carte de modèle : aperçu en direct avec ce modèle, sans rien enregistrer ni toucher à l'historique
   const [hoverTemplate, setHoverTemplate] = useState<string | null>(null);
   const shown = useMemo(() => (hoverTemplate && hoverTemplate !== montage.style.template
-    ? reduce(montage, { type: "setTemplate", name: hoverTemplate }) : montage), [hoverTemplate, montage]);
+    ? reduce(montage, templateAction(data, montage, hoverTemplate)) : montage), [hoverTemplate, montage, data]);
   const subs = usePreviewAss(clipId, shown, hoverTemplate ? 80 : 150);
   const save = useAutosave(clipId, montage, data.version);
   const pending = montage !== save.saved;

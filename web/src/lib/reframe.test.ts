@@ -66,3 +66,11 @@ describe("réglages tirés des cadres", () => {
     expect(fieldsFromRects(c, [[5000, -3000, cw, ch]], 1920, 1080)).toMatchObject({ x: 1, y: 0 });
   });
 });
+
+describe("noms des cadrages", () => {
+  it("une personne à gauche / à droite et deux personnes ne font qu'un plein cadre", async () => {
+    const { sameLayout, commonLayout } = await import("./reframe");
+    expect(["S0", "S1", "DUO"].map((l) => sameLayout(l as never))).toEqual(["S0", "S0", "S0"]);
+    expect(commonLayout([{ index: 0, seg: { start: 0, end: 1, layout: "S1" } }, { index: 1, seg: { start: 1, end: 2, layout: "DUO" } }])).toBe("S0");
+  });
+});

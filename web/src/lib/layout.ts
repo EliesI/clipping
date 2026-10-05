@@ -21,6 +21,15 @@ export function gameBand(conf: Conf): { frac: number; offsetY: number } {
   return { frac: conf.game_band?.frac ?? 0.7, offsetY: conf.game_band?.offset_y ?? -80 };
 }
 
+/** Action « changer de modèle » : retire les recadrages manuels si la mise en page du modèle change. */
+export function templateAction(data: Pick<EditorData, "templates">, m: Pick<Montage, "style" | "cam_box">, name: string) {
+  const kind = (n: string) => ((data.templates[n] ?? {}) as Conf).layout === "camsplit" ? "camsplit" : "plan";
+  const current = (m.style.overrides as Conf).layout ?? kind(m.style.template);
+  // une zone de webcam choisie garde la mise en page webcam + jeu (setTemplate)
+  const next = m.cam_box && m.cam_box.length === 4 ? "camsplit" : kind(name);
+  return { type: "setTemplate" as const, name, dropFraming: current !== next };
+}
+
 export function effectiveLayout(data: Pick<EditorData, "templates" | "video">,
                                 m: Pick<Montage, "style" | "cam_box">): EffectiveLayout {
   const conf = templateConfig(data, m);

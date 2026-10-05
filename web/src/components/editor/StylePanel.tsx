@@ -8,7 +8,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { putVideoCam } from "@/lib/api";
-import { effectiveLayout, gameBand, templateConfig } from "@/lib/layout";
+import { effectiveLayout, gameBand, templateAction, templateConfig } from "@/lib/layout";
 import type { HistoryAction } from "@/lib/montage";
 import { DEFAULT_HIGHLIGHT, styleValue, titleBar } from "@/lib/panels";
 import type { EditorData, Montage } from "@/lib/types";
@@ -72,7 +72,7 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
       <AccordionTrigger>{t("template")}</AccordionTrigger>
       <AccordionContent>
       <TemplateCards templates={data.templates} current={m.style.template} onHover={onHoverTemplate} disabled={readOnly}
-                     onPick={(name) => { onHoverTemplate(null); if (name !== m.style.template) dispatch({ type: "setTemplate", name }); }} />
+                     onPick={(name) => { onHoverTemplate(null); if (name !== m.style.template) dispatch(templateAction(data, m, name)); }} />
       <p className="muted">{t("templateHelp")}</p>
       </AccordionContent>
       </AccordionItem>

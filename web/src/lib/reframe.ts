@@ -79,9 +79,14 @@ export function updateTargets(m: Montage, targets: Target[], fn: (seg: FramingSe
   return framing.sort((a, b) => a.start - b.start);
 }
 
+/** Plein cadre : une personne (gauche ou droite) et deux personnes se règlent pareil, au recadrage. */
+export function sameLayout(l: Layout | null): Layout | null {
+  return l === "S1" || l === "DUO" ? "S0" : l;
+}
+
 /** Mise en page commune aux segments visés (undefined : différentes). */
 export function commonLayout(targets: Target[]): Layout | null | undefined {
-  const all = targets.map((t) => t.seg.layout ?? null);
+  const all = targets.map((t) => sameLayout(t.seg.layout ?? null));
   return all.every((l) => l === all[0]) ? all[0] : undefined;
 }
 

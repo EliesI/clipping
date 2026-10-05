@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveLayout } from "./layout";
+import { effectiveLayout, templateAction } from "./layout";
 import type { EditorData, Montage } from "./types";
 
 const data = (cam: number[] | null) => ({
@@ -26,5 +26,21 @@ describe("effectiveLayout (même règle que prepare_from)", () => {
     expect(effectiveLayout(data([16, 266, 304, 168]), mt("classic")).kind).toBe("plan");
     const forced = { style: { template: "classic", overrides: { layout: "camsplit" } } } as unknown as Montage;
     expect(effectiveLayout(data([16, 266, 304, 168]), forced).kind).toBe("camsplit");
+  });
+});
+
+
+describe("changer de modèle", () => {
+  const data = { templates: { classic: {}, gaming: { layout: "camsplit" } } };
+  const m = (template: string, cam_box: number[] | null = null) => ({ style: { template, overrides: {} }, cam_box });
+  it("retire les recadrages manuels seulement si la mise en page du modèle change", () => {
+    expect(templateAction(data, m("classic"), "gaming").dropFraming).toBe(true);
+    expect(templateAction(data, m("gaming"), "classic").dropFraming).toBe(true);
+    expect(templateAction(data, m("classic"), "classic").dropFraming).toBe(false);
+  });
+  it("une zone de webcam choisie garde la mise en page webcam + jeu : rien à retirer", () => {
+    const withCam = { style: { template: "classic", overrides: { layout: "camsplit" } }, cam_box: [0, 0, 100, 100] };
+    expect(templateAction(data, withCam, "gaming").dropFraming).toBe(false);
+    expect(templateAction(data, withCam, "classic").dropFraming).toBe(false);
   });
 });

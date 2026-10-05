@@ -20,7 +20,7 @@ export type Action =
   | { type: "setWord"; index: number; edit: WordEdit | null }
   | { type: "setStyle"; field: string; value: unknown }
   | { type: "resetStyle"; field: string }
-  | { type: "setTemplate"; name: string }
+  | { type: "setTemplate"; name: string; dropFraming?: boolean }
   | { type: "setCamBox"; box: number[] | null }
   | { type: "setTitle"; patch: Montage["title"] }
   | { type: "setKeyword"; word: string | null }
@@ -79,7 +79,9 @@ export function reduce(m: Montage, a: Action): Montage {
       const o = m.style.overrides, keep: Record<string, unknown> = {};
       if ("subtitles" in o) keep.subtitles = o.subtitles;
       if (m.cam_box && m.cam_box.length === 4) keep.layout = "camsplit";
-      return { ...m, style: { template: a.name, overrides: keep } };
+      // autre mise en page de modèle (classique ↔ webcam + jeu) : les recadrages manuels repartent de zéro, sinon
+      // ils masqueraient celle du nouveau modèle
+      return { ...m, style: { template: a.name, overrides: keep }, ...(a.dropFraming ? { framing: [] } : {}) };
     }
     case "setCamBox": {
       // zone choisie : mise en page webcam en haut + jeu en bas ; [] : pas de webcam ; null : celle de la vidéo

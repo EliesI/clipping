@@ -9,11 +9,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { BACKEND } from "@/lib/api";
 import { composeAt, drawComposed, type Composed } from "@/lib/compose";
 import { fmtTime } from "@/lib/panels";
-import { clearReframe, fieldsFromRects, updateTargets, withLayout, type Target } from "@/lib/reframe";
+import { clearReframe, fieldsFromRects, sameLayout, updateTargets, withLayout, type Target } from "@/lib/reframe";
 import type { EditorData, FramingSegment, Layout, Montage } from "@/lib/types";
 import LayoutIcon from "./LayoutIcon";
 
-export const LAYOUT_CHOICES: (Layout | null)[] = [null, "S0", "S1", "DUO", "STACK", "FIT", "GAME"];
+/** Mises en page proposées : avec le recadrage manuel, « une personne à gauche / à droite » et « deux personnes »
+ * ne sont qu'un seul et même plein cadre (S1 et DUO restent lus dans les anciens montages, affichés comme S0). */
+export const LAYOUT_CHOICES: (Layout | null)[] = [null, "S0", "STACK", "FIT", "GAME"];
 
 interface Props {
   data: EditorData; montage: Montage; target: Target; time: number; band: number;
@@ -115,7 +117,7 @@ export default function ReframeDialog({ data, montage, target, time, band, onApp
   };
 
   const camsplit = composed.mode === "camsplit";
-  const layout = draft.layout ?? null;
+  const layout = sameLayout(draft.layout ?? null);
   const help = camsplit ? t("helpCam") : composed.mode === "fit" ? t("helpFit") : composed.mode === "game" ? t("helpGame")
     : composed.mode === "stack" ? t("helpStack") : t("helpSingle");
   const empty = !draft.layout && draft.x == null && draft.y == null && draft.zoom == null && !draft.panels;
