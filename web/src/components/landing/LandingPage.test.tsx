@@ -7,7 +7,9 @@ import fr from "../../../messages/fr.json";
 import en from "../../../messages/en.json";
 import type { Landing } from "@/lib/session";
 
+const push = vi.fn();
 vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push }),
   getPathname: ({ locale }: { href: string; locale: string }) => `/${locale}${locale === "fr" ? "/app/abonnement" : "/app/subscription"}`,
   Link: ({ href, children, ...rest }: { href: string | { pathname: string; query?: Record<string, string> };
     children: React.ReactNode }) =>
@@ -26,7 +28,8 @@ const PLANS: Landing["plans"] = [
 ];
 const DEMO: Landing["demo"] = [
   { id: 1, title: "Le pari", duration: 30 }, { id: 2, title: "La chute", duration: 40 },
-  { id: 3, title: "Le final", duration: 25 }, { id: 4, title: "En trop", duration: 20 },
+  { id: 3, title: "Le final", duration: 25 }, { id: 4, title: "Le pari 2", duration: 20 },
+  { id: 5, title: "Le dernier", duration: 20 }, { id: 6, title: "En trop", duration: 20 },
 ];
 
 function view({ signedIn = false, demo = DEMO, plans = PLANS, locale = "fr" as "fr" | "en" } = {}) {
@@ -56,17 +59,38 @@ it("héros : titre, nom du produit via BRAND, deux boutons", () => {
   expect(document.getElementById("how")).not.toBeNull();
 });
 
-it("aperçu : trois clips de démo au plus, dans une rangée qui défile volontairement", () => {
+it("aperçu : carrousel de cinq clips de démo au plus, flèches et points", async () => {
+  const { arrange, slot } = await import("./DemoCarousel");
+  expect([0, 1, 2, 3, 4].map((i) => slot(i, 0, 5))).toEqual([0, 1, 2, -2, -1]);
+  // le 1er au centre, le 2e à droite, le 3e à gauche, puis les extrémités
+  const placed = arrange(["a", "b", "c", "d", "e"]);
+  expect([0, 1, -1, 2, -2].map((o) => placed[(o + 5) % 5])).toEqual(["a", "b", "c", "d", "e"]);
   view();
   const preview = screen.getByRole("figure", { name: "Aperçu : exemples de clips générés" });
-  expect(preview.querySelectorAll("video")).toHaveLength(3);
+  expect(preview.querySelectorAll("video")).toHaveLength(5);
   expect(within(preview).queryByLabelText("En trop")).toBeNull();
-  expect(preview.querySelector("[data-scroll-x]")?.className).toContain("overflow-x-auto");
+  const dots = within(preview).getAllByRole("button", { name: /Afficher le clip/ });
+  expect(dots).toHaveLength(5);
+  expect(dots[0].getAttribute("aria-current")).toBe("true");
+  fireEvent.click(within(preview).getByRole("button", { name: "Clip suivant" }));
+  expect(dots[1].getAttribute("aria-current")).toBe("true");
 });
 
-it("aperçu sans clips (API muette) : trois emplacements neutres", () => {
+it("barre « Colle ton lien » : vers l'ajout de vidéo, après l'inscription si besoin", async () => {
+  const { promptTarget } = await import("./LinkPrompt");
+  expect(promptTarget(true, "https://www.twitch.tv/videos/1"))
+    .toEqual({ pathname: "/app", query: { ajouter: "1", lien: "https://www.twitch.tv/videos/1" } });
+  expect(promptTarget(false, "")).toEqual({ pathname: "/inscription", query: { suite: "/app?ajouter=1" } });
+  view();
+  const form = screen.getAllByRole("search", { name: "Lien de ta vidéo" })[0];
+  fireEvent.change(within(form).getByRole("textbox"), { target: { value: "https://youtu.be/x" } });
+  fireEvent.submit(form);
+  expect(push).toHaveBeenCalledWith({ pathname: "/inscription", query: { suite: "/app?ajouter=1&lien=https%3A%2F%2Fyoutu.be%2Fx" } });
+});
+
+it("aperçu sans clips (API muette) : cinq emplacements neutres", () => {
   view({ demo: [] });
-  expect(screen.getAllByRole("img", { name: "Exemple de clip" })).toHaveLength(3);
+  expect(screen.getAllByRole("img", { name: "Exemple de clip" })).toHaveLength(5);
   expect(document.querySelector("video")).toBeNull();
 });
 

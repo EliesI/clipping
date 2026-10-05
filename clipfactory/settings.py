@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     brain_backend: Literal["claude_code", "anthropic_api"] = "claude_code"
     brain_model: str = "claude-opus-5-5"
     brain_max_calls_per_hour: int = 30
+    # titres, légendes et hashtags par plateforme écrits par le cerveau (étape metadata) : coupés pour l'instant
+    metadata_enabled: bool = False
     brain_timeout_s: int = 900
 
     whisper_model: str = "large-v3"

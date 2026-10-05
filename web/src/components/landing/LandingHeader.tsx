@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { BRAND } from "@/config/brand";
 import { Link } from "@/i18n/navigation";
 import type { ThemeChoice } from "@/lib/theme";
+import MobileNav from "./MobileNav";
 
 export const ANCHORS = ["features", "pricing", "faq"] as const;
 
@@ -30,6 +31,8 @@ export default function LandingHeader({ signedIn, theme }: { signedIn: boolean; 
           </nav>
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
+          <MobileNav label={t("menu")} title={t("navLabel")} close={t("menuClose")}
+            links={[{ href: "#how", label: t("nav.how") }, ...ANCHORS.map((a) => ({ href: `#${a}`, label: t(`nav.${a}`) }))]} />
           <span data-theme-slot="header" className="hidden sm:inline-flex">
             <ThemeToggle initial={theme}
               labels={{ trigger: tc("theme"), light: tc("themeLight"), dark: tc("themeDark"), system: tc("themeSystem") }} />
@@ -38,8 +41,8 @@ export default function LandingHeader({ signedIn, theme }: { signedIn: boolean; 
             <Button asChild><Link href="/app">{t("myClips")}</Link></Button>
           ) : (
             <>
-              <Button asChild variant="ghost" className="px-3 whitespace-nowrap sm:px-4"><Link href="/connexion">{t("login")}</Link></Button>
-              <Button asChild className="px-4 whitespace-nowrap sm:px-5"><Link href="/inscription">{t("signup")}</Link></Button>
+              <Button asChild variant="ghost" className="px-2 whitespace-nowrap min-[360px]:px-3 sm:px-4"><Link href="/connexion">{t("login")}</Link></Button>
+              <Button asChild className="px-3 whitespace-nowrap min-[360px]:px-4 sm:px-5"><Link href="/inscription">{t("signup")}</Link></Button>
             </>
           )}
         </div>

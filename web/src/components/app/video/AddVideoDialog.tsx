@@ -27,12 +27,16 @@ const FIELD = "min-h-10 w-full rounded-md border border-border-strong bg-canvas 
  *  durée, plage hh:mm:ss, profil deviné), confirmation (coût, solde après ; bouton désactivé si le solde manque).
  *  Plage plus longue qu'un clip : recherche des moments (incluse dans le forfait ou en crédits), puis écran de choix ;
  *  sinon un clip, 6 crédits. */
-export default function AddVideoDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: {
+  open: boolean; onOpenChange: (open: boolean) => void;
+  /** Lien pré-rempli (arrivée depuis la barre « Colle ton lien » de l'accueil). */
+  initialUrl?: string;
+}) {
   const t = useTranslations("addVideo");
   const router = useRouter();
   const [step, setStep] = useState<Step>("source");
   const [mode, setMode] = useState<"url" | "file">("url");
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
   const [source, setSource] = useState<Source | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);

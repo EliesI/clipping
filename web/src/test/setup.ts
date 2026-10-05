@@ -5,6 +5,15 @@ class ResizeObserverStub {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
+// framer-motion (apparitions de l'accueil à l'arrivée dans l'écran)
+class IntersectionObserverStub {
+  root = null; rootMargin = ""; thresholds = [];
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() { return []; }
+}
+globalThis.IntersectionObserver ??= IntersectionObserverStub as unknown as typeof IntersectionObserver;
 
 if (typeof window !== "undefined") {
   const proto = window.HTMLElement.prototype;

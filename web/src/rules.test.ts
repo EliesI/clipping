@@ -26,7 +26,8 @@ const HEX_ALLOWED: Record<string, string> = {
   "components/app/auth/GoogleButton.tsx": "logo et bouton Google : couleurs imposées par la charte de Google",
 };
 /** Fond autorisé sous un `text-white` (frontière stricte : pas `bg-accent-soft`, `bg-accent-hover`, `bg-accent/10`). */
-const WHITE_TEXT_OK = /(?<![\w-])(?:bg-accent|bg-danger-solid|bg-scrim)(?![\w/-])|(?<![\w-])from-accent(?![\w-])/;
+// bg-brand-indigo / bg-brand-fuchsia : couleurs des étapes de l'accueil (contraste vérifié par landing-contrast.test.ts)
+const WHITE_TEXT_OK = /(?<![\w-])(?:bg-accent|bg-danger-solid|bg-scrim|bg-brand-indigo|bg-brand-fuchsia)(?![\w/-])|(?<![\w-])from-accent(?![\w-])/;
 const WHITE_TEXT = /(?<![\w-])text-white(?![\w-])/;
 /** Fond blanc/noir : jamais, sauf le visuel décoratif d'AuthVisual (voiles blancs sur le dégradé accent) et l'aperçu vidéo. */
 const WHITE_BLACK_BG_ALLOWED = ["components/app/AuthVisual.tsx", "components/editor/editor.css",
