@@ -589,7 +589,12 @@
       "cancel": "Annuler",
       "allClips": "Utiliser pour les autres clips de cette vidéo",
       "failed": "La zone n'a pas pu être enregistrée pour la vidéo.",
-      "reset": "Zone de la vidéo"
+      "reset": "Zone de la vidéo",
+      "zoom": "Zoom de l'image",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer",
+      "zoomValue": "{pct} %",
+      "zoomHelp": "Ctrl + molette pour zoomer, barres de défilement pour se déplacer."
     },
     "revert": "Version originale",
     "revertHint": "Annuler toutes les retouches de ce clip",

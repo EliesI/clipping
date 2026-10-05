@@ -257,3 +257,11 @@
   border-radius: 6px; cursor: pointer; }
 .ed-phrase-hide:hover { color: var(--accent-ink); }
 .ed-phrase-hide svg { width: 16px; height: 16px; }
+
+/* Zone webcam : zoom */
+.ed-cam-zoom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.ed-cam-zoom .ed-range { width: 140px; }
+.ed-cam-zoom-value { min-width: 44px; font-variant-numeric: tabular-nums; }
+.ed-cam-viewport { overflow: auto; max-height: 60vh; background: black; overscroll-behavior: contain; }
+.ed-cam-viewport .ed-cam-stage { max-width: none; }
+.ed-cam-viewport .ed-cam-stage canvas { width: 100%; height: 100%; }

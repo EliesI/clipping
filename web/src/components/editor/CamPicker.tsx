@@ -1,14 +1,17 @@
 "use client";
 // Zone de la webcam dessinée à la main sur une image de la vidéo source (au temps courant) : cadre déplaçable,
 // redimensionnable par ses coins, au clavier avec les flèches (Maj : redimensionner). Coordonnées en pixels source.
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+// Zoom (boutons, Ctrl + molette) pour cadrer finement une petite webcam : l'image agrandie défile, centrée sur le cadre.
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { ZoomIn, ZoomOut } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BACKEND } from "@/lib/api";
 
 const MIN = 40;          // comme MIN_CAM_PX du moteur
-const VIEW_W = 640;      // largeur d'affichage de l'image source
+const VIEW_W = 640;      // largeur d'affichage de l'image source (sans zoom)
+const ZOOM_MIN = 1, ZOOM_MAX = 4, ZOOM_STEP = 0.5;
 
 interface Props {
   open: boolean; videoId: number; time: number; width: number; height: number; initial: number[] | null;
@@ -36,19 +39,51 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
   const [box, setBox] = useState<number[]>(() => clampBox(initial && initial.length === 4 ? initial : defaultBox(width, height), width, height));
   const [all, setAll] = useState(true);
   const [drag, setDrag] = useState<{ mode: "move" | "resize"; sx: number; sy: number; start: number[] } | null>(null);
-  const scale = VIEW_W / width, viewH = Math.round(height * scale);
+  const [zoom, setZoomState] = useState(1);
+  const viewport = useRef<HTMLDivElement>(null);
+  const baseH = Math.round(height * VIEW_W / width);
+  const scale = VIEW_W * zoom / width, viewW = Math.round(VIEW_W * zoom), viewH = Math.round(height * scale);
+  const setZoom = (z: number) => setZoomState(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z / ZOOM_STEP) * ZOOM_STEP)));
 
-  // image de la source au temps courant, dessinée une fois
+  // image de la source au temps courant ; redessinée à chaque zoom, à la résolution affichée
+  const video = useRef<HTMLVideoElement | null>(null);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!open) return;
     const v = document.createElement("video");
     v.src = `${BACKEND}/videos/${videoId}/source`;
     v.muted = true; v.preload = "auto"; v.crossOrigin = "anonymous";
-    const draw = () => canvasRef.current?.getContext("2d")?.drawImage(v, 0, 0, VIEW_W, viewH);
     v.addEventListener("loadeddata", () => { v.currentTime = time; });
-    v.addEventListener("seeked", draw);
-    return () => { v.removeAttribute("src"); v.load(); };
-  }, [open, videoId, time, viewH]);
+    v.addEventListener("seeked", () => setReady(true));
+    video.current = v;
+    return () => { video.current = null; v.removeAttribute("src"); v.load(); };
+  }, [open, videoId, time]);
+  useEffect(() => {
+    if (ready && video.current) canvasRef.current?.getContext("2d")?.drawImage(video.current, 0, 0, viewW, viewH);
+  }, [ready, viewW, viewH]);
+
+  // zoom : la vue se recentre sur le cadre
+  const boxRef = useRef(box);
+  useEffect(() => { boxRef.current = box; }, [box]);
+  useLayoutEffect(() => {
+    const vp = viewport.current;
+    if (!vp) return;
+    const [x, y, bw, bh] = boxRef.current, sc = VIEW_W * zoom / width;
+    vp.scrollLeft = (x + bw / 2) * sc - vp.clientWidth / 2;
+    vp.scrollTop = (y + bh / 2) * sc - vp.clientHeight / 2;
+  }, [zoom, width]);
+  // Ctrl + molette : zoom (écouteur non passif, pour empêcher le zoom de la page)
+  useEffect(() => {
+    const vp = viewport.current;
+    if (!vp) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoomState((z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP))));
+    };
+    vp.addEventListener("wheel", wheel, { passive: false });
+    return () => vp.removeEventListener("wheel", wheel);
+  }, [open]);
 
   const begin = (mode: "move" | "resize") => (e: ReactPointerEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -63,7 +98,7 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
     setBox(clampBox(d.mode === "move" ? [x + dx, y + dy, bw, bh] : [x, y, bw + dx, bh + dy], width, height));
   };
   const onKey = (e: React.KeyboardEvent) => {
-    const step = 8, [x, y, bw, bh] = box;
+    const step = Math.max(1, Math.round(8 / zoom)), [x, y, bw, bh] = box;   // plus fin quand on zoome
     const dirs: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     const d = dirs[e.key];
     if (!d) return;
@@ -79,14 +114,26 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("help")}</DialogDescription>
         </DialogHeader>
-        <div className="ed-cam-stage" style={{ width: VIEW_W, height: viewH }} onPointerMove={move}
+        <div className="ed-cam-zoom" role="group" aria-label={t("zoom")}>
+          <Button type="button" variant="outline" size="icon" aria-label={t("zoomOut")} disabled={zoom <= ZOOM_MIN}
+                  onClick={() => setZoom(zoom - ZOOM_STEP)}><ZoomOut aria-hidden="true" /></Button>
+          <input type="range" className="ed-range" min={ZOOM_MIN} max={ZOOM_MAX} step={ZOOM_STEP} value={zoom}
+                 aria-label={t("zoom")} onChange={(e) => setZoom(Number(e.target.value))} />
+          <Button type="button" variant="outline" size="icon" aria-label={t("zoomIn")} disabled={zoom >= ZOOM_MAX}
+                  onClick={() => setZoom(zoom + ZOOM_STEP)}><ZoomIn aria-hidden="true" /></Button>
+          <span className="ed-cam-zoom-value">{t("zoomValue", { pct: Math.round(zoom * 100) })}</span>
+          <span className="muted">{t("zoomHelp")}</span>
+        </div>
+        <div ref={viewport} className="ed-cam-viewport" style={{ maxWidth: VIEW_W, height: baseH }}>
+        <div className="ed-cam-stage" style={{ width: viewW, height: viewH }} onPointerMove={move}
              onPointerUp={() => setDrag(null)}>
-          <canvas ref={canvasRef} width={VIEW_W} height={viewH} />
+          <canvas ref={canvasRef} width={viewW} height={viewH} />
           <div role="group" tabIndex={0} aria-label={`${t("title")} : ${x}, ${y}, ${bw}×${bh}`}
                className="ed-cam-box" onKeyDown={onKey} onPointerDown={begin("move")}
                style={{ left: x * scale, top: y * scale, width: bw * scale, height: bh * scale }}>
             <span className="ed-cam-handle" onPointerDown={begin("resize")} />
           </div>
+        </div>
         </div>
         <label className="ed-cam-all">
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("allClips")}
