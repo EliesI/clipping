@@ -19,5 +19,6 @@ COPY config ./config
 COPY prompts ./prompts
 RUN useradd --create-home --uid 10001 clipy && mkdir -p /tmp/clipfactory && chown clipy /tmp/clipfactory
 USER clipy
-ENV CF_ENV_FILE=""
+ARG CLIPY_REVISION=dev
+ENV CF_ENV_FILE="" CLIPY_REVISION=$CLIPY_REVISION
 CMD ["uvicorn", "clipfactory.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

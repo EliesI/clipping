@@ -84,7 +84,7 @@ def _record_choice(s: Session, video: Video, user: AppUser, picked: list[Moment]
                    extra: list[tuple[float, float]]) -> None:
     """Pilotage : chaque proposition de l'écran (rang = ordre d'affichage), cochée ou non, et les ajouts à la main."""
     shown = s.scalars(select(Moment).where(Moment.video_id == video.id, Moment.proposal.is_(True))
-                      .order_by(Moment.start_s)).all()
+                      .order_by(Moment.start_s, Moment.id)).all()
     chosen = {m.id for m in picked}
     for m in picked:
         m.selected = True

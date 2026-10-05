@@ -235,8 +235,11 @@ def compute(inputs: dict, ws: Workspace, hear: Hear | None = None) -> dict:
 def apply_result(s: Session, task: Task, result: dict) -> None:
     clip = s.get(Clip, task.clip_id)
     clip.qa_score, clip.qa_report, clip.state = result["qa_score"], result["qa_report"], ClipState(result["state"])
-    if clip.state == ClipState.TO_REVIEW and clip.video.owner_id is not None:     # pilotage : clip livré
-        from clipfactory import feedback
+    from clipfactory import feedback
+    owner = clip.video.owner_id
+    # pilotage : clip livré, une seule fois (une retouche rendue repasse par la QA)
+    if (clip.state == ClipState.TO_REVIEW and owner is not None
+            and not feedback.recent(s, "clip_ready", owner, clip.id, feedback.RETENTION)):
         feedback.record(s, "clip_ready", user_id=clip.video.owner_id, video_id=clip.video_id, clip_id=clip.id,
                         moment_id=clip.moment_id, algo=feedback.algo_version(),
                         data={"start_s": clip.start_s, "end_s": clip.end_s,

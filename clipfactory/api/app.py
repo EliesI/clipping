@@ -215,12 +215,16 @@ def _record_use(request: Request, s: Session, clip: Clip, download: bool, templa
     from clipfactory.montage.store import get_montage
     if is_admin(request) or clip.video.owner_id is None:
         return
-    kind, window = ("clip_downloaded", timedelta(hours=1)) if download else ("clip_viewed", timedelta(days=1))
-    if feedback.recent(s, kind, clip.video.owner_id, clip.id, window):
-        return
-    data = {"template": template, "edited": get_montage(s, clip.id)[0] is not None} if download else {}
-    feedback.record(s, kind, user_id=clip.video.owner_id, video_id=clip.video_id, clip_id=clip.id, data=data)
-    s.commit()
+    try:
+        kind, window = ("clip_downloaded", timedelta(hours=1)) if download else ("clip_viewed", timedelta(days=1))
+        if feedback.recent(s, kind, clip.video.owner_id, clip.id, window):
+            return
+        data = {"template": template, "edited": get_montage(s, clip.id)[0] is not None} if download else {}
+        feedback.record(s, kind, user_id=clip.video.owner_id, video_id=clip.video_id, clip_id=clip.id, data=data)
+        s.commit()
+    except Exception:  # noqa: BLE001 — la mesure ne bloque jamais la lecture ni le téléchargement
+        logging.getLogger(__name__).exception("événement de lecture non enregistré")
+        s.rollback()
 
 
 @app.get("/clips/{clip_id}/qa.png")

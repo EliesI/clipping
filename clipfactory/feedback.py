@@ -52,7 +52,7 @@ def algo_version() -> str:
         prompt = "?"
     path = get_settings().config_dir / "moments.yaml"
     conf = hashlib.sha256(path.read_bytes()).hexdigest()[:8] if path.exists() else "absent"
-    return f"{prompt}|{conf}|{os.environ.get('CF_REVISION', 'dev')[:12]}"
+    return f"{prompt}|{conf}|{os.environ.get('CLIPY_REVISION', 'dev')[:12]}"
 
 
 def purge(s: Session, older_than: timedelta = RETENTION) -> int:

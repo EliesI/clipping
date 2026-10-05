@@ -465,7 +465,9 @@ class FeedbackEvent(Base):
     """Journal des actions des utilisateurs sur les moments proposés et les clips (pilotage du choix des clips) :
     ajout seul, effacé avec le compte, purgé après 24 mois."""
     __tablename__ = "feedback_event"
-    __table_args__ = (Index("ix_feedback_kind_at", "kind", "at"), Index("ix_feedback_user", "user_id"))
+    __table_args__ = (Index("ix_feedback_kind_at", "kind", "at"), Index("ix_feedback_user", "user_id"),
+                      Index("ix_feedback_clip", "clip_id", "kind"), Index("ix_feedback_moment", "moment_id"),
+                      Index("ix_feedback_video", "video_id"), Index("ix_feedback_at", "at"))
     id: Mapped[int] = mapped_column(primary_key=True)
     at: Mapped[datetime] = _now_col()
     user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))

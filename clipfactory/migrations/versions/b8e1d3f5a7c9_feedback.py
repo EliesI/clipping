@@ -36,12 +36,17 @@ def upgrade() -> None:
     )
     op.create_index('ix_feedback_kind_at', 'feedback_event', ['kind', 'at'])
     op.create_index('ix_feedback_user', 'feedback_event', ['user_id'])
+    op.create_index('ix_feedback_clip', 'feedback_event', ['clip_id', 'kind'])
+    op.create_index('ix_feedback_moment', 'feedback_event', ['moment_id'])
+    op.create_index('ix_feedback_video', 'feedback_event', ['video_id'])
+    op.create_index('ix_feedback_at', 'feedback_event', ['at'])
     # comptes du banc d'essai : jamais dans les indicateurs
     op.execute("UPDATE app_user SET exclude_from_stats = true WHERE email LIKE 'bench%'")
 
 
 def downgrade() -> None:
-    op.drop_index('ix_feedback_user', table_name='feedback_event')
+    for name in ('ix_feedback_at', 'ix_feedback_video', 'ix_feedback_moment', 'ix_feedback_clip', 'ix_feedback_user'):
+        op.drop_index(name, table_name='feedback_event')
     op.drop_index('ix_feedback_kind_at', table_name='feedback_event')
     op.drop_table('feedback_event')
     op.drop_column('moment', 'algo')

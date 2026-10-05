@@ -988,7 +988,7 @@
         },
         "data": {
           "title": "Data processed",
-          "body": "Account: email address, username, display name (optional), password (stored hashed, never in clear text), language, notification preferences, date and version of the accepted terms.\n\nUse: video links and files sent, transcripts, selected moments, clips, generated titles and descriptions, edits, feedback sent from the help page, credit history.\n\nPayment: plan, subscription status and Stripe identifiers; card data is processed by Stripe only.\n\nTechnical: IP address and date of sign-up, sign-in and other sensitive attempts, to limit abuse; server technical logs.\n\nUse of suggested clips: moments ticked or left among those suggested, plays, downloads and edits of the clips."
+          "body": "Account: email address, username, display name (optional), password (stored hashed, never in clear text), language, notification preferences, date and version of the accepted terms.\n\nUse: video links and files sent, transcripts, selected moments, clips, generated titles and descriptions, edits, feedback sent from the help page, credit history.\n\nPayment: plan, subscription status and Stripe identifiers; card data is processed by Stripe only.\n\nTechnical: IP address and date of sign-up, sign-in and other sensitive attempts, to limit abuse; server technical logs.\n\nUse of suggested clips: moments ticked or left among those suggested, openings, downloads and edits of the clips."
         },
         "purposes": {
           "title": "Purposes and legal bases",
