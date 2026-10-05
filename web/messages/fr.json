@@ -738,7 +738,12 @@
       "pauseCut": "Couper cette pause",
       "pauseRestore": "Rétablir cette pause",
       "empty": "Pas de paroles dans ce clip.",
-      "help": "Clic sur un mot : la lecture y va. Glisser sur des mots pour les sélectionner, puis Couper (ou Suppr), Masquer ou Corriger. Les pastilles sont les pauses : un clic les coupe."
+      "help": "Clic sur un mot : la lecture y va. Double-clic (ou taper sur une sélection) : modifier le texte. Glisser sur des mots pour les sélectionner, puis Couper (Suppr), Masquer ou Corriger. Les pastilles sont les pauses : un clic les coupe."
+    },
+    "resize": {
+      "left": "Largeur de la transcription",
+      "side": "Largeur du panneau",
+      "timeline": "Hauteur de la timeline"
     }
   },
   "settings": {

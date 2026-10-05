@@ -738,7 +738,12 @@
       "pauseCut": "Cut this pause",
       "pauseRestore": "Restore this pause",
       "empty": "No speech in this clip.",
-      "help": "Click a word to jump there. Drag over words to select them, then Cut (or Delete), Hide or Fix. Chips are pauses: one click cuts them."
+      "help": "Click a word to jump there. Double-click (or type over a selection) to edit the text. Drag over words to select them, then Cut (Delete), Hide or Fix. Chips are pauses: one click cuts them."
+    },
+    "resize": {
+      "left": "Transcript width",
+      "side": "Panel width",
+      "timeline": "Timeline height"
     }
   },
   "settings": {

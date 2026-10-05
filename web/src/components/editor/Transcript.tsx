@@ -1,7 +1,8 @@
 "use client";
 // Colonne « Transcription » (montage par le texte, comme Opus Clip et Descript) : le texte du clip, mot à mot.
 // Clic sur un mot : la lecture y va ; glisser (ou Maj + clic) : sélection de mots, puis Couper, Masquer des
-// sous-titres ou Corriger. Les pauses s'affichent en pastilles (« 0,44 s ») qu'un clic coupe ou rétablit ; les mots
+// sous-titres ou Corriger. Le texte se modifie sur place : double-clic sur un mot (ou la sélection), ou taper au
+// clavier sur une sélection ; Entrée valide, Échap annule. Les pauses s'affichent en pastilles (« 0,44 s ») qu'un clic coupe ou rétablit ; les mots
 // coupés restent visibles, barrés. « Nettoyage » coupe en un clic les silences et les « euh ».
 import { useEffect, useMemo, useRef, useState, type Dispatch } from "react";
 import { ChevronDown, EyeOff, Eye, Pencil, RotateCcw, ScissorsLineDashed, Sparkles } from "lucide-react";
@@ -42,7 +43,9 @@ export default function Transcript({ data, montage: m, time, playing, readOnly, 
   const pressed = useRef<{ a: number; moved: boolean; s: number } | null>(null);
   const seekRef = useRef(onSeek);
   useEffect(() => { seekRef.current = onSeek; }, [onSeek]);
-  const [editing, setEditing] = useState<string | null>(null);
+  // réécriture sur place : mots [lo, hi] (indices dans `words`) remplacés par un champ
+  const [inline, setInline] = useState<{ lo: number; hi: number; text: string } | null>(null);
+  const editing = inline !== null;
   const box = useRef<HTMLDivElement>(null);
   const lo = sel ? Math.min(sel.a, sel.b) : -1, hi = sel ? Math.max(sel.a, sel.b) : -1;
   const chosen = sel ? words.slice(lo, hi + 1) : [];
@@ -102,11 +105,20 @@ export default function Transcript({ data, montage: m, time, playing, readOnly, 
     }
     dispatch({ type: "setWords", words: ws });
   };
-  const doEdit = (text: string) => {
-    if (!chosen.length) return;
-    const phrase = { kind: "subtitle" as const, words: chosen.map((w) => w.i), start: chosen[0].s, end: chosen[chosen.length - 1].e };
-    dispatch({ type: "setWords", words: rewritePhrase(data, m, phrase, text) });
-    setEditing(null); setSel(null);
+  const startEdit = (a: number, b: number, text?: string) => {
+    if (readOnly) return;
+    setInline({ lo: a, hi: b, text: text ?? words.slice(a, b + 1).map((w) => w.text).join(" ") });
+  };
+  const commitEdit = () => {
+    if (!inline) return;
+    const range = words.slice(inline.lo, inline.hi + 1);
+    const before = range.map((w) => w.text).join(" ");
+    if (inline.text.trim() !== before) {
+      const phrase = { kind: "subtitle" as const, words: range.map((w) => w.i), start: range[0].s, end: range[range.length - 1].e };
+      dispatch({ type: "setWords", words: rewritePhrase(data, m, phrase, inline.text) });
+    }
+    setInline(null); setSel(null);
+    box.current?.focus({ preventScroll: true });
   };
 
   const fmtGap = (g: number) => `${g.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`;
@@ -126,11 +138,25 @@ export default function Transcript({ data, montage: m, time, playing, readOnly, 
       }
       if (breakLine) out.push(<span key={`b${k}`} className="tr-break" />);
     }
+    if (inline && k > inline.lo && k <= inline.hi) return;     // remplacés par le champ
+    if (inline && k === inline.lo) {
+      out.push(
+        <input key={`edit${w.i}`} className="tr-inline" autoFocus value={inline.text} aria-label={t("fix")}
+               size={Math.max(4, inline.text.length + 1)} onChange={(e) => setInline({ ...inline, text: e.target.value })}
+               onBlur={commitEdit} onPointerDown={(e) => e.stopPropagation()}
+               onKeyDown={(e) => {
+                 e.stopPropagation();
+                 if (e.key === "Enter") { e.preventDefault(); commitEdit(); }
+                 if (e.key === "Escape") { e.preventDefault(); setInline(null); }
+               }} />, " ");
+      return;
+    }
     const on = k >= lo && k <= hi;
     out.push(
       <span key={w.i} data-w={k} className="tr-word" data-cut={w.cut || undefined} data-hidden={w.hidden || undefined}
             data-current={k === current || undefined} data-selected={on || undefined}
-            onPointerDown={down(k)} onPointerEnter={enter(k)}>
+            onPointerDown={down(k)} onPointerEnter={enter(k)}
+            onDoubleClick={() => (sel && k >= lo && k <= hi ? startEdit(lo, hi) : startEdit(k, k))}>
         {w.text}
       </span>, " ");
   });
@@ -156,32 +182,30 @@ export default function Transcript({ data, montage: m, time, playing, readOnly, 
         {m.cuts.length > 0 && <span className="muted">{t("cutCount", { n: m.cuts.length })}</span>}
       </div>
 
-      {chosen.length > 0 && !readOnly && (
+      {chosen.length > 0 && !readOnly && !editing && (
         <div className="tr-bar" role="toolbar" aria-label={t("selection", { n: chosen.length })}>
-          {editing !== null ? (
-            <form className="tr-edit" onSubmit={(e) => { e.preventDefault(); doEdit(editing); }}>
-              <input autoFocus value={editing} aria-label={t("fix")} onChange={(e) => setEditing(e.target.value)}
-                     onKeyDown={(e) => { if (e.key === "Escape") setEditing(null); }} />
-              <Button type="submit" size="sm">{t("apply")}</Button>
-            </form>
-          ) : <>
-            <span className="muted">{t("selection", { n: chosen.length })}</span>
-            <Button type="button" size="sm" variant="secondary" onClick={doCut}>
-              {allCut ? <RotateCcw aria-hidden="true" /> : <ScissorsLineDashed aria-hidden="true" />}{allCut ? t("restore") : t("cut")}
-            </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={doHide}>
-              {allHidden ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}{allHidden ? t("show") : t("hide")}
-            </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(chosen.map((w) => w.text).join(" "))}>
-              <Pencil aria-hidden="true" />{t("fix")}
-            </Button>
-          </>}
+          <span className="muted">{t("selection", { n: chosen.length })}</span>
+          <Button type="button" size="sm" variant="secondary" onClick={doCut}>
+            {allCut ? <RotateCcw aria-hidden="true" /> : <ScissorsLineDashed aria-hidden="true" />}{allCut ? t("restore") : t("cut")}
+          </Button>
+          <Button type="button" size="sm" variant="secondary" onClick={doHide}>
+            {allHidden ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}{allHidden ? t("show") : t("hide")}
+          </Button>
+          <Button type="button" size="sm" variant="secondary" onClick={() => startEdit(lo, hi)}>
+            <Pencil aria-hidden="true" />{t("fix")}
+          </Button>
         </div>
       )}
 
       <div ref={box} className="tr-text" tabIndex={0} aria-label={t("text")}
            onKeyDown={(e) => {
-             if ((e.key === "Delete" || e.key === "Backspace") && chosen.length && !editing) { e.preventDefault(); e.stopPropagation(); doCut(); }
+             if (editing || readOnly) return;
+             if ((e.key === "Delete" || e.key === "Backspace") && chosen.length) { e.preventDefault(); e.stopPropagation(); doCut(); }
+             else if (e.key === "Enter" && chosen.length) { e.preventDefault(); e.stopPropagation(); startEdit(lo, hi); }
+             // une lettre tapée sur une sélection la remplace (comme dans un traitement de texte)
+             else if (e.key.length === 1 && e.key !== " " && chosen.length && !e.ctrlKey && !e.metaKey && !e.altKey) {
+               e.preventDefault(); e.stopPropagation(); startEdit(lo, hi, e.key);
+             }
              if (e.key === "Escape") setSel(null);
            }}>
         {words.length ? out : <p className="muted">{t("empty")}</p>}

@@ -70,7 +70,6 @@
     grid-template-columns: minmax(15rem, 30%) minmax(0, 1fr) 4.75rem;
     grid-template-rows: minmax(0, 1fr);
   }
-  .editor[data-layout="wide"][data-panel="open"] .ed-main { grid-template-columns: minmax(15rem, 28%) minmax(0, 1fr) minmax(16rem, 22rem) 4.75rem; }
   .ed-left { min-width: 0; min-height: 0; overflow-y: auto; border-right: 1px solid var(--border); background: var(--surface); }
   .editor[data-layout="wide"] .ed-side { min-height: 0; overflow-y: auto; padding: var(--ed-gap) 1rem; }
   /* barre d'icônes : verticale à droite (≥ 768 px), en rangée défilante sous l'aperçu sinon */
@@ -365,3 +364,19 @@
 .tr-pause[data-cut] { color: var(--danger-ink); text-decoration: line-through; background: var(--danger); }
 .tr-break { display: block; height: 0.5rem; }
 .tr-help { font-size: 0.75rem; margin-top: auto; }
+.tr-inline { min-width: 3ch; max-width: 100%; padding: 0 4px; font: inherit; color: inherit; border: 1px solid var(--focus);
+  border-radius: 4px; background: var(--surface); outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 30%, transparent); }
+
+/* Séparateurs à glisser entre les zones (largeur de la transcription et du panneau, hauteur de la timeline) */
+.ed-split { position: relative; z-index: 3; flex: none; background: var(--border); touch-action: none; }
+.ed-split-col { width: 1px; cursor: col-resize; }
+.ed-split-row { height: 1px; cursor: row-resize; }
+/* zone de saisie plus large que le trait */
+.ed-split::after { content: ""; position: absolute; inset: 0; }
+.ed-split-col::after { inset: 0 -4px; }
+.ed-split-row::after { inset: -4px 0; }
+.ed-split:hover, .ed-split:focus-visible, .ed-split:active { background: var(--accent); outline: none; }
+.ed-split-col:hover, .ed-split-col:focus-visible { box-shadow: 0 0 0 1px var(--accent); }
+.editor[data-layout="wide"] .ed-timeline { overflow-y: auto; }
+.editor[data-layout="wide"] .ed-left { border-right: 0; }
+.editor[data-layout="wide"] .ed-side { border-left: 0; }
