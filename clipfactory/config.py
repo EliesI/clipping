@@ -226,6 +226,14 @@ def sync_to_db(s: Session, config_dir: Path) -> None:
         row.rules = prof.rules.model_dump()
         s.add(row)
     s.flush()
+    # modèle retiré de config/templates : supprimé s'il ne sert plus (aucun rendu, aucun profil) ; sinon gardé
+    from clipfactory.db.models import Render
+    for row in s.scalars(select(Template).where(Template.name.not_in(list(templates)))).all():
+        used = s.scalar(select(Render.id).where(Render.template_id == row.id).limit(1)) is not None or \
+            s.scalar(select(Profile.id).where(Profile.template_id == row.id).limit(1)) is not None
+        if not used:
+            s.delete(row)
+    s.flush()
 
 
 def profile_config(s: Session, profile_id: int) -> ProfileConfig:
