@@ -106,18 +106,19 @@ export default function DemoCarousel({ demo }: { demo: Landing["demo"] }) {
                   </button>
                 )}
                 {clip && s === 0 && (!reduced || started) && (
-                  // son : bouton couper / remettre et barre de volume ; les flèches et le glissement de la barre ne font
-                  // pas défiler le carrousel
-                  <div className="absolute right-3 bottom-3 left-3 flex items-center gap-2 rounded-full bg-scrim py-1 pr-3 pl-1 text-white"
+                  // son : bouton couper / remettre ; la barre de volume s'ouvre en fondu au survol du bouton (ou au focus,
+                  // clavier et toucher). Les flèches et le glissement de la barre ne font pas défiler le carrousel.
+                  <div className="group/sound absolute right-3 bottom-3 flex items-center rounded-full bg-scrim p-0.5 text-white"
                     onKeyDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}
                     onTouchEnd={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+                    <input type="range" min={0} max={100} step={5} value={muted ? 0 : Math.round(volume * 100)}
+                      aria-label={td("volume")}
+                      className="h-9 w-0 min-w-0 accent-current opacity-0 transition-all duration-300 group-focus-within/sound:ml-3 group-focus-within/sound:w-24 group-focus-within/sound:opacity-100 group-hover/sound:ml-3 group-hover/sound:w-24 group-hover/sound:opacity-100"
+                      onChange={(e) => { const v = Number(e.target.value) / 100; setVolume(v); setMuted(v === 0); }} />
                     <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? td("unmute") : td("mute")}
-                      className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-scrim">
+                      className="grid size-9 shrink-0 place-items-center rounded-full">
                       {muted || volume === 0 ? <VolumeX aria-hidden="true" className="size-5" /> : <Volume2 aria-hidden="true" className="size-5" />}
                     </button>
-                    <input type="range" min={0} max={100} step={5} value={muted ? 0 : Math.round(volume * 100)}
-                      aria-label={td("volume")} className="h-9 min-w-0 flex-1 accent-current"
-                      onChange={(e) => { const v = Number(e.target.value) / 100; setVolume(v); setMuted(v === 0); }} />
                   </div>
                 )}
               </div>
