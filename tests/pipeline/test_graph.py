@@ -39,10 +39,24 @@ def test_duplicate_stops_the_chain(session, video):
     assert kinds(session) == []
 
 
-def test_select_fans_out_to_metadata_and_clips(session, video):
+def test_select_fans_out_to_clips_without_metadata_by_default(session, video):
+    # titres, légendes et hashtags de l'IA coupés pour l'instant (CF_METADATA_ENABLED)
     c1, c2 = add_clip(session, video), add_clip(session, video)
     finish(session, TaskKind.SELECT, video_id=video.id)
-    assert kinds(session) == sorted([("metadata", video.id, None), ("refine", None, c1.id), ("refine", None, c2.id)])
+    assert kinds(session) == sorted([("refine", None, c1.id), ("refine", None, c2.id)])
+
+
+def test_select_fans_out_to_metadata_when_enabled(session, video, monkeypatch):
+    from clipfactory.settings import get_settings
+    monkeypatch.setenv("CF_METADATA_ENABLED", "1")
+    get_settings.cache_clear()
+    try:
+        c1, c2 = add_clip(session, video), add_clip(session, video)
+        finish(session, TaskKind.SELECT, video_id=video.id)
+        assert kinds(session) == sorted([("metadata", video.id, None), ("refine", None, c1.id), ("refine", None, c2.id)])
+    finally:
+        monkeypatch.delenv("CF_METADATA_ENABLED")
+        get_settings.cache_clear()
 
 
 def test_clip_chain_and_rerender_without_qa(session, video):
