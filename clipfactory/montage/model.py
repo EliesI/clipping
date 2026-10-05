@@ -9,7 +9,7 @@ MAX_EXTEND_S = 30.0
 MIN_DURATION_S = 5.0
 MAX_DURATION_S = 180.0
 HEX = r"^#[0-9A-Fa-f]{6}$"
-Layout = Literal["S0", "S1", "DUO", "STACK", "FIT"]
+Layout = Literal["S0", "S1", "DUO", "STACK", "FIT", "GAME"]   # GAME : jeu sur fond flou
 
 
 class _Span(BaseModel):

@@ -86,6 +86,12 @@ class Hook(BaseModel):
     impact_hit_s: float = 0.5     # instant du coup dans le fichier d'impact (aligné sur la fin de l'accroche)
 
 
+class GameBand(BaseModel):
+    """Cadrage « jeu sur fond flou » (GAME) : part de la largeur du jeu gardée nette, décalage vertical (px)."""
+    frac: float = Field(0.70, ge=0.5, le=1.0)
+    offset_y: int = Field(-80, ge=-600, le=600)
+
+
 class CamSplit(BaseModel):
     """Mise en page « webcam en haut, jeu en bas » (streams de jeu)."""
     cam_h: int = Field(608, ge=200, le=1200)   # hauteur de la zone webcam en sortie ; le jeu occupe le reste
@@ -120,6 +126,7 @@ class TemplateConfig(BaseModel):
     subtitles: bool = True           # faux : ni sous-titres mot à mot ni accroche (le titre reste)
     layout: Literal["auto", "camsplit"] = "auto"   # camsplit : webcam en haut, jeu en bas, tout le clip
     camsplit: CamSplit = CamSplit()
+    game_band: GameBand = GameBand()                # cadrage GAME (et camsplit sans webcam trouvée)
 
 
 class ProfileRules(BaseModel):

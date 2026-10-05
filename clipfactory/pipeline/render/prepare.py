@@ -20,7 +20,7 @@ from clipfactory.montage.apply import (
 from clipfactory.montage.model import Montage
 from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.band import title_band
-from clipfactory.pipeline.render.frame import CamLayout
+from clipfactory.pipeline.render.frame import CamLayout, GameLayout
 from clipfactory.pipeline.render.subtitles import HookTiming, build_ass, plan_hook
 from clipfactory.pipeline.words import Word
 from clipfactory.settings import get_settings
@@ -46,6 +46,7 @@ class RenderInputs:
     montage: Montage | None
     face_frac: float
     cam: CamLayout | None = None       # mise en page camsplit (modèle camsplit et webcam connue), sinon None
+    game: GameLayout | None = None     # réglages du cadrage GAME (jeu sur fond flou)
 
 
 class PrepareContext(BaseModel):
@@ -77,6 +78,18 @@ def context_for(s: Session, clip: Clip, template_name: str | None, montage: Mont
         stack_face_frac=load_framing(get_settings().config_dir).stack_face_frac)
 
 
+def game_everywhere(plan: ClipPlan, segments) -> ClipPlan:
+    """Toutes les images en GAME centré, sauf celles couvertes par un segment de cadrage du montage."""
+    out = plan.model_copy(deep=True)
+    for sh in out.shots:
+        for k in range(sh.b - sh.a):
+            t = out.start + (sh.a + k) / out.fps
+            if any(s.layout is not None and s.start - 1e-6 <= t < s.end - 1e-6 for s in segments):
+                continue
+            sh.layout[k], sh.x[k] = "GAME", 0.5
+    return out
+
+
 def prepare_from(ctx: PrepareContext) -> RenderInputs:
     plan = read_plan_key(ctx.plan_path)
     if plan is None:
@@ -102,13 +115,16 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
         # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé)
         tpl = tpl.model_copy(update={"title_bar": tpl.title_bar.model_copy(
             update={"margin_v": cs.cam_h + cs.title_gap, "avoid_faces": False})})
+    elif tpl.layout == "camsplit":
+        # pas de webcam trouvée : jeu sur fond flou, centré, sauf là où le montage a choisi un cadrage
+        plan = game_everywhere(plan, montage.framing if montage else [])
     band = title_band(plan, title, tpl, face_frac)
     first_cut = plan.shots[1].a / plan.fps if len(plan.shots) > 1 else None
     ass = build_ass(words, plan.start, plan.end - plan.start, title, tpl, plan.seams(), band=band,
                     hook_keyword=keyword, first_cut=first_cut, bands=montage.bands if montage else ())
     hook = plan_hook(words, plan.start, tpl, keyword, first_cut)
     return RenderInputs(plan, words, tpl, ctx.template_name, title, keyword, band, first_cut, ass, hook, montage,
-                        face_frac, cam)
+                        face_frac, cam, GameLayout(tpl.game_band.frac, tpl.game_band.offset_y))
 
 
 def check_analysed(clip: Clip, montage: Montage | None) -> None:

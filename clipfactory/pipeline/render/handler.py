@@ -98,7 +98,7 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     render_clip(src, plan, ass_path, dst, inputs["encoder"], face_frac, grade=tpl.grade, band=band,
                 debug_dst=dbg, title_zone=title_zone(inp.title, tpl, band),
                 sfx_path=sfx_path, broll=broll, audio_layers=layers,
-                voice_volume=montage.voice_volume if montage else 1.0, cam=inp.cam)
+                voice_volume=montage.voice_volume if montage else 1.0, cam=inp.cam, game=inp.game)
     duration, size = probe(dst).duration, dst.stat().st_size
     ws.publish(dst, key, "video/mp4")
     ws.publish(ass_path, subs_key(ctx.video_id, ctx.clip_id, name), "text/plain")

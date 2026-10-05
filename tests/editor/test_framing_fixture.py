@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from clipfactory.pipeline.render.frame import single_rect, stack_rects
+from clipfactory.pipeline.render.frame import cam_rect, game_rect, game_rects, single_rect, stack_rects
 
 FIXTURE = Path(__file__).resolve().parents[2] / "web/src/lib/__fixtures__/framing.json"
 CASES = {
@@ -12,12 +12,21 @@ CASES = {
               + [[1080, 1920, 0.5, 1920, 1080, 1920], [1080, 1080, 0.5, 1080, 1080, 1708]],
     "stack": [[1920, 1080, [0.2, 0.8], [0.3, 0.35], [0.06, 0.1], 0.28, 1080, 1920],
               [1280, 720, [0.1, 0.95], [0.05, 0.9], [0.2, 0.02], 0.28, 1080, 1500]],
+    # jeu sur fond flou : (w, h, frac, x, out_w, out_h, offset_y)
+    "game": [[1920, 1080, 0.7, 0.5, 1080, 1920, -80], [1920, 1080, 0.5, 0.0, 1080, 1920, -80],
+             [1920, 1080, 1.0, 0.9, 1080, 1708, 0], [1280, 720, 0.85, 0.97, 1080, 1920, 120]],
+    # camsplit : webcam (box, w, h, out_w, cam_h) et jeu (w, h, gx, out_w, game_h)
+    "cam": [[[16, 266, 304, 168], 1920, 1080, 1080, 608], [[1500, 20, 400, 300], 1920, 1080, 1080, 700]],
+    "gamecrop": [[1920, 1080, 0.5, 1080, 1312], [1920, 1080, 0.05, 1080, 1312], [1280, 720, 0.9, 1080, 1220]],
 }
 
 
 def build() -> dict:
     return {"single": [{"args": a, "rect": list(single_rect(*a))} for a in CASES["single"]],
-            "stack": [{"args": a, "rects": [list(r) for r in stack_rects(*a)]} for a in CASES["stack"]]}
+            "stack": [{"args": a, "rects": [list(r) for r in stack_rects(*a)]} for a in CASES["stack"]],
+            "game": [{"args": a, "rects": [list(r) for r in game_rects(*a)]} for a in CASES["game"]],
+            "cam": [{"args": a, "rect": list(cam_rect(tuple(a[0]), *a[1:]))} for a in CASES["cam"]],
+            "gamecrop": [{"args": a, "rect": list(game_rect(*a))} for a in CASES["gamecrop"]]}
 
 
 def test_fixture_up_to_date():

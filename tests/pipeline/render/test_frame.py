@@ -110,3 +110,31 @@ def test_camsplit_sharpen_zero_is_plain_resize():
     x, y, cw, ch = cam_rect(CAM, 1920, 1080, 1080, 608)
     ref = cv2.resize(frame[y:y + ch, x:x + cw], (1080, 608), interpolation=cv2.INTER_LANCZOS4)
     assert np.array_equal(out[:608], ref)
+
+
+from clipfactory.pipeline.render.frame import GameLayout, compose_game, game_rects  # noqa: E402
+
+
+def test_game_rects_crop_70_percent_and_fill_the_width():
+    src, dst = game_rects(1920, 1080, 0.70, 0.5, 1080, 1920, -80)
+    assert src == (288, 0, 1344, 1080)
+    assert dst == (0, (1920 - 868) // 2 - 80, 1080, 868)
+    assert game_rects(1920, 1080, 0.70, 0.0, 1080, 1920, -80)[0][0] == 0            # bornée à gauche
+    assert game_rects(1920, 1080, 0.70, 1.0, 1080, 1920, -80)[0][0] == 1920 - 1344  # bornée à droite
+
+
+def test_compose_game_is_a_sharp_band_on_a_blurred_background():
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    frame[:, 960:] = 255                                     # moitié droite blanche
+    out = compose_game(frame, GameLayout(0.70, -80), 0.5)
+    assert out.shape == (1920, 1080, 3)
+    top = (1920 - 868) // 2 - 80
+    band = out[top + 10:top + 858]
+    assert band[:, :530].max() == 0 and band[:, 560:].min() == 255   # bande nette : bord franc au milieu
+    assert 0 < out[100, 540].mean() < 255                    # fond flou : transition adoucie
+
+
+def test_compose_uses_game_layout():
+    frame = np.full((1080, 1920, 3), 120, np.uint8)
+    shot = ShotPlan(a=0, b=1, layout=["GAME"], x=[0.5], zoom=[1080])
+    assert compose(frame, shot, 0, 0.28, game=GameLayout(0.7, -80)).shape == (1920, 1080, 3)
