@@ -14,6 +14,9 @@
   --sidebar: var(--surface); --sidebar-foreground: var(--ink); --sidebar-accent: var(--surface-raised);
   --sidebar-accent-foreground: var(--ink); --sidebar-primary: var(--accent); --sidebar-primary-foreground: #FFFFFF;
   --sidebar-border: var(--border); --sidebar-ring: var(--focus);
+  --hero: #FBFAFF; --hero-ink: #14121F; --hero-muted: #3D3A52; --hero-accent: #5B21B6; --hero-accent-end: #86198F;
+  --night: #08060F; --night-ink: #F4F3FA; --night-accent: #C4B5FD;
+  --brand-indigo: #4F46E5; --brand-fuchsia: #C026D3;
   color-scheme: light;
 }
 .dark {
@@ -27,10 +30,19 @@
   --sidebar: var(--surface); --sidebar-foreground: var(--ink); --sidebar-accent: var(--surface-raised);
   --sidebar-accent-foreground: var(--ink); --sidebar-primary: var(--accent); --sidebar-primary-foreground: #FFFFFF;
   --sidebar-border: var(--border); --sidebar-ring: var(--focus);
+  --hero: #08060F; --hero-ink: #F4F3FA; --hero-muted: #DEDAEE; --hero-accent: #C4B5FD; --hero-accent-end: #F0ABFC;
+  --night: #08060F; --night-ink: #F4F3FA; --night-accent: #C4B5FD;
+  --brand-indigo: #4F46E5; --brand-fuchsia: #C026D3;
   color-scheme: dark;
 }
 
 @theme inline {
+  /* accueil : héros (blanc à reflets violets en clair, violet et noir en sombre) et couleurs des étapes */
+  --color-hero: var(--hero); --color-hero-ink: var(--hero-ink); --color-hero-muted: var(--hero-muted);
+  --color-hero-accent: var(--hero-accent); --color-hero-accent-end: var(--hero-accent-end);
+  --color-brand-indigo: var(--brand-indigo); --color-brand-fuchsia: var(--brand-fuchsia);
+  /* écrans de téléphone et aperçu des sous-titres des maquettes : toujours sombres */
+  --color-night: var(--night); --color-night-ink: var(--night-ink); --color-night-accent: var(--night-accent);
   --color-canvas: var(--canvas); --color-surface: var(--surface); --color-surface-raised: var(--surface-raised);
   --color-ink: var(--ink); --color-ink-muted: var(--ink-muted); --color-ink-faint: var(--ink-faint);
   --color-border: var(--border); --color-border-strong: var(--border-strong);
@@ -62,3 +74,8 @@
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
 }
+
+/* Accueil : bandeau des plateformes qui défile en boucle (moitié de piste = une liste complète) */
+@keyframes landing-marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+.landing-marquee-track { animation: landing-marquee 45s linear infinite; }
+.landing-marquee:hover .landing-marquee-track { animation-play-state: paused; }
