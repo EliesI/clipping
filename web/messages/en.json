@@ -52,12 +52,13 @@
     "myClips": "My clips",
     "hero": {
       "badge": "Open beta · Twitch and YouTube VODs",
-      "title": "One long video. <em>Vertical clips</em> on repeat.",
       "text": "{product} finds the best moments, frames the speaker in 9:16 and adds animated subtitles. Fine-tune if you like, then download your clips, ready to publish on TikTok, Shorts and Reels.",
       "primary": "Create an account",
       "open": "Open my clips",
       "secondary": "See how it works",
-      "note": "Nothing to install: everything runs in your browser."
+      "note": "Nothing to install: everything runs in your browser.",
+      "titleLead": "One video.",
+      "titleAccent": "Vertical clips."
     },
     "preview": {
       "label": "Preview: example generated clips",

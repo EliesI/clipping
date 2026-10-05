@@ -52,12 +52,13 @@
     "myClips": "Mes clips",
     "hero": {
       "badge": "Bêta ouverte · rediffs Twitch et YouTube",
-      "title": "Une vidéo longue. Des <em>clips verticaux</em> à la chaîne.",
       "text": "{product} repère les meilleurs moments, cadre l'orateur en 9:16 et ajoute des sous-titres animés. Tu retouches si tu veux, puis tu télécharges tes clips, prêts à publier sur TikTok, Shorts et Reels.",
       "primary": "Créer un compte",
       "open": "Ouvrir mes clips",
       "secondary": "Voir comment ça marche",
-      "note": "Aucune installation : tout se passe dans le navigateur."
+      "note": "Aucune installation : tout se passe dans le navigateur.",
+      "titleLead": "Une vidéo.",
+      "titleAccent": "Des clips verticaux."
     },
     "preview": {
       "label": "Aperçu : exemples de clips générés",
