@@ -37,6 +37,7 @@ export interface Montage {
   voice_volume: number;
   cam_box?: number[] | null;   // zone de webcam choisie ([] : pas de webcam ; absente : celle de la vidéo)
   cuts: Cut[];                 // passages retirés à l'intérieur du clip
+  splits?: number[];           // points de coupe du clip (touche C) : morceaux qu'on peut supprimer
 }
 export interface EditorData {
   clip: { id: number; start: number; end: number; title: string; hook_keyword: string | null; template: string; state: string };

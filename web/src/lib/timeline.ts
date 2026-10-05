@@ -1,11 +1,21 @@
 import type { Action } from "./montage";
+import { keptDuration, mergeCuts } from "./cuts";
 import type { EditorData, FramingSegment, Montage, Plan } from "./types";
 
 export type Track = "clip" | "cuts" | "framing" | "words" | "bands" | "broll" | "music";
 /** `label` : texte du montage (mot, bande, fichier) affiché tel quel ; `labelKey` : libellé de l'interface à traduire
  * (bornes du clip, type de cadrage). */
 export interface TrackItem { track: Track; id: string; start: number; end: number; label: string;
-  labelKey?: string; resizable: boolean; kind?: string; edited?: boolean; }
+  labelKey?: string; resizable: boolean; kind?: string; edited?: boolean;
+  /** Poignées absentes (morceau intérieur du clip coupé : seuls ses bords extérieurs se tirent). */
+  noStart?: boolean; noEnd?: boolean; }
+
+/** Bornes des morceaux du clip, coupé par les points de la touche C (ceux qui tombent dans le clip). */
+export function clipPieces(m: Pick<Montage, "trim" | "splits">): [number, number][] {
+  const pts = [...new Set((m.splits ?? []).filter((t) => t > m.trim.start + 0.05 && t < m.trim.end - 0.05))].sort((a, b) => a - b);
+  const bounds = [m.trim.start, ...pts, m.trim.end];
+  return bounds.slice(1).map((e, k) => [bounds[k], e]);
+}
 /** Pistes dans l'ordre d'affichage (libellés : `editor.tracks.<piste>`). */
 export const TRACKS: Track[] = ["clip", "cuts", "framing", "words", "bands", "broll", "music"];
 const LAYOUTS = new Set(["S0", "S1", "DUO", "STACK", "FIT", "GAME"]);
@@ -20,7 +30,11 @@ export const toPx = (t: number, view: [number, number], pxPerSec: number) => (t 
 export const toTime = (px: number, view: [number, number], pxPerSec: number) => view[0] + px / pxPerSec;
 
 export function buildItems(data: EditorData, m: Montage): TrackItem[] {
-  const items: TrackItem[] = [{ track: "clip", id: "clip", start: m.trim.start, end: m.trim.end, label: "", labelKey: "editor.tracks.clip", resizable: true }];
+  const pieces = clipPieces(m);
+  const items: TrackItem[] = pieces.length === 1
+    ? [{ track: "clip", id: "clip", start: m.trim.start, end: m.trim.end, label: "", labelKey: "editor.tracks.clip", resizable: true }]
+    : pieces.map(([a, b], k) => ({ track: "clip" as const, id: `clip-${k}`, start: a, end: b, label: "", labelKey: "editor.tracks.clip",
+        resizable: true, kind: "piece", noStart: k > 0, noEnd: k < pieces.length - 1 }));
   (m.cuts ?? []).forEach((c, i) => items.push({ track: "cuts", id: String(i), start: c.start, end: c.end, label: "",
     labelKey: "editor.timeline.cutItem", resizable: true }));
   const plan = data.plan;
@@ -55,8 +69,10 @@ const CLIP_PAD = 30, CLIP_LEN: [number, number] = [5, 180], MIN_LEN = 0.05;
  *  de 5 à 180 s ; un segment de cadrage reste entre ses voisins (pas de chevauchement, index stable). */
 export function dragLimits(item: TrackItem, data: EditorData, m: Montage): DragLimits {
   const view = viewRange(data, m);
-  if (item.track === "clip")
-    return { range: [Math.max(0, data.clip.start - CLIP_PAD), Math.min(data.video.duration, data.clip.end + CLIP_PAD)], len: CLIP_LEN };
+  const pad: [number, number] = [Math.max(0, data.clip.start - CLIP_PAD), Math.min(data.video.duration, data.clip.end + CLIP_PAD)];
+  if (item.track === "clip" && item.id !== "clip")   // morceau du clip coupé : seul son bord extérieur bouge
+    return { range: [item.noStart ? item.start : pad[0], item.noEnd ? item.end : pad[1]], len: [MIN_LEN, Infinity] };
+  if (item.track === "clip") return { range: pad, len: CLIP_LEN };
   if (item.track === "cuts") {   // un passage coupé reste dans le clip, entre ses voisins
     const i = Number(item.id), cuts = m.cuts ?? [];
     return { range: [Math.max(m.trim.start, cuts[i - 1]?.end ?? -Infinity), Math.min(m.trim.end, cuts[i + 1]?.start ?? Infinity)],
@@ -86,7 +102,12 @@ export function dragResult(item: Pick<TrackItem, "start" | "end">, mode: "move" 
 export function dragAction(item: TrackItem, m: Montage, start: number, end: number): Action | null {
   if (start === item.start && end === item.end) return null;
   switch (item.track) {
-    case "clip": return { type: "setTrim", start, end };
+    case "clip":
+      if (item.id === "clip") return { type: "setTrim", start, end };
+      // morceau : le premier règle le début du clip, le dernier sa fin
+      if (!item.noStart && start !== item.start) return { type: "setTrim", start, end: m.trim.end };
+      if (!item.noEnd && end !== item.end) return { type: "setTrim", start: m.trim.start, end };
+      return null;
     case "framing": {
       if (!item.id.startsWith("seg-")) return null;
       const index = Number(item.id.slice(4));
@@ -138,7 +159,7 @@ export function boxSelect(hits: { track: Track; id: string }[], sel: Selection, 
   const groups: Partial<Record<Track, string[]>> = {};
   if (add && sel) for (const t of TRACKS) { const ids = idsOf(sel, t); if (ids.length) groups[t] = [...ids]; }
   for (const h of hits) {
-    if (h.track === "clip") continue;
+    if (h.track === "clip" && h.id === "clip") continue;   // le clip entier, jamais ; ses morceaux, oui
     const ids = (groups[h.track] ??= []);
     if (!ids.includes(h.id)) ids.push(h.id);
   }
@@ -230,6 +251,12 @@ export function deleteSelection(sel: Selection, items: TrackItem[], m: Montage):
     }).filter((a): a is Action => !!a);
     return actions.length > 1 ? { type: "batch", actions } : actions[0] ?? null;
   }
+  if (sel.track === "clip") {   // morceaux du clip coupé : supprimés de la vidéo (cuts), au moins 5 s gardées
+    const spans = clipPieces(m).filter((_, k) => sel.ids.includes(`clip-${k}`)).map(([start, end]) => ({ start, end }));
+    if (!spans.length) return null;
+    const cuts = mergeCuts(m, spans);
+    return keptDuration({ trim: m.trim, cuts }) >= 5 ? { type: "setList", key: "cuts", items: cuts } as Action : null;
+  }
   if (sel.track === "framing") {
     const idx = new Set(sel.ids.filter((i) => i.startsWith("seg-")).map((i) => Number(i.slice(4))));
     return idx.size ? { type: "setFraming", framing: m.framing.filter((_, i) => !idx.has(i)) } : null;
@@ -246,7 +273,7 @@ export function deleteSelection(sel: Selection, items: TrackItem[], m: Montage):
   return null;
 }
 
-const SPLITTABLE: Track[] = ["framing", "bands", "broll", "music"];
+const SPLITTABLE: Track[] = ["clip", "framing", "bands", "broll", "music"];
 const MIN_PART = 0.05;
 
 /** Couper à l'instant `t` (touche C) : les éléments sélectionnés qui le contiennent ; sans sélection, toutes les
@@ -258,6 +285,13 @@ export function splitAt(plan: Plan | null, m: Montage, sel: Selection, t: number
   const inside = (it: { start: number; end: number }) => it.start + MIN_PART < t && t < it.end - MIN_PART;
   for (const tr of tracks) {
     const ids = sel ? new Set(idsOf(sel, tr)) : null;
+    if (tr === "clip") {   // point de coupe du clip, dans le morceau choisi (ou n'importe où sans sélection)
+      const pieces = clipPieces(m);
+      const k = pieces.findIndex(([a, b]) => inside({ start: a, end: b }));
+      if (k < 0 || (ids && !ids.has(pieces.length === 1 ? "clip" : `clip-${k}`))) continue;
+      actions.push({ type: "setSplits", splits: [...(m.splits ?? []), Math.round(t * 1000) / 1000] });
+      continue;
+    }
     if (tr === "framing") {
       if (!plan) continue;
       if (ids) {   // le segment retouché ou le plan automatique choisi doit contenir l'instant

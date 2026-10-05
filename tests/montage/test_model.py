@@ -110,3 +110,9 @@ def test_montage_webcam_zone():
     m = base(cam_box=[1800, 266, 304, 168])
     assert any("webcam" in e for e in check(m, source_size=(1920, 1080)))
     assert not check(m)                                       # taille inconnue : pas de contrôle
+
+
+def test_clip_split_points_are_kept():
+    m = base(splits=[110.5, 120.0])
+    assert m.splits == [110.5, 120.0] and Montage.model_validate(m.model_dump()).splits == [110.5, 120.0]
+    assert check(m) == []

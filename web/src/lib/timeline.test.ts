@@ -198,9 +198,9 @@ describe("couper (C)", () => {
     const a = splitAt(plan, m, null, 3);
     expect(a?.type).toBe("batch");
     const acts = (a as { actions: { type: string; key?: string; items?: { start: number; end: number; offset?: number }[] }[] }).actions;
-    expect(acts.map((x) => x.key ?? x.type)).toEqual(["split", "bands", "broll"]);
-    expect(acts[1].items!.map((b) => [b.start, b.end])).toEqual([[1, 3], [3, 5], [6, 9]]);
-    expect(acts[2].items!.map((b) => [b.start, b.end, b.offset])).toEqual([[2, 3, 1], [3, 8, 2]]);
+    expect(acts.map((x) => x.key ?? x.type)).toEqual(["setSplits", "split", "bands", "broll"]);
+    expect(acts[2].items!.map((b) => [b.start, b.end])).toEqual([[1, 3], [3, 5], [6, 9]]);
+    expect(acts[3].items!.map((b) => [b.start, b.end, b.offset])).toEqual([[2, 3, 1], [3, 8, 2]]);
   });
   it("avec sélection : seulement les éléments choisis, s'ils contiennent l'instant", async () => {
     const { splitAt } = await import("./timeline");
@@ -208,5 +208,26 @@ describe("couper (C)", () => {
     expect(a).toMatchObject({ type: "setList", key: "bands" });
     expect(splitAt(plan, m, { track: "bands", id: "1", ids: ["1"] }, 3)).toBeNull();
     expect(splitAt(plan, m, { track: "words", id: "4", ids: ["4"] }, 3)).toBeNull();
+  });
+});
+
+describe("clip coupé en morceaux (C)", () => {
+  const m = { trim: { start: 0, end: 20 }, framing: [], words: {}, cuts: [], bands: [], broll: [], music: [] } as unknown as Montage;
+  it("C sur le clip pose un point de coupe ; le clip devient deux morceaux, bords intérieurs fixes", async () => {
+    const { splitAt, clipPieces, buildItems } = await import("./timeline");
+    const a = splitAt(null, m, { track: "clip", id: "clip", ids: ["clip"] }, 8);
+    expect(a).toEqual({ type: "setSplits", splits: [8] });
+    const cut = { ...m, splits: [8] };
+    expect(clipPieces(cut)).toEqual([[0, 8], [8, 20]]);
+    const items = buildItems({ plan: null, words: [], word_offset: 0, clip: { start: 0, end: 20 },
+      video: { duration: 600 } } as unknown as EditorData, cut).filter((i) => i.track === "clip");
+    expect(items.map((i) => [i.id, i.noStart, i.noEnd])).toEqual([["clip-0", false, true], ["clip-1", true, false]]);
+  });
+  it("supprimer un morceau le retire de la vidéo (cut), jamais sous 5 s", async () => {
+    const { deleteSelection } = await import("./timeline");
+    const cut = { ...m, splits: [8, 17] };
+    expect(deleteSelection({ track: "clip", id: "clip-0", ids: ["clip-0"] }, [], cut))
+      .toEqual({ type: "setList", key: "cuts", items: [{ start: 0, end: 8 }] });
+    expect(deleteSelection({ track: "clip", id: "clip-0", ids: ["clip-0", "clip-1"] }, [], cut)).toBeNull();
   });
 });

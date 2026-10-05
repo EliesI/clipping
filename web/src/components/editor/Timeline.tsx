@@ -109,8 +109,9 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     onSelect(selectItem(selected, item, mode, items));
     if (mode !== "single") return;             // Maj/Ctrl+clic : sélection seulement, pas de glisser
     if (dragging) {
-      const fixed = item.track === "framing" && item.kind === "auto";
       const mode: Mode = target.classList.contains("h-start") ? "start" : target.classList.contains("h-end") ? "end" : "move";
+      // plan automatique : rien ne bouge ; morceau du clip coupé : seulement ses bords extérieurs
+      const fixed = (item.track === "framing" && item.kind === "auto") || (item.kind === "piece" && mode === "move");
       drag.current = { kind: "item", item, mode: fixed ? null : mode, x0: clientX,
         limits: dragLimits(item, data, montage), last: item, pushed: false };
       if (!fixed) onDragChange?.(true);
@@ -338,9 +339,9 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
                     <div key={it.id} className={cls.filter(Boolean).join(" ")} data-track={it.track} data-id={it.id}
                          style={{ left: x(it.start), width: Math.max(4, (it.end - it.start) * pxPerSec) }}
                          title={it.kind === "auto" ? t("timeline.autoShot", { label }) : label}>
-                      {it.resizable && <span className="h h-start" title={t("timeline.handleStart")} />}
+                      {it.resizable && !it.noStart && <span className="h h-start" title={t("timeline.handleStart")} />}
                       {it.track === "clip" ? null : label}
-                      {it.resizable && <span className="h h-end" title={t("timeline.handleEnd")} />}
+                      {it.resizable && !it.noEnd && <span className="h h-end" title={t("timeline.handleEnd")} />}
                     </div>
                   );
                 })}
