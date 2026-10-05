@@ -187,3 +187,42 @@ def test_expired_clip_is_gone_for_every_write(client, clip_id, sf):
               client.put(f"/clips/{clip_id}/assets/a.png", content=b"x"),
               client.post(f"/clips/{clip_id}/montage/render")):
         assert r.status_code == 410 and r.json()["detail"] == "Clip expiré"
+
+
+def test_owner_sets_the_video_webcam_and_editor_shows_it(sf, profile, data_dir, store):
+    from fastapi.testclient import TestClient
+
+    from clipfactory.api.app import app, get_session
+    from clipfactory.db.models import Video
+    from tests.api.conftest import ORIGIN, login, make_user
+
+    def override():
+        with sf() as s:
+            yield s
+    app.dependency_overrides[get_session] = override
+    try:
+        c = TestClient(app, headers={"Origin": ORIGIN})
+        owner = make_user(sf, "cam@ex.fr")
+        make_user(sf, "autre-cam@ex.fr")
+        with sf() as s:
+            v = Video(url="https://x.y/cam", profile_id=profile.id, owner_id=owner.id, width=1920, height=1080)
+            s.add(v)
+            s.commit()
+            vid = v.id
+        login(c, "cam@ex.fr")
+        assert c.put(f"/me/videos/{vid}/cam", json={"box": [16, 266, 304, 168]}).status_code == 200
+        assert c.put(f"/me/videos/{vid}/cam", json={"box": [1800, 266, 304, 168]}).status_code == 422
+        with sf() as s:
+            assert s.get(Video, vid).cam_box == [16, 266, 304, 168]
+        c.cookies.clear()
+        login(c, "autre-cam@ex.fr")
+        assert c.put(f"/me/videos/{vid}/cam", json={"box": []}).status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_editor_data_exposes_the_webcam(client, clip_id, sf):
+    with sf() as s:
+        s.get(Clip, clip_id).video.cam_box = [16, 266, 304, 168]
+        s.commit()
+    assert client.get(f"/clips/{clip_id}/editor").json()["video"]["cam_box"] == [16, 266, 304, 168]

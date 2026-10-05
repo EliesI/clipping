@@ -109,9 +109,11 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
     keyword = effective_keyword(ctx.hook_keyword, montage)
     face_frac = ctx.stack_face_frac
     cam = None
-    if tpl.layout == "camsplit" and ctx.cam_box:
+    # zone de webcam : celle choisie dans le montage, sinon celle de la vidéo ([] : pas de webcam)
+    cam_box = montage.cam_box if montage is not None and montage.cam_box is not None else ctx.cam_box
+    if tpl.layout == "camsplit" and cam_box:
         cs = tpl.camsplit
-        cam = CamLayout(tuple(ctx.cam_box), cs.cam_h, cs.sharpen)
+        cam = CamLayout(tuple(cam_box), cs.cam_h, cs.sharpen)
         # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé)
         tpl = tpl.model_copy(update={"title_bar": tpl.title_bar.model_copy(
             update={"margin_v": cs.cam_h + cs.title_gap, "avoid_faces": False})})

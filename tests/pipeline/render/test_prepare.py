@@ -116,3 +116,18 @@ def test_prepare_camsplit_forced_without_webcam(session, video, data_dir):
     video.cam_box = []
     session.flush()
     assert prepare(session, clip, "gaming", None).cam is None
+
+
+def test_prepare_montage_webcam_wins_over_the_video(session, video, data_dir):
+    clip = setup(session, video)
+    session.add(Template(name="gaming", config={"layout": "camsplit"}))
+    session.flush()
+    mt = Montage.model_validate({"trim": {"start": 0.0, "end": 3.0}, "style": {"template": "gaming"},
+                                 "cam_box": [100, 50, 320, 180]})
+    inp = prepare(session, clip, None, mt)
+    assert inp.cam is not None and inp.cam.box == (100, 50, 320, 180)
+    video.cam_box = [16, 266, 304, 168]
+    session.flush()
+    off = mt.model_copy(update={"cam_box": []})                 # « pas de webcam » forcé dans le montage
+    inp = prepare(session, clip, None, off)
+    assert inp.cam is None and {lay for sh in inp.plan.shots for lay in sh.layout} == {"GAME"}

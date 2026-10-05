@@ -7,6 +7,7 @@ from clipfactory.config import FontName, TemplateConfig
 
 MAX_EXTEND_S = 30.0
 MIN_DURATION_S = 5.0
+MIN_CAM_PX = 40                     # zone de webcam choisie à la main : taille minimale
 MAX_DURATION_S = 180.0
 HEX = r"^#[0-9A-Fa-f]{6}$"
 Layout = Literal["S0", "S1", "DUO", "STACK", "FIT", "GAME"]   # GAME : jeu sur fond flou
@@ -86,6 +87,18 @@ class Montage(BaseModel):
     broll: list[Broll] = []
     music: list[Music] = []
     voice_volume: float = Field(1.0, ge=0, le=1.5)
+    # webcam de la mise en page camsplit : [x, y, w, h] px source ; [] : pas de webcam ; None : celle de la vidéo
+    cam_box: list[int] | None = None
+
+    @model_validator(mode="after")
+    def _cam_box(self) -> "Montage":
+        b = self.cam_box
+        if b:
+            if len(b) != 4:
+                raise ValueError("zone de webcam : [x, y, w, h] attendu")
+            if b[0] < 0 or b[1] < 0 or b[2] < MIN_CAM_PX or b[3] < MIN_CAM_PX:
+                raise ValueError(f"zone de webcam : x, y ≥ 0 et au moins {MIN_CAM_PX} px de côté")
+        return self
 
 
 def deep_merge(base: dict, over: dict) -> dict:
@@ -96,7 +109,8 @@ def deep_merge(base: dict, over: dict) -> dict:
 
 
 def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_duration: float,
-                  stack_spans: list[tuple[float, float]], templates: dict[str, dict], assets: set[str]) -> list[str]:
+                  stack_spans: list[tuple[float, float]], templates: dict[str, dict], assets: set[str],
+                  source_size: tuple[int, int] | None = None) -> list[str]:
     """Cohérence du montage par rapport au clip, à sa vidéo et aux fichiers importés. Liste vide = valide."""
     errors: list[str] = []
     t = m.trim
@@ -120,6 +134,9 @@ def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_dura
     for it in [*m.broll, *m.music]:
         if it.asset not in assets:
             errors.append(f"fichier importé introuvable : {it.asset}")
+    if m.cam_box and source_size and (m.cam_box[0] + m.cam_box[2] > source_size[0]
+                                      or m.cam_box[1] + m.cam_box[3] > source_size[1]):
+        errors.append(f"zone de webcam hors de l'image ({source_size[0]}×{source_size[1]})")
     if m.style.template not in templates:
         errors.append(f"modèle de style inconnu : {m.style.template}")
     else:

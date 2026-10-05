@@ -77,7 +77,7 @@ def make_router(get_session) -> APIRouter:
             "clip": {"id": clip.id, "start": clip.start_s, "end": clip.end_s, "title": clip.moment.title_idea,
                      "hook_keyword": clip.hook_keyword, "template": v.profile.template.name, "state": clip.state},
             "video": {"id": v.id, "width": v.width, "height": v.height, "fps": v.fps, "duration": v.duration_s,
-                      "title": v.title},
+                      "title": v.title, "cam_box": v.cam_box},
             "plan": plan.model_dump() if plan else None,
             "stack_spans": stack_spans(plan) if plan else [],
             "words": [all_words[i] for i in idx], "word_offset": idx[0] if idx else 0,
@@ -108,7 +108,8 @@ def make_router(get_session) -> APIRouter:
             m, clip_start=clip.start_s, clip_end=clip.end_s, source_duration=clip.video.duration_s or float("inf"),
             stack_spans=stack_spans(plan) if plan else [],
             templates={t.name: t.config for t in s.scalars(select(Template))},
-            assets=set(asset_names(clip)))
+            assets=set(asset_names(clip)),
+            source_size=(clip.video.width, clip.video.height) if clip.video.width and clip.video.height else None)
         if errors:
             raise HTTPException(422, errors)
 

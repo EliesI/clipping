@@ -85,3 +85,14 @@ def test_font_names_cannot_break_the_ass_style_line(font):
         == ["réglages de style invalides : title_bar"]
     assert check(base(style={"template": "classic", "overrides": {"hook": {"glitch_fonts": [font]}}})) \
         == ["réglages de style invalides : hook"]
+
+
+def test_montage_webcam_zone():
+    assert base(cam_box=[16, 266, 304, 168]).cam_box == [16, 266, 304, 168]
+    assert base(cam_box=[]).cam_box == [] and base().cam_box is None
+    for bad in ([16, 266, 304], [16, 266, 30, 168], [-1, 266, 304, 168]):
+        with pytest.raises(ValidationError):
+            base(cam_box=bad)
+    m = base(cam_box=[1800, 266, 304, 168])
+    assert any("webcam" in e for e in check(m, source_size=(1920, 1080)))
+    assert not check(m)                                       # taille inconnue : pas de contrôle
