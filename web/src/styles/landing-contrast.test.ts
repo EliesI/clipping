@@ -16,6 +16,22 @@ const over = (name: keyof (typeof TOKENS)["light"], a: number) => (t: Theme) => 
   return `rgba(${r},${g},${b},${a})`;
 };
 
+/** Fond composé de plusieurs couches translucides posées l'une sur l'autre (de la plus basse à la plus haute). */
+function stack(base: string, ...layers: [string, number][]): string {
+  const rgb = (h: string) => [0, 2, 4].map((i) => parseInt(h.replace("#", "").slice(i, i + 2), 16));
+  let [r, g, b] = rgb(base);
+  for (const [hex, a] of layers) {
+    const [r2, g2, b2] = rgb(hex);
+    [r, g, b] = [r2 * a + r * (1 - a), g2 * a + g * (1 - a), b2 * a + b * (1 - a)];
+  }
+  return "#" + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+}
+/** Pire cas du fond du héros (HeroBackground) : dégradé tournant à 50 % sur sa couleur la plus claire, puis les
+ *  taches qui peuvent se croiser derrière le texte (fuchsia 30 %, violet 45 %, indigo 35 %), sans le flou ni le
+ *  vignettage qui ne font qu'assombrir. */
+const heroWorst = (color: "accent" | "brand-fuchsia" | "brand-indigo") => (t: Theme) => stack(TOKENS[t].hero,
+  [TOKENS[t][color], 0.5], [TOKENS[t]["brand-fuchsia"], 0.3], [TOKENS[t].accent, 0.45], [TOKENS[t]["brand-indigo"], 0.35]);
+
 const PAIRS: Pair[] = [
   // héros sombre (dégradé violet et noir) : titre, mot clé en dégradé, texte, badge, liens, légende du carrousel
   { label: "héros : texte clair sur le fond sombre", fg: tok("hero-ink"), bg: tok("hero"), min: 4.5 },
@@ -24,6 +40,16 @@ const PAIRS: Pair[] = [
   { label: "héros : mot clé (fin du dégradé)", fg: tok("hero-accent-end"), bg: tok("hero"), min: 4.5 },
   { label: "héros : texte secondaire sur une tache violette (accent à 35 %)", fg: tok("hero-muted"), bg: over("accent", 0.35), under: tok("hero"), min: 4.5 },
   { label: "héros : texte clair sur une tache fuchsia (35 %)", fg: tok("hero-ink"), bg: over("brand-fuchsia", 0.35), under: tok("hero"), min: 4.5 },
+  // héros, pire cas : couches les plus claires empilées derrière le titre, le texte, les liens et la légende
+  ...(["accent", "brand-fuchsia", "brand-indigo"] as const).flatMap((c) => [
+    { label: `héros (pire cas, dégradé ${c}) : titre`, fg: tok("hero-ink"), bg: heroWorst(c), min: 4.5 as const },
+    { label: `héros (pire cas, dégradé ${c}) : texte, liens, légende`, fg: tok("hero-muted"), bg: heroWorst(c), min: 4.5 as const },
+    { label: `héros (pire cas, dégradé ${c}) : mot clé, début`, fg: tok("hero-accent"), bg: heroWorst(c), min: 3 as const },
+    { label: `héros (pire cas, dégradé ${c}) : mot clé, fin`, fg: tok("hero-accent-end"), bg: heroWorst(c), min: 3 as const },
+    { label: `héros (pire cas, dégradé ${c}) : badge (texte sur voile sombre à 60 %)`, fg: tok("hero-ink"),
+      bg: over("hero", 0.6), under: heroWorst(c), min: 4.5 as const },
+    { label: `héros (pire cas, dégradé ${c}) : point actif du carrousel`, fg: tok("hero-accent"), bg: heroWorst(c), min: 3 as const },
+  ]),
   // barre « Colle ton lien » (sur le héros et sur l'encadré final) et ses boutons
   { label: "barre de lien : texte", fg: tok("ink"), bg: tok("surface"), min: 4.5 },
   { label: "barre de lien : exemple qui s'écrit", fg: tok("ink-faint"), bg: tok("surface"), min: 4.5 },
