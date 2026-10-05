@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from clipfactory import blobstore
 from clipfactory.api.deps import owned_clip, owned_video
 from clipfactory.api.files import signed_redirect
-from clipfactory.db.models import Clip, Render, Task, TaskKind, Template
+from clipfactory.db.models import OPEN_TASK_STATES, Clip, Render, Task, TaskKind, Template
 from clipfactory.media import has_audio, probe
 from clipfactory.montage.apply import covers, stack_spans
 from clipfactory.montage.model import MAX_EXTEND_S, Montage, check_montage
@@ -177,6 +177,10 @@ def make_router(get_session) -> APIRouter:
         clip = live_clip(request, s, clip_id)
         if not source_available(clip):
             raise HTTPException(409, "vidéo source supprimée : rendu impossible")
+        busy = s.scalar(select(Task.id).where(Task.clip_id == clip.id, Task.kind.in_(("analyze", "render", "qa")),
+                                              Task.state.in_(OPEN_TASK_STATES)).limit(1))
+        if busy is not None:     # deux rendus du même clip finiraient dans un ordre aléatoire
+            raise HTTPException(409, "un rendu de ce clip est déjà en cours")
         montage, _ = get_montage(s, clip.id)
         # sans montage (retour à la version originale) : rendu automatique aux bornes du clip
         lo, hi = (montage.trim.start, montage.trim.end) if montage else (clip.start_s, clip.end_s)

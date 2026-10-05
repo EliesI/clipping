@@ -241,3 +241,11 @@ def test_editor_only_offers_templates_still_in_the_config(client, clip_id, sf):
         s.add(Template(name="AncienModele", config={}))
         s.commit()
     assert "AncienModele" not in client.get(f"/clips/{clip_id}/editor").json()["templates"]
+
+
+def test_render_refused_while_one_is_running(client, clip_id, sf, store):
+    """Pas deux rendus du même clip en même temps (ex. version originale pendant le rendu d'un montage)."""
+    client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
+    assert client.post(f"/clips/{clip_id}/montage/render").status_code == 202
+    r = client.post(f"/clips/{clip_id}/montage/render")
+    assert r.status_code == 409 and "en cours" in r.json()["detail"]

@@ -65,3 +65,12 @@ describe("changement de modèle (éditeur v2)", () => {
     expect(off.cam_box).toEqual([]);
   });
 });
+
+describe("zone webcam : retour au cadrage normal", () => {
+  const m0 = initialMontage({ clip: { start: 0, end: 10, template: "classic" }, montage: null } as unknown as EditorData);
+  it("« zone de la vidéo » (null) retire le forçage webcam + jeu", () => {
+    const m = reduce(reduce(m0, { type: "setCamBox", box: [10, 10, 300, 170] }), { type: "setCamBox", box: null });
+    expect(m.cam_box).toBeNull();
+    expect(m.style.overrides).toEqual({});
+  });
+});

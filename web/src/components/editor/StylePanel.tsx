@@ -78,7 +78,8 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
         <CamPicker open videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
                    initial={m.cam_box ?? data.video.cam_box ?? null} onClose={() => setCamOpen(false)}
                    onApply={(box, all) => { dispatch({ type: "setCamBox", box }); shareCam(box, all); setCamOpen(false); }}
-                   onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }} />
+                   onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }}
+                   onReset={m.cam_box != null ? () => { dispatch({ type: "setCamBox", box: null }); setCamOpen(false); } : undefined} />
       )}
 
       <h3>{t("subtitles")}</h3>

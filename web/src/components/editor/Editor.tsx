@@ -107,7 +107,8 @@ function EditorBody({ clipId, data, onReload, onRestart }:
 
   // version originale : uniquement s'il y a quelque chose à défaire, après confirmation
   const [reverting, setReverting] = useState(false);
-  const canRevert = !readOnly && !reverting && (data.montage !== null || history.past.length > 0 || save.version !== data.version);
+  const [rendering, setRendering] = useState(false);
+  const canRevert = !readOnly && !reverting && !rendering && (data.montage !== null || history.past.length > 0 || save.version !== data.version);
   const revert = async () => {
     if (!window.confirm(t("revertConfirm"))) return;
     setReverting(true);
@@ -233,7 +234,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
           <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
                     dispatch={dispatch} onSelect={onSelect} />) },
       ]}
-      renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} />}
+      renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering} />}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
                           onSelect={onSelect} onDragChange={onDragChange} />} />
   );

@@ -13,6 +13,8 @@ const VIEW_W = 640;      // largeur d'affichage de l'image source
 interface Props {
   open: boolean; videoId: number; time: number; width: number; height: number; initial: number[] | null;
   onApply: (box: number[], allClips: boolean) => void; onNone: (allClips: boolean) => void; onClose: () => void;
+  /** Retour à la zone de la vidéo (détectée) et au cadrage du modèle ; absent si rien n'a été choisi dans le montage. */
+  onReset?: () => void;
 }
 
 export function defaultBox(w: number, h: number): number[] {
@@ -26,7 +28,9 @@ export function clampBox([x, y, bw, bh]: number[], w: number, h: number): number
   return [Math.round(Math.min(Math.max(x, 0), w - bw)), Math.round(Math.min(Math.max(y, 0), h - bh)), bw, bh];
 }
 
-export default function CamPicker({ open, videoId, time, width, height, initial, onApply, onNone, onClose }: Props) {
+export default function CamPicker({ open, videoId, time: atOpen, width, height, initial, onApply, onNone, onClose, onReset }: Props) {
+  // image figée à l'ouverture : la lecture qui continue derrière ne recharge pas la vidéo
+  const [time] = useState(atOpen);
   const t = useTranslations("editor.cam");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState<number[]>(() => clampBox(initial && initial.length === 4 ? initial : defaultBox(width, height), width, height));
@@ -89,6 +93,7 @@ export default function CamPicker({ open, videoId, time, width, height, initial,
         </label>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
+          {onReset && <Button variant="outline" onClick={onReset}>{t("reset")}</Button>}
           <Button variant="outline" onClick={() => onNone(all)}>{t("none")}</Button>
           <Button onClick={() => onApply(box, all)}>{t("apply")}</Button>
         </DialogFooter>

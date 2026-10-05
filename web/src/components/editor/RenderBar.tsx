@@ -1,6 +1,6 @@
 "use client";
 // Barre de rendu : lance le rendu du montage enregistré, suit ses étapes, puis lit et propose le résultat.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,14 +12,16 @@ import { useMsg } from "./useMsg";
 
 /** `blocked` : raison pour laquelle le rendu n'est pas possible maintenant (null : il l'est) ;
  * `onAnalyzed` : rendu terminé après l'analyse de nouvelles bornes (données de l'éditeur à recharger). */
-export default function RenderBar({ clipId, blocked, onAnalyzed }:
-  { clipId: number; blocked: Msg | null; onAnalyzed?: () => void }) {
+export default function RenderBar({ clipId, blocked, onAnalyzed, onRunning }:
+  { clipId: number; blocked: Msg | null; onAnalyzed?: () => void; onRunning?: (running: boolean) => void }) {
   const t = useTranslations("editor.render");
   const tm = useMsg();
   const { start, status, step } = useRender(clipId, onAnalyzed);
   const [error, setError] = useState<Msg | null>(null);
   const [starting, setStarting] = useState(false);
   const running = starting || (!!step && !step.done);
+  // l'éditeur désactive « Version originale » pendant un rendu
+  useEffect(() => { onRunning?.(running); }, [running, onRunning]);
   const taskId = status?.tasks[0]?.id;
   const blockedText = blocked ? tm(blocked) : undefined;
 

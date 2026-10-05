@@ -85,6 +85,11 @@ export function reduce(m: Montage, a: Action): Montage {
       // zone choisie : mise en page webcam en haut + jeu en bas ; [] : pas de webcam ; null : celle de la vidéo
       if (a.box && a.box.length === 4)
         return { ...m, cam_box: a.box, style: { ...m.style, overrides: { ...m.style.overrides, layout: "camsplit" } } };
+      if (a.box === null) {     // retour à la zone de la vidéo et au cadrage du modèle
+        const overrides = { ...m.style.overrides };
+        delete overrides.layout;
+        return { ...m, cam_box: null, style: { ...m.style, overrides } };
+      }
       return { ...m, cam_box: a.box };
     }
     case "setTitle": return { ...m, title: { ...m.title, ...a.patch } };

@@ -136,3 +136,27 @@ describe("sélection multiple, fusion et suppression", () => {
     expect(del.framing).toEqual([{ start: 106, end: 107, layout: "GAME", x: 0.4 }]);
   });
 });
+
+describe("fusion du cadrage : montage toujours valide", () => {
+  const d3 = { ...data, stack_spans: [[100, 103]], plan: { ...data.plan!, shots: [
+    { a: 0, b: 30, layout: Array(30).fill("STACK"), x: Array(30).fill(0.5), zoom: Array(30).fill(1080), sx: [[0.2], [0.8]], sy: [[0.3], [0.3]], size: [0.1, 0.1], box: null },
+    { a: 30, b: 100, layout: Array(70).fill("S0"), x: Array(70).fill(0.5), zoom: Array(70).fill(1080), sx: null, sy: null, size: null, box: null }] } } as unknown as EditorData;
+  const m3 = { trim: { start: 100, end: 110 }, words: {}, bands: [], broll: [], music: [], framing: [] } as unknown as Montage;
+  const items3 = buildItems(d3, m3);
+  it("écran partagé étendu hors de sa plage : refusé", () => {
+    expect(mergeSelection({ track: "framing", id: "auto-0", ids: ["auto-0", "auto-1"] }, items3, m3,
+                          { stackSpans: d3.stack_spans, autoGame: false })).toBeNull();
+  });
+  it("jeu sur fond flou automatique : la fusion de plans auto ne recopie pas leur cadrage", () => {
+    const a = mergeSelection({ track: "framing", id: "auto-1", ids: ["auto-1"].concat("auto-0") }, items3, m3,
+                             { stackSpans: d3.stack_spans, autoGame: true }) as { framing: Montage["framing"] };
+    expect(a.framing).toEqual([{ start: 100, end: 110 }]);
+  });
+  it("plage : contiguïté mesurée sur la fin la plus lointaine", () => {
+    const m4 = { ...m3, framing: [{ start: 100, end: 101, layout: "FIT" }, { start: 104, end: 105, layout: "FIT" }] } as unknown as Montage;
+    const it4 = buildItems(d3, m4);
+    const a = mergeSelection({ track: "framing", id: "seg-0", ids: ["seg-0", "auto-0", "auto-1", "seg-1"] }, it4, m4,
+                             { stackSpans: [], autoGame: false }) as { framing: Montage["framing"] } | null;
+    expect(a?.framing).toEqual([{ start: 100, end: 110, layout: "FIT" }]);
+  });
+});

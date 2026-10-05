@@ -131,11 +131,20 @@ export function selectTrack(track: Track, items: TrackItem[]): Selection {
 }
 
 const GAP = 0.05;
-const contiguous = (list: { start: number; end: number }[]) =>
-  list.every((it, i) => i === 0 || it.start - list[i - 1].end <= GAP);
+/** Éléments triés par début : chacun commence avant la fin la plus lointaine déjà couverte (+ 0,05 s). */
+const contiguous = (list: { start: number; end: number }[]) => {
+  let reach = -Infinity;
+  return list.every((it) => { const ok = reach === -Infinity || it.start - reach <= GAP; reach = Math.max(reach, it.end); return ok; });
+};
 
-/** Fusion des éléments sélectionnés (≥ 2, contigus) en une seule action ; null si impossible. */
-export function mergeSelection(sel: Selection, items: TrackItem[], m: Montage): Action | null {
+/** Contexte de la fusion du cadrage : plages où l'écran partagé est possible ; jeu sur fond flou automatique
+ *  (modèle camsplit sans webcam) : la fusion de plans auto ne recopie pas leur cadrage. */
+export interface MergeCtx { stackSpans: [number, number][]; autoGame: boolean }
+
+/** Fusion des éléments sélectionnés (≥ 2, contigus) en une seule action ; null si impossible (le montage obtenu
+ *  doit rester valide pour check_montage). */
+export function mergeSelection(sel: Selection, items: TrackItem[], m: Montage,
+                               ctx: MergeCtx = { stackSpans: [], autoGame: false }): Action | null {
   if (!sel || sel.ids.length < 2) return null;
   const chosen = ofTrack(items, sel.track).filter((i) => sel.ids.includes(i.id));
   if (sel.track === "framing") {
@@ -147,10 +156,12 @@ export function mergeSelection(sel: Selection, items: TrackItem[], m: Montage): 
     const firstSeg = chosen.find((i) => i.id.startsWith("seg-"));
     const src = firstSeg ? m.framing[Number(firstSeg.id.slice(4))] : null;
     const autoLayout = chosen[0].labelKey?.split(".").pop();
-    const merged = { start: lo, end: hi,
+    const merged: FramingSegment = { start: lo, end: hi,
       ...(src ? { ...(src.layout ? { layout: src.layout } : {}), ...(src.x != null ? { x: src.x } : {}),
                   ...(src.zoom != null ? { zoom: src.zoom } : {}) }
-              : LAYOUTS.has(autoLayout ?? "") ? { layout: autoLayout as FramingSegment["layout"] } : {}) };
+              : !ctx.autoGame && LAYOUTS.has(autoLayout ?? "") ? { layout: autoLayout as FramingSegment["layout"] } : {}) };
+    // écran partagé seulement là où deux personnes sont détectées (même règle que check_montage)
+    if (merged.layout === "STACK" && !ctx.stackSpans.some(([a, b]) => a - 1e-6 <= lo && hi <= b + 1e-6)) return null;
     const framing = [...m.framing.filter((_, i) => !segIdx.has(i)), merged].sort((a, b) => a.start - b.start);
     return { type: "setFraming", framing };
   }

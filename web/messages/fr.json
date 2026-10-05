@@ -586,7 +586,8 @@
       "none": "Pas de webcam",
       "cancel": "Annuler",
       "allClips": "Utiliser pour les autres clips de cette vidéo",
-      "failed": "La zone n'a pas pu être enregistrée pour la vidéo."
+      "failed": "La zone n'a pas pu être enregistrée pour la vidéo.",
+      "reset": "Zone de la vidéo"
     },
     "revert": "Version originale",
     "revertHint": "Annuler toutes les retouches de ce clip",

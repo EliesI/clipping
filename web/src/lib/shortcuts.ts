@@ -32,7 +32,8 @@ const FIELD = "input, textarea, select, [contenteditable=true], [role=combobox],
   "[role=option], [role=tab], [role=tablist]";
 
 export function isFieldTarget(el: Element | null): boolean {
-  return !!el?.closest(FIELD);
+  // une fenêtre ouverte (zone de la webcam…) garde ses touches : rien n'atteint l'éditeur derrière elle
+  return !!el?.closest(FIELD) || !!el?.closest("[role=dialog]");
 }
 
 /** Zone défilante au clavier (attribut `data-arrow-scroll`, ex. la timeline) : les flèches y font défiler, sauf si

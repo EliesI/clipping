@@ -10,6 +10,7 @@ import { focusOriginListeners } from "@/lib/shortcuts";
 import { LONG_PRESS_MS, TRACKS, buildItems, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
   dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
 import type { DragLimits, SelectMode, Selection, TrackItem } from "@/lib/timeline";
+import { effectiveLayout } from "@/lib/layout";
 import type { EditorData, Montage } from "@/lib/types";
 import { useMsg } from "./useMsg";
 
@@ -165,7 +166,8 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   for (let c = Math.ceil((view[0] - montage.trim.start) / step) * step; montage.trim.start + c < view[1]; c += step) ticks.push(c);
 
   // libellé affiché d'un bloc : texte du montage tel quel, ou libellé de l'interface traduit (✎ : cadrage retouché)
-  const merge = mergeSelection(selected, items, montage);
+  const merge = mergeSelection(selected, items, montage,
+    { stackSpans: data.stack_spans, autoGame: effectiveLayout(data, montage).kind === "game" });
   const remove = deleteSelection(selected, items, montage);
 
   const labelOf = (it: TrackItem) => it.labelKey

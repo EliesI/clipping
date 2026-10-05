@@ -93,3 +93,13 @@ describe("suppression de la sélection", () => {
     expect(shortcutFor({ key: "Delete" } as KeyboardEvent, { inField: true, dragging: false })).toBeNull();
   });
 });
+
+describe("fenêtre ouverte", () => {
+  it("les touches d'une fenêtre (zone webcam) ne pilotent pas l'éditeur", () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const box = document.createElement("div");
+    dialog.appendChild(box);
+    expect(isFieldTarget(box)).toBe(true);
+  });
+});
