@@ -342,7 +342,7 @@
     "clipTitle": "#{id} — {title}",
     "panelsLabel": "Editor panels",
     "tabs": {
-      "inspector": "Inspector",
+      "inspector": "Selection",
       "style": "Style",
       "add": "Add"
     },
@@ -514,7 +514,7 @@
     "style": {
       "template": "Starting template",
       "templateField": "Template",
-      "templateHelp": "Hover a template to preview it on your clip, click to apply it. The settings below restart from the template's (subtitle display and webcam area are kept).",
+      "templateHelp": "Hover to preview a template on your clip, click to apply it.",
       "subtitles": "Subtitles",
       "font": "Font",
       "size": "Size",
@@ -542,7 +542,8 @@
       "layout": "Layout",
       "gameBand": "Game width kept",
       "camZone": "Webcam area",
-      "camZoneHelp": "Draw the webcam area for a webcam-on-top, game-below layout."
+      "camZoneHelp": "Draw the webcam area for a webcam-on-top, game-below layout.",
+      "camZoneButton": "Choose the area…"
     },
     "add": {
       "heading": "Add to the edit",

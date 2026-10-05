@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, Loader2, Pause, Play, Redo2, RotateCcw, SkipBack, Undo2 } from "lucide-react";
+import { AlertTriangle, Loader2, MousePointerClick, Palette, Pause, Play, Plus, Redo2, RotateCcw, SkipBack, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -76,7 +76,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const pending = montage !== save.saved;
   const onEnded = useCallback(() => setPlaying(false), []);
   const [selected, setSelected] = useState<Selection>(null);
-  const [tab, setTab] = useState<PanelId>("inspector");
+  const [tab, setTab] = useState<PanelId>("style");
   const [assets, setAssets] = useState(data.assets);
   const onAsset = useCallback((name: string) => setAssets((a) => (a.includes(name) ? a : [...a, name].sort())), []);
   const onSelect = useCallback((s: Selection) => { setSelected(s); if (s) setTab("inspector"); }, []);
@@ -224,15 +224,15 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   return (
     <EditorLayout header={header} preview={preview} tab={tab} onTab={setTab}
       panels={[
-        { id: "inspector", label: t("tabs.inspector"), content: panel(
-          <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
-                     onSelect={onSelect} />) },
-        { id: "style", label: t("tabs.style"), content: panel(
+        { id: "style", label: t("tabs.style"), icon: <Palette aria-hidden="true" />, content: panel(
           <StylePanel data={data} montage={montage} dispatch={dispatch} edit={edit} time={time}
                       onHoverTemplate={setHoverTemplate} readOnly={readOnly} />) },
-        { id: "add", label: t("tabs.add"), content: panel(
+        { id: "add", label: t("tabs.add"), icon: <Plus aria-hidden="true" />, content: panel(
           <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
                     dispatch={dispatch} onSelect={onSelect} />) },
+        { id: "inspector", label: t("tabs.inspector"), icon: <MousePointerClick aria-hidden="true" />, content: panel(
+          <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
+                     onSelect={onSelect} />) },
       ]}
       renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering} />}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}

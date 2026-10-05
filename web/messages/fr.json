@@ -342,7 +342,7 @@
     "clipTitle": "#{id} — {title}",
     "panelsLabel": "Panneaux de l'éditeur",
     "tabs": {
-      "inspector": "Inspecteur",
+      "inspector": "Sélection",
       "style": "Style",
       "add": "Ajouter"
     },
@@ -514,7 +514,7 @@
     "style": {
       "template": "Modèle de départ",
       "templateField": "Modèle",
-      "templateHelp": "Survole un modèle pour le voir sur ton clip, clique pour l'appliquer. Les réglages ci-dessous repartent de ceux du modèle (l'affichage des sous-titres et la zone de webcam sont gardés).",
+      "templateHelp": "Survole pour voir le modèle sur ton clip, clique pour l'appliquer.",
       "subtitles": "Sous-titres",
       "font": "Police",
       "size": "Taille",
@@ -542,7 +542,8 @@
       "layout": "Mise en page",
       "gameBand": "Largeur du jeu gardée",
       "camZone": "Zone de la webcam",
-      "camZoneHelp": "Dessine la zone de la webcam pour un montage webcam en haut, jeu en bas."
+      "camZoneHelp": "Dessine la zone de la webcam pour un montage webcam en haut, jeu en bas.",
+      "camZoneButton": "Choisir la zone…"
     },
     "add": {
       "heading": "Ajouter au montage",
