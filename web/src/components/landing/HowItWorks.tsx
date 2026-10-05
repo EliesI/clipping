@@ -100,9 +100,9 @@ export default function HowItWorks({ demo = [] }: { demo?: Landing["demo"] }) {
         <ol className="grid items-stretch gap-6 sm:gap-8 md:grid-cols-3">
           {STEPS.map((k, i) => (
             <li key={k} onMouseEnter={() => setActive(i)}
-              className={cn("group relative flex flex-col justify-between rounded-[1.75rem] border bg-surface p-6 transition duration-300 sm:p-7",
+              className={cn("group relative flex min-w-0 flex-col justify-between rounded-[1.75rem] border bg-surface p-6 transition duration-300 sm:p-7",
                 i === active ? cn("-translate-y-1.5", TONE[i].card) : "border-border shadow-soft hover:border-border-strong")}>
-              <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <span className={cn("inline-flex min-w-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold whitespace-nowrap text-ink", TONE[i].soft)}>
                   <span aria-hidden="true" className={cn("grid size-5 place-items-center rounded-full text-[10px] font-bold", TONE[i].dot)}>{i + 1}</span>
                   {t(`cards.${k}.badge`)}
@@ -206,7 +206,7 @@ function ExportMock({ clipId, active, reduced }: { clipId?: number; active: bool
   const nets = [{ L: TikTokLogo, n: "TikTok" }, { L: InstagramLogo, n: "Reels" }, { L: YouTubeLogo, n: "Shorts" }];
   return (
     <div className="relative z-10 flex h-full w-full items-center gap-2.5 sm:gap-3">
-      <div className="relative h-[220px] w-[110px] shrink-0 overflow-hidden rounded-[1.25rem] border-2 border-brand-fuchsia/80 bg-night p-1.5 shadow-[0_10px_28px_color-mix(in_srgb,var(--brand-fuchsia)_30%,transparent)] sm:h-[235px] sm:w-[120px]">
+      <div className="relative h-[200px] w-[96px] shrink-0 overflow-hidden rounded-[1.25rem] min-[360px]:h-[220px] min-[360px]:w-[110px] border-2 border-brand-fuchsia/80 bg-night p-1.5 shadow-[0_10px_28px_color-mix(in_srgb,var(--brand-fuchsia)_30%,transparent)] sm:h-[235px] sm:w-[120px]">
         {clipId && (
           <video aria-hidden="true" src={`${BACKEND}/landing/demos/${clipId}/video`} autoPlay loop muted playsInline preload="metadata"
             className="absolute inset-0 size-full object-cover" />
@@ -217,7 +217,7 @@ function ExportMock({ clipId, active, reduced }: { clipId?: number; active: bool
         </span>
         <span className="absolute right-1.5 bottom-1.5 left-1.5 z-10 rounded bg-brand-fuchsia px-1.5 py-0.5 text-center font-mono text-[7px] font-bold text-white">MP4 1080×1920</span>
       </div>
-      <div className="relative flex h-[220px] flex-1 flex-col justify-between sm:h-[235px]">
+      <div className="relative flex h-[220px] min-w-0 flex-1 flex-col justify-between sm:h-[235px]">
         <div>
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-[9px] font-bold tracking-wider text-ink-muted uppercase">{t("formats")}</span>
@@ -225,7 +225,7 @@ function ExportMock({ clipId, active, reduced }: { clipId?: number; active: bool
           </div>
           <div className="flex flex-col gap-1.5">
             {nets.map(({ L, n }, i) => (
-              <motion.div key={n} className="flex items-center justify-between rounded-md border border-border bg-surface px-2 py-1.5"
+              <motion.div key={n} className="flex items-center justify-between gap-1 rounded-md border border-border bg-surface px-1.5 py-1.5 min-[360px]:px-2"
                 animate={loop ? { borderColor: ["var(--border)", "var(--border)", "var(--success-ink)", "var(--success-ink)", "var(--border)"] } : {}}
                 transition={{ duration: 4.6, repeat: loop ? Infinity : 0, times: [0, 0.44 + i * 0.04, 0.52 + i * 0.04, 0.88, 1] }}>
                 <span className="flex items-center gap-1.5 text-[10px] font-semibold text-ink"><L className="size-3.5" />{n}</span>

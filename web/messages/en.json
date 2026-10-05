@@ -71,7 +71,8 @@
     "demo": {
       "unmute": "Turn sound on",
       "mute": "Turn sound off",
-      "play": "Play"
+      "play": "Play",
+      "volume": "Clip volume"
     },
     "how": {
       "eyebrow": "How it works",

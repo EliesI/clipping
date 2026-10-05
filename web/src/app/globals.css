@@ -79,3 +79,7 @@
 @keyframes landing-marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
 .landing-marquee-track { animation: landing-marquee 45s linear infinite; }
 .landing-marquee:hover .landing-marquee-track { animation-play-state: paused; }
+
+/* Accueil : les ancres (« Voir comment ça marche », menu) défilent en douceur au lieu de sauter ; immobile si les
+   animations sont réduites (règle de base ci-dessus, scroll-behavior: auto) */
+html:has(.landing-page) { scroll-behavior: smooth; }

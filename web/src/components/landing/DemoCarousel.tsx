@@ -46,6 +46,8 @@ export default function DemoCarousel({ demo }: { demo: Landing["demo"] }) {
   const n = clips.length || SLOTS;
   const [active, setActive] = useState(0);
   const [muted, setMuted] = useState(true);
+  // volume du clip du centre (0–1), à mi-course par défaut : le son ne part jamais à fond
+  const [volume, setVolume] = useState(0.5);
   const [started, setStarted] = useState(false);
   const reduced = !!useReducedMotion();
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
@@ -56,15 +58,16 @@ export default function DemoCarousel({ demo }: { demo: Landing["demo"] }) {
   useEffect(() => {
     videos.current.forEach((v, i) => {
       if (!v) return;
-      v.muted = i !== active || muted;
+      v.muted = i !== active || muted || volume === 0;
+      v.volume = volume;
       if (i === active && (!reduced || started)) v.play()?.catch?.(() => {});   // play() ne renvoie rien sur certains navigateurs
       else v.pause();
     });
-  }, [active, muted, reduced, started]);
+  }, [active, muted, volume, reduced, started]);
 
   return (
     <figure id="demo" aria-label={t("label")} tabIndex={0}
-      className="relative mx-auto mt-14 max-w-5xl outline-none focus-visible:ring-2 focus-visible:ring-focus md:mt-20"
+      className="relative mx-auto mt-14 max-w-5xl scroll-mt-20 outline-none focus-visible:ring-2 focus-visible:ring-focus md:mt-20"
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
         if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
@@ -103,10 +106,20 @@ export default function DemoCarousel({ demo }: { demo: Landing["demo"] }) {
                   </button>
                 )}
                 {clip && s === 0 && (!reduced || started) && (
-                  <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? td("unmute") : td("mute")}
-                    className="absolute right-3 bottom-3 grid size-10 place-items-center rounded-full bg-scrim text-white">
-                    {muted ? <VolumeX aria-hidden="true" className="size-5" /> : <Volume2 aria-hidden="true" className="size-5" />}
-                  </button>
+                  // son : bouton couper / remettre ; la barre de volume s'ouvre en fondu au survol du bouton (ou au focus,
+                  // clavier et toucher). Les flèches et le glissement de la barre ne font pas défiler le carrousel.
+                  <div className="group/sound absolute right-3 bottom-3 flex items-center rounded-full bg-scrim p-0.5 text-white"
+                    onKeyDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}
+                    onTouchEnd={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+                    <input type="range" min={0} max={100} step={5} value={muted ? 0 : Math.round(volume * 100)}
+                      aria-label={td("volume")}
+                      className="h-9 w-0 min-w-0 accent-current opacity-0 transition-all duration-300 group-focus-within/sound:ml-3 group-focus-within/sound:w-24 group-focus-within/sound:opacity-100 group-hover/sound:ml-3 group-hover/sound:w-24 group-hover/sound:opacity-100"
+                      onChange={(e) => { const v = Number(e.target.value) / 100; setVolume(v); setMuted(v === 0); }} />
+                    <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? td("unmute") : td("mute")}
+                      className="grid size-9 shrink-0 place-items-center rounded-full">
+                      {muted || volume === 0 ? <VolumeX aria-hidden="true" className="size-5" /> : <Volume2 aria-hidden="true" className="size-5" />}
+                    </button>
+                  </div>
                 )}
               </div>
             </motion.div>

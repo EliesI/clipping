@@ -71,7 +71,8 @@
     "demo": {
       "unmute": "Activer le son",
       "mute": "Couper le son",
-      "play": "Lire"
+      "play": "Lire",
+      "volume": "Volume du clip"
     },
     "how": {
       "eyebrow": "Comment ça marche",
