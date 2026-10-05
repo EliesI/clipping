@@ -29,6 +29,7 @@ jobs:
         with:
           context: .
           file: docker/${{ matrix.image }}.prod.Dockerfile
+          build-args: CLIPY_REVISION=${{ github.sha }}
           push: true
           tags: |
             ghcr.io/${{ steps.owner.outputs.name }}/clipy-${{ matrix.image }}:${{ github.sha }}

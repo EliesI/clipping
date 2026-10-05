@@ -68,6 +68,8 @@ def housekeeping(s: Session) -> None:
     ratelimit.purge(s)
     purge_tokens(s)
     mailer.purge_sent(s)
+    from clipfactory import feedback
+    feedback.purge(s)                     # journal de pilotage : 24 mois
 
 
 def check_youtube(s: Session) -> bool:

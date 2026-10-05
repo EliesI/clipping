@@ -106,3 +106,52 @@ def test_youtube_search_stays_on_the_pc(sf, client, links):
     with sf() as s:
         assert s.query(Task).filter_by(video_id=out["id"]).one().payload == {"pc_only": True}
         assert s.query(Task).filter_by(video_id=other["id"]).one().payload == {}
+
+
+def _choice_events(sf):
+    from clipfactory.db.models import FeedbackEvent
+    with sf() as s:
+        return s.query(FeedbackEvent).filter_by(kind="choice_made").all()
+
+
+def test_choice_is_recorded_for_steering(sf, client, links):
+    u, out = long_video(sf, client, links, pack=200)
+    ids = propose(sf, out["id"], (20, 50), (100, 130), (200, 230), (300, 330), (400, 430))
+    with sf() as s:                                           # 2 cochées d'office : la 1re et la 4e
+        for m in s.query(Moment).filter(Moment.id.in_(ids)):
+            m.prechecked = m.id in (ids[0], ids[3])
+        s.commit()
+    chosen = [ids[0], ids[1], ids[2]]                         # la 4e, cochée d'office, est laissée
+    r = client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": chosen, "extra": [{"start_s": 500, "end_s": 530}]})
+    assert r.status_code == 201, r.text
+    (ev,) = _choice_events(sf)
+    props = ev.data["proposals"]
+    assert [p["rank"] for p in props] == [1, 2, 3, 4, 5] and [p["moment_id"] for p in props] == ids
+    assert [p["checked"] for p in props] == [True, True, True, False, False]
+    assert [p["prechecked"] for p in props] == [True, False, False, True, False]
+    assert ev.data["manual"] == [{"start_s": 500, "end_s": 530}] and ev.user_id == u.id
+    with sf() as s:
+        assert {m.id for m in s.query(Moment).filter(Moment.id.in_(ids), Moment.selected.is_(True))} == set(chosen)
+
+
+def test_refused_choice_records_nothing(sf, client, links):
+    u, out = long_video(sf, client, links, pack=10)            # 5 crédits restants < 6
+    ids = propose(sf, out["id"], (20, 50))
+    assert client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": ids}).status_code == 402
+    assert _choice_events(sf) == []
+
+
+def test_failing_event_never_blocks_the_choice(sf, client, links, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from clipfactory import feedback
+
+    def boom(*a, **k):
+        raise SQLAlchemyError("panne")
+    monkeypatch.setattr(feedback, "FeedbackEvent", lambda **kw: boom())
+    u, out = long_video(sf, client, links, pack=200)
+    ids = propose(sf, out["id"], (20, 50), (100, 130))
+    r = client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": ids})
+    assert r.status_code == 201
+    with sf() as s:
+        assert s.query(Video).filter_by(parent_id=out["id"]).count() == 2

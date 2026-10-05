@@ -7,7 +7,7 @@ from dataclasses import asdict
 import yt_dlp
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore, credits, youtube_auth
+from clipfactory import blobstore, credits, feedback, youtube_auth
 from clipfactory.brain.prompts import load_prompt
 from clipfactory.db.models import BrainCall, Moment, Task, Video, VideoState
 from clipfactory.errors import PermanentError
@@ -69,7 +69,7 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     return {"proposals": [asdict(p) for p in det.proposals], "missing": det.missing,
             "input_tokens": det.input_tokens, "output_tokens": det.output_tokens,
             "brain_backend": settings.brain_backend, "brain_model": settings.brain_model,
-            "prompt_version": version, "source_key": published}
+            "prompt_version": version, "source_key": published, "algo": feedback.algo_version()}
 
 
 def apply_result(s: Session, task: Task, result: dict) -> None:
@@ -84,7 +84,7 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
     for p in (Proposal(**d) for d in result["proposals"]):
         s.add(Moment(video_id=video.id, start_s=p.start + base, end_s=p.end + base, score=round(p.score, 2), hook="",
                      reason=p.reason, title_idea=(p.title if p.opus else f"Moment à {hms(base + (p.start + p.end) / 2)}")[:200], flags=[], selected=False, prompt_version=version,
-                     proposal=True, prechecked=p.prechecked, sources=[{"detail": r} for r in p.reasons]))
+                     proposal=True, prechecked=p.prechecked, algo=result.get("algo"), sources=[{"detail": r} for r in p.reasons]))
     if result["missing"]:
         log.info("vidéo %s : signaux absents : %s", video.id, "; ".join(result["missing"]))
     if result["source_key"]:
