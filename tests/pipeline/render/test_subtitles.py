@@ -3,7 +3,7 @@ import re
 from clipfactory.config import TemplateConfig, TitleBar
 from clipfactory.pipeline.render.fonts import text_width
 from clipfactory.pipeline.render.subtitles import (
-    ass_color, ass_time, build_ass, clean_title, clean_word, group_words, layout_title,
+    ass_color, ass_time, build_ass, clean_title, clean_word, group_words, layout_title, phrases,
 )
 
 TPL = TemplateConfig()
@@ -223,3 +223,13 @@ def test_group_words_keeps_a_merged_group_together():
     assert [[x["t"] for x in g] for g in groups] == [["MOT0"], ["MOT1", "MOT2", "MOT3"], ["MOT4", "MOT5"]]
     plain = group_words([{k: v for k, v in w.items() if k != "g"} for w in ws], 2, 18)
     assert [len(g) for g in plain] == [2, 2, 2]               # sans groupe : inchangé
+
+
+def test_phrases_follow_the_subtitle_groups_with_transcript_indices():
+    words = [{**w(t, s, s + 0.2), "i": 40 + k} for k, (t, s) in
+             enumerate([(" un", 0.0), (" deux", 0.2), (" trois", 0.4), (" quatre", 0.6), (" ...", 0.7), (" fin", 2.0)])]
+    tpl = TemplateConfig(words_per_group=3, hook=TPL.hook.model_copy(update={"enabled": False}))
+    out = phrases(words, 0.0, tpl, None, None)
+    assert [(p["kind"], p["words"]) for p in out] == [("subtitle", [40, 41, 42]), ("subtitle", [43]), ("subtitle", [45])]
+    assert out[0]["start"] == 0.0 and round(out[0]["end"], 3) == 0.6
+    assert phrases(words, 0.0, tpl.model_copy(update={"subtitles": False}), None, None) == []

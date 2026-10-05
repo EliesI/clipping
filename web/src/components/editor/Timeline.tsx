@@ -19,7 +19,9 @@ export type { Selection } from "@/lib/timeline";
 interface Props { data: EditorData; montage: Montage; time: number; onSeek: (t: number) => void;
   dispatch: Dispatch<HistoryAction>; selected: Selection; onSelect: (s: Selection) => void;
   /** Signale le début et la fin d'un glisser d'élément (l'éditeur ignore alors annuler / rétablir). */
-  onDragChange?: (dragging: boolean) => void; }
+  onDragChange?: (dragging: boolean) => void;
+  /** Clic droit sur un bloc de la piste Cadrage : menu de mise en page à cet endroit, pour la sélection donnée. */
+  onFramingMenu?: (x: number, y: number, sel: Selection) => void; }
 
 /** Variables CSS d'un élément (hauteurs de la règle et des pistes : editor.css, plus grandes sous 768 px). */
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
@@ -29,7 +31,7 @@ type Mode = "move" | "start" | "end";
 type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | null; x0: number; limits: DragLimits;
   last: TrackItem; pushed: boolean };
 
-export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange }: Props) {
+export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange, onFramingMenu }: Props) {
   const t = useTranslations("editor");
   const tm = useMsg();
   const [pxPerSec, setPxPerSec] = useState(60);
@@ -128,6 +130,17 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     begin(target, ev.clientX, ev.pointerId, true, ev.shiftKey ? "range" : ev.ctrlKey || ev.metaKey ? "toggle" : "single");
   };
 
+  const onContextMenu = (ev: React.MouseEvent<HTMLDivElement>) => {
+    const el = (ev.target as HTMLElement).closest<HTMLElement>(".item[data-track=framing]");
+    if (!el || !onFramingMenu) return;
+    ev.preventDefault();
+    const id = el.dataset.id!;
+    const sel: Selection = selected?.track === "framing" && selected.ids.includes(id) ? selected
+      : { track: "framing", id, ids: [id] };
+    if (sel !== selected) onSelect(sel);
+    onFramingMenu(ev.clientX, ev.clientY, sel);
+  };
+
   const onPointerMove = (ev: ReactPointerEvent<HTMLDivElement>) => {
     const p = pending.current;
     if (p) {
@@ -210,7 +223,8 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
              aria-label={t("timeline.label")} onPointerDownCapture={focusOriginListeners.pointerdown}
              onFocus={focusOriginListeners.focus} onBlur={focusOriginListeners.blur}>
           <div className="tl-content" ref={contentRef} style={vars({ width, "--tracks": TRACKS.length })}
-               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
+               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
+               onContextMenu={onContextMenu}>
             <div className="ruler" style={{ width }} title={t("timeline.ruler")}>
               {ticks.map((c) => <div key={c} className="tick" style={{ left: x(montage.trim.start + c) }}>{t("timeline.tick", { s: c })}</div>)}
             </div>

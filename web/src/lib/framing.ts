@@ -9,11 +9,26 @@ const pyRound = (v: number) => {   // round() de Python : arrondi au pair
   return d > 0.5 || (d === 0.5 && f % 2 !== 0) ? f + 1 : f;
 };
 
-export function singleRect(w: number, h: number, cx: number, ch: number, outW: number, outH: number): number[] {
+/** Cadre unique centré sur `cx` ; en haut de l'image, ou centré sur `cy` (recadrage manuel) s'il est donné. */
+export function singleRect(w: number, h: number, cx: number, ch: number, outW: number, outH: number,
+                           cy: number | null = null): number[] {
   ch = Math.trunc(Math.min(ch, h));
   let cw = Math.trunc(pyRound(ch * outW / outH));
   if (cw > w) { cw = w; ch = Math.trunc(pyRound(w * outH / outW)); }   // source étroite ou déjà verticale
-  return [clamp(cx * w - cw / 2, 0, w - cw), 0, cw, ch];
+  return [clamp(cx * w - cw / 2, 0, w - cw), cy == null ? 0 : clamp(cy * h - ch / 2, 0, h - ch), cw, ch];
+}
+
+/** Écran partagé recadré à la main (panel_rects) : chaque panneau `[cx, cy, largeur]` au format d'une moitié de
+ * la sortie, borné à l'image. */
+export function panelRects(w: number, h: number, panels: number[][], outW: number, outH: number): number[][] {
+  const phOut = Math.floor(outH / 2);
+  return panels.map(([cx, cy, frac]) => {
+    let pw = Math.min(Math.max(frac * w, 16), w);
+    let ph = pw * phOut / outW;
+    if (ph > h) { ph = h; pw = h * outW / phOut; }
+    const pwi = Math.trunc(pw), phi = Math.trunc(ph);
+    return [clamp(cx * w - pwi / 2, 0, w - pwi), clamp(cy * h - phi / 2, 0, h - phi), pwi, phi];
+  });
 }
 
 export function stackRects(w: number, h: number, xs: number[], ys: number[], sizes: number[], faceFrac: number,
@@ -80,6 +95,8 @@ export function clipStart(plan: Pick<Plan, "start" | "fps">, trimStart: number):
 
 export interface FrameSpec { layout: Layout; x: number; zoom: number; sx: number[] | null; sy: number[] | null;
   size: number[] | null; box: number[] | null;
+  y: number | null;            // centre vertical du cadre unique (null : en haut)
+  panels: number[][] | null;   // cadres de l'écran partagé choisis à la main
   gx: number;          // camsplit : centre horizontal du jeu (0,5 par défaut)
   segLayout: boolean;  // cadrage imposé par un segment du montage (prioritaire sur le jeu sur fond flou automatique)
 }
@@ -91,15 +108,17 @@ export function frameAt(plan: Plan, srcTime: number, montage: Pick<Montage, "fra
   const sh = plan.shots[s], k = Math.min(Math.max(0, i - sh.a), sh.b - sh.a - 1);
   const spec: FrameSpec = { layout: sh.layout[k], x: sh.x[k], zoom: sh.zoom[k],
     sx: sh.sx ? sh.sx.map((v) => v[k]) : null, sy: sh.sy ? sh.sy.map((v) => v[k]) : null, size: sh.size, box: sh.box,
-    gx: sh.gx ? sh.gx[k] : 0.5, segLayout: false };
+    gx: sh.gx ? sh.gx[k] : 0.5, segLayout: false, y: sh.y?.[k] ?? null, panels: sh.panels?.[k] ?? null };
   // même règle que apply_framing : l'instant de l'image décide du segment
   const t = plan.start + i / plan.fps;
   const seg = montage?.framing.find((g) => g.start - 1e-6 <= t && t < g.end - 1e-6);
   if (seg) {
-    if (seg.layout && (seg.layout !== "STACK" || spec.sx)) spec.layout = seg.layout;
+    if (seg.layout && (seg.layout !== "STACK" || spec.sx || seg.panels)) spec.layout = seg.layout;
     if (seg.layout) spec.segLayout = true;
-    if (seg.x != null) spec.x = seg.x;
+    if (seg.x != null) { spec.x = seg.x; spec.gx = seg.x; }   // x règle aussi le centre du jeu (camsplit)
     if (seg.zoom != null) spec.zoom = seg.zoom;
+    if (seg.y != null) spec.y = seg.y;
+    if (seg.panels) spec.panels = seg.panels;
   }
   return spec;
 }

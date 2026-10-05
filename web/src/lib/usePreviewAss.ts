@@ -27,7 +27,7 @@ export function usePreviewAss(clipId: number, montage: Montage, delay = 150): Pr
     const timer = setTimeout(() => {
       previewAss(clipId, montage, ctrl.signal)
         .then((s) => { if (alive) setSubs({ ...s, notice: null }); })
-        .catch((e) => { if (alive) setSubs({ ass: EMPTY_ASS, band: 0, notice: notice(e) }); });
+        .catch((e) => { if (alive) setSubs({ ass: EMPTY_ASS, band: 0, phrases: [], notice: notice(e) }); });
     }, delay);
     return () => { alive = false; clearTimeout(timer); ctrl.abort(); };
   }, [clipId, montage, delay]);

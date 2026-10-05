@@ -21,21 +21,21 @@ const json = (status: number, detail: unknown) => new Response(JSON.stringify({ 
 
 describe("usePreviewAss", () => {
   it("vide les sous-titres de l'aperçu quand l'ASS ne peut pas être calculé (jamais d'anciens sous-titres décalés)", async () => {
-    replies.push(new Response("[Script Info]\nA", { status: 200, headers: { "X-Title-Band": "200" } }));
+    replies.push(new Response(JSON.stringify({ ass: "[Script Info]\nA", band: 200, phrases: [] }), { status: 200 }));
     const { result, rerender } = renderHook(({ m }) => usePreviewAss(1, m), { initialProps: { m: base } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-    expect(result.current).toEqual({ ass: "[Script Info]\nA", band: 200, notice: null });
+    expect(result.current).toEqual({ ass: "[Script Info]\nA", band: 200, phrases: [], notice: null });
 
     replies.push(json(409, "l'aperçu sera disponible après l'analyse des nouvelles bornes"));
     rerender({ m: { ...base, trim: { start: 0, end: 40 } } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0,
+    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, phrases: [],
       notice: { key: "editor.preview.pending" } });
 
     replies.push(json(422, [{ msg: "durée invalide" }]));
     rerender({ m: { ...base, trim: { start: 0, end: 2 } } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, notice: { key: "editor.preview.invalid", values: { detail: "durée invalide" } } });
+    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, phrases: [], notice: { key: "editor.preview.invalid", values: { detail: "durée invalide" } } });
 
     replies.push(new Response("boum", { status: 500 }));
     rerender({ m: { ...base, trim: { start: 0, end: 3 } } });
@@ -50,7 +50,7 @@ describe("usePreviewAss — survol rapide", () => {
     const signals: AbortSignal[] = [];
     vi.stubGlobal("fetch", vi.fn(async (_u: string, init: RequestInit) => {
       signals.push(init.signal!);
-      return new Response(`[Script Info]\n${signals.length}`, { status: 200 });
+      return new Response(JSON.stringify({ ass: `[Script Info]\n${signals.length}`, band: 0, phrases: [] }), { status: 200 });
     }));
     const { result, rerender } = renderHook(({ m }) => usePreviewAss(1, m, 80), { initialProps: { m: base } });
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });

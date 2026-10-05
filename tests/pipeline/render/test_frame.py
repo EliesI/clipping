@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from clipfactory.pipeline.analyze.plan import ShotPlan
-from clipfactory.pipeline.render.frame import compose, crop_single
+from clipfactory.pipeline.render.frame import compose, crop_single, panel_rects, single_rect
 
 pytestmark = pytest.mark.video
 
@@ -138,3 +138,23 @@ def test_compose_uses_game_layout():
     frame = np.full((1080, 1920, 3), 120, np.uint8)
     shot = ShotPlan(a=0, b=1, layout=["GAME"], x=[0.5], zoom=[1080])
     assert compose(frame, shot, 0, 0.28, game=GameLayout(0.7, -80)).shape == (1920, 1080, 3)
+
+
+def test_manual_vertical_centre_moves_the_crop_down():
+    assert single_rect(1920, 1080, 0.5, 540, cy=None)[1] == 0
+    assert single_rect(1920, 1080, 0.5, 540, cy=0.5)[1] == 270
+    assert single_rect(1920, 1080, 0.5, 540, cy=1.0)[1] == 540
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    frame[540:] = 255                                   # moitié basse blanche
+    sh = ShotPlan(a=0, b=1, layout=["S0"], x=[0.5], zoom=[540], y=[1.0])
+    assert compose(frame, sh, 0, face_frac=0.28).mean() > 250
+
+
+def test_split_screen_framed_by_hand_without_people():
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    frame[:, 960:] = 255                                # moitié droite blanche
+    sh = ShotPlan(a=0, b=1, layout=["STACK"], x=[0.5], zoom=[1080], panels=[[[0.25, 0.5, 0.4], [0.75, 0.5, 0.4]]])
+    out = compose(frame, sh, 0, face_frac=0.28)
+    assert out.shape == (1920, 1080, 3) and out[:960].mean() < 5 and out[960:].mean() > 250
+    x, y, pw, ph = panel_rects(1920, 1080, [[0.75, 0.5, 0.4], [0.0, 0.0, 1.0]])[1]
+    assert (x, y) == (0, 0) and ph <= 1080 and abs(pw / ph - 1080 / 960) < 0.01

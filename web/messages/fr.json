@@ -344,7 +344,8 @@
     "tabs": {
       "inspector": "Sélection",
       "style": "Style",
-      "add": "Ajouter"
+      "add": "Ajouter",
+      "text": "Texte"
     },
     "undo": "Annuler",
     "undoHint": "Annuler (Ctrl+Z)",
@@ -596,7 +597,42 @@
     "listen": "Volume d'écoute",
     "listenHint": "Volume de l'aperçu seulement (le clip rendu n'est pas modifié)",
     "mute": "Couper le son",
-    "unmute": "Remettre le son"
+    "unmute": "Remettre le son",
+    "reframe": {
+      "title": "Recadrer",
+      "range": "De {from} à {to}",
+      "layout": "Mise en page du segment",
+      "helpSingle": "Déplace le cadre, agrandis-le par son coin (flèches, Maj + flèches pour la taille).",
+      "helpStack": "Un cadre par moitié de l'écran : 1 en haut, 2 en bas. Déplace-les et agrandis-les par leur coin.",
+      "helpGame": "Déplace la bande du jeu à gauche ou à droite ; sa largeur se règle dans Style.",
+      "helpCam": "Webcam en haut, jeu en bas : déplace le cadre du jeu ; la zone de la webcam se règle à part.",
+      "helpFit": "Image entière : rien à recadrer. Choisis une autre mise en page pour recadrer.",
+      "frame": "Cadre {n}",
+      "panel": "Moitié {n}",
+      "result": "Résultat",
+      "camZone": "Régler la zone de la webcam…",
+      "cancel": "Annuler",
+      "reset": "Cadrage automatique",
+      "apply": "Appliquer",
+      "forSegment": "Mise en page de ce segment",
+      "forSegments": "{n} segments sélectionnés",
+      "mixed": "mises en page variées",
+      "camsplitNote": "Le modèle place la webcam en haut et le jeu en bas sur tout le clip : seul le cadrage du jeu se règle.",
+      "open": "Recadrer…",
+      "dblClick": "Double-clic ou X : recadrer",
+      "menuHint": "Mise en page du segment (ou de la sélection)",
+      "camsplit": "webcam + jeu"
+    },
+    "phrases": {
+      "loading": "Chargement des sous-titres…",
+      "empty": "Aucun sous-titre : ils sont désactivés ou le clip n'a pas de paroles.",
+      "help": "Corrige chaque phrase comme elle s'affiche ; Entrée valide, Échap annule. Clique l'heure pour y aller.",
+      "seek": "Aller à cette phrase",
+      "seekTo": "Aller à {time}",
+      "hook": "accroche",
+      "text": "Texte de la phrase",
+      "hide": "Masquer la phrase"
+    }
   },
   "settings": {
     "title": "Paramètres",

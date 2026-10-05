@@ -19,11 +19,12 @@ import TemplateCards from "./TemplateCards";
 const SECTIONS_KEY = "clipy.editor.styleSections";
 
 interface Props { data: EditorData; montage: Montage; dispatch: Dispatch<HistoryAction>; edit: Edit;
-  time: number; onHoverTemplate: (name: string | null) => void; readOnly?: boolean; }
+  time: number; onHoverTemplate: (name: string | null) => void; readOnly?: boolean;
+  /** Fenêtre de la zone webcam, aussi ouverte depuis la fenêtre de recadrage. */
+  camOpen: boolean; setCamOpen: (open: boolean) => void; }
 
-export default function StylePanel({ data, montage: m, dispatch, edit, time, onHoverTemplate, readOnly }: Props) {
+export default function StylePanel({ data, montage: m, dispatch, edit, time, onHoverTemplate, readOnly, camOpen, setCamOpen }: Props) {
   const tc = useTranslations("editor.cam");
-  const [camOpen, setCamOpen] = useState(false);
   // sections ouvertes, mémorisées dans le navigateur (au départ : le modèle)
   const [open, setOpen] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "null") ?? ["template"]; } catch { return ["template"]; }
@@ -88,13 +89,6 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
         <Button id="style-cam" variant="outline" size="sm" disabled={readOnly || !data.source_available}
                 title={t("camZoneHelp")} onClick={() => setCamOpen(true)}>{t("camZoneButton")}</Button>
       </Field>
-      {camOpen && (
-        <CamPicker open videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
-                   initial={m.cam_box ?? data.video.cam_box ?? null} onClose={() => setCamOpen(false)}
-                   onApply={(box, all) => { dispatch({ type: "setCamBox", box }); shareCam(box, all); setCamOpen(false); }}
-                   onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }}
-                   onReset={m.cam_box != null ? () => { dispatch({ type: "setCamBox", box: null }); setCamOpen(false); } : undefined} />
-      )}
 
       </AccordionContent>
       </AccordionItem>
@@ -148,6 +142,14 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
       </AccordionContent>
       </AccordionItem>
       </Accordion>
+      {/* hors des sections : aussi ouverte depuis la fenêtre de recadrage, section repliée ou non */}
+      {camOpen && (
+        <CamPicker open videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
+                   initial={m.cam_box ?? data.video.cam_box ?? null} onClose={() => setCamOpen(false)}
+                   onApply={(box, all) => { dispatch({ type: "setCamBox", box }); shareCam(box, all); setCamOpen(false); }}
+                   onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }}
+                   onReset={m.cam_box != null ? () => { dispatch({ type: "setCamBox", box: null }); setCamOpen(false); } : undefined} />
+      )}
     </>
   );
 }

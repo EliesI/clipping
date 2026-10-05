@@ -32,6 +32,17 @@ class FramingSegment(_Span):
     layout: Layout | None = None
     x: float | None = Field(None, ge=0, le=1)
     zoom: int | None = Field(None, gt=0)
+    y: float | None = Field(None, ge=0, le=1)        # centre vertical du cadre unique (absent : en haut)
+    # écran partagé recadré à la main : [cx, cy, largeur] normalisés par panneau, du haut vers le bas
+    panels: list[list[float]] | None = None
+
+    @model_validator(mode="after")
+    def _panels(self):
+        p = self.panels
+        if p is not None and (len(p) != 2 or any(len(b) != 3 or not all(0 <= v <= 1 for v in b) or b[2] <= 0
+                                                 for b in p)):
+            raise ValueError("écran partagé : deux cadres [cx, cy, largeur] entre 0 et 1 attendus")
+        return self
 
 
 class WordEdit(BaseModel):
@@ -126,7 +137,7 @@ def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_dura
         if b.start < a.end - 1e-6:
             errors.append(f"les segments de cadrage {a.start:.2f}–{a.end:.2f} et {b.start:.2f}–{b.end:.2f} se chevauchent")
     for s in segs:
-        if s.layout == "STACK" and not any(lo - 1e-6 <= s.start and s.end <= hi + 1e-6 for lo, hi in stack_spans):
+        if s.layout == "STACK" and not s.panels and not any(lo - 1e-6 <= s.start and s.end <= hi + 1e-6 for lo, hi in stack_spans):
             errors.append(f"écran partagé impossible entre {s.start:.2f} et {s.end:.2f} s : une seule personne détectée")
     for kind, items in (("bande", m.bands), ("B-roll", m.broll), ("musique", m.music)):
         for i, it in enumerate(items, 1):

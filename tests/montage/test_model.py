@@ -59,6 +59,20 @@ def test_stack_only_where_two_people_were_detected():
     assert check(ok) == [] and any("écran partagé" in e for e in check(bad))
 
 
+def test_split_screen_framed_by_hand_is_allowed_anywhere():
+    seg = {"start": 112, "end": 118, "layout": "STACK", "panels": [[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]]}
+    assert check(base(framing=[seg])) == []
+
+
+@pytest.mark.parametrize("panels", [[[0.2, 0.5, 0.5]], [[0.2, 0.5], [0.7, 0.5, 0.5]], [[0.2, 0.5, 0.0], [0.7, 0.5, 0.5]],
+                                    [[1.2, 0.5, 0.5], [0.7, 0.5, 0.5]]])
+def test_split_screen_frames_must_be_two_normalised_boxes(panels):
+    with pytest.raises(ValidationError):
+        base(framing=[{"start": 101, "end": 102, "layout": "STACK", "panels": panels}])
+    with pytest.raises(ValidationError):
+        base(framing=[{"start": 101, "end": 102, "y": 1.5}])
+
+
 def test_unknown_template_override_and_asset():
     m = base(style={"template": "nope"})
     assert any("nope" in e for e in check(m))

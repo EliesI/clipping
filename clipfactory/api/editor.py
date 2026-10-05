@@ -23,6 +23,7 @@ from clipfactory.montage.store import VersionConflict, get_montage, save_montage
 from clipfactory.pipeline.render.fonts import ass_em_scale, font_file
 from clipfactory.pipeline.render.hook import font_query
 from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
+from clipfactory.pipeline.render.subtitles import phrases
 from clipfactory.queue import enqueue
 from clipfactory.storage import asset_key, assets_prefix, read_plan, read_transcript, source_key
 
@@ -142,6 +143,17 @@ def make_router(get_session) -> APIRouter:
             raise HTTPException(409, "l'aperçu sera disponible après l'analyse des nouvelles bornes") from e
         # hauteur du bandeau titre (0 : aucun) : l'aperçu cadre alors l'image sous le bandeau, comme compose()
         return PlainTextResponse(inp.ass, headers={"X-Title-Band": str(inp.band)})
+
+    @router.post("/clips/{clip_id}/montage/preview")
+    def preview_json(clip_id: int, montage: Montage, request: Request, s: SessionDep) -> dict:
+        """Comme preview.ass, plus le découpage des sous-titres en phrases (onglet Texte de l'éditeur)."""
+        clip = live_clip(request, s, clip_id)
+        try:
+            inp = prepare(s, clip, None, montage)
+        except NeedsAnalysis as e:
+            raise HTTPException(409, "l'aperçu sera disponible après l'analyse des nouvelles bornes") from e
+        return {"ass": inp.ass, "band": inp.band,
+                "phrases": phrases(inp.words, inp.plan.start, inp.tpl, inp.keyword, inp.first_cut)}
 
     @router.put("/clips/{clip_id}/assets/{name}")
     async def upload(clip_id: int, name: str, request: Request, s: SessionDep) -> dict:

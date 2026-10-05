@@ -11,6 +11,7 @@ describe("raccourcis", () => {
     expect(shortcutFor(k("ArrowLeft"), free)).toBe("prev");
     expect(shortcutFor(k("ArrowRight"), free)).toBe("next");
     expect(shortcutFor(k("c"), free)).toBe("cut");
+    expect(shortcutFor(k("x"), free)).toBe("reframe");
     expect(shortcutFor(k("c", { ctrlKey: true }), free)).toBeNull();   // copier, pas couper
   });
   it("annuler, rétablir par Ctrl+Y ou Ctrl+Maj+Z", () => {

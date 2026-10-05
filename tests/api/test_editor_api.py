@@ -97,6 +97,18 @@ def test_preview_reports_title_band(client, clip_id, sf, store):
     assert off.headers["X-Title-Band"] == "0"
 
 
+def test_preview_json_gives_the_same_ass_and_the_phrases(client, clip_id):
+    ass = client.post(f"/clips/{clip_id}/montage/preview.ass", json=MONTAGE).text
+    r = client.post(f"/clips/{clip_id}/montage/preview", json=MONTAGE)
+    body = r.json()
+    assert r.status_code == 200 and body["ass"] == ass and body["band"] == 0
+    words = [i for p in body["phrases"] for i in p["words"]]
+    assert words and words == sorted(words) and all(p["start"] <= p["end"] for p in body["phrases"])
+    hidden = {**MONTAGE, "words": {str(words[0]): {"hidden": True}}}
+    after = client.post(f"/clips/{clip_id}/montage/preview", json=hidden).json()["phrases"]
+    assert words[0] not in [i for p in after for i in p["words"]]
+
+
 def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
     img = np.zeros((40, 40, 3), np.uint8)
     ok, png = cv2.imencode(".png", img)

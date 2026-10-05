@@ -258,3 +258,18 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
         *band_styles,
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         *events, ""])
+
+
+def phrases(words: list[Word], t0: float, tpl: TemplateConfig, hook_keyword: str | None,
+            first_cut: float | None) -> list[dict]:
+    """Découpage affiché par `build_ass` (accroche puis groupes de sous-titres), pour l'éditeur : indices des mots
+    dans la transcription (`i` des mots effectifs) et bornes en temps source."""
+    hook = plan_hook(words, t0, tpl, hook_keyword, first_cut)
+    n = hook.n if hook else 0
+    out = []
+    if n:
+        out.append({"kind": "hook", "words": [w["i"] for w in words[:n]], "start": words[0]["s"],
+                    "end": words[n - 1]["e"]})
+    for g in group_words(words[n:], tpl.words_per_group, tpl.max_chars) if tpl.subtitles else []:
+        out.append({"kind": "subtitle", "words": [x["i"] for x in g], "start": g[0]["s"], "end": g[-1]["e"]})
+    return out

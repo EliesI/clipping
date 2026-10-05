@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, Loader2, MousePointerClick, Palette, Pause, Play, Plus, Redo2, RotateCcw, SkipBack, Undo2, Volume2, VolumeX } from "lucide-react";
+import { AlertTriangle, ChevronDown, Loader2, MousePointerClick, Palette, Pause, Play, Plus, Redo2, RotateCcw, SkipBack, Type, Undo2, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,17 @@ import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
 import { revertToOriginal } from "@/lib/revert";
+import { effectiveLayout } from "@/lib/layout";
+import { commonLayout, segmentAt, targetsFor, updateTargets, withLayout, type Target } from "@/lib/reframe";
+import type { Layout } from "@/lib/types";
 import AddPanel from "./AddPanel";
 import EditorLayout, { type PanelId } from "./EditorLayout";
 import Inspector from "./Inspector";
+import LayoutIcon from "./LayoutIcon";
+import LayoutMenu, { useLayoutLabel } from "./LayoutMenu";
+import PhrasesPanel from "./PhrasesPanel";
 import Preview from "./Preview";
+import ReframeDialog from "./ReframeDialog";
 import RenderBar from "./RenderBar";
 import StylePanel from "./StylePanel";
 import Timeline from "./Timeline";
@@ -92,6 +99,23 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const onAsset = useCallback((name: string) => setAssets((a) => (a.includes(name) ? a : [...a, name].sort())), []);
   const onSelect = useCallback((s: Selection) => { setSelected(s); if (s) setTab("inspector"); }, []);
 
+  // recadrage et mise en page depuis l'aperçu : segments sélectionnés dans la timeline, sinon celui sous la tête
+  const [reframe, setReframe] = useState<Target | null>(null);
+  const [camOpen, setCamOpen] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; sel: Selection } | null>(null);
+  const targets = useMemo(() => targetsFor(data, montage, selected, time), [data, montage, selected, time]);
+  const menuTargets = useMemo(() => (menuAt ? targetsFor(data, montage, menuAt.sel, time) : []), [data, montage, menuAt, time]);
+  const camsplit = effectiveLayout(data, montage).kind === "camsplit";
+  const layoutLabel = useLayoutLabel();
+  const canFrame = !readOnly && !!data.plan;
+  const openReframe = (ts: Target[] = targets) => {
+    const target = ts.length === 1 ? ts[0] : segmentAt(data, montage, time);
+    if (canFrame && target) { setPlaying(false); setReframe(target); }
+  };
+  const setLayouts = (ts: Target[], layout: Layout | null) => {
+    if (canFrame && ts.length) dispatch({ type: "setFraming", framing: updateTargets(montage, ts, (s) => withLayout(data, s, layout)) });
+  };
+
   // Toute retouche passe par `dispatch` (rien en lecture seule). `edit` regroupe les modifications successives
   // d'un même champ (frappe, curseur) en une seule annulation ; quitter le champ clôt le regroupement.
   const lastField = useRef<string | null>(null);
@@ -157,6 +181,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       case "prev": onSeek(Math.max(0, time - 1 / fps)); break;
       case "next": onSeek(Math.min(data.video.duration, time + 1 / fps)); break;
       case "cut": if (data.plan) dispatch({ type: "split", at: time, plan: data.plan }); break;
+      case "reframe": openReframe(); break;
       case "delete": {
         const a = deleteSelection(selected, buildItems(data, montage), montage);
         if (a) { dispatch(a); setSelected(null); }
@@ -209,7 +234,21 @@ function EditorBody({ clipId, data, onReload, onRestart }:
 
   const preview = (
     <>
-      <div className="ed-preview">
+      <div className="ed-preview" onDoubleClick={() => openReframe()} title={canFrame ? t("reframe.dblClick") : undefined}>
+        {canFrame && (
+          <div className="ed-preview-tools">
+            <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
+                        onReframe={() => openReframe()}
+                        trigger={
+                          <button type="button" className="ed-preview-layout" title={t("reframe.menuHint")}
+                                  onDoubleClick={(e) => e.stopPropagation()}>
+                            <LayoutIcon layout={camsplit ? "CAM" : commonLayout(targets) ?? "auto"} className="ed-layout-icon" />
+                            <span>{camsplit ? t("reframe.camsplit") : layoutLabel(targets)}</span>
+                            <ChevronDown aria-hidden="true" />
+                          </button>
+                        } />
+          </div>
+        )}
         <Preview data={data} montage={shown} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
                  time={time} onTime={onTime} onEnded={onEnded} listen={listen} />
       </div>
@@ -245,7 +284,10 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       panels={[
         { id: "style", label: t("tabs.style"), icon: <Palette aria-hidden="true" />, content: panel(
           <StylePanel data={data} montage={montage} dispatch={dispatch} edit={edit} time={time}
-                      onHoverTemplate={setHoverTemplate} readOnly={readOnly} />) },
+                      onHoverTemplate={setHoverTemplate} readOnly={readOnly} camOpen={camOpen} setCamOpen={setCamOpen} />) },
+        { id: "text", label: t("tabs.text"), icon: <Type aria-hidden="true" />, content: panel(
+          <PhrasesPanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
+                        dispatch={dispatch} onSeek={onSeek} />) },
         { id: "add", label: t("tabs.add"), icon: <Plus aria-hidden="true" />, content: panel(
           <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
                     dispatch={dispatch} onSelect={onSelect} />) },
@@ -255,6 +297,21 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       ]}
       renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering} />}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
-                          onSelect={onSelect} onDragChange={onDragChange} />} />
+                          onSelect={onSelect} onDragChange={onDragChange}
+                          onFramingMenu={canFrame ? (x, y, sel) => setMenuAt({ x, y, sel }) : undefined} />}
+      overlays={<>
+        {reframe && (
+          <ReframeDialog data={data} montage={montage} target={reframe} time={time} band={subs?.band ?? 0}
+                         onClose={() => setReframe(null)}
+                         onApply={(framing) => { dispatch({ type: "setFraming", framing }); setReframe(null); }}
+                         onCamZone={() => { setReframe(null); setTab("style"); setCamOpen(true); }} />
+        )}
+        {menuAt && (
+          <LayoutMenu open onOpenChange={(o) => { if (!o) setMenuAt(null); }} targets={menuTargets} camsplit={camsplit}
+                      onLayout={(l) => { setLayouts(menuTargets, l); setMenuAt(null); }}
+                      onReframe={() => { setMenuAt(null); openReframe(menuTargets); }}
+                      trigger={<span className="ed-menu-anchor" style={{ left: menuAt.x, top: menuAt.y }} />} />
+        )}
+      </>} />
   );
 }

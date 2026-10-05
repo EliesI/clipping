@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import "./editor.css";
 
-export type PanelId = "inspector" | "style" | "add";
+export type PanelId = "inspector" | "style" | "text" | "add";
 export interface PanelDef { id: PanelId; label: string; content: ReactNode; icon?: ReactNode }
 
 const WIDE = "(min-width: 768px)";
@@ -25,8 +25,10 @@ export function useWide(): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches, () => true);
 }
 
-export default function EditorLayout({ header, preview, panels, renderBar, timeline, tab, onTab }: {
+export default function EditorLayout({ header, preview, panels, renderBar, timeline, tab, onTab, overlays }: {
   header?: ReactNode; preview: ReactNode; panels: PanelDef[]; renderBar?: ReactNode; timeline: ReactNode;
+  /** Fenêtres et menus ouverts par-dessus l'éditeur. */
+  overlays?: ReactNode;
   /** Onglet actif sous 768 px (une sélection dans la timeline ramène à l'inspecteur). */
   tab: PanelId; onTab: (tab: PanelId) => void;
 }) {
@@ -51,6 +53,7 @@ export default function EditorLayout({ header, preview, panels, renderBar, timel
       </div>
       <div className="ed-timeline" data-scroll-x>{timeline}</div>
       {!wide && render}
+      {overlays}
     </div>
   );
 }

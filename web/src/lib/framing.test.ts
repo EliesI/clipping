@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./__fixtures__/framing.json";
-import { camRect, clipStart, composeRects, frameAt, gameRect, gameRects, singleRect, stackRects } from "./framing";
+import { camRect, clipStart, composeRects, frameAt, gameRect, gameRects, panelRects, singleRect, stackRects } from "./framing";
 import type { Montage, Plan } from "./types";
 
 describe("formules du moteur", () => {
   it.each(fixture.single)("singleRect %#", ({ args, rect }) => {
-    expect(singleRect(...(args as [number, number, number, number, number, number]))).toEqual(rect);
+    expect(singleRect(...(args as Parameters<typeof singleRect>))).toEqual(rect);
   });
   it.each(fixture.stack)("stackRects %#", ({ args, rects }) => {
     const [w, h, xs, ys, sizes, ff, ow, oh] = args as [number, number, number[], number[], number[], number, number, number];
     expect(stackRects(w, h, xs, ys, sizes, ff, ow, oh)).toEqual(rects);
+  });
+  it.each(fixture.panels)("panelRects %#", ({ args, rects }) => {
+    expect(panelRects(...(args as Parameters<typeof panelRects>))).toEqual(rects);
   });
 });
 
@@ -30,6 +33,15 @@ describe("frameAt", () => {
     expect(frameAt(plan, 100.5, montage).layout).toBe("S0");
     expect(frameAt(plan, 101.2, montage)).toMatchObject({ layout: "FIT", x: 0.9 });
     expect(frameAt(plan, 101.6, montage).x).toBe(0.3);
+  });
+  it("recadrage manuel : hauteur, centre du jeu et écran partagé sans personnes suivies", () => {
+    const m = { framing: [{ start: 101, end: 101.5, layout: "STACK", x: 0.2, y: 0.7,
+      panels: [[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]] }] } as unknown as Montage;
+    expect(frameAt(plan, 101.2, m)).toMatchObject({ layout: "STACK", x: 0.2, gx: 0.2, y: 0.7,
+      panels: [[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]] });
+    const noPanels = { framing: [{ start: 101, end: 101.5, layout: "STACK" }] } as unknown as Montage;
+    expect(frameAt(plan, 101.2, noPanels).layout).toBe("S0");
+    expect(frameAt(plan, 100.5, m)).toMatchObject({ y: null, panels: null, gx: 0.5 });
   });
 });
 

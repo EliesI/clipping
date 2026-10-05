@@ -344,7 +344,8 @@
     "tabs": {
       "inspector": "Selection",
       "style": "Style",
-      "add": "Add"
+      "add": "Add",
+      "text": "Text"
     },
     "undo": "Undo",
     "undoHint": "Undo (Ctrl+Z)",
@@ -596,7 +597,42 @@
     "listen": "Listening volume",
     "listenHint": "Preview volume only (the rendered clip is unchanged)",
     "mute": "Mute",
-    "unmute": "Unmute"
+    "unmute": "Unmute",
+    "reframe": {
+      "title": "Reframe",
+      "range": "From {from} to {to}",
+      "layout": "Segment layout",
+      "helpSingle": "Move the frame, resize it from its corner (arrows, Shift + arrows to resize).",
+      "helpStack": "One frame per half of the screen: 1 on top, 2 at the bottom. Move them and resize them from their corner.",
+      "helpGame": "Move the game band left or right; its width is set in Style.",
+      "helpCam": "Webcam on top, game below: move the game frame; the webcam area is set separately.",
+      "helpFit": "Whole picture: nothing to reframe. Pick another layout to reframe.",
+      "frame": "Frame {n}",
+      "panel": "Half {n}",
+      "result": "Result",
+      "camZone": "Set the webcam area…",
+      "cancel": "Cancel",
+      "reset": "Automatic framing",
+      "apply": "Apply",
+      "forSegment": "Layout of this segment",
+      "forSegments": "{n} selected segments",
+      "mixed": "mixed layouts",
+      "camsplitNote": "The template puts the webcam on top and the game below for the whole clip: only the game framing can be set.",
+      "open": "Reframe…",
+      "dblClick": "Double-click or X: reframe",
+      "menuHint": "Layout of the segment (or the selection)",
+      "camsplit": "webcam + game"
+    },
+    "phrases": {
+      "loading": "Loading subtitles…",
+      "empty": "No subtitles: they are turned off or the clip has no speech.",
+      "help": "Fix each sentence as it is shown; Enter applies, Escape cancels. Click the time to jump there.",
+      "seek": "Go to this sentence",
+      "seekTo": "Go to {time}",
+      "hook": "hook",
+      "text": "Sentence text",
+      "hide": "Hide the sentence"
+    }
   },
   "settings": {
     "title": "Settings",

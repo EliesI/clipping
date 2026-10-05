@@ -30,28 +30,43 @@ def slice_plan(plan: ClipPlan, start: float, end: float) -> ClipPlan:
             a=lo - a0, b=hi - a0, layout=sh.layout[i:j], x=sh.x[i:j], zoom=sh.zoom[i:j],
             sx=[v[i:j] for v in sh.sx] if sh.sx else None, sy=[v[i:j] for v in sh.sy] if sh.sy else None,
             size=sh.size, box=sh.box, fallback=sh.fallback,
-            tops=[v[i:j] for v in sh.tops] if sh.tops else None, gx=sh.gx[i:j] if sh.gx else None))
+            tops=[v[i:j] for v in sh.tops] if sh.tops else None, gx=sh.gx[i:j] if sh.gx else None,
+            y=sh.y[i:j] if sh.y else None, panels=sh.panels[i:j] if sh.panels else None))
     return plan.model_copy(update={"start": plan.start + a0 / plan.fps, "end": plan.start + a1 / plan.fps,
                                    "frames": a1 - a0, "shots": shots})
 
 
 def apply_framing(plan: ClipPlan, segments: list[FramingSegment]) -> ClipPlan:
-    """Chaque image dont l'instant tombe dans un segment prend son cadrage (champs absents : automatique)."""
+    """Chaque image dont l'instant tombe dans un segment prend son cadrage (champs absents : automatique).
+    `x` règle aussi le centre du jeu de la mise en page camsplit ; l'écran partagé n'est possible qu'à deux
+    personnes suivies, ou avec des cadres choisis à la main."""
     if not segments:
         return plan
     out = plan.model_copy(deep=True)
     for sh in out.shots:
-        for k in range(sh.b - sh.a):
+        n = sh.b - sh.a
+        for k in range(n):
             t = out.start + (sh.a + k) / out.fps
             seg = next((s for s in segments if s.start - 1e-6 <= t < s.end - 1e-6), None)
             if seg is None:
                 continue
-            if seg.layout is not None and (seg.layout != "STACK" or sh.sx):
+            if seg.layout is not None and (seg.layout != "STACK" or sh.sx or seg.panels):
                 sh.layout[k] = seg.layout
             if seg.x is not None:
                 sh.x[k] = seg.x
+                if sh.gx is None:
+                    sh.gx = [0.5] * n
+                sh.gx[k] = seg.x
             if seg.zoom is not None:
                 sh.zoom[k] = seg.zoom
+            if seg.y is not None:
+                if sh.y is None:
+                    sh.y = [None] * n
+                sh.y[k] = seg.y
+            if seg.panels:
+                if sh.panels is None:
+                    sh.panels = [None] * n
+                sh.panels[k] = seg.panels
     return out
 
 
@@ -61,7 +76,8 @@ def stack_spans(plan: ClipPlan) -> list[tuple[float, float]]:
 
 
 def effective_words(all_words: list[Word], montage: Montage | None, start: float, end: float) -> list[Word]:
-    words = list(all_words)
+    """Mots du clip après retouches ; chacun garde en `i` son indice dans la transcription (clé du montage)."""
+    words = [{**w, "i": i} for i, w in enumerate(all_words)]
     if montage is not None:
         edited = []
         for i, w in enumerate(words):

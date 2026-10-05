@@ -25,6 +25,10 @@ class ShotPlan(BaseModel):
     tops: list[list[float]] | None = None  # par personne (ordre de sx) et par image : haut du visage (normalisé)
     fallback: bool = False             # ancien cadrage centré par défaut (gardé pour les anciens plans)
     gx: list[float] | None = None      # mise en page camsplit : centre horizontal de la zone jeu (normalisé)
+    # recadrage manuel de l'éditeur (jamais écrit par l'analyse) : centre vertical du cadre unique (None : en haut)
+    # et cadres de l'écran partagé ([cx, cy, largeur] normalisés par panneau, None : automatiques), par image
+    y: list[float | None] | None = None
+    panels: list[list[list[float]] | None] | None = None
 
 
 class ClipPlan(BaseModel):
