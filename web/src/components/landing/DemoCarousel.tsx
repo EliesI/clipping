@@ -67,7 +67,7 @@ export default function DemoCarousel({ demo }: { demo: Landing["demo"] }) {
 
   return (
     <figure id="demo" aria-label={t("label")} tabIndex={0}
-      className="relative mx-auto mt-14 max-w-5xl outline-none focus-visible:ring-2 focus-visible:ring-focus md:mt-20"
+      className="relative mx-auto mt-14 max-w-5xl scroll-mt-20 outline-none focus-visible:ring-2 focus-visible:ring-focus md:mt-20"
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
         if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
