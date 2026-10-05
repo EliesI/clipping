@@ -59,6 +59,20 @@ def test_stack_only_where_two_people_were_detected():
     assert check(ok) == [] and any("écran partagé" in e for e in check(bad))
 
 
+def test_split_screen_framed_by_hand_is_allowed_anywhere():
+    seg = {"start": 112, "end": 118, "layout": "STACK", "panels": [[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]]}
+    assert check(base(framing=[seg])) == []
+
+
+@pytest.mark.parametrize("panels", [[[0.2, 0.5, 0.5]], [[0.2, 0.5], [0.7, 0.5, 0.5]], [[0.2, 0.5, 0.0], [0.7, 0.5, 0.5]],
+                                    [[1.2, 0.5, 0.5], [0.7, 0.5, 0.5]]])
+def test_split_screen_frames_must_be_two_normalised_boxes(panels):
+    with pytest.raises(ValidationError):
+        base(framing=[{"start": 101, "end": 102, "layout": "STACK", "panels": panels}])
+    with pytest.raises(ValidationError):
+        base(framing=[{"start": 101, "end": 102, "y": 1.5}])
+
+
 def test_unknown_template_override_and_asset():
     m = base(style={"template": "nope"})
     assert any("nope" in e for e in check(m))
@@ -85,3 +99,14 @@ def test_font_names_cannot_break_the_ass_style_line(font):
         == ["réglages de style invalides : title_bar"]
     assert check(base(style={"template": "classic", "overrides": {"hook": {"glitch_fonts": [font]}}})) \
         == ["réglages de style invalides : hook"]
+
+
+def test_montage_webcam_zone():
+    assert base(cam_box=[16, 266, 304, 168]).cam_box == [16, 266, 304, 168]
+    assert base(cam_box=[]).cam_box == [] and base().cam_box is None
+    for bad in ([16, 266, 304], [16, 266, 30, 168], [-1, 266, 304, 168]):
+        with pytest.raises(ValidationError):
+            base(cam_box=bad)
+    m = base(cam_box=[1800, 266, 304, 168])
+    assert any("webcam" in e for e in check(m, source_size=(1920, 1080)))
+    assert not check(m)                                       # taille inconnue : pas de contrôle

@@ -1,14 +1,14 @@
 import type { Action } from "./montage";
-import type { EditorData, Montage } from "./types";
+import type { EditorData, FramingSegment, Montage } from "./types";
 
-export type Track = "clip" | "framing" | "words" | "bands" | "broll" | "music";
+export type Track = "clip" | "cuts" | "framing" | "words" | "bands" | "broll" | "music";
 /** `label` : texte du montage (mot, bande, fichier) affiché tel quel ; `labelKey` : libellé de l'interface à traduire
  * (bornes du clip, type de cadrage). */
 export interface TrackItem { track: Track; id: string; start: number; end: number; label: string;
   labelKey?: string; resizable: boolean; kind?: string; edited?: boolean; }
 /** Pistes dans l'ordre d'affichage (libellés : `editor.tracks.<piste>`). */
-export const TRACKS: Track[] = ["clip", "framing", "words", "bands", "broll", "music"];
-const LAYOUTS = new Set(["S0", "S1", "DUO", "STACK", "FIT"]);
+export const TRACKS: Track[] = ["clip", "cuts", "framing", "words", "bands", "broll", "music"];
+const LAYOUTS = new Set(["S0", "S1", "DUO", "STACK", "FIT", "GAME"]);
 const layoutKey = (layout: string | null | undefined) =>
   `editor.layouts.${!layout ? "auto" : LAYOUTS.has(layout) ? layout : "mixed"}`;
 
@@ -21,6 +21,8 @@ export const toTime = (px: number, view: [number, number], pxPerSec: number) => 
 
 export function buildItems(data: EditorData, m: Montage): TrackItem[] {
   const items: TrackItem[] = [{ track: "clip", id: "clip", start: m.trim.start, end: m.trim.end, label: "", labelKey: "editor.tracks.clip", resizable: true }];
+  (m.cuts ?? []).forEach((c, i) => items.push({ track: "cuts", id: String(i), start: c.start, end: c.end, label: "",
+    labelKey: "editor.timeline.cutItem", resizable: true }));
   const plan = data.plan;
   if (plan) plan.shots.forEach((sh, i) => {
     const kinds = [...new Set(sh.layout)];
@@ -55,6 +57,11 @@ export function dragLimits(item: TrackItem, data: EditorData, m: Montage): DragL
   const view = viewRange(data, m);
   if (item.track === "clip")
     return { range: [Math.max(0, data.clip.start - CLIP_PAD), Math.min(data.video.duration, data.clip.end + CLIP_PAD)], len: CLIP_LEN };
+  if (item.track === "cuts") {   // un passage coupé reste dans le clip, entre ses voisins
+    const i = Number(item.id), cuts = m.cuts ?? [];
+    return { range: [Math.max(m.trim.start, cuts[i - 1]?.end ?? -Infinity), Math.min(m.trim.end, cuts[i + 1]?.start ?? Infinity)],
+      len: [MIN_LEN, Infinity] };
+  }
   if (item.track === "framing" && item.id.startsWith("seg-")) {
     const i = Number(item.id.slice(4));
     return { range: [m.framing[i - 1]?.end ?? view[0], m.framing[i + 1]?.start ?? view[1]], len: [MIN_LEN, Infinity] };
@@ -99,4 +106,142 @@ export type TouchStep = "wait" | "scroll" | "drag";
 export function touchStep(elapsed: number, dx: number, dy: number): TouchStep {
   if (Math.hypot(dx, dy) > TOUCH_SLOP) return "scroll";
   return elapsed >= LONG_PRESS_MS ? "drag" : "wait";
+}
+
+// ---- Sélection multiple, fusion et suppression (une sélection reste sur une seule piste) ----
+
+/** `id` : élément principal (inspecteur) ; `ids` : les éléments sélectionnés de sa piste ; `groups` : sélection au
+ *  lasso sur plusieurs pistes (éléments par piste, piste principale comprise). */
+export type Selection = { track: Track; id: string; ids: string[]; groups?: Partial<Record<Track, string[]>> } | null;
+export type SelectMode = "single" | "range" | "toggle";
+
+const ofTrack = (items: TrackItem[], track: Track) =>
+  items.filter((i) => i.track === track).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+
+/** Clic simple, Maj+clic (plage depuis l'élément principal) ou Ctrl/Cmd+clic (ajout, retrait). */
+export function selectItem(sel: Selection, item: TrackItem, mode: SelectMode, items: TrackItem[]): Selection {
+  const single: Selection = { track: item.track, id: item.id, ids: [item.id] };
+  if (mode === "single" || !sel || sel.track !== item.track) return single;
+  if (mode === "toggle") {
+    const ids = sel.ids.includes(item.id) ? sel.ids.filter((i) => i !== item.id) : [...sel.ids, item.id];
+    if (!ids.length) return null;
+    return { track: item.track, id: ids.includes(sel.id) ? sel.id : ids[0], ids };
+  }
+  const list = ofTrack(items, item.track).map((i) => i.id);
+  const [a, b] = [list.indexOf(sel.id), list.indexOf(item.id)].sort((x, y) => x - y);
+  return { track: item.track, id: sel.id, ids: list.slice(a, b + 1) };
+}
+
+/** Sélection au lasso (rectangle libre, sur plusieurs pistes) : `hits`, les blocs entièrement dans le rectangle ;
+ *  avec `add` (Maj/Ctrl), ajoutés à la sélection. Piste principale : la première de la liste des pistes. */
+export function boxSelect(hits: { track: Track; id: string }[], sel: Selection, add: boolean): Selection {
+  const groups: Partial<Record<Track, string[]>> = {};
+  if (add && sel) for (const t of TRACKS) { const ids = idsOf(sel, t); if (ids.length) groups[t] = [...ids]; }
+  for (const h of hits) {
+    if (h.track === "clip") continue;
+    const ids = (groups[h.track] ??= []);
+    if (!ids.includes(h.id)) ids.push(h.id);
+  }
+  const track = TRACKS.find((t) => groups[t]?.length);
+  if (!track) return add ? sel : null;
+  const ids = groups[track]!;
+  const multi = TRACKS.filter((t) => groups[t]?.length).length > 1;
+  return { track, id: add && sel?.track === track ? sel.id : ids[0], ids, ...(multi ? { groups } : {}) };
+}
+
+/** Éléments sélectionnés d'une piste (sélection sur une ou plusieurs pistes). */
+export function idsOf(sel: Selection, track: Track): string[] {
+  if (!sel) return [];
+  return sel.groups?.[track] ?? (sel.track === track ? sel.ids : []);
+}
+
+/** Nombre d'éléments sélectionnés, toutes pistes confondues. */
+export function selCount(sel: Selection): number {
+  return sel ? (sel.groups ? Object.values(sel.groups).reduce((n, ids) => n + (ids?.length ?? 0), 0) : sel.ids.length) : 0;
+}
+
+/** Clic sur le nom d'une piste : toute la piste. */
+export function selectTrack(track: Track, items: TrackItem[]): Selection {
+  const ids = ofTrack(items, track).map((i) => i.id);
+  return ids.length ? { track, id: ids[0], ids } : null;
+}
+
+const GAP = 0.05;
+/** Éléments triés par début : chacun commence avant la fin la plus lointaine déjà couverte (+ 0,05 s). */
+const contiguous = (list: { start: number; end: number }[]) => {
+  let reach = -Infinity;
+  return list.every((it) => { const ok = reach === -Infinity || it.start - reach <= GAP; reach = Math.max(reach, it.end); return ok; });
+};
+
+/** Contexte de la fusion du cadrage : plages où l'écran partagé est possible ; jeu sur fond flou automatique
+ *  (modèle camsplit sans webcam) : la fusion de plans auto ne recopie pas leur cadrage. */
+export interface MergeCtx { stackSpans: [number, number][]; autoGame: boolean }
+
+/** Fusion des éléments sélectionnés (≥ 2, contigus) en une seule action ; null si impossible (le montage obtenu
+ *  doit rester valide pour check_montage). */
+export function mergeSelection(sel: Selection, items: TrackItem[], m: Montage,
+                               ctx: MergeCtx = { stackSpans: [], autoGame: false }): Action | null {
+  if (!sel || sel.ids.length < 2 || sel.groups) return null;   // fusion : une seule piste
+  const chosen = ofTrack(items, sel.track).filter((i) => sel.ids.includes(i.id));
+  if (sel.track === "framing") {
+    if (!contiguous(chosen)) return null;
+    const lo = chosen[0].start, hi = Math.max(...chosen.map((i) => i.end));
+    const segIdx = new Set(chosen.filter((i) => i.id.startsWith("seg-")).map((i) => Number(i.id.slice(4))));
+    // un segment non sélectionné dans la plage fusionnée créerait un chevauchement
+    if (m.framing.some((s, i) => !segIdx.has(i) && s.start < hi - 1e-6 && s.end > lo + 1e-6)) return null;
+    const firstSeg = chosen.find((i) => i.id.startsWith("seg-"));
+    const src = firstSeg ? m.framing[Number(firstSeg.id.slice(4))] : null;
+    const autoLayout = chosen[0].labelKey?.split(".").pop();
+    const merged: FramingSegment = { start: lo, end: hi,
+      ...(src ? { ...(src.layout ? { layout: src.layout } : {}), ...(src.x != null ? { x: src.x } : {}),
+                  ...(src.zoom != null ? { zoom: src.zoom } : {}) }
+              : !ctx.autoGame && LAYOUTS.has(autoLayout ?? "") ? { layout: autoLayout as FramingSegment["layout"] } : {}) };
+    // écran partagé seulement là où deux personnes sont détectées (même règle que check_montage)
+    if (merged.layout === "STACK" && !ctx.stackSpans.some(([a, b]) => a - 1e-6 <= lo && hi <= b + 1e-6)) return null;
+    const framing = [...m.framing.filter((_, i) => !segIdx.has(i)), merged].sort((a, b) => a.start - b.start);
+    return { type: "setFraming", framing };
+  }
+  if (sel.track === "words") {
+    const idx = chosen.map((i) => Number(i.id)).sort((a, b) => a - b);
+    if (!idx.every((v, i) => i === 0 || v === idx[i - 1] + 1)) return null;
+    const group = Math.max(0, ...Object.values(m.words).map((e) => e.group ?? 0)) + 1;
+    const words = { ...m.words };
+    for (const k of idx) words[String(k)] = { ...(words[String(k)] ?? {}), group };
+    return { type: "setWords", words };
+  }
+  if (sel.track === "bands") {
+    if (!contiguous(chosen)) return null;
+    const idx = new Set(chosen.map((i) => Number(i.id)));
+    const first = m.bands[Number(chosen[0].id)];
+    const band = { ...first, start: chosen[0].start, end: Math.max(...chosen.map((i) => i.end)) };
+    const items2 = [...m.bands.filter((_, i) => !idx.has(i)), band].sort((a, b) => a.start - b.start);
+    return { type: "setList", key: "bands", items: items2 };
+  }
+  return null;   // clip, B-roll, musique : rien à fusionner
+}
+
+/** Suppression des éléments sélectionnés en une seule action ; null si rien n'est supprimable (plans auto, clip). */
+export function deleteSelection(sel: Selection, items: TrackItem[], m: Montage): Action | null {
+  if (!sel) return null;
+  if (sel.groups) {   // plusieurs pistes : chacune sa suppression, en une seule annulation
+    const actions = TRACKS.map((t) => {
+      const ids = idsOf(sel, t);
+      return ids.length ? deleteSelection({ track: t, id: ids[0], ids }, items, m) : null;
+    }).filter((a): a is Action => !!a);
+    return actions.length > 1 ? { type: "batch", actions } : actions[0] ?? null;
+  }
+  if (sel.track === "framing") {
+    const idx = new Set(sel.ids.filter((i) => i.startsWith("seg-")).map((i) => Number(i.slice(4))));
+    return idx.size ? { type: "setFraming", framing: m.framing.filter((_, i) => !idx.has(i)) } : null;
+  }
+  if (sel.track === "words") {
+    const words = { ...m.words };
+    for (const k of sel.ids) words[k] = { ...(words[k] ?? {}), hidden: true };
+    return { type: "setWords", words };
+  }
+  if (sel.track === "bands" || sel.track === "broll" || sel.track === "music" || sel.track === "cuts") {
+    const idx = new Set(sel.ids.map(Number));
+    return { type: "setList", key: sel.track, items: m[sel.track].filter((_, i) => !idx.has(i)) } as Action;
+  }
+  return null;
 }

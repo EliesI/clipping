@@ -13,19 +13,22 @@ def _clamp(v: float, lo: float, hi: float) -> int:
     return int(min(max(v, lo), hi))
 
 
-def single_rect(w: int, h: int, cx: float, ch: float, out_w: int = 1080, out_h: int = 1920) -> Rect:
+def single_rect(w: int, h: int, cx: float, ch: float, out_w: int = 1080, out_h: int = 1920,
+                cy: float | None = None) -> Rect:
+    """Cadre unique centré sur `cx` ; en haut de l'image, ou centré sur `cy` (recadrage manuel) s'il est donné."""
     ch = int(min(ch, h))
     cw = int(round(ch * out_w / out_h))
     if cw > w:  # source étroite ou déjà verticale : on garde toute la largeur
         cw, ch = w, int(round(w * out_h / out_w))
-    return _clamp(cx * w - cw / 2, 0, w - cw), 0, cw, ch
+    y = 0 if cy is None else _clamp(cy * h - ch / 2, 0, h - ch)
+    return _clamp(cx * w - cw / 2, 0, w - cw), y, cw, ch
 
 
-def crop_single(frame: np.ndarray, cx: float, ch: float, out_w: int = 1080, out_h: int = 1920
-                ) -> tuple[np.ndarray, list[Rect]]:
-    x, y, cw, ch = single_rect(frame.shape[1], frame.shape[0], cx, ch, out_w, out_h)
-    out = cv2.resize(frame[:ch, x:x + cw], (out_w, out_h), interpolation=cv2.INTER_CUBIC)
-    return out, [(x, 0, cw, ch)]
+def crop_single(frame: np.ndarray, cx: float, ch: float, out_w: int = 1080, out_h: int = 1920,
+                cy: float | None = None) -> tuple[np.ndarray, list[Rect]]:
+    x, y, cw, ch = single_rect(frame.shape[1], frame.shape[0], cx, ch, out_w, out_h, cy)
+    out = cv2.resize(frame[y:y + ch, x:x + cw], (out_w, out_h), interpolation=cv2.INTER_CUBIC)
+    return out, [(x, y, cw, ch)]
 
 
 def stack_rects(w: int, h: int, xs: list[float], ys: list[float], sizes: list[float], face_frac: float,
@@ -46,28 +49,48 @@ def stack_rects(w: int, h: int, xs: list[float], ys: list[float], sizes: list[fl
     return rects
 
 
+def panel_rects(w: int, h: int, panels: list[list[float]], out_w: int = 1080, out_h: int = 1920) -> list[Rect]:
+    """Écran partagé recadré à la main : chaque panneau `[cx, cy, largeur]` (normalisés), au format d'une moitié
+    de la sortie, borné à l'image."""
+    ph_out = out_h // 2
+    rects = []
+    for cx, cy, frac in panels:
+        pw = min(max(frac * w, 16.0), w)
+        ph = pw * ph_out / out_w
+        if ph > h:
+            ph, pw = h, h * out_w / ph_out
+        pw, ph = int(pw), int(ph)
+        rects.append((_clamp(cx * w - pw / 2, 0, w - pw), _clamp(cy * h - ph / 2, 0, h - ph), pw, ph))
+    return rects
+
+
 def crop_stack(frame: np.ndarray, xs: list[float], ys: list[float], sizes: list[float], face_frac: float,
-               out_w: int = 1080, out_h: int = 1920) -> tuple[np.ndarray, list[Rect]]:
-    """Écran partagé : personne de gauche en haut ; visage ≈ `face_frac` de la largeur du panneau."""
-    rects = stack_rects(frame.shape[1], frame.shape[0], xs, ys, sizes, face_frac, out_w, out_h)
-    panels = [cv2.resize(frame[y:y + ph, x:x + pw], (out_w, out_h // 2), interpolation=cv2.INTER_CUBIC)
-              for x, y, pw, ph in rects]
-    return np.vstack(panels), rects
+               out_w: int = 1080, out_h: int = 1920, panels: list[list[float]] | None = None
+               ) -> tuple[np.ndarray, list[Rect]]:
+    """Écran partagé : personne de gauche en haut ; visage ≈ `face_frac` de la largeur du panneau.
+    `panels` : cadres choisis à la main (prioritaires)."""
+    rects = (panel_rects(frame.shape[1], frame.shape[0], panels, out_w, out_h) if panels
+             else stack_rects(frame.shape[1], frame.shape[0], xs, ys, sizes, face_frac, out_w, out_h))
+    out = [cv2.resize(frame[y:y + ph, x:x + pw], (out_w, out_h // 2), interpolation=cv2.INTER_CUBIC)
+           for x, y, pw, ph in rects]
+    return np.vstack(out), rects
 
 
 def face_top_out(shot: ShotPlan, k: int, w: int, h: int, face_frac: float, out_w: int = 1080,
                  out_h: int = 1920) -> float | None:
     """Ordonnée en sortie du plus haut visage visible à l'image k (None : pas de visage connu, ou capture)."""
     layout = shot.layout[k]
-    if not shot.tops or layout == "FIT":
+    if not shot.tops or layout in ("FIT", "GAME"):
         return None
+    if layout == "STACK" and (not shot.sx or (shot.panels and shot.panels[k])):
+        return None    # écran partagé recadré à la main : les visages suivis ne sont plus forcément dans les panneaux
     if layout == "STACK":  # seul le panneau du haut peut passer sous le titre
         x, y, pw, ph = stack_rects(w, h, [v[k] for v in shot.sx], [v[k] for v in shot.sy], shot.size,
                                    face_frac, out_w, out_h)[0]
         return (shot.tops[0][k] * h - y) * (out_h // 2) / ph
     shown = {"S0": shot.tops[:1], "S1": shot.tops[-1:]}.get(layout, shot.tops)
-    ch = single_rect(w, h, shot.x[k], shot.zoom[k], out_w, out_h)[3]
-    return min(t[k] for t in shown) * h * out_h / ch
+    _, y, _, ch = single_rect(w, h, shot.x[k], shot.zoom[k], out_w, out_h, shot.y[k] if shot.y else None)
+    return (min(t[k] for t in shown) * h - y) * out_h / ch
 
 
 def band_background(frame: np.ndarray, out_w: int, band: int) -> np.ndarray:
@@ -81,8 +104,8 @@ def band_background(frame: np.ndarray, out_w: int, band: int) -> np.ndarray:
     return (cv2.resize(small, (out_w, band), interpolation=cv2.INTER_LINEAR) * 0.6).astype(np.uint8)
 
 
-def fit_box(frame: np.ndarray, box: list[float] | None, out_w: int = 1080, out_h: int = 1920) -> np.ndarray:
-    """Capture d'écran : zone utile agrandie (60 % de la hauteur au plus) sur un fond flou de l'image entière."""
+def blurred_cover(frame: np.ndarray, out_w: int, out_h: int) -> np.ndarray:
+    """Fond : l'image entière agrandie pour couvrir la sortie, floutée et un peu assombrie."""
     h, w = frame.shape[:2]
     scale = max(out_w / w, out_h / h)
     cover = cv2.resize(frame, (int(np.ceil(w * scale)), int(np.ceil(h * scale))), interpolation=cv2.INTER_AREA)
@@ -90,7 +113,13 @@ def fit_box(frame: np.ndarray, box: list[float] | None, out_w: int = 1080, out_h
     bg = cover[y0:y0 + out_h, x0:x0 + out_w]
     small = cv2.resize(bg, (out_w // 8, out_h // 8), interpolation=cv2.INTER_AREA)
     bg = cv2.resize(cv2.GaussianBlur(small, (0, 0), 5), (out_w, out_h), interpolation=cv2.INTER_LINEAR)
-    bg = (bg * 0.85).astype(np.uint8)
+    return (bg * 0.85).astype(np.uint8)
+
+
+def fit_box(frame: np.ndarray, box: list[float] | None, out_w: int = 1080, out_h: int = 1920) -> np.ndarray:
+    """Capture d'écran : zone utile agrandie (60 % de la hauteur au plus) sur un fond flou de l'image entière."""
+    h, w = frame.shape[:2]
+    bg = blurred_cover(frame, out_w, out_h)
     bx, by, bw, bh = box or [0.0, 0.0, 1.0, 1.0]
     crop = frame[int(by * h):int((by + bh) * h), int(bx * w):int((bx + bw) * w)]
     fs = min(out_w / crop.shape[1], out_h * 0.6 / crop.shape[0])
@@ -99,6 +128,32 @@ def fit_box(frame: np.ndarray, box: list[float] | None, out_w: int = 1080, out_h
     top = max(0, (out_h - fg.shape[0]) // 2 - 80)
     left = (out_w - fg.shape[1]) // 2
     bg[top:top + fg.shape[0], left:left + fg.shape[1]] = fg
+    return bg
+
+
+@dataclass(frozen=True)
+class GameLayout:
+    """Jeu sur fond flou : bande nette gardant `frac` de la largeur du jeu, sur toute la largeur de sortie, centrée
+    verticalement puis décalée de `offset_y` px ; fond = même image floutée."""
+    frac: float = 0.70
+    offset_y: int = -80
+
+
+def game_rects(w: int, h: int, frac: float, x: float, out_w: int, out_h: int, offset_y: int) -> tuple[Rect, Rect]:
+    """(recadrage source, destination `(left, top, dw, dh)`) de la bande de jeu ; recadrage centré sur `x`, borné."""
+    cw = max(2, min(w, int(round(frac * w))))
+    cx = _clamp(x * w - cw / 2, 0, w - cw)
+    dh = min(out_h, int(round(out_w * h / cw)))
+    top = max(0, min(out_h - dh, (out_h - dh) // 2 + offset_y))
+    return (cx, 0, cw, h), (0, top, out_w, dh)
+
+
+def compose_game(frame: np.ndarray, game: GameLayout, x: float, out_w: int = 1080, out_h: int = 1920) -> np.ndarray:
+    h, w = frame.shape[:2]
+    (sx, sy, sw, sh), (left, top, dw, dh) = game_rects(w, h, game.frac, x, out_w, out_h, game.offset_y)
+    bg = blurred_cover(frame, out_w, out_h)
+    bg[top:top + dh, left:left + dw] = cv2.resize(frame[sy:sy + sh, sx:sx + sw], (dw, dh),
+                                                   interpolation=cv2.INTER_CUBIC)
     return bg
 
 
@@ -154,18 +209,24 @@ def compose_camsplit(frame: np.ndarray, cam: CamLayout, gx: float, out_w: int = 
 
 
 def compose(frame: np.ndarray, shot: ShotPlan, k: int, face_frac: float, out_w: int = 1080,
-            out_h: int = 1920, band: int = 0, cam: CamLayout | None = None) -> np.ndarray:
+            out_h: int = 1920, band: int = 0, cam: CamLayout | None = None,
+            game: GameLayout | None = None) -> np.ndarray:
     """`band` > 0 : bandeau de cette hauteur en haut pour le titre, l'image cadrée est placée en dessous.
     `cam` : mise en page camsplit pour toute l'image (le cadrage du plan est ignoré, sauf le centre du jeu)."""
     if cam is not None:
         return compose_camsplit(frame, cam, shot.gx[k] if shot.gx else 0.5, out_w, out_h)
     if band:
         return np.vstack([band_background(frame, out_w, band),
-                          compose(frame, shot, k, face_frac, out_w, out_h - band)])
+                          compose(frame, shot, k, face_frac, out_w, out_h - band, game=game)])
     layout = shot.layout[k]
     if layout == "STACK":
+        panels = shot.panels[k] if shot.panels else None
+        if panels:
+            return crop_stack(frame, [], [], [], face_frac, out_w, out_h, panels)[0]
         return crop_stack(frame, [x[k] for x in shot.sx], [y[k] for y in shot.sy], shot.size, face_frac,
                           out_w, out_h)[0]
     if layout == "FIT":
         return fit_box(frame, shot.box, out_w, out_h)
-    return crop_single(frame, shot.x[k], shot.zoom[k], out_w, out_h)[0]
+    if layout == "GAME":
+        return compose_game(frame, game or GameLayout(), shot.x[k], out_w, out_h)
+    return crop_single(frame, shot.x[k], shot.zoom[k], out_w, out_h, shot.y[k] if shot.y else None)[0]

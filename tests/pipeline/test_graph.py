@@ -180,6 +180,12 @@ def test_analyze_then_render_keeps_render_payload(session, video):
     assert r.payload == {"chain": True, "montage": True}
 
 
+def test_analysis_only_does_not_render(session, video):
+    clip = add_clip(session, video)
+    next_tasks(session, enqueue(session, TaskKind.ANALYZE, clip_id=clip.id, payload={"then_render": False}))
+    assert session.query(Task).filter_by(kind="render").count() == 0
+
+
 def charge(session, video, minutes=2):
     u = AppUser(email="a@ex.fr", password_hash="x", username="aaa")
     session.add(u)

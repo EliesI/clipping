@@ -91,3 +91,12 @@ def test_automatic_render_level_is_loudnorm_alone(tmp_path):
     ref = np.frombuffer(ref, np.float32)
     gain_db = 20 * np.log10(np.abs(out[SR // 2:2 * SR]).max() / np.abs(ref[SR // 2:2 * SR]).max())
     assert abs(gain_db) < 0.3
+
+
+def test_cut_passages_are_removed_from_the_voice_with_short_fades():
+    from clipfactory.pipeline.render.audio import audio_graph, keep_chain
+    pre, src = keep_chain([(0.0, 1.0), (2.0, 3.0)])
+    assert src == "[src]" and "asplit=2" in pre and "concat=n=2:v=0:a=1[src]" in pre and "afade=t=in" in pre
+    _, graph = audio_graph(2.0, 1.0, False, [], [(0.0, 1.0), (2.0, 3.0)])
+    assert graph.startswith(pre) and "[src]loudnorm" in graph
+    assert keep_chain([]) == ("", "[1:a]")

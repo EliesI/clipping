@@ -1,6 +1,6 @@
 import type { Locale } from "@/i18n/routing";
 import { loginUrl } from "./nav";
-import type { EditorData, Montage, RenderStatus } from "./types";
+import type { EditorData, Montage, Phrase, RenderStatus } from "./types";
 
 export const BACKEND = "/backend";
 
@@ -85,19 +85,21 @@ export async function saveMontage(clipId: number, version: number, montage: Mont
   return r.json();
 }
 
-export interface PreviewSubs { ass: string; band: number; }
+/** Sous-titres de l'aperçu : ASS du rendu, hauteur du bandeau titre (0 : aucun) et découpage en phrases. */
+export interface PreviewSubs { ass: string; band: number; phrases: Phrase[]; }
 
 /** Piste ASS vide : l'aperçu sans sous-titres plutôt que des sous-titres faux. */
 export const EMPTY_ASS = "[Script Info]\nScriptType: v4.00+\n";
 
-/** ASS du rendu et hauteur du bandeau titre (0 : aucun) ; ApiError s'il ne peut être calculé (409 : bornes pas
- *  encore analysées). */
-export async function previewAss(clipId: number, montage: Montage): Promise<PreviewSubs> {
-  const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/preview.ass`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(montage),
+/** ASS du rendu, bandeau titre et phrases ; ApiError s'ils ne peuvent être calculés (409 : bornes pas encore
+ *  analysées). */
+export async function previewAss(clipId: number, montage: Montage, signal?: AbortSignal): Promise<PreviewSubs> {
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/preview`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(montage), signal,
   });
   if (!r.ok) await fail(r);
-  return { ass: await r.text(), band: Number(r.headers.get("X-Title-Band") ?? 0) || 0 };
+  const body = await r.json() as Partial<PreviewSubs>;
+  return { ass: body.ass ?? EMPTY_ASS, band: Number(body.band) || 0, phrases: body.phrases ?? [] };
 }
 
 /** Tailles maximales des fichiers importés (comme l'API) ; le relais de Next.js est réglé juste au-dessus. */
@@ -119,8 +121,23 @@ export async function startRender(clipId: number): Promise<{ id: number }> {
   return r.json();
 }
 
+/** Analyse seule (nouvelles bornes, personne à suivre) : l'aperçu se met à jour sans rendu. */
+export async function startAnalyze(clipId: number): Promise<{ id: number }> {
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/analyze`, { method: "POST" });
+  if (!r.ok) await fail(r);
+  return r.json();
+}
+
 export async function renderStatus(clipId: number, since: number): Promise<RenderStatus> {
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/status?since=${since}`);
   if (!r.ok) await fail(r);
   return r.json();
+}
+
+/** Zone de webcam appliquée à toute la vidéo (prochains rendus de ses clips) : [x, y, w, h], [] ou null. */
+export async function putVideoCam(videoId: number, box: number[] | null): Promise<void> {
+  const r = await apiFetch(`${BACKEND}/me/videos/${videoId}/cam`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ box }),
+  });
+  if (!r.ok) await fail(r);
 }

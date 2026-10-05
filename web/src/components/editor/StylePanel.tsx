@@ -1,16 +1,36 @@
 "use client";
-// Panneau « Style » : modèle de départ et réglages des sous-titres et du titre, chacun réinitialisable.
-import type { Dispatch } from "react";
+// Réglages du modèle, en trois parties (onglets de l'éditeur) : « style » (modèle avec aperçu au survol, titre),
+// « framing » (jeu sur fond flou, zone de webcam), « subtitles » (apparence des sous-titres), chacun réinitialisable.
+import { useEffect, useState, type Dispatch } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { putVideoCam } from "@/lib/api";
+import { effectiveLayout, gameBand, templateAction, templateConfig } from "@/lib/layout";
 import type { HistoryAction } from "@/lib/montage";
 import { DEFAULT_HIGHLIGHT, styleValue, titleBar } from "@/lib/panels";
 import type { EditorData, Montage } from "@/lib/types";
+import CamPicker from "./CamPicker";
 import { Check, Choice, Color, Field, FontSelect, Num, Range, Text, type Edit } from "./fields";
+import TemplateCards from "./TemplateCards";
 
-interface Props { data: EditorData; montage: Montage; dispatch: Dispatch<HistoryAction>; edit: Edit; }
+const SECTIONS_KEY = "clipy.editor.styleSections";
 
-export default function StylePanel({ data, montage: m, dispatch, edit }: Props) {
+interface Props { data: EditorData; montage: Montage; dispatch: Dispatch<HistoryAction>; edit: Edit;
+  time: number; onHoverTemplate: (name: string | null) => void; readOnly?: boolean;
+  /** Fenêtre de la zone webcam, aussi ouverte depuis la fenêtre de recadrage. */
+  camOpen: boolean; setCamOpen: (open: boolean) => void;
+  part: "style" | "framing" | "subtitles"; }
+
+export default function StylePanel({ data, montage: m, dispatch, edit, time, onHoverTemplate, readOnly, camOpen, setCamOpen, part }: Props) {
+  const tc = useTranslations("editor.cam");
+  // sections ouvertes, mémorisées dans le navigateur (au départ : le modèle)
+  const [open, setOpen] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "null") ?? ["template", "title"]; } catch { return ["template", "title"]; }
+  });
+  useEffect(() => { try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(open)); } catch { /* non mémorisé */ } }, [open]);
   const t = useTranslations("editor.style");
   const o = m.style.overrides;
   const has = (...fields: string[]) => fields.some((f) => Object.prototype.hasOwnProperty.call(o, f));
@@ -38,17 +58,36 @@ export default function StylePanel({ data, montage: m, dispatch, edit }: Props) 
   const highlight = val<string | null>("highlight");
   const upper = val<boolean>("uppercase"), lower = val<boolean>("lowercase");
   const casse = upper ? "up" : lower ? "low" : "keep";
+  const subsOn = val<boolean | undefined>("subtitles") !== false;
+  const eff = effectiveLayout(data, m);
+  const showBand = eff.kind === "game" || m.framing.some((s) => s.layout === "GAME");
+  const band = gameBand(templateConfig(data, m));
+  const shareCam = (box: number[] | null, all: boolean) => {
+    if (all) putVideoCam(data.video.id, box).catch(() => toast.error(tc("failed")));
+  };
 
-  return (
-    <>
-      <h3>{t("template")}</h3>
-      <Field label={t("templateField")} id="style-template">
-        <Choice id="style-template" value={m.style.template} onChange={(name) => dispatch({ type: "setTemplate", name })}
-                options={Object.keys(data.templates).map((n) => ({ value: n, label: n }))} />
-      </Field>
+  const templateBody = (<>
+      <TemplateCards templates={data.templates} current={m.style.template} onHover={onHoverTemplate} disabled={readOnly}
+                     onPick={(name) => { onHoverTemplate(null); if (name !== m.style.template) dispatch(templateAction(data, m, name)); }} />
       <p className="muted">{t("templateHelp")}</p>
+  </>);
+  const layoutBody = (<>
+      {showBand && (
+        <Range label={t("gameBand")} min={50} max={100} value={Math.round(band.frac * 100)}
+               onChange={(v) => set("game_band", { ...((o.game_band ?? {}) as object), frac: Math.round(v) / 100 })}
+               reset={reset("game_band")} />
+      )}
+      <Field label={t("camZone")} id="style-cam">
+        <Button id="style-cam" variant="outline" size="sm" disabled={readOnly || !data.source_available}
+                title={t("camZoneHelp")} onClick={() => setCamOpen(true)}>{t("camZoneButton")}</Button>
+      </Field>
 
-      <h3>{t("subtitles")}</h3>
+  </>);
+  const subtitlesBody = (<>
+      <Field label={t("subtitlesShown")} id="style-subtitles" reset={reset("subtitles")}>
+        <Switch id="style-subtitles" checked={subsOn} onCheckedChange={(on) => set("subtitles", on)} />
+      </Field>
+      <fieldset disabled={!subsOn} className="ed-subs">
       <FontSelect label={t("font")} fonts={data.fonts} font={val<string>("font")} bold={!!val<boolean>("bold")}
                   onChange={(f) => { set("font", f.ass); set("bold", f.bold, "font"); }} reset={reset("font", "bold")} />
       <Num label={t("size")} value={val<number>("size")} min={20} max={300} onChange={(v) => set("size", Math.round(v))} reset={reset("size")} />
@@ -72,8 +111,9 @@ export default function StylePanel({ data, montage: m, dispatch, edit }: Props) 
         <Choice id="style-case" value={casse} onChange={(v) => { set("uppercase", v === "up", "case"); set("lowercase", v === "low", "case"); }}
                 options={[{ value: "up", label: t("caseUp") }, { value: "low", label: t("caseLow") }, { value: "keep", label: t("caseKeep") }]} />
       </Field>
-
-      <h3>{t("title")}</h3>
+      </fieldset>
+  </>);
+  const titleBody = (<>
       <Check label={t("titleShown")} value={m.title.enabled !== false} onChange={(v) => dispatch({ type: "setTitle", patch: { enabled: v } })}
              reset={{ disabled: m.title.enabled == null, onClick: () => dispatch({ type: "setTitle", patch: { enabled: null } }) }} />
       <Text label={t("titleText")} value={m.title.text ?? data.clip.title} maxLength={200} multiline
@@ -83,6 +123,40 @@ export default function StylePanel({ data, montage: m, dispatch, edit }: Props) 
            onChange={(v) => setTitleBar("size", Math.round(v))} reset={resetTitleBar("size")} />
       <Range label={t("titlePosition")} min={0} max={900} step={2} value={Number(tb.margin_v ?? 220)}
              onChange={(v) => setTitleBar("margin_v", v)} reset={resetTitleBar("margin_v")} />
+  </>);
+
+  return (
+    <>
+      {part === "framing" && layoutBody}
+      {part === "subtitles" && (
+        <Accordion type="multiple" value={open} onValueChange={setOpen} className="ed-sections">
+          <AccordionItem value="subtitles">
+            <AccordionTrigger>{t("subtitlesLook")}</AccordionTrigger>
+            <AccordionContent>{subtitlesBody}</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      )}
+      {part === "style" && (
+        <Accordion type="multiple" value={open} onValueChange={setOpen} className="ed-sections">
+          <AccordionItem value="template">
+            <AccordionTrigger>{t("template")}</AccordionTrigger>
+            <AccordionContent>{templateBody}</AccordionContent>
+          </AccordionItem>
+          <AccordionItem value="title">
+            <AccordionTrigger>{t("title")}</AccordionTrigger>
+            <AccordionContent>{titleBody}</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      )}
+      {/* hors des sections : aussi ouverte depuis la fenêtre de recadrage, section repliée ou non */}
+      {camOpen && (
+        <CamPicker open videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
+                   camH={templateConfig(data, m).camsplit?.cam_h ?? 608}
+                   initial={m.cam_box ?? data.video.cam_box ?? null} onClose={() => setCamOpen(false)}
+                   onApply={(box, all) => { dispatch({ type: "setCamBox", box }); shareCam(box, all); setCamOpen(false); }}
+                   onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }}
+                   onReset={m.cam_box != null ? () => { dispatch({ type: "setCamBox", box: null }); setCamOpen(false); } : undefined} />
+      )}
     </>
   );
 }

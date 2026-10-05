@@ -15,19 +15,21 @@ function notice(e: unknown): Msg {
   return msg("editor.preview.failed");
 }
 
-/** Sous-titres ASS et hauteur du bandeau titre, recalculés 150 ms après la dernière retouche. S'ils ne peuvent
- * pas être calculés (bornes pas encore analysées, montage invalide, erreur), l'aperçu est vidé : jamais les
- * anciens sous-titres, décalés par rapport aux nouvelles bornes. */
-export function usePreviewAss(clipId: number, montage: Montage): PreviewState | null {
+/** Sous-titres ASS et hauteur du bandeau titre, recalculés `delay` ms après la dernière retouche (plus court au
+ * survol des modèles) ; une requête dépassée est annulée. S'ils ne peuvent pas être calculés (bornes pas encore
+ * analysées, montage invalide, erreur), l'aperçu est vidé : jamais les anciens sous-titres, décalés par rapport aux
+ * nouvelles bornes. */
+export function usePreviewAss(clipId: number, montage: Montage, delay = 150): PreviewState | null {
   const [subs, setSubs] = useState<PreviewState | null>(null);
   useEffect(() => {
     let alive = true;
+    const ctrl = new AbortController();
     const timer = setTimeout(() => {
-      previewAss(clipId, montage)
+      previewAss(clipId, montage, ctrl.signal)
         .then((s) => { if (alive) setSubs({ ...s, notice: null }); })
-        .catch((e) => { if (alive) setSubs({ ass: EMPTY_ASS, band: 0, notice: notice(e) }); });
-    }, 150);
-    return () => { alive = false; clearTimeout(timer); };
-  }, [clipId, montage]);
+        .catch((e) => { if (alive) setSubs({ ass: EMPTY_ASS, band: 0, phrases: [], notice: notice(e) }); });
+    }, delay);
+    return () => { alive = false; clearTimeout(timer); ctrl.abort(); };
+  }, [clipId, montage, delay]);
   return subs;
 }

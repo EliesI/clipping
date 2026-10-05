@@ -89,3 +89,9 @@ def test_admin_edit_is_not_recorded(sf, owned, store, admin_token):
     finally:
         app.dependency_overrides.clear()
     assert _events(sf, "clip_edited") == []
+
+
+def test_owner_renders_the_original_without_error(client, owned, sf, store):
+    login(client, "proprio@ex.fr")
+    r = client.post(f"/clips/{owned['clip']}/montage/render")
+    assert r.status_code == 202 and _events(sf, "clip_edited") == []

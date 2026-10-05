@@ -16,29 +16,35 @@ function setWidth(width: number) {
 const original = window.matchMedia;
 afterEach(() => { cleanup(); window.matchMedia = original; vi.restoreAllMocks(); });
 
-/** Largeur mesurée de la zone des panneaux (jsdom ne met rien en page : 0 par défaut). */
-const sideWidth = (w: number) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-  return { width: this.classList.contains("ed-side") ? w : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
-});
 
-function layout(tab: PanelId = "inspector", onTab = vi.fn()) {
+function layout(tab: PanelId = "montage", onTab = vi.fn(), selection: { content: React.ReactNode; onBack: () => void } | null = null) {
   return render(
     <NextIntlClientProvider locale="fr" messages={fr}>
       <EditorLayout header={<p>en-tête</p>} preview={<canvas data-testid="apercu" />} timeline={<p>pistes</p>}
-        renderBar={<button type="button">Rendre</button>} tab={tab} onTab={onTab}
+        renderBar={<button type="button">Rendre</button>} tab={tab} onTab={onTab} selection={selection}
         panels={[
-          { id: "inspector", label: "Inspecteur", content: <p>réglages de la sélection</p> },
+          { id: "montage", label: "Inspecteur", content: <p>réglages de la sélection</p> },
           { id: "style", label: "Style", content: <p>réglages du style</p> },
-          { id: "add", label: "Ajouter", content: <p>ajouts</p> },
+          { id: "media", label: "Ajouter", content: <p>ajouts</p> },
         ]} />
     </NextIntlClientProvider>);
 }
 
 describe("agencement de l'éditeur", () => {
+  it("un bloc choisi dans la timeline remplace l'onglet par ses réglages, avec un retour", () => {
+    setWidth(1280);
+    const onBack = vi.fn();
+    layout("style", vi.fn(), { content: <p>réglages du bloc</p>, onBack });
+    expect(screen.getByText("réglages du bloc")).toBeTruthy();
+    expect(screen.queryByText("réglages du style")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retour" }));
+    expect(onBack).toHaveBeenCalled();
+  });
+
   it("< 768 px : panneaux en onglets (Inspecteur / Style / Ajouter), seul l'onglet actif est rendu", () => {
     setWidth(360);
     const onTab = vi.fn();
-    layout("inspector", onTab);
+    layout("montage", onTab);
     const tabs = within(screen.getByRole("tablist")).getAllByRole("tab");
     expect(tabs.map((t) => t.textContent)).toEqual(["Inspecteur", "Style", "Ajouter"]);
     expect(screen.getByRole("tab", { name: "Inspecteur" }).getAttribute("aria-selected")).toBe("true");
@@ -49,31 +55,15 @@ describe("agencement de l'éditeur", () => {
     expect(onTab).toHaveBeenCalledWith("style");
   });
 
-  it("≥ 768 px : panneaux côte à côte, sans onglets", () => {
+  it("≥ 768 px : un seul panneau large à onglets aussi (rien de coupé)", () => {
     setWidth(1440);
-    layout();
-    expect(screen.queryByRole("tablist")).toBeNull();
-    for (const text of ["réglages de la sélection", "réglages du style", "ajouts"]) expect(screen.getByText(text)).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Style" })).toBeTruthy();
-  });
-
-  it("≥ 768 px mais zone des panneaux étroite (< 42 rem, barre latérale dépliée) : onglets, Ajouter atteignable", () => {
-    setWidth(1024);
-    sideWidth(538);
     const onTab = vi.fn();
-    layout("inspector", onTab);
-    expect(screen.getByRole("tab", { name: "Ajouter" })).toBeTruthy();
+    layout("style", onTab);
     expect(document.querySelector(".editor")?.getAttribute("data-panels")).toBe("tabs");
+    expect(screen.getByText("réglages du style")).toBeTruthy();
+    expect(screen.queryByText("ajouts")).toBeNull();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Ajouter" }));
-    expect(onTab).toHaveBeenCalledWith("add");
-  });
-
-  it("zone des panneaux d'au moins 42 rem : trois colonnes", () => {
-    setWidth(1280);
-    sideWidth(717);
-    layout();
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(document.querySelectorAll(".ed-panels > .ed-panel")).toHaveLength(3);
+    expect(onTab).toHaveBeenCalledWith("media");
   });
 
   it("< 768 px : barre de rendu après la timeline (collée en bas de l'écran), hors des onglets", () => {
@@ -91,9 +81,9 @@ describe("agencement de l'éditeur", () => {
     window.matchMedia = ((q: string) => ({ ...mq(q), matches: window.innerWidth >= 768,
       addEventListener: (_: string, cb: () => void) => { listeners.push(cb); }, removeEventListener() {} })) as unknown as typeof window.matchMedia;
     layout();
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(document.querySelector(".editor")?.getAttribute("data-layout")).toBe("wide");
     act(() => { window.innerWidth = 390; listeners.forEach((cb) => cb()); });
-    expect(screen.getByRole("tablist")).toBeTruthy();
+    expect(document.querySelector(".editor")?.getAttribute("data-layout")).toBe("narrow");
   });
 
   it.each([360, 1440])("à %i px : timeline dans un conteneur qui défile horizontalement, aperçu et rendu présents", (w) => {

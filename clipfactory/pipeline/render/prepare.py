@@ -15,12 +15,14 @@ from clipfactory.config import TemplateConfig, load_framing
 from clipfactory.db.models import Clip, Template
 from clipfactory.errors import PermanentError
 from clipfactory.montage.apply import (
-    apply_framing, covers, effective_keyword, effective_template, effective_title, effective_words, slice_plan,
+    apply_framing, covers, effective_keyword, effective_template, effective_title, effective_words, plan_fits,
+    slice_plan,
 )
+from clipfactory.montage.cuts import Frames, cut_plan, remap_span, remap_words, removed_frames
 from clipfactory.montage.model import Montage
 from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.band import title_band
-from clipfactory.pipeline.render.frame import CamLayout
+from clipfactory.pipeline.render.frame import CamLayout, GameLayout
 from clipfactory.pipeline.render.subtitles import HookTiming, build_ass, plan_hook
 from clipfactory.pipeline.words import Word
 from clipfactory.settings import get_settings
@@ -46,6 +48,16 @@ class RenderInputs:
     montage: Montage | None
     face_frac: float
     cam: CamLayout | None = None       # mise en page camsplit (modèle camsplit et webcam connue), sinon None
+    game: GameLayout | None = None     # réglages du cadrage GAME (jeu sur fond flou)
+    # passages coupés : images [a, b) de la source à sauter (relatives à plan.start) et nombre d'images source ;
+    # `plan` ne contient que les images gardées, sous-titres et bandes sont recalés sur le clip coupé
+    skip: Frames | None = None
+    src_frames: int = 0
+
+    def out_span(self, s: float, e: float) -> tuple[float, float] | None:
+        """Intervalle source → secondes depuis le début du clip coupé ; None s'il est entièrement coupé."""
+        span = remap_span(s, e, self.plan.start, self.plan.fps, self.skip or [])
+        return None if span is None else (span[0] - self.plan.start, span[1] - self.plan.start)
 
 
 class PrepareContext(BaseModel):
@@ -77,14 +89,26 @@ def context_for(s: Session, clip: Clip, template_name: str | None, montage: Mont
         stack_face_frac=load_framing(get_settings().config_dir).stack_face_frac)
 
 
+def game_everywhere(plan: ClipPlan, segments) -> ClipPlan:
+    """Toutes les images en GAME centré, sauf celles couvertes par un segment de cadrage du montage."""
+    out = plan.model_copy(deep=True)
+    for sh in out.shots:
+        for k in range(sh.b - sh.a):
+            t = out.start + (sh.a + k) / out.fps
+            if any(s.layout is not None and s.start - 1e-6 <= t < s.end - 1e-6 for s in segments):
+                continue
+            sh.layout[k], sh.x[k] = "GAME", 0.5
+    return out
+
+
 def prepare_from(ctx: PrepareContext) -> RenderInputs:
     plan = read_plan_key(ctx.plan_path)
     if plan is None:
         raise NeedsAnalysis("clip pas encore analysé")
     montage = Montage.model_validate(ctx.montage) if ctx.montage is not None else None
     if montage is not None:
-        if not covers(plan, montage.trim.start, montage.trim.end):
-            raise NeedsAnalysis("bornes du montage hors de la plage analysée")
+        if not plan_fits(plan, montage, montage.trim.start, montage.trim.end):
+            raise NeedsAnalysis("bornes ou suivis du montage pas encore analysés")
         plan = apply_framing(slice_plan(plan, montage.trim.start, montage.trim.end), montage.framing)
     elif plan.start < ctx.start_s - 1 / plan.fps or plan.end > ctx.end_s + 1 / plan.fps:
         # plan élargi par une analyse enchaînée puis montage effacé : l'automatique reste aux bornes du clip
@@ -96,19 +120,34 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
     keyword = effective_keyword(ctx.hook_keyword, montage)
     face_frac = ctx.stack_face_frac
     cam = None
-    if tpl.layout == "camsplit" and ctx.cam_box:
+    # zone de webcam : celle choisie dans le montage, sinon celle de la vidéo ([] : pas de webcam)
+    cam_box = montage.cam_box if montage is not None and montage.cam_box is not None else ctx.cam_box
+    if tpl.layout == "camsplit" and cam_box:
         cs = tpl.camsplit
-        cam = CamLayout(tuple(ctx.cam_box), cs.cam_h, cs.sharpen)
+        cam = CamLayout(tuple(cam_box), cs.cam_h, cs.sharpen)
         # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé)
         tpl = tpl.model_copy(update={"title_bar": tpl.title_bar.model_copy(
             update={"margin_v": cs.cam_h + cs.title_gap, "avoid_faces": False})})
+    elif tpl.layout == "camsplit":
+        # pas de webcam trouvée : jeu sur fond flou, centré, sauf là où le montage a choisi un cadrage
+        plan = game_everywhere(plan, montage.framing if montage else [])
+    # passages coupés : seulement les images gardées ; mots et bandes recalés sur le clip coupé
+    src_frames = plan.frames
+    skip = removed_frames(plan, montage.cuts) if montage is not None else []
+    plan = cut_plan(plan, skip)
+    words = remap_words(words, plan.start, plan.fps, skip)
+    bands = []
+    for b in montage.bands if montage else ():
+        span = remap_span(b.start, b.end, plan.start, plan.fps, skip)
+        if span is not None:
+            bands.append(b.model_copy(update={"start": span[0], "end": span[1]}))
     band = title_band(plan, title, tpl, face_frac)
     first_cut = plan.shots[1].a / plan.fps if len(plan.shots) > 1 else None
     ass = build_ass(words, plan.start, plan.end - plan.start, title, tpl, plan.seams(), band=band,
-                    hook_keyword=keyword, first_cut=first_cut, bands=montage.bands if montage else ())
+                    hook_keyword=keyword, first_cut=first_cut, bands=bands)
     hook = plan_hook(words, plan.start, tpl, keyword, first_cut)
     return RenderInputs(plan, words, tpl, ctx.template_name, title, keyword, band, first_cut, ass, hook, montage,
-                        face_frac, cam)
+                        face_frac, cam, GameLayout(tpl.game_band.frac, tpl.game_band.offset_y), skip, src_frames)
 
 
 def check_analysed(clip: Clip, montage: Montage | None) -> None:
@@ -116,8 +155,8 @@ def check_analysed(clip: Clip, montage: Montage | None) -> None:
     plan = read_plan_key(clip.plan_path)
     if plan is None:
         raise NeedsAnalysis("clip pas encore analysé")
-    if montage is not None and not covers(plan, montage.trim.start, montage.trim.end):
-        raise NeedsAnalysis("bornes du montage hors de la plage analysée")
+    if montage is not None and not plan_fits(plan, montage, montage.trim.start, montage.trim.end):
+        raise NeedsAnalysis("bornes ou suivis du montage pas encore analysés")
 
 
 def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage | None) -> RenderInputs:

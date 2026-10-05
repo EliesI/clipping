@@ -7,9 +7,10 @@ from clipfactory.config import FontName, TemplateConfig
 
 MAX_EXTEND_S = 30.0
 MIN_DURATION_S = 5.0
+MIN_CAM_PX = 40                     # zone de webcam choisie à la main : taille minimale
 MAX_DURATION_S = 180.0
 HEX = r"^#[0-9A-Fa-f]{6}$"
-Layout = Literal["S0", "S1", "DUO", "STACK", "FIT"]
+Layout = Literal["S0", "S1", "DUO", "STACK", "FIT", "GAME"]   # GAME : jeu sur fond flou
 
 
 class _Span(BaseModel):
@@ -27,10 +28,31 @@ class Trim(_Span):
     pass
 
 
+class Cut(_Span):
+    """Passage retiré à l'intérieur du clip (temps source)."""
+
+
 class FramingSegment(_Span):
     layout: Layout | None = None
     x: float | None = Field(None, ge=0, le=1)
     zoom: int | None = Field(None, gt=0)
+    y: float | None = Field(None, ge=0, le=1)        # centre vertical du cadre unique (absent : en haut)
+    # écran partagé recadré à la main : [cx, cy, largeur] normalisés par panneau, du haut vers le bas
+    panels: list[list[float]] | None = None
+    # personne à suivre, cliquée dans l'éditeur : [instant source, x, y] (x, y normalisés) ; calculé à l'analyse
+    follow: list[float] | None = None
+
+    @model_validator(mode="after")
+    def _panels(self):
+        p = self.panels
+        if p is not None and (len(p) != 2 or any(len(b) != 3 or not all(0 <= v <= 1 for v in b) or b[2] <= 0
+                                                 for b in p)):
+            raise ValueError("écran partagé : deux cadres [cx, cy, largeur] entre 0 et 1 attendus")
+        f = self.follow
+        if f is not None and (len(f) != 3 or not 0 <= f[1] <= 1 or not 0 <= f[2] <= 1
+                              or not self.start - 1e-6 <= f[0] <= self.end + 1e-6):
+            raise ValueError("suivi : [instant dans le segment, x, y] attendu, x et y entre 0 et 1")
+        return self
 
 
 class WordEdit(BaseModel):
@@ -38,6 +60,7 @@ class WordEdit(BaseModel):
     start: float | None = None
     end: float | None = None
     hidden: bool = False
+    group: int | None = None     # mots fusionnés dans l'éditeur : même entier = un seul sous-titre
 
 
 class StyleEdit(BaseModel):
@@ -86,6 +109,19 @@ class Montage(BaseModel):
     broll: list[Broll] = []
     music: list[Music] = []
     voice_volume: float = Field(1.0, ge=0, le=1.5)
+    cuts: list[Cut] = []
+    # webcam de la mise en page camsplit : [x, y, w, h] px source ; [] : pas de webcam ; None : celle de la vidéo
+    cam_box: list[int] | None = None
+
+    @model_validator(mode="after")
+    def _cam_box(self) -> "Montage":
+        b = self.cam_box
+        if b:
+            if len(b) != 4:
+                raise ValueError("zone de webcam : [x, y, w, h] attendu")
+            if b[0] < 0 or b[1] < 0 or b[2] < MIN_CAM_PX or b[3] < MIN_CAM_PX:
+                raise ValueError(f"zone de webcam : x, y ≥ 0 et au moins {MIN_CAM_PX} px de côté")
+        return self
 
 
 def deep_merge(base: dict, over: dict) -> dict:
@@ -96,7 +132,8 @@ def deep_merge(base: dict, over: dict) -> dict:
 
 
 def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_duration: float,
-                  stack_spans: list[tuple[float, float]], templates: dict[str, dict], assets: set[str]) -> list[str]:
+                  stack_spans: list[tuple[float, float]], templates: dict[str, dict], assets: set[str],
+                  source_size: tuple[int, int] | None = None) -> list[str]:
     """Cohérence du montage par rapport au clip, à sa vidéo et aux fichiers importés. Liste vide = valide."""
     errors: list[str] = []
     t = m.trim
@@ -104,14 +141,23 @@ def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_dura
         errors.append(f"les bornes ne peuvent pas dépasser de plus de {MAX_EXTEND_S:g} s celles du clip d'origine")
     if t.start < 0 or t.end > source_duration + 1e-6:
         errors.append("les bornes sortent de la vidéo source")
-    if not MIN_DURATION_S <= t.end - t.start <= MAX_DURATION_S:
-        errors.append(f"la durée du clip doit être entre {MIN_DURATION_S:g} et {MAX_DURATION_S:g} s")
+    cuts = sorted(m.cuts, key=lambda c: c.start)
+    for c in cuts:
+        if c.start < t.start - 1e-6 or c.end > t.end + 1e-6:
+            errors.append(f"passage coupé {c.start:.2f}–{c.end:.2f} : hors des bornes du clip")
+    for a, b in zip(cuts, cuts[1:]):
+        if b.start < a.end - 1e-6:
+            errors.append(f"les passages coupés {a.start:.2f}–{a.end:.2f} et {b.start:.2f}–{b.end:.2f} se chevauchent")
+    kept = t.end - t.start - sum(max(0.0, min(c.end, t.end) - max(c.start, t.start)) for c in cuts)
+    if not MIN_DURATION_S <= kept <= MAX_DURATION_S:
+        errors.append(f"la durée du clip doit être entre {MIN_DURATION_S:g} et {MAX_DURATION_S:g} s"
+                      + (" (passages coupés retirés)" if cuts else ""))
     segs = sorted(m.framing, key=lambda s: s.start)
     for a, b in zip(segs, segs[1:]):
         if b.start < a.end - 1e-6:
             errors.append(f"les segments de cadrage {a.start:.2f}–{a.end:.2f} et {b.start:.2f}–{b.end:.2f} se chevauchent")
     for s in segs:
-        if s.layout == "STACK" and not any(lo - 1e-6 <= s.start and s.end <= hi + 1e-6 for lo, hi in stack_spans):
+        if s.layout == "STACK" and not s.panels and not any(lo - 1e-6 <= s.start and s.end <= hi + 1e-6 for lo, hi in stack_spans):
             errors.append(f"écran partagé impossible entre {s.start:.2f} et {s.end:.2f} s : une seule personne détectée")
     for kind, items in (("bande", m.bands), ("B-roll", m.broll), ("musique", m.music)):
         for i, it in enumerate(items, 1):
@@ -120,6 +166,9 @@ def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_dura
     for it in [*m.broll, *m.music]:
         if it.asset not in assets:
             errors.append(f"fichier importé introuvable : {it.asset}")
+    if m.cam_box and source_size and (m.cam_box[0] + m.cam_box[2] > source_size[0]
+                                      or m.cam_box[1] + m.cam_box[3] > source_size[1]):
+        errors.append(f"zone de webcam hors de l'image ({source_size[0]}×{source_size[1]})")
     if m.style.template not in templates:
         errors.append(f"modèle de style inconnu : {m.style.template}")
     else:

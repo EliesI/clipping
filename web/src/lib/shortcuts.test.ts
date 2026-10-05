@@ -11,6 +11,7 @@ describe("raccourcis", () => {
     expect(shortcutFor(k("ArrowLeft"), free)).toBe("prev");
     expect(shortcutFor(k("ArrowRight"), free)).toBe("next");
     expect(shortcutFor(k("c"), free)).toBe("cut");
+    expect(shortcutFor(k("x"), free)).toBe("reframe");
     expect(shortcutFor(k("c", { ctrlKey: true }), free)).toBeNull();   // copier, pas couper
   });
   it("annuler, rétablir par Ctrl+Y ou Ctrl+Maj+Z", () => {
@@ -83,5 +84,23 @@ describe("timeline : clic ou clavier", () => {
     document.getElementById("avant")!.focus();
     el.focus();
     expect(isScrollRegionTarget(el)).toBe(true);
+  });
+});
+
+describe("suppression de la sélection", () => {
+  it("Suppr et Retour arrière suppriment, sauf dans un champ", () => {
+    expect(shortcutFor({ key: "Delete" } as KeyboardEvent, { inField: false, dragging: false })).toBe("delete");
+    expect(shortcutFor({ key: "Backspace" } as KeyboardEvent, { inField: false, dragging: false })).toBe("delete");
+    expect(shortcutFor({ key: "Delete" } as KeyboardEvent, { inField: true, dragging: false })).toBeNull();
+  });
+});
+
+describe("fenêtre ouverte", () => {
+  it("les touches d'une fenêtre (zone webcam) ne pilotent pas l'éditeur", () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const box = document.createElement("div");
+    dialog.appendChild(box);
+    expect(isFieldTarget(box)).toBe(true);
   });
 });

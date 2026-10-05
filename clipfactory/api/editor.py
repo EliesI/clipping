@@ -15,14 +15,15 @@ from sqlalchemy.orm import Session
 from clipfactory import blobstore
 from clipfactory.api.deps import owned_clip, owned_video
 from clipfactory.api.files import signed_redirect
-from clipfactory.db.models import Clip, Render, Task, TaskKind, Template
+from clipfactory.db.models import OPEN_TASK_STATES, Clip, Render, Task, TaskKind, Template
 from clipfactory.media import has_audio, probe
-from clipfactory.montage.apply import covers, stack_spans
+from clipfactory.montage.apply import plan_fits, stack_spans
 from clipfactory.montage.model import MAX_EXTEND_S, Montage, check_montage
 from clipfactory.montage.store import VersionConflict, get_montage, save_montage, clear_montage
 from clipfactory.pipeline.render.fonts import ass_em_scale, font_file
 from clipfactory.pipeline.render.hook import font_query
 from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
+from clipfactory.pipeline.render.subtitles import phrases
 from clipfactory.queue import enqueue
 from clipfactory.storage import asset_key, assets_prefix, read_plan, read_transcript, source_key
 
@@ -67,8 +68,15 @@ def make_router(get_session) -> APIRouter:
     def editor_data(clip_id: int, request: Request, s: SessionDep) -> dict:
         clip = live_clip(request, s, clip_id)
         v = clip.video
-        templates = {t.name: t.config for t in s.scalars(select(Template))}
+        # modèles proposés : ceux encore dans config/templates (un modèle retiré mais gardé en base pour d'anciens
+        # rendus n'est plus proposé), plus celui du montage s'il en utilise encore un
+        from clipfactory.config import load_templates
+        from clipfactory.settings import get_settings
+        offered = set(load_templates(get_settings().config_dir))
         montage, version = get_montage(s, clip.id)
+        if montage is not None:
+            offered.add(montage.style.template)
+        templates = {t.name: t.config for t in s.scalars(select(Template)) if t.name in offered}
         plan = read_plan(clip)
         all_words = [] if v.source_expired_at else read_transcript(v.id)["words"]
         lo, hi = clip.start_s - MAX_EXTEND_S - 1, clip.end_s + MAX_EXTEND_S + 1
@@ -77,7 +85,7 @@ def make_router(get_session) -> APIRouter:
             "clip": {"id": clip.id, "start": clip.start_s, "end": clip.end_s, "title": clip.moment.title_idea,
                      "hook_keyword": clip.hook_keyword, "template": v.profile.template.name, "state": clip.state},
             "video": {"id": v.id, "width": v.width, "height": v.height, "fps": v.fps, "duration": v.duration_s,
-                      "title": v.title},
+                      "title": v.title, "cam_box": v.cam_box},
             "plan": plan.model_dump() if plan else None,
             "stack_spans": stack_spans(plan) if plan else [],
             "words": [all_words[i] for i in idx], "word_offset": idx[0] if idx else 0,
@@ -108,7 +116,8 @@ def make_router(get_session) -> APIRouter:
             m, clip_start=clip.start_s, clip_end=clip.end_s, source_duration=clip.video.duration_s or float("inf"),
             stack_spans=stack_spans(plan) if plan else [],
             templates={t.name: t.config for t in s.scalars(select(Template))},
-            assets=set(asset_names(clip)))
+            assets=set(asset_names(clip)),
+            source_size=(clip.video.width, clip.video.height) if clip.video.width and clip.video.height else None)
         if errors:
             raise HTTPException(422, errors)
 
@@ -134,6 +143,17 @@ def make_router(get_session) -> APIRouter:
             raise HTTPException(409, "l'aperçu sera disponible après l'analyse des nouvelles bornes") from e
         # hauteur du bandeau titre (0 : aucun) : l'aperçu cadre alors l'image sous le bandeau, comme compose()
         return PlainTextResponse(inp.ass, headers={"X-Title-Band": str(inp.band)})
+
+    @router.post("/clips/{clip_id}/montage/preview")
+    def preview_json(clip_id: int, montage: Montage, request: Request, s: SessionDep) -> dict:
+        """Comme preview.ass, plus le découpage des sous-titres en phrases (onglet Texte de l'éditeur)."""
+        clip = live_clip(request, s, clip_id)
+        try:
+            inp = prepare(s, clip, None, montage)
+        except NeedsAnalysis as e:
+            raise HTTPException(409, "l'aperçu sera disponible après l'analyse des nouvelles bornes") from e
+        return {"ass": inp.ass, "band": inp.band,
+                "phrases": phrases(inp.words, inp.plan.start, inp.tpl, inp.keyword, inp.first_cut)}
 
     @router.put("/clips/{clip_id}/assets/{name}")
     async def upload(clip_id: int, name: str, request: Request, s: SessionDep) -> dict:
@@ -169,15 +189,33 @@ def make_router(get_session) -> APIRouter:
         clip = live_clip(request, s, clip_id)
         if not source_available(clip):
             raise HTTPException(409, "vidéo source supprimée : rendu impossible")
+        busy = s.scalar(select(Task.id).where(Task.clip_id == clip.id, Task.kind.in_(("analyze", "render", "qa")),
+                                              Task.state.in_(OPEN_TASK_STATES)).limit(1))
+        if busy is not None:     # deux rendus du même clip finiraient dans un ordre aléatoire
+            raise HTTPException(409, "un rendu de ce clip est déjà en cours")
         montage, _ = get_montage(s, clip.id)
-        if montage is None:
-            raise HTTPException(409, "aucun montage enregistré pour ce clip")
+        # sans montage (retour à la version originale) : rendu automatique aux bornes du clip
+        lo, hi = (montage.trim.start, montage.trim.end) if montage else (clip.start_s, clip.end_s)
         plan = read_plan(clip)
-        if plan is None or not covers(plan, montage.trim.start, montage.trim.end):
+        if plan is None or not plan_fits(plan, montage, lo, hi):
             task = enqueue(s, TaskKind.ANALYZE, clip_id=clip.id, payload={"render": {"chain": True}})
         else:
             task = enqueue(s, TaskKind.RENDER, clip_id=clip.id, payload={"chain": True})
         _record_edit(request, s, clip, montage)
+        s.commit()
+        return {"id": task.id, "kind": task.kind, "state": task.state}
+
+    @router.post("/clips/{clip_id}/montage/analyze", status_code=202)
+    def analyze_montage(clip_id: int, request: Request, s: SessionDep) -> dict:
+        """Analyse seule (nouvelles bornes, personne à suivre) : l'aperçu se met à jour sans attendre un rendu."""
+        clip = live_clip(request, s, clip_id)
+        if not source_available(clip):
+            raise HTTPException(409, "vidéo source supprimée : analyse impossible")
+        busy = s.scalar(select(Task.id).where(Task.clip_id == clip.id, Task.kind.in_(("analyze", "render", "qa")),
+                                              Task.state.in_(OPEN_TASK_STATES)).limit(1))
+        if busy is not None:
+            raise HTTPException(409, "une analyse ou un rendu de ce clip est déjà en cours")
+        task = enqueue(s, TaskKind.ANALYZE, clip_id=clip.id, payload={"then_render": False})
         s.commit()
         return {"id": task.id, "kind": task.kind, "state": task.state}
 
@@ -225,7 +263,7 @@ def _identify(path: Path, ext: str) -> tuple[str, float | None]:
         raise HTTPException(415, "fichier audio ou vidéo illisible, ou sans la piste attendue") from e
 
 
-def _record_edit(request: Request, s: Session, clip: Clip, montage: Montage) -> None:
+def _record_edit(request: Request, s: Session, clip: Clip, montage: Montage | None) -> None:
     """Pilotage : retouche rendue par le propriétaire (écart des bornes avec celles proposées, sous-titres ou cadrage
     changés) ; jamais bloquant."""
     from sqlalchemy import func
@@ -234,7 +272,7 @@ def _record_edit(request: Request, s: Session, clip: Clip, montage: Montage) -> 
     from clipfactory.api.deps import is_admin
     from clipfactory.db.models import FeedbackEvent
     owner = clip.video.owner_id
-    if owner is None or is_admin(request):
+    if owner is None or montage is None or is_admin(request):     # sans montage : retour à l'original
         return
     try:
         with s.begin_nested():

@@ -25,6 +25,11 @@ class ShotPlan(BaseModel):
     tops: list[list[float]] | None = None  # par personne (ordre de sx) et par image : haut du visage (normalisé)
     fallback: bool = False             # ancien cadrage centré par défaut (gardé pour les anciens plans)
     gx: list[float] | None = None      # mise en page camsplit : centre horizontal de la zone jeu (normalisé)
+    # recadrage manuel de l'éditeur (jamais écrit par l'analyse) : centre vertical du cadre unique (None : en haut)
+    # et cadres de l'écran partagé ([cx, cy, largeur] normalisés par panneau, None : automatiques), par image
+    y: list[float | None] | None = None
+    panels: list[list[list[float]] | None] | None = None
+    fx: list[float | None] | None = None   # centre horizontal de la personne suivie (clic de l'éditeur), par image
 
 
 class ClipPlan(BaseModel):
@@ -37,6 +42,8 @@ class ClipPlan(BaseModel):
     src_h: int
     frames: int
     shots: list[ShotPlan]
+    # suivis demandés dans l'éditeur, calculés dans ce plan : [début, fin, instant, x, y] (temps source)
+    follows: list[list[float]] = []
 
     def locate(self, i: int) -> tuple[ShotPlan, int]:
         for shot in self.shots:
@@ -103,9 +110,40 @@ def game_path(dets: list[FrameDets], a: int, b: int, fps: float, cam: tuple[floa
     return [round(float(v), 4) for v in camera_path(present[0], a, b, fps, 0, p.dead_zone, p.smooth_s)]
 
 
+def follow_paths(out: list[ShotPlan], dets: list[FrameDets], follows: list[list[float]], start: float, fps: float,
+                 p: FramingParams) -> None:
+    """Personne cliquée dans l'éditeur : dans chaque plan touché par le segment, la piste (corps ou visage) la plus
+    proche du point cliqué, à l'image du clic (ou à l'image du plan la plus proche), suivie comme le cadrage
+    automatique ; son centre horizontal va dans `fx` pour les images du segment."""
+    n_all = len(dets)
+    for s0, s1, t, x, y in follows:
+        fa, fb = max(0, round((s0 - start) * fps)), min(n_all, round((s1 - start) * fps))
+        ft = min(max(round((t - start) * fps), 0), n_all - 1)
+        for sh in out:
+            lo, hi = max(sh.a, fa), min(sh.b, fb)
+            if hi <= lo:
+                continue
+            ref = min(max(ft, sh.a), sh.b - 1)
+            best, best_d = None, float("inf")
+            for tr in track_shot(dets, sh.a, sh.b):
+                k = min(tr.pts, key=lambda i: abs(i - ref))
+                c = tr.pts[k]
+                d = (c.x - x) ** 2 + (c.y - y) ** 2 + (0.02 * abs(k - ref) / max(1.0, fps)) ** 2
+                if d < best_d:
+                    best, best_d = tr, d
+            if best is None:
+                continue
+            path = camera_path(best, sh.a, sh.b, fps, 0, p.dead_zone, p.smooth_s)
+            if sh.fx is None:
+                sh.fx = [None] * (sh.b - sh.a)
+            for i in range(lo, hi):
+                sh.fx[i - sh.a] = round(float(path[i - sh.a]), 4)
+
+
 def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int, int]], ocr_fn: OcrFn,
                p: FramingParams, *, src_w: int, src_h: int, fps: float, fps_str: str, start: float,
-               end: float, speakers: np.ndarray | None = None, cam_box: list[int] | None = None) -> ClipPlan:
+               end: float, speakers: np.ndarray | None = None, cam_box: list[int] | None = None,
+               follows: list[list[float]] | None = None) -> ClipPlan:
     """`speakers` : empreintes des orateurs de la vidéo. Seuls eux sont cadrés ; un plan sans orateur est un
     B-roll montré en entier. None : pas de filtre (toute personne présente est cadrée).
     `cam_box` : webcam incrustée [x, y, w, h] en pixels source ; chaque plan reçoit alors le centre de sa zone jeu."""
@@ -146,5 +184,8 @@ def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int,
         cam = (cam_box[0] / src_w, cam_box[1] / src_h, cam_box[2] / src_w, cam_box[3] / src_h)
         for shot in out:
             shot.gx = game_path(dets, shot.a, shot.b, fps, cam, p)
+    follows = sorted(follows or [])
+    if follows:
+        follow_paths(out, dets, follows, start, fps, p)
     return ClipPlan(start=start, end=end, fps=fps, fps_str=fps_str, src_w=src_w, src_h=src_h,
-                    frames=len(frames), shots=out)
+                    frames=len(frames), shots=out, follows=follows)

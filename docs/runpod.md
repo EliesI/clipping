@@ -34,7 +34,13 @@ RunPod.
 ## 3. L'image clipy-gpu
 
 Le workflow « Images » la construit à chaque fusion sur `main` : `ghcr.io/eliesi/clipy-gpu:<sha>` (et `latest`),
-avec les mêmes fichiers que le VPS (`docker/gpu.prod.Dockerfile`).
+avec les mêmes fichiers que le VPS (`docker/gpu.prod.Dockerfile`). Un push sur `develop` construit aussi
+`ghcr.io/eliesi/clipy-gpu:<sha>` (et `staging`) : l'image de test du staging.
+
+**Staging** (local pour l'instant) : point d'accès `clipy-gpu-dev` (`dl2gjykuvgwsit`, 1 machine au plus), mêmes
+variables que `clipy-gpu` sauf `CF_S3_BUCKET=clipy-staging` et la clé R2 staging (secrets `clipy_staging_r2_key_id`,
+`clipy_staging_r2_secret`). Après un push sur `develop` : New Release de `clipy-gpu-dev` sur le sha. Le local s'y
+branche par `CF_EXTRA_ENV_FILE=.env.staging docker compose up -d api worker-io` puis `clip gpu mode runpod`.
 
 **À chaque déploiement qui touche `clipfactory/` ou `prompts/`, mettre l'image du point d'accès sur le même SHA** :
 RunPod, Serverless, `clipy-gpu`, Manage, Edit endpoint, Container image, `ghcr.io/eliesi/clipy-gpu:<sha>`, Save (les

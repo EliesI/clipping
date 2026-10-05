@@ -1,22 +1,37 @@
 "use client";
-import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, Loader2, Pause, Play, Redo2, SkipBack, Undo2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, Crop, Loader2, Music, Palette, Pause, Play, Redo2, RotateCcw, ScissorsLineDashed, SkipBack, Type, Undo2, Volume2, VolumeX } from "lucide-react";
+import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { fetchEditor } from "@/lib/api";
-import { historyReducer, initialMontage, type Action, type HistoryAction } from "@/lib/montage";
+import { historyReducer, initialMontage, reduce, type Action, type HistoryAction } from "@/lib/montage";
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
+import { buildItems, deleteSelection } from "@/lib/timeline";
+import { cutFrame, keptDuration, outOffset } from "@/lib/cuts";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
+import { revertToOriginal } from "@/lib/revert";
+import { effectiveLayout, templateAction } from "@/lib/layout";
+import { commonLayout, segmentAt, targetsFor, updateTargets, withLayout, type Target } from "@/lib/reframe";
+import type { Layout } from "@/lib/types";
 import AddPanel from "./AddPanel";
+import FramingPanel from "./FramingPanel";
+import MontagePanel from "./MontagePanel";
+import { Range } from "./fields";
 import EditorLayout, { type PanelId } from "./EditorLayout";
 import Inspector from "./Inspector";
+import LayoutIcon from "./LayoutIcon";
+import LayoutMenu, { useLayoutLabel } from "./LayoutMenu";
+import PhrasesPanel from "./PhrasesPanel";
 import Preview from "./Preview";
+import ReframeDialog from "./ReframeDialog";
+import TimelineMenu, { type MenuAt } from "./TimelineMenu";
 import RenderBar from "./RenderBar";
 import StylePanel from "./StylePanel";
 import Timeline from "./Timeline";
@@ -34,6 +49,11 @@ export default function Editor({ clipId }: { clipId: number }) {
   // après l'analyse de nouvelles bornes : plan et écrans partagés possibles à jour ; le corps de l'éditeur
   // reste monté, son montage et son historique sont gardés
   const reload = useCallback(() => { fetchEditor(clipId).then(setData).catch(() => {}); }, [clipId]);
+  // retour à la version originale : données relues et corps remonté (montage, historique et enregistrement neufs)
+  const [generation, setGeneration] = useState(0);
+  const restart = useCallback(() => {
+    fetchEditor(clipId).then((d) => { setData(d); setGeneration((g) => g + 1); }).catch(() => {});
+  }, [clipId]);
   if (error) return (
     <div className="p-4 md:p-6">
       <EmptyState icon={AlertTriangle} title={t("openFailed")} description={tm(error)}
@@ -45,11 +65,14 @@ export default function Editor({ clipId }: { clipId: number }) {
       <Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("loading")}
     </p>
   );
-  return <EditorBody clipId={clipId} data={data} onReload={reload} />;
+  return <EditorBody key={generation} clipId={clipId} data={data} onReload={reload} onRestart={restart} />;
 }
 
+const LISTEN_KEY = "clipy.editor.listenVolume";
+
 // Monté une fois les données chargées : l'état du montage et l'enregistrement démarrent donc sur le bon montage.
-function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorData; onReload: () => void }) {
+function EditorBody({ clipId, data, onReload, onRestart }:
+  { clipId: number; data: EditorData; onReload: () => void; onRestart: () => void }) {
   const t = useTranslations("editor");
   const tm = useMsg();
   const locale = useLocale();
@@ -57,16 +80,47 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   const montage = history.present;
   const readOnly = !data.source_available;
   const [playing, setPlaying] = useState(false);
+  // volume d'écoute de l'aperçu (pas celui du rendu) : bas par défaut, mémorisé dans le navigateur
+  const [listen, setListenState] = useState<number>(() => {
+    try { const v = Number(localStorage.getItem(LISTEN_KEY)); return localStorage.getItem(LISTEN_KEY) === null || Number.isNaN(v) ? 0.4 : v; }
+    catch { return 0.4; }
+  });
+  const setListen = (v: number) => {
+    setListenState(v);
+    try { localStorage.setItem(LISTEN_KEY, String(v)); } catch { /* non mémorisé */ }
+  };
   const [time, setTime] = useState(montage.trim.start);
-  const subs = usePreviewAss(clipId, montage);
+  // survol d'une carte de modèle : aperçu en direct avec ce modèle, sans rien enregistrer ni toucher à l'historique
+  const [hoverTemplate, setHoverTemplate] = useState<string | null>(null);
+  const shown = useMemo(() => (hoverTemplate && hoverTemplate !== montage.style.template
+    ? reduce(montage, templateAction(data, montage, hoverTemplate)) : montage), [hoverTemplate, montage, data]);
+  const subs = usePreviewAss(clipId, shown, hoverTemplate ? 80 : 150);
   const save = useAutosave(clipId, montage, data.version);
   const pending = montage !== save.saved;
   const onEnded = useCallback(() => setPlaying(false), []);
   const [selected, setSelected] = useState<Selection>(null);
-  const [tab, setTab] = useState<PanelId>("inspector");
+  const [tab, setTabState] = useState<PanelId>("montage");
+  // changer d'onglet referme les réglages du bloc choisi dans la timeline
+  const setTab = useCallback((id: PanelId) => { setTabState(id); setSelected(null); }, []);
   const [assets, setAssets] = useState(data.assets);
   const onAsset = useCallback((name: string) => setAssets((a) => (a.includes(name) ? a : [...a, name].sort())), []);
-  const onSelect = useCallback((s: Selection) => { setSelected(s); if (s) setTab("inspector"); }, []);
+  const onSelect = useCallback((s: Selection) => { setSelected(s); }, []);
+
+  // recadrage et mise en page depuis l'aperçu : segments sélectionnés dans la timeline, sinon celui sous la tête
+  const [reframe, setReframe] = useState<Target | null>(null);
+  const [camOpen, setCamOpen] = useState(false);
+  const [menuAt, setMenuAt] = useState<MenuAt | null>(null);
+  const targets = useMemo(() => targetsFor(data, montage, selected, time), [data, montage, selected, time]);
+  const camsplit = effectiveLayout(data, montage).kind === "camsplit";
+  const layoutLabel = useLayoutLabel();
+  const canFrame = !readOnly && !!data.plan;
+  const openReframe = (ts: Target[] = targets) => {
+    const target = ts.length === 1 ? ts[0] : segmentAt(data, montage, time);
+    if (canFrame && target) { setPlaying(false); setReframe(target); }
+  };
+  const setLayouts = (ts: Target[], layout: Layout | null) => {
+    if (canFrame && ts.length) dispatch({ type: "setFraming", framing: updateTargets(montage, ts, (s) => withLayout(data, s, layout)) });
+  };
 
   // Toute retouche passe par `dispatch` (rien en lecture seule). `edit` regroupe les modifications successives
   // d'un même champ (frappe, curseur) en une seule annulation ; quitter le champ clôt le regroupement.
@@ -91,6 +145,22 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   const onTime = useCallback((t: number) => { if (!seeking.current) setTime(t); }, []);
   // effet du parent : il passe après ceux de l'aperçu, qui a donc déjà calé la vidéo sur la position demandée
   useEffect(() => { seeking.current = false; }, [time, playing]);
+
+  // version originale : uniquement s'il y a quelque chose à défaire, après confirmation
+  const [reverting, setReverting] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const canRevert = !readOnly && !reverting && !rendering && (data.montage !== null || history.past.length > 0 || save.version !== data.version);
+  const revert = async () => {
+    if (!window.confirm(t("revertConfirm"))) return;
+    setReverting(true);
+    try {
+      await revertToOriginal(clipId, save.version, data.montage !== null || save.version !== data.version);
+      onRestart();
+    } catch (e) {
+      toast.error(tm(apiErrorMsg(e)));
+      setReverting(false);
+    }
+  };
 
   const togglePlay = () => {
     if (playing) { setPlaying(false); return; }
@@ -117,6 +187,12 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
       case "prev": onSeek(Math.max(0, time - 1 / fps)); break;
       case "next": onSeek(Math.min(data.video.duration, time + 1 / fps)); break;
       case "cut": if (data.plan) dispatch({ type: "split", at: time, plan: data.plan }); break;
+      case "reframe": openReframe(); break;
+      case "delete": {
+        const a = deleteSelection(selected, buildItems(data, montage), montage);
+        if (a) { dispatch(a); setSelected(null); }
+        break;
+      }
       case "undo": dispatch({ type: "undo" }); break;
       case "redo": dispatch({ type: "redo" }); break;
     }
@@ -126,6 +202,8 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
+
+  const styleProps = { data, montage, dispatch, edit, time, onHoverTemplate: setHoverTemplate, readOnly, camOpen, setCamOpen };
 
   const label = saveLabel(save.state, save.messages, pending);
   const blocked = renderBlocked({ readOnly, state: save.state, pending,
@@ -146,6 +224,10 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
                   disabled={readOnly || history.future.length === 0} onClick={() => dispatch({ type: "redo" })}>
             <Redo2 aria-hidden="true" /><span className="max-sm:sr-only">{t("redo")}</span>
           </Button>
+          <Button type="button" variant="outline" size="sm" title={t("revertHint")} aria-label={t("revert")}
+                  disabled={!canRevert} onClick={() => { void revert(); }}>
+            <RotateCcw aria-hidden="true" /><span className="max-sm:sr-only">{t("revert")}</span>
+          </Button>
         </div>
       </header>
       {readOnly && <div className="ed-banner" role="status">{t("readOnly")}</div>}
@@ -160,9 +242,23 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
 
   const preview = (
     <>
-      <div className="ed-preview">
-        <Preview data={data} montage={montage} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
-                 time={time} onTime={onTime} onEnded={onEnded} />
+      <div className="ed-preview" onDoubleClick={() => openReframe()} title={canFrame ? t("reframe.dblClick") : undefined}>
+        {canFrame && (
+          <div className="ed-preview-tools">
+            <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
+                        onReframe={() => openReframe()}
+                        trigger={
+                          <button type="button" className="ed-preview-layout" title={t("reframe.menuHint")}
+                                  onDoubleClick={(e) => e.stopPropagation()}>
+                            <LayoutIcon layout={camsplit ? "CAM" : commonLayout(targets) ?? "auto"} className="ed-layout-icon" />
+                            <span>{camsplit ? t("reframe.camsplit") : layoutLabel(targets)}</span>
+                            <ChevronDown aria-hidden="true" />
+                          </button>
+                        } />
+          </div>
+        )}
+        <Preview data={data} montage={shown} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
+                 time={time} onTime={onTime} onEnded={onEnded} listen={listen} />
       </div>
       {subs?.notice && <p className="preview-notice" role="status">{tm(subs.notice)}</p>}
       <div className="transport">
@@ -171,8 +267,17 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
         <Button type="button" size="icon" title={t("playPause")} aria-label={playing ? t("pause") : t("play")}
                 onClick={togglePlay}>{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button>
         <span className="time">
-          {fmtTime(Math.max(0, time - montage.trim.start), locale)} / {fmtTime(montage.trim.end - montage.trim.start, locale)}
+          {fmtTime(Math.max(0, data.plan ? outOffset(time, cutFrame(data.plan, montage)) : time - montage.trim.start), locale)}
+          {" / "}{fmtTime(keptDuration(montage), locale)}
         </span>
+        <label className="listen" title={t("listenHint")}>
+          <Button type="button" variant="ghost" size="icon" aria-label={listen > 0 ? t("mute") : t("unmute")}
+                  onClick={() => setListen(listen > 0 ? 0 : 0.4)}>
+            {listen > 0 ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+          </Button>
+          <input type="range" className="ed-range" min={0} max={100} value={Math.round(listen * 100)} aria-label={t("listen")}
+                 onChange={(e) => setListen(Number(e.target.value) / 100)} />
+        </label>
       </div>
       <p className="hint">{t("hint")}</p>
     </>
@@ -186,17 +291,49 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   return (
     <EditorLayout header={header} preview={preview} tab={tab} onTab={setTab}
       panels={[
-        { id: "inspector", label: t("tabs.inspector"), content: panel(
-          <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
-                     onSelect={onSelect} />) },
-        { id: "style", label: t("tabs.style"), content: panel(
-          <StylePanel data={data} montage={montage} dispatch={dispatch} edit={edit} />) },
-        { id: "add", label: t("tabs.add"), content: panel(
+        { id: "montage", label: t("tabs.montage"), icon: <ScissorsLineDashed aria-hidden="true" />, content: panel(
+          <MontagePanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
+                        dispatch={dispatch} edit={edit} onSeek={onSeek} />) },
+        { id: "framing", label: t("tabs.framing"), icon: <Crop aria-hidden="true" />, content: panel(
+          <FramingPanel montage={montage} targets={targets} camsplit={camsplit} disabled={!canFrame}
+                        onLayout={(l) => setLayouts(targets, l)} onReframe={() => openReframe()}>
+            <StylePanel part="framing" {...styleProps} />
+          </FramingPanel>) },
+        { id: "subtitles", label: t("tabs.subtitles"), icon: <Type aria-hidden="true" />, content: panel(<>
+          <StylePanel part="subtitles" {...styleProps} />
+          <PhrasesPanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
+                        dispatch={dispatch} onSeek={onSeek} />
+        </>) },
+        { id: "style", label: t("tabs.style"), icon: <Palette aria-hidden="true" />, content: panel(
+          <StylePanel part="style" {...styleProps} />) },
+        { id: "media", label: t("tabs.media"), icon: <Music aria-hidden="true" />, content: panel(<>
           <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
-                    dispatch={dispatch} onSelect={onSelect} />) },
+                    dispatch={dispatch} onSelect={onSelect} />
+          <Range label={t("voiceVolume")} min={0} max={1.5} step={0.01} value={montage.voice_volume}
+                 format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => edit("voice", { type: "setVoiceVolume", value: v })} />
+        </>) },
       ]}
-      renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} />}
+      selection={selected ? { onBack: () => setSelected(null), content: panel(
+        <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
+                   onSelect={onSelect} />) } : null}
+      renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering}
+                           needsAnalysis={subs?.notice?.key === "editor.preview.pending"} />}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
-                          onSelect={onSelect} onDragChange={onDragChange} />} />
+                          onSelect={onSelect} onDragChange={onDragChange}
+                          onMenu={readOnly ? undefined : setMenuAt} />}
+      overlays={<>
+        {reframe && (
+          <ReframeDialog data={data} montage={montage} target={reframe} time={time} band={subs?.band ?? 0}
+                         onClose={() => setReframe(null)}
+                         onApply={(framing) => { dispatch({ type: "setFraming", framing }); setReframe(null); }}
+                         onCamZone={() => { setReframe(null); setTab("framing"); setCamOpen(true); }} />
+        )}
+        {menuAt && (
+          <TimelineMenu at={menuAt} data={data} montage={montage} dispatch={dispatch} onSelect={onSelect}
+                        onClose={() => setMenuAt(null)}
+                        onLayout={canFrame ? (sel, l) => setLayouts(targetsFor(data, montage, sel, menuAt.time), l) : undefined}
+                        onReframe={canFrame ? (sel) => openReframe(targetsFor(data, montage, sel, menuAt.time)) : undefined} />
+        )}
+      </>} />
   );
 }

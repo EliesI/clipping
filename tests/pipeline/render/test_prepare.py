@@ -83,6 +83,24 @@ def test_prepare_camsplit_without_webcam_falls_back_to_auto(session, video, data
     session.flush()
     inp = prepare(session, clip, "gaming", None)
     assert inp.cam is None and inp.tpl.title_bar.margin_v == 220
+    # sans webcam : jeu sur fond flou pour tout le clip, centré
+    assert {lay for sh in inp.plan.shots for lay in sh.layout} == {"GAME"}
+    assert {x for sh in inp.plan.shots for x in sh.x} == {0.5}
+    assert inp.game is not None and inp.game.frac == pytest.approx(0.70)
+
+
+def test_prepare_camsplit_without_webcam_keeps_montage_segments(session, video, data_dir):
+    clip = setup(session, video)
+    session.add(Template(name="gaming", config={"layout": "camsplit", "game_band": {"frac": 0.8}}))
+    session.flush()
+    mt = Montage.model_validate({"trim": {"start": 0.0, "end": 3.0}, "style": {"template": "gaming"},
+                                 "framing": [{"start": 1.0, "end": 2.0, "layout": "S0"}]})
+    inp = prepare(session, clip, None, mt)
+    fps, start = inp.plan.fps, inp.plan.start
+    frames = [(start + (sh.a + k) / fps, sh.layout[k]) for sh in inp.plan.shots for k in range(sh.b - sh.a)]
+    at = lambda t: min(frames, key=lambda f: abs(f[0] - t))[1]  # noqa: E731
+    assert (at(0.5), at(1.5), at(2.5)) == ("GAME", "S0", "GAME")
+    assert inp.game.frac == pytest.approx(0.8)
 
 
 def test_prepare_auto_template_ignores_the_webcam(session, video, data_dir):
@@ -98,3 +116,18 @@ def test_prepare_camsplit_forced_without_webcam(session, video, data_dir):
     video.cam_box = []
     session.flush()
     assert prepare(session, clip, "gaming", None).cam is None
+
+
+def test_prepare_montage_webcam_wins_over_the_video(session, video, data_dir):
+    clip = setup(session, video)
+    session.add(Template(name="gaming", config={"layout": "camsplit"}))
+    session.flush()
+    mt = Montage.model_validate({"trim": {"start": 0.0, "end": 3.0}, "style": {"template": "gaming"},
+                                 "cam_box": [100, 50, 320, 180]})
+    inp = prepare(session, clip, None, mt)
+    assert inp.cam is not None and inp.cam.box == (100, 50, 320, 180)
+    video.cam_box = [16, 266, 304, 168]
+    session.flush()
+    off = mt.model_copy(update={"cam_box": []})                 # « pas de webcam » forcé dans le montage
+    inp = prepare(session, clip, None, off)
+    assert inp.cam is None and {lay for sh in inp.plan.shots for lay in sh.layout} == {"GAME"}

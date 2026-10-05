@@ -3,6 +3,7 @@
 import type { Dispatch } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { keptDuration } from "@/lib/cuts";
 import { frameAt } from "@/lib/framing";
 import type { HistoryAction } from "@/lib/montage";
 import { assetKind, canStack, fmtTime, freeSpan, insertedIndex } from "@/lib/panels";
@@ -13,7 +14,7 @@ import type { Selection } from "./Timeline";
 interface Props { data: EditorData; montage: Montage; selected: Selection; assets: string[];
   dispatch: Dispatch<HistoryAction>; edit: Edit; onSelect: (s: Selection) => void; }
 
-const LAYOUTS: (Layout | "")[] = ["", "S0", "S1", "DUO", "FIT", "STACK"];
+const LAYOUTS: (Layout | "")[] = ["", "S0", "STACK", "FIT", "GAME"];
 
 /** Traductions de l'inspecteur et format des temps dans la langue de la page. */
 function useInspector() {
@@ -52,7 +53,7 @@ function ClipPanel({ montage: m, edit }: Props) {
       <h3>{t("clipBounds")}</h3>
       <Num label={t("start")} value={start} step={0.01} onChange={(v) => edit("trim.start", { type: "setTrim", start: v, end })} />
       <Num label={t("end")} value={end} step={0.01} onChange={(v) => edit("trim.end", { type: "setTrim", start, end: v })} />
-      <p className="muted">{t("duration", { duration: time(end - start) })}</p>
+      <p className="muted">{t("duration", { duration: time(keptDuration(m)) })}</p>
     </>
   );
 }
@@ -67,7 +68,8 @@ function ShotPanel({ data, montage: m, index, dispatch, onSelect }: Props & { in
     if (!free) return;
     const seg = { start: +free.start.toFixed(3), end: +free.end.toFixed(3) };
     dispatch({ type: "upsertSegment", index: null, seg });
-    onSelect({ track: "framing", id: `seg-${insertedIndex(m.framing, seg)}` });
+    const id = `seg-${insertedIndex(m.framing, seg)}`;
+    onSelect({ track: "framing", id, ids: [id] });
   };
   return (
     <>
@@ -96,7 +98,7 @@ function SegmentPanel({ data, montage: m, index, dispatch, edit, onSelect }: Pro
       <Field label={t("type")} id={`seg-layout-${index}`}>
         <Choice id={`seg-layout-${index}`} value={seg.layout ?? ""}
                 onChange={(v) => set("layout", { layout: (v || null) as Layout | null })}
-                options={LAYOUTS.map((v) => {
+                options={(seg.layout && !LAYOUTS.includes(seg.layout) ? [...LAYOUTS, seg.layout] : LAYOUTS).map((v) => {
                   const l = t(`layoutOptions.${v || "auto"}`);
                   return { value: v, disabled: v === "STACK" && !stackOk && seg.layout !== "STACK",
                     label: v === "STACK" && !stackOk ? t("stackUnavailable", { label: l }) : l };
