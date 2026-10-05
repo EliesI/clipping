@@ -92,9 +92,9 @@ export const EMPTY_ASS = "[Script Info]\nScriptType: v4.00+\n";
 
 /** ASS du rendu et hauteur du bandeau titre (0 : aucun) ; ApiError s'il ne peut être calculé (409 : bornes pas
  *  encore analysées). */
-export async function previewAss(clipId: number, montage: Montage): Promise<PreviewSubs> {
+export async function previewAss(clipId: number, montage: Montage, signal?: AbortSignal): Promise<PreviewSubs> {
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/preview.ass`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(montage),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(montage), signal,
   });
   if (!r.ok) await fail(r);
   return { ass: await r.text(), band: Number(r.headers.get("X-Title-Band") ?? 0) || 0 };
@@ -123,4 +123,12 @@ export async function renderStatus(clipId: number, since: number): Promise<Rende
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/status?since=${since}`);
   if (!r.ok) await fail(r);
   return r.json();
+}
+
+/** Zone de webcam appliquée à toute la vidéo (prochains rendus de ses clips) : [x, y, w, h], [] ou null. */
+export async function putVideoCam(videoId: number, box: number[] | null): Promise<void> {
+  const r = await apiFetch(`${BACKEND}/me/videos/${videoId}/cam`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ box }),
+  });
+  if (!r.ok) await fail(r);
 }

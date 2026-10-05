@@ -21,6 +21,7 @@ export type Action =
   | { type: "setStyle"; field: string; value: unknown }
   | { type: "resetStyle"; field: string }
   | { type: "setTemplate"; name: string }
+  | { type: "setCamBox"; box: number[] | null }
   | { type: "setTitle"; patch: Montage["title"] }
   | { type: "setKeyword"; word: string | null }
   | { type: "addItem"; key: ListKey; item: Item[ListKey] }
@@ -68,7 +69,20 @@ export function reduce(m: Montage, a: Action): Montage {
       delete overrides[a.field];
       return { ...m, style: { ...m.style, overrides } };
     }
-    case "setTemplate": return { ...m, style: { template: a.name, overrides: {} } };
+    case "setTemplate": {
+      // les autres réglages repartent de ceux du nouveau modèle ; l'interrupteur des sous-titres et la zone de
+      // webcam choisie sont gardés (avec la mise en page webcam + jeu qu'elle impose)
+      const o = m.style.overrides, keep: Record<string, unknown> = {};
+      if ("subtitles" in o) keep.subtitles = o.subtitles;
+      if (m.cam_box && m.cam_box.length === 4) keep.layout = "camsplit";
+      return { ...m, style: { template: a.name, overrides: keep } };
+    }
+    case "setCamBox": {
+      // zone choisie : mise en page webcam en haut + jeu en bas ; [] : pas de webcam ; null : celle de la vidéo
+      if (a.box && a.box.length === 4)
+        return { ...m, cam_box: a.box, style: { ...m.style, overrides: { ...m.style.overrides, layout: "camsplit" } } };
+      return { ...m, cam_box: a.box };
+    }
     case "setTitle": return { ...m, title: { ...m.title, ...a.patch } };
     case "setKeyword": return { ...m, hook_keyword: a.word };
     case "addItem": return { ...m, [a.key]: [...m[a.key], a.item] };

@@ -503,7 +503,7 @@
     "style": {
       "template": "Starting template",
       "templateField": "Template",
-      "templateHelp": "Changing the template clears the settings below.",
+      "templateHelp": "Hover a template to preview it on your clip, click to apply it. The settings below restart from the template's (subtitle display and webcam area are kept).",
       "subtitles": "Subtitles",
       "font": "Font",
       "size": "Size",
@@ -526,7 +526,12 @@
       "titleShown": "Show title",
       "titleText": "Title text",
       "titleSize": "Title size",
-      "titlePosition": "Title position"
+      "titlePosition": "Title position",
+      "subtitlesShown": "Show subtitles",
+      "layout": "Layout",
+      "gameBand": "Game width kept",
+      "camZone": "Webcam area",
+      "camZoneHelp": "Draw the webcam area for a webcam-on-top, game-below layout."
     },
     "add": {
       "heading": "Add to the edit",
@@ -546,6 +551,31 @@
     "fields": {
       "reset": "Reset {label}",
       "resetHint": "Back to the template value"
+    },
+    "templates": {
+      "label": "Templates",
+      "camsplitTag": "webcam + game",
+      "classic": {
+        "label": "Classic",
+        "description": "Big uppercase subtitles, spoken word highlighted in yellow, title on top."
+      },
+      "minimal": {
+        "label": "Minimal",
+        "description": "One word at a time, lowercase, no outline; animated hook."
+      },
+      "gaming": {
+        "label": "Gaming",
+        "description": "Webcam on top, game below; without a webcam, sharp game on a blurred background."
+      }
+    },
+    "cam": {
+      "title": "Webcam area",
+      "help": "Move and resize the frame over the streamer's webcam.",
+      "apply": "Apply",
+      "none": "No webcam",
+      "cancel": "Cancel",
+      "allClips": "Use for the other clips of this video",
+      "failed": "The area could not be saved for the video."
     }
   },
   "settings": {

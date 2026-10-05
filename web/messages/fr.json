@@ -503,7 +503,7 @@
     "style": {
       "template": "Modèle de départ",
       "templateField": "Modèle",
-      "templateHelp": "Changer de modèle efface les réglages ci-dessous.",
+      "templateHelp": "Survole un modèle pour le voir sur ton clip, clique pour l'appliquer. Les réglages ci-dessous repartent de ceux du modèle (l'affichage des sous-titres et la zone de webcam sont gardés).",
       "subtitles": "Sous-titres",
       "font": "Police",
       "size": "Taille",
@@ -526,7 +526,12 @@
       "titleShown": "Titre affiché",
       "titleText": "Texte du titre",
       "titleSize": "Taille du titre",
-      "titlePosition": "Position du titre"
+      "titlePosition": "Position du titre",
+      "subtitlesShown": "Afficher les sous-titres",
+      "layout": "Mise en page",
+      "gameBand": "Largeur du jeu gardée",
+      "camZone": "Zone de la webcam",
+      "camZoneHelp": "Dessine la zone de la webcam pour un montage webcam en haut, jeu en bas."
     },
     "add": {
       "heading": "Ajouter au montage",
@@ -546,6 +551,31 @@
     "fields": {
       "reset": "Réinitialiser {label}",
       "resetHint": "Revenir à la valeur du modèle"
+    },
+    "templates": {
+      "label": "Modèles",
+      "camsplitTag": "webcam + jeu",
+      "classic": {
+        "label": "Classique",
+        "description": "Gros sous-titres en majuscules, mot prononcé surligné en jaune, titre en haut."
+      },
+      "minimal": {
+        "label": "Minimal",
+        "description": "Un mot à la fois, en minuscules, sans contour ; accroche animée."
+      },
+      "gaming": {
+        "label": "Gaming",
+        "description": "Webcam en haut, jeu en bas ; sans webcam, jeu net sur fond flou."
+      }
+    },
+    "cam": {
+      "title": "Zone de la webcam",
+      "help": "Déplace et redimensionne le cadre sur la webcam du streamer.",
+      "apply": "Valider",
+      "none": "Pas de webcam",
+      "cancel": "Annuler",
+      "allClips": "Utiliser pour les autres clips de cette vidéo",
+      "failed": "La zone n'a pas pu être enregistrée pour la vidéo."
     }
   },
   "settings": {

@@ -44,3 +44,19 @@ describe("usePreviewAss", () => {
     expect(result.current?.notice).toEqual({ key: "editor.preview.failed" });
   });
 });
+
+describe("usePreviewAss — survol rapide", () => {
+  it("annule la requête précédente : l'aperçu finit sur le dernier montage", async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init: RequestInit) => {
+      signals.push(init.signal!);
+      return new Response(`[Script Info]\n${signals.length}`, { status: 200 });
+    }));
+    const { result, rerender } = renderHook(({ m }) => usePreviewAss(1, m, 80), { initialProps: { m: base } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    rerender({ m: { ...base, style: { template: "minimal", overrides: {} } } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(signals[0].aborted).toBe(true);
+    expect(result.current?.ass).toBe("[Script Info]\n2");
+  });
+});

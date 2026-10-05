@@ -1,12 +1,12 @@
 "use client";
-import { useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AlertTriangle, Loader2, Pause, Play, Redo2, SkipBack, Undo2 } from "lucide-react";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { fetchEditor } from "@/lib/api";
-import { historyReducer, initialMontage, type Action, type HistoryAction } from "@/lib/montage";
+import { historyReducer, initialMontage, reduce, type Action, type HistoryAction } from "@/lib/montage";
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
@@ -58,7 +58,11 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   const readOnly = !data.source_available;
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(montage.trim.start);
-  const subs = usePreviewAss(clipId, montage);
+  // survol d'une carte de modèle : aperçu en direct avec ce modèle, sans rien enregistrer ni toucher à l'historique
+  const [hoverTemplate, setHoverTemplate] = useState<string | null>(null);
+  const shown = useMemo(() => (hoverTemplate && hoverTemplate !== montage.style.template
+    ? reduce(montage, { type: "setTemplate", name: hoverTemplate }) : montage), [hoverTemplate, montage]);
+  const subs = usePreviewAss(clipId, shown, hoverTemplate ? 80 : 150);
   const save = useAutosave(clipId, montage, data.version);
   const pending = montage !== save.saved;
   const onEnded = useCallback(() => setPlaying(false), []);
@@ -161,7 +165,7 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
   const preview = (
     <>
       <div className="ed-preview">
-        <Preview data={data} montage={montage} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
+        <Preview data={data} montage={shown} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
                  time={time} onTime={onTime} onEnded={onEnded} />
       </div>
       {subs?.notice && <p className="preview-notice" role="status">{tm(subs.notice)}</p>}
@@ -190,7 +194,8 @@ function EditorBody({ clipId, data, onReload }: { clipId: number; data: EditorDa
           <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
                      onSelect={onSelect} />) },
         { id: "style", label: t("tabs.style"), content: panel(
-          <StylePanel data={data} montage={montage} dispatch={dispatch} edit={edit} />) },
+          <StylePanel data={data} montage={montage} dispatch={dispatch} edit={edit} time={time}
+                      onHoverTemplate={setHoverTemplate} readOnly={readOnly} />) },
         { id: "add", label: t("tabs.add"), content: panel(
           <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
                     dispatch={dispatch} onSelect={onSelect} />) },
