@@ -594,7 +594,8 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "zoomValue": "{pct}%",
-      "zoomHelp": "Ctrl + wheel to zoom, scroll bars to move around."
+      "zoomHelp": "Ctrl + wheel to zoom, scroll bars to move around.",
+      "result": "Rendered webcam"
     },
     "revert": "Original version",
     "revertHint": "Undo every edit of this clip",

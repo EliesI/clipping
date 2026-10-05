@@ -145,6 +145,7 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
       {/* hors des sections : aussi ouverte depuis la fenêtre de recadrage, section repliée ou non */}
       {camOpen && (
         <CamPicker open videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
+                   camH={templateConfig(data, m).camsplit?.cam_h ?? 608}
                    initial={m.cam_box ?? data.video.cam_box ?? null} onClose={() => setCamOpen(false)}
                    onApply={(box, all) => { dispatch({ type: "setCamBox", box }); shareCam(box, all); setCamOpen(false); }}
                    onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }}
