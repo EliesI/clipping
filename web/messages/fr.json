@@ -77,22 +77,22 @@
       "title": "Trois étapes, de la vidéo longue au clip publié",
       "steps": {
         "link": {
-          "title": "Colle un lien",
-          "text": "YouTube, rediffusion Twitch ou ton propre fichier : on s'occupe du reste.",
-          "short": "YouTube, Twitch ou fichier"
+          "title": "Colle le lien",
+          "text": "Colle l'adresse de ta rediff ou de ta vidéo. Clipy repère les pics du chat, les rires, les « clip ! » et les punchlines.",
+          "short": "YouTube, Twitch, fichier"
         },
         "cut": {
-          "title": "L'IA découpe",
-          "text": "Elle choisit les meilleurs moments, cadre l'orateur et anime les sous-titres.",
+          "title": "Découpe IA",
+          "text": "Clipy garde l'orateur au centre du 9:16, coupe au bon moment et synchronise les sous-titres animés au mot près.",
           "short": "Cadrage 9:16 et sous-titres"
         },
         "edit": {
-          "title": "Retouche et publie",
-          "text": "Ajuste dans l'éditeur si besoin, télécharge et poste.",
-          "short": "Éditeur et téléchargement"
+          "title": "Export",
+          "text": "Ajuste dans l'éditeur si tu veux, télécharge le MP4 vertical et poste-le sur TikTok, YouTube Shorts et Instagram Reels.",
+          "short": "TikTok, Reels, Shorts"
         }
       },
-      "text": "Du lien de ta vidéo au clip prêt à poster : Clipy s'occupe du découpage, du cadrage et des sous-titres.",
+      "text": "Du lien de ta vidéo au clip prêt à poster : Clipy s'occupe du découpage, du cadrage et des sous-titres, en trois étapes.",
       "stepLabel": "Étape {n}",
       "mock": {
         "source": "Rediffusion Twitch · 3 h 12",
@@ -100,9 +100,38 @@
         "file": "Fichier",
         "scan": "Recherche des meilleurs moments…",
         "track": "Suivi du visage",
-        "subs": "Sous-titres animés",
+        "subs": "Sous-titres animés automatiques",
         "ready": "Clip prêt pour",
-        "download": "Télécharger le MP4"
+        "download": "Télécharger le MP4",
+        "autoScan": "Analyse auto",
+        "oneClick": "Analyse en 1 clic",
+        "ratio": "16:9 ➔ 9:16 vertical",
+        "face": "Visage suivi",
+        "auto916": "9:16 auto",
+        "aiTrack": "Suivi IA",
+        "autoCut": "Coupe auto",
+        "wordByWord": "mot à mot",
+        "highlight": "Moment fort",
+        "formats": "Formats",
+        "readyShort": "Prêt"
+      },
+      "pill": "3 étapes simples · quelques minutes",
+      "title1": "Une seule plateforme.",
+      "title2": "Des clips créés",
+      "title3": "à la chaîne.",
+      "cards": {
+        "link": {
+          "badge": "Étape 1 : colle ton lien",
+          "corner": "10 s"
+        },
+        "cut": {
+          "badge": "Étape 2 : l'IA cadre et découpe",
+          "corner": "Auto 9:16"
+        },
+        "edit": {
+          "badge": "Étape 3 : retouche et exporte",
+          "corner": "Prêt à poster"
+        }
       }
     },
     "features": {

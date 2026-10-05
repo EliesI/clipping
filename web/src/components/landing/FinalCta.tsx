@@ -14,7 +14,7 @@ export default function FinalCta({ signedIn }: { signedIn: boolean }) {
         <span aria-hidden="true" className="absolute -top-24 -right-24 -z-10 size-96 rounded-full bg-accent-soft/30 blur-3xl" />
         <span aria-hidden="true" className="absolute -bottom-24 -left-24 -z-10 size-96 rounded-full bg-info/30 blur-3xl" />
         <h2 id="cta-title" className="mx-auto max-w-3xl font-heading text-3xl font-bold tracking-tight text-balance md:text-5xl">{t("title")}</h2>
-        <p className="mx-auto mt-4 max-w-xl opacity-90 md:text-lg">{t("text")}</p>
+        <p className="mx-auto mt-4 max-w-xl md:text-lg">{t("text")}</p>
         <div className="mx-auto mt-8 max-w-xl"><LinkPrompt signedIn={signedIn} onAccent /></div>
         <div className="mt-5">
           <Button asChild variant="ghost" className="text-current hover:bg-scrim hover:text-current">
@@ -23,7 +23,7 @@ export default function FinalCta({ signedIn }: { signedIn: boolean }) {
               : <Link href="/inscription">{t("button")}<ArrowRight aria-hidden="true" /></Link>}
           </Button>
         </div>
-        <p className="mt-3 text-sm opacity-80">{t("note")}</p>
+        <p className="mt-3 text-sm">{t("note")}</p>
       </Reveal>
     </section>
   );

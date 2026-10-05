@@ -77,22 +77,22 @@
       "title": "Three steps from long video to published clip",
       "steps": {
         "link": {
-          "title": "Paste a link",
-          "text": "YouTube, a Twitch replay or your own file: we handle the rest.",
-          "short": "YouTube, Twitch or file"
+          "title": "Paste the link",
+          "text": "Paste the address of your VOD or video. Clipy spots chat peaks, laughs, “clip!” shouts and punchlines.",
+          "short": "YouTube, Twitch, file"
         },
         "cut": {
-          "title": "AI cuts it",
-          "text": "It picks the best moments, frames the speaker and animates the subtitles.",
+          "title": "AI cutting",
+          "text": "Clipy keeps the speaker centered in 9:16, cuts at the right time and syncs animated subtitles word by word.",
           "short": "9:16 framing and subtitles"
         },
         "edit": {
-          "title": "Tweak and publish",
-          "text": "Adjust in the editor if needed, download and post.",
-          "short": "Editor and download"
+          "title": "Export",
+          "text": "Fine-tune in the editor if you like, download the vertical MP4 and post it on TikTok, YouTube Shorts and Instagram Reels.",
+          "short": "TikTok, Reels, Shorts"
         }
       },
-      "text": "From your video link to a clip ready to post: Clipy handles the cutting, framing and subtitles.",
+      "text": "From your video link to a clip ready to post: Clipy handles the cutting, framing and subtitles, in three steps.",
       "stepLabel": "Step {n}",
       "mock": {
         "source": "Twitch VOD · 3 h 12",
@@ -100,9 +100,38 @@
         "file": "File",
         "scan": "Finding the best moments…",
         "track": "Face tracking",
-        "subs": "Animated subtitles",
+        "subs": "Automatic animated subtitles",
         "ready": "Clip ready for",
-        "download": "Download the MP4"
+        "download": "Download the MP4",
+        "autoScan": "Auto scan",
+        "oneClick": "1-click scan",
+        "ratio": "16:9 ➔ 9:16 vertical",
+        "face": "Face tracked",
+        "auto916": "Auto 9:16",
+        "aiTrack": "AI tracking",
+        "autoCut": "Auto cut",
+        "wordByWord": "word by word",
+        "highlight": "Highlight",
+        "formats": "Formats",
+        "readyShort": "Ready"
+      },
+      "pill": "3 simple steps · a few minutes",
+      "title1": "One platform.",
+      "title2": "Clips made",
+      "title3": "on repeat.",
+      "cards": {
+        "link": {
+          "badge": "Step 1: paste your link",
+          "corner": "10 s"
+        },
+        "cut": {
+          "badge": "Step 2: AI frames and cuts",
+          "corner": "Auto 9:16"
+        },
+        "edit": {
+          "badge": "Step 3: edit and export",
+          "corner": "Ready to post"
+        }
       }
     },
     "features": {

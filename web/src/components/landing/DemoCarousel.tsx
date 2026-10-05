@@ -101,7 +101,7 @@ export default function DemoCarousel({ demo }: { demo: Landing["demo"] }) {
           {Array.from({ length: n }, (_, i) => (
             <button key={i} type="button" onClick={() => setActive(i)} aria-label={t("goTo", { n: i + 1 })}
               aria-current={i === active || undefined}
-              className={cn("h-2.5 rounded-full transition-all", i === active ? "w-8 bg-accent" : "w-2.5 bg-border-strong")} />
+              className={cn("h-2.5 rounded-full transition-all", i === active ? "w-8 bg-hero-accent" : "w-2.5 bg-hero-muted/50")} />
           ))}
         </div>
         <button type="button" onClick={() => go(1)} aria-label={t("next")}
@@ -109,7 +109,7 @@ export default function DemoCarousel({ demo }: { demo: Landing["demo"] }) {
           <ChevronRight aria-hidden="true" className="size-5" />
         </button>
       </div>
-      <figcaption className="mt-4 text-center text-sm text-ink-faint">{t("caption")}</figcaption>
+      <figcaption className="mt-4 text-center text-sm text-hero-muted">{t("caption")}</figcaption>
     </figure>
   );
 }
