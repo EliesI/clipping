@@ -1,6 +1,6 @@
 "use client";
-// Panneau « Style » : modèle (cartes, aperçu au survol), mise en page (jeu sur fond flou, zone de webcam) et
-// réglages des sous-titres et du titre, chacun réinitialisable.
+// Réglages du modèle, en trois parties (onglets de l'éditeur) : « style » (modèle avec aperçu au survol, titre),
+// « framing » (jeu sur fond flou, zone de webcam), « subtitles » (apparence des sous-titres), chacun réinitialisable.
 import { useEffect, useState, type Dispatch } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -21,13 +21,14 @@ const SECTIONS_KEY = "clipy.editor.styleSections";
 interface Props { data: EditorData; montage: Montage; dispatch: Dispatch<HistoryAction>; edit: Edit;
   time: number; onHoverTemplate: (name: string | null) => void; readOnly?: boolean;
   /** Fenêtre de la zone webcam, aussi ouverte depuis la fenêtre de recadrage. */
-  camOpen: boolean; setCamOpen: (open: boolean) => void; }
+  camOpen: boolean; setCamOpen: (open: boolean) => void;
+  part: "style" | "framing" | "subtitles"; }
 
-export default function StylePanel({ data, montage: m, dispatch, edit, time, onHoverTemplate, readOnly, camOpen, setCamOpen }: Props) {
+export default function StylePanel({ data, montage: m, dispatch, edit, time, onHoverTemplate, readOnly, camOpen, setCamOpen, part }: Props) {
   const tc = useTranslations("editor.cam");
   // sections ouvertes, mémorisées dans le navigateur (au départ : le modèle)
   const [open, setOpen] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "null") ?? ["template"]; } catch { return ["template"]; }
+    try { return JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? "null") ?? ["template", "title"]; } catch { return ["template", "title"]; }
   });
   useEffect(() => { try { localStorage.setItem(SECTIONS_KEY, JSON.stringify(open)); } catch { /* non mémorisé */ } }, [open]);
   const t = useTranslations("editor.style");
@@ -65,21 +66,12 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
     if (all) putVideoCam(data.video.id, box).catch(() => toast.error(tc("failed")));
   };
 
-  return (
-    <>
-      <Accordion type="multiple" value={open} onValueChange={setOpen} className="ed-sections">
-      <AccordionItem value="template">
-      <AccordionTrigger>{t("template")}</AccordionTrigger>
-      <AccordionContent>
+  const templateBody = (<>
       <TemplateCards templates={data.templates} current={m.style.template} onHover={onHoverTemplate} disabled={readOnly}
                      onPick={(name) => { onHoverTemplate(null); if (name !== m.style.template) dispatch(templateAction(data, m, name)); }} />
       <p className="muted">{t("templateHelp")}</p>
-      </AccordionContent>
-      </AccordionItem>
-
-      <AccordionItem value="layout">
-      <AccordionTrigger>{t("layout")}</AccordionTrigger>
-      <AccordionContent>
+  </>);
+  const layoutBody = (<>
       {showBand && (
         <Range label={t("gameBand")} min={50} max={100} value={Math.round(band.frac * 100)}
                onChange={(v) => set("game_band", { ...((o.game_band ?? {}) as object), frac: Math.round(v) / 100 })}
@@ -90,12 +82,8 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
                 title={t("camZoneHelp")} onClick={() => setCamOpen(true)}>{t("camZoneButton")}</Button>
       </Field>
 
-      </AccordionContent>
-      </AccordionItem>
-
-      <AccordionItem value="subtitles">
-      <AccordionTrigger>{t("subtitles")}</AccordionTrigger>
-      <AccordionContent>
+  </>);
+  const subtitlesBody = (<>
       <Field label={t("subtitlesShown")} id="style-subtitles" reset={reset("subtitles")}>
         <Switch id="style-subtitles" checked={subsOn} onCheckedChange={(on) => set("subtitles", on)} />
       </Field>
@@ -124,12 +112,8 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
                 options={[{ value: "up", label: t("caseUp") }, { value: "low", label: t("caseLow") }, { value: "keep", label: t("caseKeep") }]} />
       </Field>
       </fieldset>
-      </AccordionContent>
-      </AccordionItem>
-
-      <AccordionItem value="title">
-      <AccordionTrigger>{t("title")}</AccordionTrigger>
-      <AccordionContent>
+  </>);
+  const titleBody = (<>
       <Check label={t("titleShown")} value={m.title.enabled !== false} onChange={(v) => dispatch({ type: "setTitle", patch: { enabled: v } })}
              reset={{ disabled: m.title.enabled == null, onClick: () => dispatch({ type: "setTitle", patch: { enabled: null } }) }} />
       <Text label={t("titleText")} value={m.title.text ?? data.clip.title} maxLength={200} multiline
@@ -139,9 +123,31 @@ export default function StylePanel({ data, montage: m, dispatch, edit, time, onH
            onChange={(v) => setTitleBar("size", Math.round(v))} reset={resetTitleBar("size")} />
       <Range label={t("titlePosition")} min={0} max={900} step={2} value={Number(tb.margin_v ?? 220)}
              onChange={(v) => setTitleBar("margin_v", v)} reset={resetTitleBar("margin_v")} />
-      </AccordionContent>
-      </AccordionItem>
-      </Accordion>
+  </>);
+
+  return (
+    <>
+      {part === "framing" && layoutBody}
+      {part === "subtitles" && (
+        <Accordion type="multiple" value={open} onValueChange={setOpen} className="ed-sections">
+          <AccordionItem value="subtitles">
+            <AccordionTrigger>{t("subtitlesLook")}</AccordionTrigger>
+            <AccordionContent>{subtitlesBody}</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      )}
+      {part === "style" && (
+        <Accordion type="multiple" value={open} onValueChange={setOpen} className="ed-sections">
+          <AccordionItem value="template">
+            <AccordionTrigger>{t("template")}</AccordionTrigger>
+            <AccordionContent>{templateBody}</AccordionContent>
+          </AccordionItem>
+          <AccordionItem value="title">
+            <AccordionTrigger>{t("title")}</AccordionTrigger>
+            <AccordionContent>{titleBody}</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      )}
       {/* hors des sections : aussi ouverte depuis la fenêtre de recadrage, section repliée ou non */}
       {camOpen && (
         <CamPicker open videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}

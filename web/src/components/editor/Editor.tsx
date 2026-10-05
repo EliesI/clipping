@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, ChevronDown, Loader2, MousePointerClick, Palette, Pause, Play, Plus, Redo2, RotateCcw, SkipBack, Type, Undo2, Volume2, VolumeX } from "lucide-react";
+import { AlertTriangle, ChevronDown, Crop, Loader2, Music, Palette, Pause, Play, Redo2, RotateCcw, ScissorsLineDashed, SkipBack, Type, Undo2, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,9 @@ import { effectiveLayout, templateAction } from "@/lib/layout";
 import { commonLayout, segmentAt, targetsFor, updateTargets, withLayout, type Target } from "@/lib/reframe";
 import type { Layout } from "@/lib/types";
 import AddPanel from "./AddPanel";
+import FramingPanel from "./FramingPanel";
+import MontagePanel from "./MontagePanel";
+import { Range } from "./fields";
 import EditorLayout, { type PanelId } from "./EditorLayout";
 import Inspector from "./Inspector";
 import LayoutIcon from "./LayoutIcon";
@@ -96,10 +99,12 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const pending = montage !== save.saved;
   const onEnded = useCallback(() => setPlaying(false), []);
   const [selected, setSelected] = useState<Selection>(null);
-  const [tab, setTab] = useState<PanelId>("style");
+  const [tab, setTabState] = useState<PanelId>("montage");
+  // changer d'onglet referme les réglages du bloc choisi dans la timeline
+  const setTab = useCallback((id: PanelId) => { setTabState(id); setSelected(null); }, []);
   const [assets, setAssets] = useState(data.assets);
   const onAsset = useCallback((name: string) => setAssets((a) => (a.includes(name) ? a : [...a, name].sort())), []);
-  const onSelect = useCallback((s: Selection) => { setSelected(s); if (s) setTab("inspector"); }, []);
+  const onSelect = useCallback((s: Selection) => { setSelected(s); }, []);
 
   // recadrage et mise en page depuis l'aperçu : segments sélectionnés dans la timeline, sinon celui sous la tête
   const [reframe, setReframe] = useState<Target | null>(null);
@@ -198,6 +203,8 @@ function EditorBody({ clipId, data, onReload, onRestart }:
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
+  const styleProps = { data, montage, dispatch, edit, time, onHoverTemplate: setHoverTemplate, readOnly, camOpen, setCamOpen };
+
   const label = saveLabel(save.state, save.messages, pending);
   const blocked = renderBlocked({ readOnly, state: save.state, pending,
     untouched: data.montage === null && save.version === data.version });
@@ -284,19 +291,31 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   return (
     <EditorLayout header={header} preview={preview} tab={tab} onTab={setTab}
       panels={[
-        { id: "style", label: t("tabs.style"), icon: <Palette aria-hidden="true" />, content: panel(
-          <StylePanel data={data} montage={montage} dispatch={dispatch} edit={edit} time={time}
-                      onHoverTemplate={setHoverTemplate} readOnly={readOnly} camOpen={camOpen} setCamOpen={setCamOpen} />) },
-        { id: "text", label: t("tabs.text"), icon: <Type aria-hidden="true" />, content: panel(
+        { id: "montage", label: t("tabs.montage"), icon: <ScissorsLineDashed aria-hidden="true" />, content: panel(
+          <MontagePanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
+                        dispatch={dispatch} edit={edit} onSeek={onSeek} />) },
+        { id: "framing", label: t("tabs.framing"), icon: <Crop aria-hidden="true" />, content: panel(
+          <FramingPanel montage={montage} targets={targets} camsplit={camsplit} disabled={!canFrame}
+                        onLayout={(l) => setLayouts(targets, l)} onReframe={() => openReframe()}>
+            <StylePanel part="framing" {...styleProps} />
+          </FramingPanel>) },
+        { id: "subtitles", label: t("tabs.subtitles"), icon: <Type aria-hidden="true" />, content: panel(<>
+          <StylePanel part="subtitles" {...styleProps} />
           <PhrasesPanel data={data} montage={montage} phrases={subs ? subs.phrases : null} time={time}
-                        dispatch={dispatch} onSeek={onSeek} />) },
-        { id: "add", label: t("tabs.add"), icon: <Plus aria-hidden="true" />, content: panel(
+                        dispatch={dispatch} onSeek={onSeek} />
+        </>) },
+        { id: "style", label: t("tabs.style"), icon: <Palette aria-hidden="true" />, content: panel(
+          <StylePanel part="style" {...styleProps} />) },
+        { id: "media", label: t("tabs.media"), icon: <Music aria-hidden="true" />, content: panel(<>
           <AddPanel clipId={clipId} montage={montage} time={time} assets={assets} onAsset={onAsset}
-                    dispatch={dispatch} onSelect={onSelect} />) },
-        { id: "inspector", label: t("tabs.inspector"), icon: <MousePointerClick aria-hidden="true" />, content: panel(
-          <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
-                     onSelect={onSelect} />) },
+                    dispatch={dispatch} onSelect={onSelect} />
+          <Range label={t("voiceVolume")} min={0} max={1.5} step={0.01} value={montage.voice_volume}
+                 format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => edit("voice", { type: "setVoiceVolume", value: v })} />
+        </>) },
       ]}
+      selection={selected ? { onBack: () => setSelected(null), content: panel(
+        <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
+                   onSelect={onSelect} />) } : null}
       renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering} />}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
                           onSelect={onSelect} onDragChange={onDragChange}
@@ -306,7 +325,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
           <ReframeDialog data={data} montage={montage} target={reframe} time={time} band={subs?.band ?? 0}
                          onClose={() => setReframe(null)}
                          onApply={(framing) => { dispatch({ type: "setFraming", framing }); setReframe(null); }}
-                         onCamZone={() => { setReframe(null); setTab("style"); setCamOpen(true); }} />
+                         onCamZone={() => { setReframe(null); setTab("framing"); setCamOpen(true); }} />
         )}
         {menuAt && (
           <TimelineMenu at={menuAt} data={data} montage={montage} dispatch={dispatch} onSelect={onSelect}

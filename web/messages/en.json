@@ -342,10 +342,11 @@
     "clipTitle": "#{id} — {title}",
     "panelsLabel": "Editor panels",
     "tabs": {
-      "inspector": "Selection",
+      "montage": "Edit",
+      "framing": "Framing",
+      "subtitles": "Subtitles",
       "style": "Style",
-      "add": "Add",
-      "text": "Text"
+      "media": "Media"
     },
     "undo": "Undo",
     "undoHint": "Undo (Ctrl+Z)",
@@ -547,7 +548,8 @@
       "gameBand": "Game width kept",
       "camZone": "Webcam area",
       "camZoneHelp": "Draw the webcam area for a webcam-on-top, game-below layout.",
-      "camZoneButton": "Choose the area…"
+      "camZoneButton": "Choose the area…",
+      "subtitlesLook": "Subtitle look"
     },
     "add": {
       "heading": "Add to the edit",
@@ -640,16 +642,7 @@
       "seekTo": "Go to {time}",
       "hook": "hook",
       "text": "Sentence text",
-      "hide": "Hide the sentence",
-      "silences": "Remove silences",
-      "silencesHint": "Cuts silences longer than 0.6 s between words",
-      "fillers": "Remove “um”s",
-      "fillersHint": "Cuts hesitations: um, uh, hmm…",
-      "cutPhrase": "Cut this sentence from the video",
-      "cutSummary": "{n, plural, one {# cut passage} other {# cut passages}} ({duration})",
-      "restoreAll": "Restore all",
-      "nothingToCut": "Nothing to cut.",
-      "tooShort": "Not possible: the clip would be shorter than 5 s."
+      "hide": "Hide the sentence"
     },
     "timelineMenu": {
       "at": "At {time}",
@@ -663,6 +656,38 @@
       "reframe": "Reframe…",
       "merge": "Merge",
       "delete": "Delete"
+    },
+    "selectionBack": "Back",
+    "voiceVolume": "Voice volume",
+    "montage": {
+      "bounds": "Clip bounds",
+      "start": "Start (s)",
+      "end": "End (s)",
+      "duration": "Final length: {duration}",
+      "cuts": "Cut passages",
+      "silences": "Remove silences",
+      "silencesHint": "Cuts silences longer than 0.6 s between words",
+      "fillers": "Remove “um”s",
+      "fillersHint": "Cuts hesitations: um, uh, hmm…",
+      "cutSummary": "{n, plural, one {# cut passage} other {# cut passages}} ({duration})",
+      "restoreAll": "Restore all",
+      "nothingToCut": "Nothing to cut.",
+      "tooShort": "Not possible: the clip would be shorter than 5 s.",
+      "help": "Clip transcript: ✂ cuts a sentence from the video, ↺ restores a passage. Right-click the timeline to cut elsewhere.",
+      "loading": "Loading the transcript…",
+      "cutPhrase": "Cut this sentence from the video",
+      "cutSilence": "silence",
+      "restore": "Restore this passage"
+    },
+    "framing": {
+      "segment": "Segment under the playhead",
+      "segments": "{n} selected segments",
+      "range": "From {from} to {to}",
+      "layout": "Layout",
+      "reframe": "Reframe… (X)",
+      "camsplit": "The template puts the webcam on top and the game below for the whole clip.",
+      "help": "Select segments on the Framing track (Shift + click) to change several at once.",
+      "template": "Template settings"
     }
   },
   "settings": {

@@ -278,3 +278,14 @@
 .ed-cut-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .ed-cut-summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 8px 0 0;
   font-size: 13px; color: var(--danger-ink); }
+
+/* Réglages du bloc choisi (à la place de l'onglet) ; onglet Montage */
+.ed-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 4px 6px 4px 2px; font-size: 13px;
+  color: var(--ink-muted); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.ed-back:hover { color: var(--accent-ink); }
+.ed-back:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ed-back svg { width: 16px; height: 16px; }
+.ed-bounds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ed-phrase-read { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; }
+.ed-phrase-cut .ed-phrase-read { color: var(--danger-ink); text-decoration: line-through; }
+.ed-phrase-cut .ed-phrase-read small { text-decoration: none; display: inline-block; }

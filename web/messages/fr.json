@@ -342,10 +342,11 @@
     "clipTitle": "#{id} — {title}",
     "panelsLabel": "Panneaux de l'éditeur",
     "tabs": {
-      "inspector": "Sélection",
+      "montage": "Montage",
+      "framing": "Cadrage",
+      "subtitles": "Sous-titres",
       "style": "Style",
-      "add": "Ajouter",
-      "text": "Texte"
+      "media": "Médias"
     },
     "undo": "Annuler",
     "undoHint": "Annuler (Ctrl+Z)",
@@ -547,7 +548,8 @@
       "gameBand": "Largeur du jeu gardée",
       "camZone": "Zone de la webcam",
       "camZoneHelp": "Dessine la zone de la webcam pour un montage webcam en haut, jeu en bas.",
-      "camZoneButton": "Choisir la zone…"
+      "camZoneButton": "Choisir la zone…",
+      "subtitlesLook": "Apparence des sous-titres"
     },
     "add": {
       "heading": "Ajouter au montage",
@@ -640,16 +642,7 @@
       "seekTo": "Aller à {time}",
       "hook": "accroche",
       "text": "Texte de la phrase",
-      "hide": "Masquer la phrase",
-      "silences": "Retirer les blancs",
-      "silencesHint": "Coupe les silences de plus de 0,6 s entre les paroles",
-      "fillers": "Retirer les « euh »",
-      "fillersHint": "Coupe les hésitations : euh, heu, hum, mmh…",
-      "cutPhrase": "Couper cette phrase de la vidéo",
-      "cutSummary": "{n, plural, one {# passage coupé} other {# passages coupés}} ({duration})",
-      "restoreAll": "Tout rétablir",
-      "nothingToCut": "Rien à couper.",
-      "tooShort": "Impossible : le clip ferait moins de 5 s."
+      "hide": "Masquer la phrase"
     },
     "timelineMenu": {
       "at": "À {time}",
@@ -663,6 +656,38 @@
       "reframe": "Recadrer…",
       "merge": "Fusionner",
       "delete": "Supprimer"
+    },
+    "selectionBack": "Retour",
+    "voiceVolume": "Volume de la voix",
+    "montage": {
+      "bounds": "Bornes du clip",
+      "start": "Début (s)",
+      "end": "Fin (s)",
+      "duration": "Durée finale : {duration}",
+      "cuts": "Passages coupés",
+      "silences": "Retirer les blancs",
+      "silencesHint": "Coupe les silences de plus de 0,6 s entre les paroles",
+      "fillers": "Retirer les « euh »",
+      "fillersHint": "Coupe les hésitations : euh, heu, hum, mmh…",
+      "cutSummary": "{n, plural, one {# passage coupé} other {# passages coupés}} ({duration})",
+      "restoreAll": "Tout rétablir",
+      "nothingToCut": "Rien à couper.",
+      "tooShort": "Impossible : le clip ferait moins de 5 s.",
+      "help": "Transcription du clip : ✂ coupe une phrase de la vidéo, ↺ rétablit un passage. Clic droit sur la timeline pour couper ailleurs.",
+      "loading": "Chargement de la transcription…",
+      "cutPhrase": "Couper cette phrase de la vidéo",
+      "cutSilence": "silence",
+      "restore": "Rétablir ce passage"
+    },
+    "framing": {
+      "segment": "Segment sous la tête de lecture",
+      "segments": "{n} segments sélectionnés",
+      "range": "De {from} à {to}",
+      "layout": "Mise en page",
+      "reframe": "Recadrer… (X)",
+      "camsplit": "Le modèle place la webcam en haut et le jeu en bas sur tout le clip.",
+      "help": "Sélectionne des segments sur la piste Cadrage (Maj + clic) pour en changer plusieurs d'un coup.",
+      "template": "Réglages du modèle"
     }
   },
   "settings": {
