@@ -2,20 +2,22 @@
 // Timeline à pistes, façon Opus Clip : lecture et zoom dans sa barre ; règle, cadrage, vidéo (vignettes, forme d'onde
 // du son et bornes In / Out), cuts, puis bandeaux, B-roll, musique et mots seulement s'ils servent.
 // Cliquer sur la règle déplace la tête de lecture ; glisser un bloc (ou ses poignées) le déplace ou le redimensionne.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronDown, ChevronUp, Combine, Captions, Scissors, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Combine, Captions, Keyboard, Magnet, Maximize2, Scissors, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { useTimelineMedia } from "@/lib/useTimelineMedia";
 import type { HistoryAction } from "@/lib/montage";
 import { focusOriginListeners } from "@/lib/shortcuts";
-import { LONG_PRESS_MS, TRACKS, boxSelect, buildItems, idsOf, selCount, splitAt, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
+import { LONG_PRESS_MS, TRACKS, boxSelect, buildItems, idsOf, selCount, snapPoints, snapShift, snapTo, splitAt, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
   dragLimits, dragResult, toPx, toTime, viewRange } from "@/lib/timeline";
 import type { DragLimits, SelectMode, Selection, Track, TrackItem } from "@/lib/timeline";
 
 const isSelected = (sel: Selection, track: Track, id: string) => idsOf(sel, track).includes(id);
 import { effectiveLayout } from "@/lib/layout";
-import type { EditorData, Montage } from "@/lib/types";
+import type { EditorData, Montage, Phrase } from "@/lib/types";
+import { assetKind, newBand, newBroll, newMusic } from "@/lib/panels";
+import { phraseText } from "@/lib/phrases";
 import { useMsg } from "./useMsg";
 
 export type { Selection } from "@/lib/timeline";
@@ -27,7 +29,12 @@ interface Props { data: EditorData; montage: Montage; time: number; onSeek: (t: 
   /** Clic droit sur la timeline : menu d'actions à cet endroit (instant cliqué, sélection mise à jour). */
   onMenu?: (at: { x: number; y: number; time: number; sel: Selection }) => void;
   /** Lecture (au centre de la barre de la timeline). */
-  transport?: ReactNode; }
+  transport?: ReactNode;
+  /** Phrases du rendu : mini-sous-titres sur la piste vidéo. */
+  phrases?: Phrase[] | null; }
+
+/** Type des données glissées depuis le panneau Médias (fichier importé ou bandeau). */
+export const DRAG_MIME = "application/x-clipy-media";
 
 /** Pistes toujours affichées ; les autres seulement si elles ont des blocs (les mots : sur demande). */
 const ALWAYS: Track[] = ["framing", "clip", "cuts"];
@@ -41,7 +48,7 @@ type Drag = { kind: "scrub" } | { kind: "item"; item: TrackItem; mode: Mode | nu
   // départ (Maj/Ctrl : on y ajoute) ; x0, y0 : point de départ (coordonnées de l'écran)
   | { kind: "box"; x0: number; y0: number; add: boolean; base: Selection; moved: boolean };
 
-export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange, onMenu, transport }: Props) {
+export default function Timeline({ data, montage, time, onSeek, dispatch, selected, onSelect, onDragChange, onMenu, transport, phrases }: Props) {
   const t = useTranslations("editor");
   const tm = useMsg();
   const [pxPerSec, setPxPerSec] = useState(60);
@@ -53,6 +60,11 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   const items = useMemo(() => buildItems(data, montage), [data, montage]);
   const width = (view[1] - view[0]) * pxPerSec;
   const [collapsed, setCollapsed] = useState(false);
+  // magnétisme : les bords et la tête de lecture s'aimantent (8 px) ; Alt pendant le glisser le suspend
+  const [magnet, setMagnet] = useState(true);
+  const snapTol = 8 / pxPerSec;
+  const ta = useTranslations("editor.add");
+  const [dropAt, setDropAt] = useState<number | null>(null);
   const [showWords, setShowWords] = useState(false);
   const { strip, wave } = useTimelineMedia(data.clip.id, view, data.source_available && !collapsed);
   // pistes affichées, dans l'ordre ; la vidéo est plus haute (vignettes et forme d'onde)
@@ -87,6 +99,34 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     const sc = scrollRef.current;
     if (sc) sc.scrollLeft = Math.max(0, toPx(montage.trim.start, view, pxPerSec) - 80);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ctrl + molette : zoom autour du pointeur (l'instant sous la souris reste en place)
+  const zoomRef = useRef({ pxPerSec, view });
+  useEffect(() => { zoomRef.current = { pxPerSec, view }; });
+  const wheelRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const { pxPerSec: px, view: v } = zoomRef.current;
+      const rect = el.getBoundingClientRect(), local = e.clientX - rect.left;
+      const at = v[0] + (el.scrollLeft + local) / px;
+      const next = Math.min(400, Math.max(20, Math.round(px * (e.deltaY < 0 ? 1.25 : 0.8))));
+      setPxPerSec(next);
+      requestAnimationFrame(() => { el.scrollLeft = (at - v[0]) * next - local; });
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+  const scrollCb = useCallback((el: HTMLDivElement | null) => { scrollRef.current = el; return wheelRef(el); }, [wheelRef]);
+  const fit = () => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    const len = montage.trim.end - montage.trim.start;
+    const next = Math.min(400, Math.max(20, Math.floor((sc.clientWidth - 48) / Math.max(1, len))));
+    setPxPerSec(next);
+    requestAnimationFrame(() => { sc.scrollLeft = (montage.trim.start - view[0]) * next - 24; });
+  };
 
   const timeAt = (clientX: number) => {
     const rect = contentRef.current!.getBoundingClientRect();
@@ -184,7 +224,11 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
     }
     const d = drag.current;
     if (!d) return;
-    if (d.kind === "scrub") { onSeek(timeAt(ev.clientX)); return; }
+    if (d.kind === "scrub") {
+      const t0 = timeAt(ev.clientX);
+      onSeek(magnet && !ev.altKey ? snapTo(t0, snapPoints(items, montage, NaN), snapTol) ?? t0 : t0);
+      return;
+    }
     if (d.kind === "box") {
       if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 4) return;   // simple clic : pas un lasso
       d.moved = true;
@@ -201,7 +245,12 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
       return;
     }
     if (!d.mode) return;
-    const { start, end } = dragResult(d.item, d.mode, (ev.clientX - d.x0) / pxPerSec, d.limits.range, d.limits.len);
+    let dt = (ev.clientX - d.x0) / pxPerSec;
+    if (magnet && !ev.altKey) {   // le bord tiré (ou le plus proche en déplacement) s'aimante aux autres
+      const raw = dragResult(d.item, d.mode, dt, d.limits.range, d.limits.len);
+      dt += snapShift(raw, d.mode, snapPoints(items, montage, time, d.item), snapTol);
+    }
+    const { start, end } = dragResult(d.item, d.mode, dt, d.limits.range, d.limits.len);
     // comparé aux dernières bornes envoyées : rien si elles n'ont pas bougé
     const action = dragAction(d.last, montage, start, end);
     if (!action) return;
@@ -277,10 +326,17 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
                   aria-label={t("timeline.merge")} disabled={!merge} onClick={() => { if (merge) { dispatch(merge); onSelect(null); } }}>
             <Combine aria-hidden="true" />
           </button>
+          <button type="button" className="tl-btn tl-icon" aria-pressed={magnet} title={t("timeline.magnetHint")}
+                  aria-label={t("timeline.magnet")} onClick={() => setMagnet((v) => !v)}>
+            <Magnet aria-hidden="true" />
+          </button>
           <button type="button" className="tl-btn tl-icon" aria-pressed={showWords} title={t("timeline.wordsHint")}
                   aria-label={t("timeline.words")} onClick={() => setShowWords((v) => !v)}>
             <Captions aria-hidden="true" />
           </button>
+          <span className="tl-btn tl-icon tl-keys" tabIndex={0} role="note" title={t("hint")} aria-label={t("hint")}>
+            <Keyboard aria-hidden="true" />
+          </span>
           {selCount(selected) > 1 && <span className="tl-count">{t("timeline.selectedCount", { n: selCount(selected) })}</span>}
         </div>
         <div className="tl-transport">{transport}</div>
@@ -291,6 +347,9 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
                  onChange={(e) => setPxPerSec(Number(e.target.value))} />
           <button type="button" className="tl-btn tl-icon" aria-label={t("timeline.zoomIn")}
                   onClick={() => setPxPerSec((v) => Math.min(400, Math.round(v * 1.5)))}><ZoomIn aria-hidden="true" /></button>
+          <button type="button" className="tl-btn tl-icon" aria-label={t("timeline.fit")} title={t("timeline.fit")} onClick={fit}>
+            <Maximize2 aria-hidden="true" />
+          </button>
         </div>
       </div>
       {!collapsed && (
@@ -305,14 +364,48 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
         </div>
         {/* zone défilante atteignable au clavier (axe : scrollable-region-focusable) ; les flèches la font défiler
             quand elle a le focus clavier (Tab), pas après un clic (image par image) */}
-        <div className="tl-scroll" ref={scrollRef} data-scroll-x data-arrow-scroll tabIndex={0} role="group"
+        <div className="tl-scroll" ref={scrollCb} data-scroll-x data-arrow-scroll tabIndex={0} role="group"
              aria-label={t("timeline.label")} onPointerDownCapture={focusOriginListeners.pointerdown}
              onFocus={focusOriginListeners.focus} onBlur={focusOriginListeners.blur}>
           <div className="tl-content" ref={contentRef} style={{ width, height: totalH }}
                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
-               onContextMenu={onContextMenu}>
+               onContextMenu={onContextMenu}
+               onDragOver={(e) => {
+                 if (!e.dataTransfer.types.includes(DRAG_MIME)) return;
+                 e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDropAt(timeAt(e.clientX));
+               }}
+               onDragLeave={() => setDropAt(null)}
+               onDrop={(e) => {
+                 const raw = e.dataTransfer.getData(DRAG_MIME);
+                 setDropAt(null);
+                 if (!raw) return;
+                 e.preventDefault();
+                 const at = Math.min(Math.max(timeAt(e.clientX), montage.trim.start), montage.trim.end - 0.5);
+                 const { kind, asset } = JSON.parse(raw) as { kind: "band" | "asset"; asset?: string };
+                 if (kind === "band") {
+                   dispatch({ type: "addItem", key: "bands", item: newBand(at, montage.trim, ta("bandDefault")) });
+                   onSelect({ track: "bands", id: String(montage.bands.length), ids: [String(montage.bands.length)] });
+                 } else if (asset && assetKind(asset) === "audio") {
+                   dispatch({ type: "addItem", key: "music", item: newMusic(asset, null, at, montage.trim) });
+                   onSelect({ track: "music", id: String(montage.music.length), ids: [String(montage.music.length)] });
+                 } else if (asset) {
+                   dispatch({ type: "addItem", key: "broll", item: newBroll(asset, null, at, montage.trim) });
+                   onSelect({ track: "broll", id: String(montage.broll.length), ids: [String(montage.broll.length)] });
+                 }
+               }}>
             <div className="ruler" style={{ width }} title={t("timeline.ruler")}>
               {ticks.map((c) => <div key={c} className="tick" style={{ left: x(montage.trim.start + c) }}>{t("timeline.tick", { s: c })}</div>)}
+              {(data.beats ?? []).filter((b) => b.t >= view[0] && b.t <= view[1]).map((b, i) => (
+                <span key={`beat${i}`} className="tl-beat" data-kind={b.kind} title={b.detail || b.kind}
+                      style={{ left: x(b.t), height: `${Math.round(30 + 70 * Math.min(1, b.strength))}%` }} />
+              ))}
+              {(montage.markers ?? []).map((mk) => (
+                <button key={`mk${mk}`} type="button" className="tl-marker" style={{ left: x(mk) }} title={t("timeline.marker")}
+                        aria-label={t("timeline.marker")}
+                        onPointerDown={(e) => { e.stopPropagation(); onSeek(mk); }}
+                        onDoubleClick={(e) => { e.stopPropagation();
+                          dispatch({ type: "setMarkers", markers: (montage.markers ?? []).filter((v) => v !== mk) }); }} />
+              ))}
             </div>
             {shown.map((track, r) => (
               <div key={track} className="track" data-track={track} style={{ top: rowTop(r), height: rowH(track), width }}>
@@ -322,6 +415,13 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
                       {strip && tiles.map(({ left, k }) => (
                         <span key={left} style={{ left, width: tile, backgroundImage: `url(${strip.url})`,
                           backgroundSize: `${(strip.n * tile).toFixed(1)}px 100%`, backgroundPosition: `${(-k * tile).toFixed(1)}px 0` }} />
+                      ))}
+                    </div>
+                    <div className="tl-captions">
+                      {(phrases ?? []).map((ph) => (
+                        <span key={ph.words[0]} style={{ left: x(ph.start), width: Math.max(8, (ph.end - ph.start) * pxPerSec) }}>
+                          {phraseText(data, montage, ph)}
+                        </span>
                       ))}
                     </div>
                     {wavePath && (
@@ -353,6 +453,7 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
             {box && <div className="tl-box" style={box} />}
             <div className="outside" style={{ left: 0, width: x(montage.trim.start) }} />
             <div className="outside" style={{ left: x(montage.trim.end), width: Math.max(0, width - x(montage.trim.end)) }} />
+            {dropAt !== null && <div className="tl-drop" style={{ left: x(dropAt) }} />}
             <div className="playhead" style={{ left: head }} />
           </div>
         </div>

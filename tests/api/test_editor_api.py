@@ -140,6 +140,15 @@ def test_timeline_strip_and_waveform(client, clip_id):
     assert client.get(f"/clips/{clip_id}/editor/waveform", params={"start": 5, "end": 2}).status_code == 422
 
 
+def test_editor_data_gives_dated_beats_only(client, clip_id, sf):
+    with sf() as s:
+        clip = s.get(Clip, clip_id)
+        clip.moment.sources = [{"detail": "chat ×5"}, {"t": 1.5, "kind": "chat", "strength": 0.8, "detail": "chat ×5"}]
+        s.commit()
+    assert client.get(f"/clips/{clip_id}/editor").json()["beats"] == [
+        {"t": 1.5, "kind": "chat", "strength": 0.8, "detail": "chat ×5"}]
+
+
 def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
     img = np.zeros((40, 40, 3), np.uint8)
     ok, png = cv2.imencode(".png", img)

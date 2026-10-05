@@ -360,7 +360,7 @@
     "playPause": "Play / pause (Space)",
     "play": "Play",
     "pause": "Pause",
-    "hint": "Space: play · ← →: frame by frame · C: split framing · Ctrl+Z / Ctrl+Y: undo / redo",
+    "hint": "Space: play · J/K/L: back, pause, faster · ←/→: frame by frame (Shift: 1 s) · ↑/↓: edit point · I/O: In/Out points · C: split · M: marker · X: reframe · Ctrl+Z: undo",
     "save": {
       "saving": "Saving…",
       "conflict": "Version conflict",
@@ -446,7 +446,11 @@
       "words": "Words",
       "wordsHint": "Show or hide the words track",
       "zoomIn": "Zoom in",
-      "zoomOut": "Zoom out"
+      "zoomOut": "Zoom out",
+      "magnet": "Snapping",
+      "magnetHint": "Snapping: edges stick to other blocks, cuts, markers and the playhead (hold Alt while dragging to suspend)",
+      "fit": "Fit to clip",
+      "marker": "Marker: click to jump, double-click to remove (M adds or removes a marker at the playhead)"
     },
     "tracks": {
       "clip": "Clip",
@@ -579,7 +583,8 @@
       "none": "No files imported for this clip.",
       "addMusic": "+ Music",
       "addBroll": "+ B-roll",
-      "bandDefault": "Text"
+      "bandDefault": "Text",
+      "dragHint": "Drag onto the timeline to place it"
     },
     "fields": {
       "reset": "Reset {label}",
@@ -745,7 +750,8 @@
       "left": "Transcript width",
       "side": "Panel width",
       "timeline": "Timeline height"
-    }
+    },
+    "tooShortTrim": "The clip must keep at least 5 s."
   },
   "settings": {
     "title": "Settings",

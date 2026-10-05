@@ -15,7 +15,9 @@ type Media = HTMLImageElement | HTMLVideoElement | HTMLAudioElement;
 interface Props { data: EditorData; montage: Montage; ass: string | null; band: number; playing: boolean;
   time: number; onTime: (srcTime: number) => void; onEnded: () => void;
   /** Volume d'écoute de l'aperçu (0–1), sans effet sur le rendu. */
-  listen?: number; }
+  listen?: number;
+  /** Vitesse de lecture de l'aperçu (touche L). */
+  rate?: number; }
 
 /** Pas minimal (s) entre deux remontées de la position pendant la lecture : évite de re-rendre l'éditeur à chaque image. */
 const TIME_STEP = 0.1;
@@ -31,7 +33,7 @@ function follow(el: HTMLMediaElement, t: number, start: number, offset: number, 
   if (!playing && !el.paused) el.pause();
 }
 
-export default function Preview({ data, montage, ass, band, playing, time, onTime, onEnded, listen = 1 }: Props) {
+export default function Preview({ data, montage, ass, band, playing, time, onTime, onEnded, listen = 1, rate = 1 }: Props) {
   const t = useTranslations("editor.preview");
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -105,12 +107,13 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
     const v = videoRef.current;
     if (!v) return;
     v.volume = Math.min(1, montage.voice_volume * listen);
+    v.playbackRate = rate;
     playingRef.current = playing;
     if (playing) { v.play().catch(() => {}); return; }
     v.pause();
     // position exacte à l'arrêt (pendant la lecture, elle n'est remontée que tous les TIME_STEP)
     if (Math.abs(v.currentTime - reported.current) > 1e-3) { reported.current = v.currentTime; onTime(v.currentTime); }
-  }, [playing, montage.voice_volume, listen, onTime]);
+  }, [playing, montage.voice_volume, listen, rate, onTime]);
   useEffect(() => {
     // déplacement demandé par l'éditeur (pas l'écho de nos propres remontées)
     const v = videoRef.current;

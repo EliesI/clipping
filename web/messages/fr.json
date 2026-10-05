@@ -360,7 +360,7 @@
     "playPause": "Lecture / pause (Espace)",
     "play": "Lecture",
     "pause": "Pause",
-    "hint": "Espace : lecture · ← → : image par image · C : couper le cadrage · Ctrl+Z / Ctrl+Y : annuler / rétablir",
+    "hint": "Espace : lecture · J/K/L : reculer, pause, plus vite · ←/→ : image par image (Maj : 1 s) · ↑/↓ : point de montage · I/O : points In/Out · C : couper · M : repère · X : recadrer · Ctrl+Z : annuler",
     "save": {
       "saving": "Enregistrement…",
       "conflict": "Conflit de version",
@@ -446,7 +446,11 @@
       "words": "Mots",
       "wordsHint": "Afficher ou masquer la piste des mots",
       "zoomIn": "Zoomer",
-      "zoomOut": "Dézoomer"
+      "zoomOut": "Dézoomer",
+      "magnet": "Magnétisme",
+      "magnetHint": "Magnétisme : les bords s'aimantent aux autres blocs, cuts, repères et à la tête de lecture (Alt pendant le glisser pour le suspendre)",
+      "fit": "Ajuster au clip",
+      "marker": "Repère : clic pour y aller, double-clic pour le retirer (M pose ou retire un repère à la tête de lecture)"
     },
     "tracks": {
       "clip": "Clip",
@@ -579,7 +583,8 @@
       "none": "Aucun fichier importé pour ce clip.",
       "addMusic": "+ Musique",
       "addBroll": "+ B-roll",
-      "bandDefault": "Texte"
+      "bandDefault": "Texte",
+      "dragHint": "Glisser sur la timeline pour le placer"
     },
     "fields": {
       "reset": "Réinitialiser {label}",
@@ -745,7 +750,8 @@
       "left": "Largeur de la transcription",
       "side": "Largeur du panneau",
       "timeline": "Hauteur de la timeline"
-    }
+    },
+    "tooShortTrim": "Le clip doit garder au moins 5 s."
   },
   "settings": {
     "title": "Paramètres",

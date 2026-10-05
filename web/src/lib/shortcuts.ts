@@ -1,10 +1,13 @@
 // Raccourcis clavier de l'éditeur.
-export type Shortcut = "play" | "prev" | "next" | "cut" | "undo" | "redo" | "delete" | "reframe";
+export type Shortcut = "play" | "prev" | "next" | "cut" | "undo" | "redo" | "delete" | "reframe"
+  | "rewind" | "pause" | "faster" | "markIn" | "markOut" | "marker" | "prevEdit" | "nextEdit" | "back1s" | "fwd1s";
 
 interface Key { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }
 
 /**
- * Action d'une touche : Espace (lecture), ←/→ (image précédente / suivante), C (coupe), X (recadrer), Ctrl+Z (annuler),
+ * Action d'une touche : Espace (lecture), ←/→ (image précédente / suivante), Maj+←/→ (une seconde), ↑/↓ (point de
+ * montage précédent / suivant), J/K/L (reculer, pause, lecture plus rapide), I/O (points In / Out), M (repère),
+ * C (coupe), X (recadrer), Ctrl+Z (annuler),
  * Ctrl+Y ou Ctrl+Maj+Z (rétablir). Rien quand le focus est dans un champ ; flèches laissées au défilement quand le
  * focus est dans une zone défilante au clavier (`inScrollRegion`) ; annuler / rétablir sont ignorés
  * pendant un glisser de la timeline (il fusionne ses mouvements dans l'entrée courante de l'historique).
@@ -16,8 +19,20 @@ export function shortcutFor(ev: Key, ctx: { inField: boolean; dragging: boolean;
     const s: Shortcut | null = key === "z" ? (ev.shiftKey ? "redo" : "undo") : key === "y" ? "redo" : null;
     return s && ctx.dragging ? null : s;
   }
-  if (ev.shiftKey) return null;
+  if (ev.shiftKey) {
+    if (key === "arrowleft") return ctx.inScrollRegion ? null : "back1s";
+    if (key === "arrowright") return ctx.inScrollRegion ? null : "fwd1s";
+    return null;
+  }
   if (key === " ") return "play";
+  if (key === "arrowup") return "prevEdit";
+  if (key === "arrowdown") return "nextEdit";
+  if (key === "j") return "rewind";
+  if (key === "k") return "pause";
+  if (key === "l") return "faster";
+  if (key === "i") return ctx.dragging ? null : "markIn";
+  if (key === "o") return ctx.dragging ? null : "markOut";
+  if (key === "m") return "marker";
   // dans une zone défilante focalisée (timeline), les flèches la font défiler : pas d'image par image
   if (key === "arrowleft") return ctx.inScrollRegion ? null : "prev";
   if (key === "arrowright") return ctx.inScrollRegion ? null : "next";

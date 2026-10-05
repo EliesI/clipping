@@ -231,3 +231,22 @@ describe("clip coupé en morceaux (C)", () => {
     expect(deleteSelection({ track: "clip", id: "clip-0", ids: ["clip-0", "clip-1"] }, [], cut)).toBeNull();
   });
 });
+
+describe("magnétisme, points de montage, repères", () => {
+  it("le bord le plus proche s'aimante à moins de la tolérance", async () => {
+    const { snapShift, snapTo } = await import("./timeline");
+    expect(snapTo(4.93, [1, 5, 9], 0.1)).toBe(5);
+    expect(snapTo(4.5, [1, 5, 9], 0.1)).toBeNull();
+    expect(snapShift({ start: 2.05, end: 4.95 }, "move", [5], 0.1)).toBeCloseTo(0.05);
+    expect(snapShift({ start: 2.05, end: 4.95 }, "start", [5], 0.1)).toBe(0);
+  });
+  it("points de montage suivant / précédent ; M pose puis retire un repère", async () => {
+    const { nextEditPoint, toggleMarker } = await import("./timeline");
+    expect(nextEditPoint([0, 3, 7, 10], 3, 1)).toBe(7);
+    expect(nextEditPoint([0, 3, 7, 10], 3, -1)).toBe(0);
+    expect(nextEditPoint([0, 3], 3, 1)).toBeNull();
+    const m = { markers: [4] } as unknown as Montage;
+    expect(toggleMarker(m, 6)).toEqual([4, 6]);
+    expect(toggleMarker(m, 4.1)).toEqual([]);
+  });
+});

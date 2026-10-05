@@ -88,6 +88,9 @@ def make_router(get_session) -> APIRouter:
                       "title": v.title, "cam_box": v.cam_box},
             "plan": plan.model_dump() if plan else None,
             "stack_spans": stack_spans(plan) if plan else [],
+            # repères de rythme : signaux datés du moment (pics de chat, son, « clip » crié…), temps source
+            "beats": [{"t": x["t"], "kind": x.get("kind", ""), "strength": x.get("strength", 0), "detail": x.get("detail", "")}
+                      for x in (clip.moment.sources or []) if "t" in x],
             "words": [all_words[i] for i in idx], "word_offset": idx[0] if idx else 0,
             "templates": templates,
             "fonts": [{"label": label, "ass": ass, "bold": bold,

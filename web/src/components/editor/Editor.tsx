@@ -12,7 +12,7 @@ import { historyReducer, initialMontage, reduce, type Action, type HistoryAction
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
-import { buildItems, deleteSelection, splitAt } from "@/lib/timeline";
+import { buildItems, deleteSelection, editPoints, nextEditPoint, splitAt, toggleMarker } from "@/lib/timeline";
 import { cutFrame, keptDuration, outOffset } from "@/lib/cuts";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
@@ -166,6 +166,10 @@ function EditorBody({ clipId, data, onReload, onRestart }:
     }
   };
 
+  // vitesse de lecture : L l'augmente (×1, ×1,5, ×2), K met en pause et la remet à ×1
+  const [rate, setRate] = useState(1);
+  const editPts = useMemo(() => editPoints(buildItems(data, montage), montage), [data, montage]);
+
   const togglePlay = () => {
     if (playing) { setPlaying(false); return; }
     // hors du clip (ou à sa fin) : la lecture repart du début du clip
@@ -196,6 +200,25 @@ function EditorBody({ clipId, data, onReload, onRestart }:
         break;
       }
       case "reframe": openReframe(); break;
+      case "pause": setPlaying(false); setRate(1); break;
+      case "faster":
+        if (!playing) { setRate(1); togglePlay(); } else setRate((r) => (r < 1.5 ? 1.5 : 2));
+        break;
+      case "rewind": onSeek(Math.max(montage.trim.start, time - 2)); break;
+      case "back1s": onSeek(Math.max(0, time - 1)); break;
+      case "fwd1s": onSeek(Math.min(data.video.duration, time + 1)); break;
+      case "prevEdit": case "nextEdit": {
+        const p = nextEditPoint(editPts, time, action === "nextEdit" ? 1 : -1);
+        if (p !== null) onSeek(p);
+        break;
+      }
+      case "markIn": case "markOut": {   // le clip garde au moins 5 s
+        const start = action === "markIn" ? time : montage.trim.start, end = action === "markOut" ? time : montage.trim.end;
+        if (end - start >= 5) dispatch({ type: "setTrim", start: Math.round(start * 1000) / 1000, end: Math.round(end * 1000) / 1000 });
+        else toast.error(t("tooShortTrim"));
+        break;
+      }
+      case "marker": dispatch({ type: "setMarkers", markers: toggleMarker(montage, time) }); break;
       case "delete": {
         const a = deleteSelection(selected, buildItems(data, montage), montage);
         if (a) { dispatch(a); setSelected(null); }
@@ -292,7 +315,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       </div>
       <div className="ed-preview" onDoubleClick={() => openReframe()} title={canFrame ? t("reframe.dblClick") : undefined}>
         <Preview data={data} montage={shown} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
-                 time={time} onTime={onTime} onEnded={onEnded} listen={listen} />
+                 time={time} onTime={onTime} onEnded={onEnded} listen={listen} rate={rate} />
       </div>
       {subs?.notice && <p className="preview-notice" role="status">{tm(subs.notice)}</p>}
     </>
@@ -305,6 +328,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
               onClick={() => onSeek(montage.trim.start)}><SkipBack aria-hidden="true" /></Button>
       <Button type="button" size="icon" title={t("playPause")} aria-label={playing ? t("pause") : t("play")}
               onClick={togglePlay}>{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button>
+      {rate !== 1 && <span className="ed-rate">×{rate}</span>}
       <span className="time">
         {fmtTime(Math.max(0, data.plan ? outOffset(time, cutFrame(data.plan, montage)) : time - montage.trim.start), locale)}
         {" / "}{fmtTime(keptDuration(montage), locale)}
@@ -360,6 +384,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                    onSelect={onSelect} />) } : null}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
                           onSelect={onSelect} onDragChange={onDragChange} transport={transport}
+                          phrases={subs ? subs.phrases : null}
                           onMenu={readOnly ? undefined : setMenuAt} />}
       overlays={<>
         {reframe && (

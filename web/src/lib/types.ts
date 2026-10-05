@@ -38,12 +38,15 @@ export interface Montage {
   cam_box?: number[] | null;   // zone de webcam choisie ([] : pas de webcam ; absente : celle de la vidéo)
   cuts: Cut[];                 // passages retirés à l'intérieur du clip
   splits?: number[];           // points de coupe du clip (touche C) : morceaux qu'on peut supprimer
+  markers?: number[];          // repères de la timeline (touche M), temps source
 }
 export interface EditorData {
   clip: { id: number; start: number; end: number; title: string; hook_keyword: string | null; template: string; state: string };
   video: { id: number; width: number; height: number; fps: number; duration: number; title: string | null;
     cam_box?: number[] | null };
   plan: Plan | null; stack_spans: [number, number][];
+  /** Repères de rythme : signaux datés du moment (pics de chat, son, « clip » crié…), temps source. */
+  beats?: { t: number; kind: string; strength: number; detail: string }[];
   words: Word[]; word_offset: number;
   templates: Record<string, Record<string, unknown>>;
   fonts: FontInfo[]; font_files: string[];

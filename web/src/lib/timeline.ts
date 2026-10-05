@@ -320,3 +320,50 @@ export function splitAt(plan: Plan | null, m: Montage, sel: Selection, t: number
   }
   return actions.length > 1 ? { type: "batch", actions } : actions[0] ?? null;
 }
+
+// ---- Magnétisme, points de montage, repères ----
+
+/** Points d'accroche : bords des blocs, cuts, coupes du clip, repères, tête de lecture (sans `except`). */
+export function snapPoints(items: TrackItem[], m: Montage, time: number, except?: TrackItem): number[] {
+  const pts = [time, m.trim.start, m.trim.end, ...(m.markers ?? []), ...(m.splits ?? [])];
+  for (const it of items) if (it !== except && !(except && it.track === except.track && it.id === except.id)) pts.push(it.start, it.end);
+  return pts;
+}
+
+/** Point d'accroche le plus proche de `t` à moins de `tol` secondes, sinon null. */
+export function snapTo(t: number, pts: number[], tol: number): number | null {
+  let best: number | null = null;
+  for (const p of pts) if (Math.abs(p - t) <= tol && (best === null || Math.abs(p - t) < Math.abs(best - t))) best = p;
+  return best;
+}
+
+/** Décalage à ajouter au glisser pour qu'un bord (ou, en déplacement, le bord le plus proche) touche un point
+ *  d'accroche ; 0 si aucun n'est assez proche. */
+export function snapShift(r: { start: number; end: number }, mode: "move" | "start" | "end", pts: number[], tol: number): number {
+  const edges = mode === "start" ? [r.start] : mode === "end" ? [r.end] : [r.start, r.end];
+  let best = 0, found = false;
+  for (const e of edges) {
+    const p = snapTo(e, pts, tol);
+    if (p !== null && (!found || Math.abs(p - e) < Math.abs(best))) { best = p - e; found = true; }
+  }
+  return best;
+}
+
+/** Points de montage (flèches haut / bas) : bords des blocs, cuts, coupes, repères, bornes du clip. */
+export function editPoints(items: TrackItem[], m: Montage): number[] {
+  const pts = snapPoints(items, m, m.trim.start);
+  return [...new Set(pts.map((p) => Math.round(p * 1000) / 1000))].sort((a, b) => a - b);
+}
+
+/** Point de montage suivant (dir = 1) ou précédent (-1) de `t`, null s'il n'y en a pas. */
+export function nextEditPoint(points: number[], t: number, dir: 1 | -1): number | null {
+  if (dir > 0) return points.find((p) => p > t + 0.02) ?? null;
+  return [...points].reverse().find((p) => p < t - 0.02) ?? null;
+}
+
+/** Repère posé à `t` (touche M), ou retiré s'il y en a déjà un à moins de 0,2 s. */
+export function toggleMarker(m: Montage, t: number): number[] {
+  const ms = m.markers ?? [];
+  const near = ms.findIndex((x) => Math.abs(x - t) < 0.2);
+  return near >= 0 ? ms.filter((_, i) => i !== near) : [...ms, Math.round(t * 1000) / 1000];
+}

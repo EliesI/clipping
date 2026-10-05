@@ -380,3 +380,18 @@
 .editor[data-layout="wide"] .ed-timeline { overflow-y: auto; }
 .editor[data-layout="wide"] .ed-left { border-right: 0; }
 .editor[data-layout="wide"] .ed-side { border-left: 0; }
+
+/* Timeline : repères de rythme et marqueurs sur la règle, mini-sous-titres sur la vidéo, point de dépôt */
+.tl-beat { position: absolute; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px 1px 0 0; pointer-events: auto;
+  background: color-mix(in srgb, var(--warning-ink) 70%, transparent); }
+.tl-beat[data-kind="voice"] { background: var(--danger-ink); }
+.tl-beat[data-kind="chat"] { background: var(--info-ink); }
+.tl-marker { position: absolute; top: 0; width: 12px; height: 12px; margin-left: -6px; padding: 0; border: 0; cursor: pointer;
+  background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); z-index: 2; }
+.tl-marker:focus-visible { outline: 2px solid var(--focus); }
+.tl-captions { position: absolute; left: 0; right: 0; top: 66%; height: 34%; overflow: hidden; z-index: 1; }
+.tl-captions span { position: absolute; top: 0; height: 100%; padding: 0 3px; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; font-size: 0.625rem; line-height: 1.6; color: var(--ink); text-shadow: 0 0 3px var(--surface); }
+.tl-drop { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--success-ink); z-index: 7; pointer-events: none; }
+.ed-rate { font-size: 0.75rem; font-weight: 600; color: var(--accent-ink); }
+.asset-drag { cursor: grab; }

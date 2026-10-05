@@ -113,6 +113,7 @@ class Montage(BaseModel):
     # points de coupe du clip posés dans l'éditeur (touche C) : ils délimitent des morceaux à supprimer ; sans effet
     # sur le rendu par eux-mêmes (un morceau supprimé devient un passage coupé)
     splits: list[float] = Field([], max_length=500)
+    markers: list[float] = Field([], max_length=200)   # repères posés dans la timeline (touche M), temps source
     # webcam de la mise en page camsplit : [x, y, w, h] px source ; [] : pas de webcam ; None : celle de la vidéo
     cam_box: list[int] | None = None
 
