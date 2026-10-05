@@ -15,7 +15,9 @@ const OUT_W = 1080, OUT_H = 1920, FACE_FRAC = 0.28;
 type Media = HTMLImageElement | HTMLVideoElement | HTMLAudioElement;
 
 interface Props { data: EditorData; montage: Montage; ass: string | null; band: number; playing: boolean;
-  time: number; onTime: (srcTime: number) => void; onEnded: () => void; }
+  time: number; onTime: (srcTime: number) => void; onEnded: () => void;
+  /** Volume d'écoute de l'aperçu (0–1), sans effet sur le rendu. */
+  listen?: number; }
 
 /** Pas minimal (s) entre deux remontées de la position pendant la lecture : évite de re-rendre l'éditeur à chaque image. */
 const TIME_STEP = 0.1;
@@ -31,7 +33,7 @@ function follow(el: HTMLMediaElement, t: number, start: number, offset: number, 
   if (!playing && !el.paused) el.pause();
 }
 
-export default function Preview({ data, montage, ass, band, playing, time, onTime, onEnded }: Props) {
+export default function Preview({ data, montage, ass, band, playing, time, onTime, onEnded, listen = 1 }: Props) {
   const t = useTranslations("editor.preview");
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -104,13 +106,13 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    v.volume = Math.min(1, montage.voice_volume);
+    v.volume = Math.min(1, montage.voice_volume * listen);
     playingRef.current = playing;
     if (playing) { v.play().catch(() => {}); return; }
     v.pause();
     // position exacte à l'arrêt (pendant la lecture, elle n'est remontée que tous les TIME_STEP)
     if (Math.abs(v.currentTime - reported.current) > 1e-3) { reported.current = v.currentTime; onTime(v.currentTime); }
-  }, [playing, montage.voice_volume, onTime]);
+  }, [playing, montage.voice_volume, listen, onTime]);
   useEffect(() => {
     // déplacement demandé par l'éditeur (pas l'écho de nos propres remontées)
     const v = videoRef.current;
@@ -168,7 +170,7 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
           const el = media.current[trackKey("music", i, m.asset)] as HTMLAudioElement | undefined;
           if (!el) return;
           if (t < m.start || t >= m.end) { if (!el.paused) el.pause(); return; }
-          el.volume = Math.min(1, Math.max(0, m.volume));
+          el.volume = Math.min(1, Math.max(0, m.volume * listen));
           follow(el, t, m.start, m.offset, playing);
         });
         // le zéro du fichier ASS est le début réel du clip rendu (calé sur une image)
@@ -179,7 +181,7 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [data, montage, band, playing, onTime, onEnded]);
+  }, [data, montage, band, playing, onTime, onEnded, listen]);
 
   return (
     <div className="preview">

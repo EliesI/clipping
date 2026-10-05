@@ -210,3 +210,7 @@
   letter-spacing: 0.04em; color: var(--ink-muted); }
 .ed-templates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ed-template-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Volume d'écoute de l'aperçu */
+.transport .listen { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; }
+.transport .listen .ed-range { width: 90px; }

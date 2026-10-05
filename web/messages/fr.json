@@ -592,7 +592,11 @@
     },
     "revert": "Version originale",
     "revertHint": "Annuler toutes les retouches de ce clip",
-    "revertConfirm": "Revenir à la version originale du clip ? Tes retouches seront perdues."
+    "revertConfirm": "Revenir à la version originale du clip ? Tes retouches seront perdues.",
+    "listen": "Volume d'écoute",
+    "listenHint": "Volume de l'aperçu seulement (le clip rendu n'est pas modifié)",
+    "mute": "Couper le son",
+    "unmute": "Remettre le son"
   },
   "settings": {
     "title": "Paramètres",

@@ -592,7 +592,11 @@
     },
     "revert": "Original version",
     "revertHint": "Undo every edit of this clip",
-    "revertConfirm": "Go back to the clip's original version? Your edits will be lost."
+    "revertConfirm": "Go back to the clip's original version? Your edits will be lost.",
+    "listen": "Listening volume",
+    "listenHint": "Preview volume only (the rendered clip is unchanged)",
+    "mute": "Mute",
+    "unmute": "Unmute"
   },
   "settings": {
     "title": "Settings",

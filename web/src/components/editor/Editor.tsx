@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, Loader2, MousePointerClick, Palette, Pause, Play, Plus, Redo2, RotateCcw, SkipBack, Undo2 } from "lucide-react";
+import { AlertTriangle, Loader2, MousePointerClick, Palette, Pause, Play, Plus, Redo2, RotateCcw, SkipBack, Undo2, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -56,6 +56,8 @@ export default function Editor({ clipId }: { clipId: number }) {
   return <EditorBody key={generation} clipId={clipId} data={data} onReload={reload} onRestart={restart} />;
 }
 
+const LISTEN_KEY = "clipy.editor.listenVolume";
+
 // Monté une fois les données chargées : l'état du montage et l'enregistrement démarrent donc sur le bon montage.
 function EditorBody({ clipId, data, onReload, onRestart }:
   { clipId: number; data: EditorData; onReload: () => void; onRestart: () => void }) {
@@ -66,6 +68,15 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const montage = history.present;
   const readOnly = !data.source_available;
   const [playing, setPlaying] = useState(false);
+  // volume d'écoute de l'aperçu (pas celui du rendu) : bas par défaut, mémorisé dans le navigateur
+  const [listen, setListenState] = useState<number>(() => {
+    try { const v = Number(localStorage.getItem(LISTEN_KEY)); return localStorage.getItem(LISTEN_KEY) === null || Number.isNaN(v) ? 0.4 : v; }
+    catch { return 0.4; }
+  });
+  const setListen = (v: number) => {
+    setListenState(v);
+    try { localStorage.setItem(LISTEN_KEY, String(v)); } catch { /* non mémorisé */ }
+  };
   const [time, setTime] = useState(montage.trim.start);
   // survol d'une carte de modèle : aperçu en direct avec ce modèle, sans rien enregistrer ni toucher à l'historique
   const [hoverTemplate, setHoverTemplate] = useState<string | null>(null);
@@ -200,7 +211,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
     <>
       <div className="ed-preview">
         <Preview data={data} montage={shown} ass={subs?.ass ?? null} band={subs?.band ?? 0} playing={playing}
-                 time={time} onTime={onTime} onEnded={onEnded} />
+                 time={time} onTime={onTime} onEnded={onEnded} listen={listen} />
       </div>
       {subs?.notice && <p className="preview-notice" role="status">{tm(subs.notice)}</p>}
       <div className="transport">
@@ -211,6 +222,14 @@ function EditorBody({ clipId, data, onReload, onRestart }:
         <span className="time">
           {fmtTime(Math.max(0, time - montage.trim.start), locale)} / {fmtTime(montage.trim.end - montage.trim.start, locale)}
         </span>
+        <label className="listen" title={t("listenHint")}>
+          <Button type="button" variant="ghost" size="icon" aria-label={listen > 0 ? t("mute") : t("unmute")}
+                  onClick={() => setListen(listen > 0 ? 0 : 0.4)}>
+            {listen > 0 ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+          </Button>
+          <input type="range" className="ed-range" min={0} max={100} value={Math.round(listen * 100)} aria-label={t("listen")}
+                 onChange={(e) => setListen(Number(e.target.value) / 100)} />
+        </label>
       </div>
       <p className="hint">{t("hint")}</p>
     </>
