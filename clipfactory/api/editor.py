@@ -171,10 +171,10 @@ def make_router(get_session) -> APIRouter:
         if not source_available(clip):
             raise HTTPException(409, "vidéo source supprimée : rendu impossible")
         montage, _ = get_montage(s, clip.id)
-        if montage is None:
-            raise HTTPException(409, "aucun montage enregistré pour ce clip")
+        # sans montage (retour à la version originale) : rendu automatique aux bornes du clip
+        lo, hi = (montage.trim.start, montage.trim.end) if montage else (clip.start_s, clip.end_s)
         plan = read_plan(clip)
-        if plan is None or not covers(plan, montage.trim.start, montage.trim.end):
+        if plan is None or not covers(plan, lo, hi):
             task = enqueue(s, TaskKind.ANALYZE, clip_id=clip.id, payload={"render": {"chain": True}})
         else:
             task = enqueue(s, TaskKind.RENDER, clip_id=clip.id, payload={"chain": True})
@@ -226,7 +226,7 @@ def _identify(path: Path, ext: str) -> tuple[str, float | None]:
         raise HTTPException(415, "fichier audio ou vidéo illisible, ou sans la piste attendue") from e
 
 
-def _record_edit(request: Request, s: Session, clip: Clip, montage: Montage) -> None:
+def _record_edit(request: Request, s: Session, clip: Clip, montage: Montage | None) -> None:
     """Pilotage : retouche rendue par le propriétaire (écart des bornes avec celles proposées, sous-titres ou cadrage
     changés) ; jamais bloquant."""
     from sqlalchemy import func
@@ -235,7 +235,7 @@ def _record_edit(request: Request, s: Session, clip: Clip, montage: Montage) -> 
     from clipfactory.api.deps import is_admin
     from clipfactory.db.models import FeedbackEvent
     owner = clip.video.owner_id
-    if owner is None or is_admin(request):
+    if owner is None or montage is None or is_admin(request):     # sans montage : retour à l'original
         return
     try:
         with s.begin_nested():

@@ -107,7 +107,6 @@ def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
 
 
 def test_render_requires_source_and_montage(client, clip_id, sf, store):
-    assert client.post(f"/clips/{clip_id}/montage/render").status_code == 409        # aucun montage
     client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE})
     r = client.post(f"/clips/{clip_id}/montage/render")
     assert r.status_code == 202
@@ -226,3 +225,11 @@ def test_editor_data_exposes_the_webcam(client, clip_id, sf):
         s.get(Clip, clip_id).video.cam_box = [16, 266, 304, 168]
         s.commit()
     assert client.get(f"/clips/{clip_id}/editor").json()["video"]["cam_box"] == [16, 266, 304, 168]
+
+
+def test_render_without_montage_renders_the_original(client, clip_id, sf, store):
+    """Retour à la version originale : sans montage, le rendu relance la chaîne automatique (plus de 409)."""
+    assert client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": MONTAGE}).status_code == 200
+    assert client.put(f"/clips/{clip_id}/montage", json={"version": 1, "montage": None}).status_code == 200
+    r = client.post(f"/clips/{clip_id}/montage/render")
+    assert r.status_code == 202 and r.json()["kind"] in ("render", "analyze")
