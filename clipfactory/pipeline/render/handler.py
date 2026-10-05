@@ -39,17 +39,23 @@ def _fetch_assets(ws: Workspace, montage: Montage | None, video_id: int, clip_id
     return out
 
 
-def _montage_layers(montage: Montage | None, assets: dict[str, Path], t0: float,
+def _montage_layers(montage: Montage | None, assets: dict[str, Path], span,
                     fps_str: str) -> tuple[list[BrollLayer], list[AudioLayer]]:
-    """Calques du montage (B-roll, musiques, son du B-roll), en temps relatifs au début du clip."""
+    """Calques du montage (B-roll, musiques, son du B-roll), en temps relatifs au début du clip (coupé).
+    `span(start, end)` : intervalle source → intervalle du clip, None s'il est entièrement coupé."""
     if montage is None:
         return [], []
-    broll = [BrollLayer(assets[b.asset], b.start - t0, b.end - t0, b.fit, b.offset, fps_str) for b in montage.broll]
-    layers = [AudioLayer(assets[m.asset], m.start - t0, m.end - t0, m.offset, m.volume, True) for m in montage.music]
-    # son du B-roll : seulement s'il a une piste audio (une image ou une vidéo muette n'en a pas)
-    layers += [AudioLayer(assets[b.asset], b.start - t0, b.end - t0, b.offset, 1.0, False)
-               for b in montage.broll if b.sound and has_audio(assets[b.asset])]
-    return broll, layers
+    broll, layers, sounds = [], [], []
+    for m in montage.music:
+        if (sp := span(m.start, m.end)) is not None:
+            layers.append(AudioLayer(assets[m.asset], *sp, m.offset, m.volume, True))
+    for b in montage.broll:
+        if (sp := span(b.start, b.end)) is not None:
+            broll.append(BrollLayer(assets[b.asset], *sp, b.fit, b.offset, fps_str))
+            # son du B-roll : seulement s'il a une piste audio (une image ou une vidéo muette n'en a pas)
+            if b.sound and has_audio(assets[b.asset]):
+                sounds.append(AudioLayer(assets[b.asset], *sp, b.offset, 1.0, False))
+    return broll, layers + sounds
 
 
 def build_inputs(s: Session, task: Task) -> dict:
@@ -84,7 +90,7 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     plan, tpl, face_frac, band, hook = inp.plan, inp.tpl, inp.face_frac, inp.band, inp.hook
     key = render_key(ctx.video_id, ctx.clip_id, name)
     src = ws.fetch(source_key(ctx.video_id))
-    broll, layers = _montage_layers(montage, _fetch_assets(ws, montage, ctx.video_id, ctx.clip_id), plan.start,
+    broll, layers = _montage_layers(montage, _fetch_assets(ws, montage, ctx.video_id, ctx.clip_id), inp.out_span,
                                     plan.fps_str)
     ass_path = ws.path(f"subs-{name}.ass")
     ass_path.write_text(inp.ass, encoding="utf-8")
@@ -98,7 +104,8 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     render_clip(src, plan, ass_path, dst, inputs["encoder"], face_frac, grade=tpl.grade, band=band,
                 debug_dst=dbg, title_zone=title_zone(inp.title, tpl, band),
                 sfx_path=sfx_path, broll=broll, audio_layers=layers,
-                voice_volume=montage.voice_volume if montage else 1.0, cam=inp.cam, game=inp.game)
+                voice_volume=montage.voice_volume if montage else 1.0, cam=inp.cam, game=inp.game,
+                skip=inp.skip or (), src_frames=inp.src_frames)
     duration, size = probe(dst).duration, dst.stat().st_size
     ws.publish(dst, key, "video/mp4")
     ws.publish(ass_path, subs_key(ctx.video_id, ctx.clip_id, name), "text/plain")

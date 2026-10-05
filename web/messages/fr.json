@@ -429,7 +429,12 @@
       "deleteHint": "Supprimer la sélection (Suppr) ; les sous-titres sont masqués",
       "deleteOff": "Sélectionne un élément à supprimer (les plans automatiques ne se suppriment pas)",
       "selectTrack": "cliquer pour sélectionner toute la piste",
-      "selectedCount": "{n} sélectionnés"
+      "selectedCount": "{n} sélectionnés",
+      "cut": "Retirer",
+      "cutHint": "Retirer une seconde de la vidéo à la tête de lecture (à ajuster sur la piste Coupes)",
+      "cutWords": "Retirer ces mots",
+      "cutWordsHint": "Retirer de la vidéo le passage des mots sélectionnés",
+      "cutItem": "coupé"
     },
     "tracks": {
       "clip": "Clip",
@@ -437,7 +442,8 @@
       "words": "Sous-titres",
       "bands": "Bandes",
       "broll": "B-roll",
-      "music": "Musique"
+      "music": "Musique",
+      "cuts": "Coupes"
     },
     "trackHints": {
       "clip": "Bornes du clip : glisser pour déplacer, tirer un bord pour couper",
@@ -445,7 +451,8 @@
       "words": "Sous-titres : un bloc par mot",
       "bands": "Bandes de texte",
       "broll": "Plans de coupe (B-roll)",
-      "music": "Musique"
+      "music": "Musique",
+      "cuts": "Passages retirés de la vidéo : glisser pour ajuster, Suppr pour rétablir"
     },
     "layouts": {
       "S0": "plein cadre",
@@ -637,7 +644,16 @@
       "seekTo": "Aller à {time}",
       "hook": "accroche",
       "text": "Texte de la phrase",
-      "hide": "Masquer la phrase"
+      "hide": "Masquer la phrase",
+      "silences": "Retirer les blancs",
+      "silencesHint": "Coupe les silences de plus de 0,6 s entre les paroles",
+      "fillers": "Retirer les « euh »",
+      "fillersHint": "Coupe les hésitations : euh, heu, hum, mmh…",
+      "cutPhrase": "Couper cette phrase de la vidéo",
+      "cutSummary": "{n, plural, one {# passage coupé} other {# passages coupés}} ({duration})",
+      "restoreAll": "Tout rétablir",
+      "nothingToCut": "Rien à couper.",
+      "tooShort": "Impossible : le clip ferait moins de 5 s."
     }
   },
   "settings": {

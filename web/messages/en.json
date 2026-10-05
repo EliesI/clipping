@@ -429,7 +429,12 @@
       "deleteHint": "Delete the selection (Del); subtitles are hidden",
       "deleteOff": "Select an item to delete (automatic shots can't be deleted)",
       "selectTrack": "click to select the whole track",
-      "selectedCount": "{n} selected"
+      "selectedCount": "{n} selected",
+      "cut": "Remove",
+      "cutHint": "Remove one second of video at the playhead (adjust it on the Cuts track)",
+      "cutWords": "Remove these words",
+      "cutWordsHint": "Remove the selected words' passage from the video",
+      "cutItem": "cut"
     },
     "tracks": {
       "clip": "Clip",
@@ -437,7 +442,8 @@
       "words": "Subtitles",
       "bands": "Banners",
       "broll": "B-roll",
-      "music": "Music"
+      "music": "Music",
+      "cuts": "Cuts"
     },
     "trackHints": {
       "clip": "Clip bounds: drag to move, pull an edge to trim",
@@ -445,7 +451,8 @@
       "words": "Subtitles: one block per word",
       "bands": "Text banners",
       "broll": "Cutaways (B-roll)",
-      "music": "Music"
+      "music": "Music",
+      "cuts": "Passages removed from the video: drag to adjust, Delete to restore"
     },
     "layouts": {
       "S0": "full frame",
@@ -637,7 +644,16 @@
       "seekTo": "Go to {time}",
       "hook": "hook",
       "text": "Sentence text",
-      "hide": "Hide the sentence"
+      "hide": "Hide the sentence",
+      "silences": "Remove silences",
+      "silencesHint": "Cuts silences longer than 0.6 s between words",
+      "fillers": "Remove “um”s",
+      "fillersHint": "Cuts hesitations: um, uh, hmm…",
+      "cutPhrase": "Cut this sentence from the video",
+      "cutSummary": "{n, plural, one {# cut passage} other {# cut passages}} ({duration})",
+      "restoreAll": "Restore all",
+      "nothingToCut": "Nothing to cut.",
+      "tooShort": "Not possible: the clip would be shorter than 5 s."
     }
   },
   "settings": {

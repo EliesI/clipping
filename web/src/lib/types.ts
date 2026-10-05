@@ -18,6 +18,8 @@ export interface Band { start: number; end: number; text: string; y: number; fon
   color: string; background: string; padding: number; full_width: boolean; }
 export interface Broll { start: number; end: number; asset: string; fit: "cover" | "contain"; sound: boolean; offset: number; }
 export interface Music { start: number; end: number; asset: string; offset: number; volume: number; }
+/** Passage retiré à l'intérieur du clip (temps source). */
+export interface Cut { start: number; end: number; }
 export interface Montage {
   trim: { start: number; end: number };
   framing: FramingSegment[];
@@ -28,6 +30,7 @@ export interface Montage {
   bands: Band[]; broll: Broll[]; music: Music[];
   voice_volume: number;
   cam_box?: number[] | null;   // zone de webcam choisie ([] : pas de webcam ; absente : celle de la vidéo)
+  cuts: Cut[];                 // passages retirés à l'intérieur du clip
 }
 export interface EditorData {
   clip: { id: number; start: number; end: number; title: string; hook_keyword: string | null; template: string; state: string };

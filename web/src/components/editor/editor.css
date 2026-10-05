@@ -164,6 +164,11 @@
   .item.bands { background: var(--warning); color: var(--warning-ink); border-color: transparent; }
   .item.broll { background: var(--success); color: var(--success-ink); border-color: transparent; }
   .item.music { background: var(--danger); color: var(--danger-ink); border-color: transparent; }
+  .item.cuts { color: var(--danger-ink); border-color: var(--danger-ink);
+    background: repeating-linear-gradient(-45deg, var(--danger), var(--danger) 5px, transparent 5px, transparent 10px); }
+  /* passage coupé : hachuré sur toutes les pistes */
+  .cut-zone { position: absolute; top: var(--ruler-h); bottom: 0; pointer-events: none; z-index: 3;
+    background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--danger-ink) 16%, transparent) 0 5px, transparent 5px 10px); }
   .outside { position: absolute; top: var(--ruler-h); bottom: 0; background: color-mix(in srgb, var(--canvas) 60%, transparent);
     pointer-events: none; z-index: 3; }
   .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 5; pointer-events: none; }
@@ -268,3 +273,8 @@
 .ed-cam-body { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .ed-cam-body .ed-cam-viewport { flex: 1 1 360px; min-width: 0; }
 .ed-reframe-result canvas.ed-cam-result { width: 180px; aspect-ratio: auto; }
+
+/* Onglet Texte : passages coupés */
+.ed-cut-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-cut-summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 8px 0 0;
+  font-size: 13px; color: var(--danger-ink); }

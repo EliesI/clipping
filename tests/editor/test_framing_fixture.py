@@ -28,13 +28,32 @@ CASES = {
 }
 
 
+# passages coupés : (début du plan, fps, images, bornes du montage, coupes, instants sondés)
+CUTS = [[100.0, 25.0, 500, [101.02, 116.0], [[103.0, 104.5], [104.0, 105.02], [110.31, 111.0]],
+         [101.5, 103.5, 104.9, 106.0, 110.5, 115.0]],
+        [0.0, 29.97, 300, [0.5, 9.5], [[0.4, 1.0], [5.0, 5.5]], [0.6, 1.2, 5.25, 9.0]]]
+
+
+def _cuts_case(start, fps, frames, trim, cuts, probes):
+    from clipfactory.montage.apply import slice_plan
+    from clipfactory.montage.cuts import out_offset, removed_frames
+    from clipfactory.montage.model import Cut
+    from clipfactory.pipeline.analyze.plan import ClipPlan, ShotPlan
+    plan = ClipPlan(start=start, end=start + frames / fps, fps=fps, fps_str="x", src_w=1920, src_h=1080, frames=frames,
+                    shots=[ShotPlan(a=0, b=frames, layout=["S0"] * frames, x=[0.5] * frames, zoom=[1080] * frames)])
+    sp = slice_plan(plan, *trim)
+    rem = removed_frames(sp, [Cut(start=a, end=b) for a, b in cuts])
+    return {"removed": [list(r) for r in rem], "offsets": [round(out_offset(t, sp.start, fps, rem), 6) for t in probes]}
+
+
 def build() -> dict:
     return {"single": [{"args": a, "rect": list(single_rect(*a))} for a in CASES["single"]],
             "stack": [{"args": a, "rects": [list(r) for r in stack_rects(*a)]} for a in CASES["stack"]],
             "panels": [{"args": a, "rects": [list(r) for r in panel_rects(*a)]} for a in CASES["panels"]],
             "game": [{"args": a, "rects": [list(r) for r in game_rects(*a)]} for a in CASES["game"]],
             "cam": [{"args": a, "rect": list(cam_rect(tuple(a[0]), *a[1:]))} for a in CASES["cam"]],
-            "gamecrop": [{"args": a, "rect": list(game_rect(*a))} for a in CASES["gamecrop"]]}
+            "gamecrop": [{"args": a, "rect": list(game_rect(*a))} for a in CASES["gamecrop"]],
+            "cuts": [{"args": a, **_cuts_case(*a)} for a in CUTS]}
 
 
 def test_fixture_up_to_date():

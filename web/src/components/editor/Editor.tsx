@@ -12,6 +12,7 @@ import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, renderBlocked, saveLabel } from "@/lib/panels";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
 import { buildItems, deleteSelection } from "@/lib/timeline";
+import { cutFrame, keptDuration, outOffset } from "@/lib/cuts";
 import type { EditorData } from "@/lib/types";
 import { useAutosave } from "@/lib/useAutosave";
 import { usePreviewAss } from "@/lib/usePreviewAss";
@@ -259,7 +260,8 @@ function EditorBody({ clipId, data, onReload, onRestart }:
         <Button type="button" size="icon" title={t("playPause")} aria-label={playing ? t("pause") : t("play")}
                 onClick={togglePlay}>{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</Button>
         <span className="time">
-          {fmtTime(Math.max(0, time - montage.trim.start), locale)} / {fmtTime(montage.trim.end - montage.trim.start, locale)}
+          {fmtTime(Math.max(0, data.plan ? outOffset(time, cutFrame(data.plan, montage)) : time - montage.trim.start), locale)}
+          {" / "}{fmtTime(keptDuration(montage), locale)}
         </span>
         <label className="listen" title={t("listenHint")}>
           <Button type="button" variant="ghost" size="icon" aria-label={listen > 0 ? t("mute") : t("unmute")}

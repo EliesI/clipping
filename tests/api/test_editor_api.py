@@ -109,6 +109,16 @@ def test_preview_json_gives_the_same_ass_and_the_phrases(client, clip_id):
     assert words[0] not in [i for p in after for i in p["words"]]
 
 
+def test_cut_passage_removes_its_words_and_is_validated(client, clip_id):
+    first = client.post(f"/clips/{clip_id}/montage/preview", json=MONTAGE).json()["phrases"][0]
+    cut = {**MONTAGE, "cuts": [{"start": first["start"], "end": first["end"]}]}
+    after = client.post(f"/clips/{clip_id}/montage/preview", json=cut).json()
+    assert not set(first["words"]) & {i for p in after["phrases"] for i in p["words"]}
+    bad = {**MONTAGE, "cuts": [{"start": MONTAGE["trim"]["start"] - 1, "end": MONTAGE["trim"]["start"] + 1}]}
+    r = client.put(f"/clips/{clip_id}/montage", json={"version": 0, "montage": bad})
+    assert r.status_code == 422 and "hors des bornes" in json.dumps(r.json(), ensure_ascii=False)
+
+
 def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
     img = np.zeros((40, 40, 3), np.uint8)
     ok, png = cv2.imencode(".png", img)

@@ -4,7 +4,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent } from "react";
 import { useTranslations } from "next-intl";
-import { Combine, Scissors, Trash2 } from "lucide-react";
+import { Combine, Scissors, ScissorsLineDashed, Trash2 } from "lucide-react";
+import { keptDuration, mergeCuts, wordsCut } from "@/lib/cuts";
 import type { HistoryAction } from "@/lib/montage";
 import { focusOriginListeners } from "@/lib/shortcuts";
 import { LONG_PRESS_MS, TRACKS, buildItems, deleteSelection, mergeSelection, selectItem, selectTrack, touchStep, dragAction,
@@ -182,6 +183,11 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
   const merge = mergeSelection(selected, items, montage,
     { stackSpans: data.stack_spans, autoGame: effectiveLayout(data, montage).kind === "game" });
   const remove = deleteSelection(selected, items, montage);
+  // retirer un passage : les mots sélectionnés, sinon une seconde à la tête de lecture (le clip garde au moins 5 s)
+  const cutSpan = selected?.track === "words" ? wordsCut(data, montage, selected.ids.map(Number))
+    : time >= montage.trim.start && time < montage.trim.end ? { start: time, end: Math.min(time + 1, montage.trim.end) } : null;
+  const cutList = cutSpan ? mergeCuts(montage, [cutSpan]) : null;
+  const canCut = !!cutList && keptDuration({ trim: montage.trim, cuts: cutList }) >= 5;
 
   const labelOf = (it: TrackItem) => it.labelKey
     ? `${tm({ key: it.labelKey })}${it.edited ? " ✎" : ""}` : it.label;
@@ -197,6 +203,11 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
           <button type="button" className="tl-btn" title={merge ? t("timeline.mergeHint") : t("timeline.mergeOff")}
                   disabled={!merge} onClick={() => { if (merge) { dispatch(merge); onSelect(null); } }}>
             <Combine aria-hidden="true" />{t("timeline.merge")}
+          </button>
+          <button type="button" className="tl-btn" disabled={!canCut}
+                  title={selected?.track === "words" ? t("timeline.cutWordsHint") : t("timeline.cutHint")}
+                  onClick={() => { if (canCut && cutList) { dispatch({ type: "setList", key: "cuts", items: cutList }); onSelect(null); } }}>
+            <ScissorsLineDashed aria-hidden="true" />{selected?.track === "words" ? t("timeline.cutWords") : t("timeline.cut")}
           </button>
           <button type="button" className="tl-btn" title={remove ? t("timeline.deleteHint") : t("timeline.deleteOff")}
                   disabled={!remove} onClick={() => { if (remove) { dispatch(remove); onSelect(null); } }}>
@@ -245,6 +256,9 @@ export default function Timeline({ data, montage, time, onSeek, dispatch, select
                   );
                 })}
               </div>
+            ))}
+            {(montage.cuts ?? []).map((c, i) => (
+              <div key={`cut${i}`} className="cut-zone" style={{ left: x(c.start), width: Math.max(2, (c.end - c.start) * pxPerSec) }} />
             ))}
             <div className="outside" style={{ left: 0, width: x(montage.trim.start) }} />
             <div className="outside" style={{ left: x(montage.trim.end), width: Math.max(0, width - x(montage.trim.end)) }} />

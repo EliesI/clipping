@@ -17,6 +17,7 @@ from clipfactory.errors import PermanentError
 from clipfactory.montage.apply import (
     apply_framing, covers, effective_keyword, effective_template, effective_title, effective_words, slice_plan,
 )
+from clipfactory.montage.cuts import Frames, cut_plan, remap_span, remap_words, removed_frames
 from clipfactory.montage.model import Montage
 from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.band import title_band
@@ -47,6 +48,15 @@ class RenderInputs:
     face_frac: float
     cam: CamLayout | None = None       # mise en page camsplit (modèle camsplit et webcam connue), sinon None
     game: GameLayout | None = None     # réglages du cadrage GAME (jeu sur fond flou)
+    # passages coupés : images [a, b) de la source à sauter (relatives à plan.start) et nombre d'images source ;
+    # `plan` ne contient que les images gardées, sous-titres et bandes sont recalés sur le clip coupé
+    skip: Frames | None = None
+    src_frames: int = 0
+
+    def out_span(self, s: float, e: float) -> tuple[float, float] | None:
+        """Intervalle source → secondes depuis le début du clip coupé ; None s'il est entièrement coupé."""
+        span = remap_span(s, e, self.plan.start, self.plan.fps, self.skip or [])
+        return None if span is None else (span[0] - self.plan.start, span[1] - self.plan.start)
 
 
 class PrepareContext(BaseModel):
@@ -120,13 +130,23 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
     elif tpl.layout == "camsplit":
         # pas de webcam trouvée : jeu sur fond flou, centré, sauf là où le montage a choisi un cadrage
         plan = game_everywhere(plan, montage.framing if montage else [])
+    # passages coupés : seulement les images gardées ; mots et bandes recalés sur le clip coupé
+    src_frames = plan.frames
+    skip = removed_frames(plan, montage.cuts) if montage is not None else []
+    plan = cut_plan(plan, skip)
+    words = remap_words(words, plan.start, plan.fps, skip)
+    bands = []
+    for b in montage.bands if montage else ():
+        span = remap_span(b.start, b.end, plan.start, plan.fps, skip)
+        if span is not None:
+            bands.append(b.model_copy(update={"start": span[0], "end": span[1]}))
     band = title_band(plan, title, tpl, face_frac)
     first_cut = plan.shots[1].a / plan.fps if len(plan.shots) > 1 else None
     ass = build_ass(words, plan.start, plan.end - plan.start, title, tpl, plan.seams(), band=band,
-                    hook_keyword=keyword, first_cut=first_cut, bands=montage.bands if montage else ())
+                    hook_keyword=keyword, first_cut=first_cut, bands=bands)
     hook = plan_hook(words, plan.start, tpl, keyword, first_cut)
     return RenderInputs(plan, words, tpl, ctx.template_name, title, keyword, band, first_cut, ass, hook, montage,
-                        face_frac, cam, GameLayout(tpl.game_band.frac, tpl.game_band.offset_y))
+                        face_frac, cam, GameLayout(tpl.game_band.frac, tpl.game_band.offset_y), skip, src_frames)
 
 
 def check_analysed(clip: Clip, montage: Montage | None) -> None:

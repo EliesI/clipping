@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { BACKEND, EMPTY_ASS } from "@/lib/api";
 import { composeAt, drawComposed, OUT_H, OUT_W } from "@/lib/compose";
 import { drawBroll, type Source } from "@/lib/draw";
-import { clipStart } from "@/lib/framing";
+import { cutEnd, cutFrame, outOffset } from "@/lib/cuts";
 import type { EditorData, Montage } from "@/lib/types";
 
 type Media = HTMLImageElement | HTMLVideoElement | HTMLAudioElement;
@@ -125,6 +125,10 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
       const v = videoRef.current, c = canvasRef.current, plan = data.plan;
       if (v && c && plan && v.readyState >= 2) {
         const t = v.currentTime;
+        const cuts = cutFrame(plan, montage);
+        // passage coupé : la lecture saute à sa fin, comme dans le rendu
+        const jump = playing ? cutEnd(t, cuts) : null;
+        if (jump !== null && jump < montage.trim.end) { v.currentTime = jump; }
         if (playing && t >= montage.trim.end) { v.pause(); reported.current = t; onTime(t); onEnded(); }
         else if (playing && Math.abs(t - reported.current) >= TIME_STEP) { reported.current = t; onTime(t); }
         const ctx = c.getContext("2d")!;
@@ -148,9 +152,9 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
           el.volume = Math.min(1, Math.max(0, m.volume * listen));
           follow(el, t, m.start, m.offset, playing);
         });
-        // le zéro du fichier ASS est le début réel du clip rendu (calé sur une image)
+        // le zéro du fichier ASS est le début réel du clip rendu (calé sur une image), passages coupés retirés
         jassub.current?.manualRender({ expectedDisplayTime: performance.now(), width: OUT_W, height: OUT_H,
-          mediaTime: t - clipStart(plan, montage.trim.start) }).catch(() => {});
+          mediaTime: outOffset(t, cuts) }).catch(() => {});
       }
       raf = requestAnimationFrame(draw);
     };

@@ -7,6 +7,7 @@ from pathlib import Path
 from clipfactory import progress
 from clipfactory.config import Grade
 from clipfactory.media import iter_frames
+from clipfactory.montage.cuts import kept_spans
 from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.audio import AudioLayer, audio_graph
 from clipfactory.pipeline.render.broll import BrollLayer
@@ -48,13 +49,18 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
                 debug_dst: Path | None = None, title_zone: tuple[int, int] | None = None,
                 sfx_path: Path | None = None, broll: Sequence[BrollLayer] = (),
                 audio_layers: Sequence[AudioLayer] = (), voice_volume: float = 1.0,
-                cam: CamLayout | None = None, game: GameLayout | None = None) -> int:
-    """Rendu du clip ; avec `debug_dst`, écrit aussi la vidéo de debug (source annotée + rendu, sans sous-titres)."""
+                cam: CamLayout | None = None, game: GameLayout | None = None,
+                skip: Sequence[tuple[int, int]] = (), src_frames: int = 0) -> int:
+    """Rendu du clip ; avec `debug_dst`, écrit aussi la vidéo de debug (source annotée + rendu, sans sous-titres).
+    `skip` : images de la source à sauter (passages coupés, relatives à plan.start), sur `src_frames` images source ;
+    `plan` ne contient alors que les images gardées."""
     dur = plan.end - plan.start
-    extra_inputs, audio = audio_graph(dur, voice_volume, sfx_path is not None, audio_layers)
+    src_end = plan.start + (src_frames or plan.frames) / plan.fps if skip else plan.end
+    keep = [(a / plan.fps, b / plan.fps) for a, b in kept_spans(src_frames, list(skip))] if skip else ()
+    extra_inputs, audio = audio_graph(dur, voice_volume, sfx_path is not None, audio_layers, keep)
     cmd = ["ffmpeg", "-v", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{out_w}x{out_h}", "-r", plan.fps_str, "-i", "-",
-           "-ss", f"{plan.start:.3f}", "-to", f"{plan.end:.3f}", "-i", str(src),
+           "-ss", f"{plan.start:.3f}", "-to", f"{src_end:.3f}", "-i", str(src),
            *(["-i", str(sfx_path)] if sfx_path is not None else []), *extra_inputs,
            "-filter_complex", f"[0:v]{grade_filter(grade)}ass={_filter_path(ass_path)}[v];{audio}", "-map", "[v]", "-map", "[a]",
            *ENCODERS[encoder], "-pix_fmt", "yuv420p", "-r", plan.fps_str,
@@ -68,11 +74,21 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
                                stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
     with tempfile.TemporaryFile() as errf:
         enc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=errf)
-        gen = iter_frames(src, plan.start, plan.end, plan.src_w, plan.src_h, plan.fps_str)
+        gen = iter_frames(src, plan.start, src_end, plan.src_w, plan.src_h, plan.fps_str)
         written = 0
         total = max(1, round((plan.end - plan.start) * plan.fps))
+        cut = iter(skip)
+        nxt_cut = next(cut, None)
         try:
-            for i, frame in enumerate(gen):
+            i = -1
+            for j, frame in enumerate(gen):
+                while nxt_cut is not None and j >= nxt_cut[1]:
+                    nxt_cut = next(cut, None)
+                if nxt_cut is not None and nxt_cut[0] <= j:
+                    continue                     # image d'un passage coupé
+                i += 1
+                if i >= plan.frames:
+                    break
                 shot, k = plan.locate(i)
                 out = compose(frame, shot, k, face_frac, out_w, out_h, band, cam, game)
                 t = i / plan.fps

@@ -1,16 +1,17 @@
-import type { Band, Broll, EditorData, FramingSegment, Montage, Music, Plan, WordEdit } from "./types";
+import type { Band, Broll, Cut, EditorData, FramingSegment, Montage, Music, Plan, WordEdit } from "./types";
 
 /** Montage enregistré, sinon bornes et modèle du clip, le reste vide. */
 export function initialMontage(data: EditorData): Montage {
-  return data.montage ?? {
+  // montage enregistré avant les passages coupés : sans `cuts`
+  return data.montage ? { ...data.montage, cuts: data.montage.cuts ?? [] } : {
     trim: { start: data.clip.start, end: data.clip.end }, framing: [], words: {},
     style: { template: data.clip.template, overrides: {} }, title: {}, hook_keyword: null,
-    bands: [], broll: [], music: [], voice_volume: 1,
+    bands: [], broll: [], music: [], voice_volume: 1, cuts: [],
   };
 }
 
-type ListKey = "bands" | "broll" | "music";
-type Item = { bands: Band; broll: Broll; music: Music };
+type ListKey = "bands" | "broll" | "music" | "cuts";
+type Item = { bands: Band; broll: Broll; music: Music; cuts: Cut };
 
 export type Action =
   | { type: "setTrim"; start: number; end: number }

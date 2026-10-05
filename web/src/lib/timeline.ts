@@ -1,13 +1,13 @@
 import type { Action } from "./montage";
 import type { EditorData, FramingSegment, Montage } from "./types";
 
-export type Track = "clip" | "framing" | "words" | "bands" | "broll" | "music";
+export type Track = "clip" | "cuts" | "framing" | "words" | "bands" | "broll" | "music";
 /** `label` : texte du montage (mot, bande, fichier) affiché tel quel ; `labelKey` : libellé de l'interface à traduire
  * (bornes du clip, type de cadrage). */
 export interface TrackItem { track: Track; id: string; start: number; end: number; label: string;
   labelKey?: string; resizable: boolean; kind?: string; edited?: boolean; }
 /** Pistes dans l'ordre d'affichage (libellés : `editor.tracks.<piste>`). */
-export const TRACKS: Track[] = ["clip", "framing", "words", "bands", "broll", "music"];
+export const TRACKS: Track[] = ["clip", "cuts", "framing", "words", "bands", "broll", "music"];
 const LAYOUTS = new Set(["S0", "S1", "DUO", "STACK", "FIT", "GAME"]);
 const layoutKey = (layout: string | null | undefined) =>
   `editor.layouts.${!layout ? "auto" : LAYOUTS.has(layout) ? layout : "mixed"}`;
@@ -21,6 +21,8 @@ export const toTime = (px: number, view: [number, number], pxPerSec: number) => 
 
 export function buildItems(data: EditorData, m: Montage): TrackItem[] {
   const items: TrackItem[] = [{ track: "clip", id: "clip", start: m.trim.start, end: m.trim.end, label: "", labelKey: "editor.tracks.clip", resizable: true }];
+  (m.cuts ?? []).forEach((c, i) => items.push({ track: "cuts", id: String(i), start: c.start, end: c.end, label: "",
+    labelKey: "editor.timeline.cutItem", resizable: true }));
   const plan = data.plan;
   if (plan) plan.shots.forEach((sh, i) => {
     const kinds = [...new Set(sh.layout)];
@@ -55,6 +57,11 @@ export function dragLimits(item: TrackItem, data: EditorData, m: Montage): DragL
   const view = viewRange(data, m);
   if (item.track === "clip")
     return { range: [Math.max(0, data.clip.start - CLIP_PAD), Math.min(data.video.duration, data.clip.end + CLIP_PAD)], len: CLIP_LEN };
+  if (item.track === "cuts") {   // un passage coupé reste dans le clip, entre ses voisins
+    const i = Number(item.id), cuts = m.cuts ?? [];
+    return { range: [Math.max(m.trim.start, cuts[i - 1]?.end ?? -Infinity), Math.min(m.trim.end, cuts[i + 1]?.start ?? Infinity)],
+      len: [MIN_LEN, Infinity] };
+  }
   if (item.track === "framing" && item.id.startsWith("seg-")) {
     const i = Number(item.id.slice(4));
     return { range: [m.framing[i - 1]?.end ?? view[0], m.framing[i + 1]?.start ?? view[1]], len: [MIN_LEN, Infinity] };
@@ -196,7 +203,7 @@ export function deleteSelection(sel: Selection, items: TrackItem[], m: Montage):
     for (const k of sel.ids) words[k] = { ...(words[k] ?? {}), hidden: true };
     return { type: "setWords", words };
   }
-  if (sel.track === "bands" || sel.track === "broll" || sel.track === "music") {
+  if (sel.track === "bands" || sel.track === "broll" || sel.track === "music" || sel.track === "cuts") {
     const idx = new Set(sel.ids.map(Number));
     return { type: "setList", key: sel.track, items: m[sel.track].filter((_, i) => !idx.has(i)) } as Action;
   }
