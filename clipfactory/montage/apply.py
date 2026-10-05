@@ -16,6 +16,18 @@ def covers(plan: ClipPlan, start: float, end: float) -> bool:
     return plan.start <= start + 1e-3 and plan.end >= end - 1e-3
 
 
+def follow_targets(montage: Montage | None) -> list[list[float]]:
+    """Suivis demandés par le montage : [début, fin, instant, x, y], triés (comparés à `plan.follows`)."""
+    if montage is None:
+        return []
+    return sorted([s.start, s.end, *s.follow] for s in montage.framing if s.follow)
+
+
+def plan_fits(plan: ClipPlan, montage: Montage | None, start: float, end: float) -> bool:
+    """Le plan sert ce montage : il couvre ses bornes et a calculé exactement ses suivis."""
+    return covers(plan, start, end) and sorted(plan.follows) == follow_targets(montage)
+
+
 def slice_plan(plan: ClipPlan, start: float, end: float) -> ClipPlan:
     """Sous-plan couvrant [start, end] (images réindexées à partir de 0)."""
     a0 = max(0, min(plan.frames, round((start - plan.start) * plan.fps)))
@@ -31,7 +43,8 @@ def slice_plan(plan: ClipPlan, start: float, end: float) -> ClipPlan:
             sx=[v[i:j] for v in sh.sx] if sh.sx else None, sy=[v[i:j] for v in sh.sy] if sh.sy else None,
             size=sh.size, box=sh.box, fallback=sh.fallback,
             tops=[v[i:j] for v in sh.tops] if sh.tops else None, gx=sh.gx[i:j] if sh.gx else None,
-            y=sh.y[i:j] if sh.y else None, panels=sh.panels[i:j] if sh.panels else None))
+            y=sh.y[i:j] if sh.y else None, panels=sh.panels[i:j] if sh.panels else None,
+            fx=sh.fx[i:j] if sh.fx else None))
     return plan.model_copy(update={"start": plan.start + a0 / plan.fps, "end": plan.start + a1 / plan.fps,
                                    "frames": a1 - a0, "shots": shots})
 
@@ -52,6 +65,10 @@ def apply_framing(plan: ClipPlan, segments: list[FramingSegment]) -> ClipPlan:
                 continue
             if seg.layout is not None and (seg.layout != "STACK" or sh.sx or seg.panels):
                 sh.layout[k] = seg.layout
+            if seg.follow and sh.fx and sh.fx[k] is not None and seg.x is None:
+                sh.x[k] = sh.fx[k]                 # personne suivie : cadre unique centré sur elle
+                if seg.layout is None:
+                    sh.layout[k] = "S0"
             if seg.x is not None:
                 sh.x[k] = seg.x
                 if sh.gx is None:

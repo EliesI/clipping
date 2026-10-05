@@ -384,16 +384,19 @@
         "qa": "Checking…",
         "waiting": "Waiting…",
         "done": "Done",
-        "failed": "Failed"
+        "failed": "Failed",
+        "analyzed": "Analysis done: preview updated"
       },
       "failedDetail": "{detail}",
       "failedUnknown": "Unknown error",
       "warnings": "Check warnings",
-      "download": "Download"
+      "download": "Download",
+      "analyze": "Analyze",
+      "analyzeHint": "Updates the preview (new bounds, followed person) without rendering, about 1 min"
     },
     "preview": {
       "label": "Clip preview",
-      "pending": "Subtitles available once the new bounds are analyzed",
+      "pending": "Preview needs updating: click “Analyze” (new bounds or followed person)",
       "invalid": "Subtitles unavailable: {detail}",
       "failed": "Subtitles unavailable for now"
     },
@@ -632,7 +635,15 @@
       "open": "Reframe…",
       "dblClick": "Double-click or X: reframe",
       "menuHint": "Layout of the segment (or the selection)",
-      "camsplit": "webcam + game"
+      "camsplit": "webcam + game",
+      "follow": "Follow a person",
+      "followChange": "Follow someone else",
+      "followCancel": "Cancel picking",
+      "followStop": "Stop following",
+      "followPick": "Click the person to keep centered.",
+      "followHelp": "The frame automatically follows the chosen person over the whole segment.",
+      "followPending": "Person chosen: click “Analyze” under the preview to compute the tracking (≈ 1 min).",
+      "followReady": "Tracking computed: the frame stays on this person."
     },
     "phrases": {
       "loading": "Loading subtitles…",

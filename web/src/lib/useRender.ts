@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { renderStatus, startRender } from "./api";
+import { renderStatus, startAnalyze, startRender } from "./api";
 import { msg, type Msg } from "./msg";
 import type { RenderStatus } from "./types";
 
@@ -15,6 +15,9 @@ export function nextRenderStep(s: RenderStatus): { label: Msg; done: boolean; fa
     failed: failed.error ? msg("editor.render.failedDetail", { detail: failed.error }) : msg("editor.render.failedUnknown") };
   const open = s.tasks.some((t) => t.state !== "done" && t.state !== "failed");
   if (s.render_url && !open) return { label: msg("editor.render.step.done"), done: true, failed: null };
+  // analyse seule terminée (aucun rendu demandé)
+  if (!open && s.tasks.length > 0 && s.tasks.every((t) => t.kind === "analyze"))
+    return { label: msg("editor.render.step.analyzed"), done: true, failed: null };
   const current = s.tasks.find((t) => t.state !== "done") ?? s.tasks[s.tasks.length - 1];
   return { label: msg(`editor.render.step.${current && STEPS.has(current.kind) ? current.kind : "waiting"}`), done: false, failed: null };
 }
@@ -25,11 +28,11 @@ export function useRender(clipId: number, onAnalyzed?: () => void) {
   const [status, setStatus] = useState<RenderStatus | null>(null);
   const since = useRef<number | null>(null);
   const notified = useRef(false);
-  const start = useCallback(async () => {
-    const t = await startRender(clipId);
+  const start = useCallback(async (mode: "render" | "analyze" = "render") => {
+    const t = await (mode === "analyze" ? startAnalyze : startRender)(clipId);
     since.current = t.id;
     notified.current = false;
-    setStatus({ tasks: [{ id: t.id, kind: "render", state: "pending", error: null }], render_url: null, warnings: [], qa_score: null });
+    setStatus({ tasks: [{ id: t.id, kind: mode, state: "pending", error: null }], render_url: null, warnings: [], qa_score: null });
   }, [clipId]);
   useEffect(() => {
     if (since.current === null || !status || nextRenderStep(status).done) return;

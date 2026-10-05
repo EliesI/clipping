@@ -39,6 +39,8 @@ class FramingSegment(_Span):
     y: float | None = Field(None, ge=0, le=1)        # centre vertical du cadre unique (absent : en haut)
     # écran partagé recadré à la main : [cx, cy, largeur] normalisés par panneau, du haut vers le bas
     panels: list[list[float]] | None = None
+    # personne à suivre, cliquée dans l'éditeur : [instant source, x, y] (x, y normalisés) ; calculé à l'analyse
+    follow: list[float] | None = None
 
     @model_validator(mode="after")
     def _panels(self):
@@ -46,6 +48,10 @@ class FramingSegment(_Span):
         if p is not None and (len(p) != 2 or any(len(b) != 3 or not all(0 <= v <= 1 for v in b) or b[2] <= 0
                                                  for b in p)):
             raise ValueError("écran partagé : deux cadres [cx, cy, largeur] entre 0 et 1 attendus")
+        f = self.follow
+        if f is not None and (len(f) != 3 or not 0 <= f[1] <= 1 or not 0 <= f[2] <= 1
+                              or not self.start - 1e-6 <= f[0] <= self.end + 1e-6):
+            raise ValueError("suivi : [instant dans le segment, x, y] attendu, x et y entre 0 et 1")
         return self
 
 

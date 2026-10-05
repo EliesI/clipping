@@ -109,12 +109,15 @@ export function frameAt(plan: Plan, srcTime: number, montage: Pick<Montage, "fra
   const spec: FrameSpec = { layout: sh.layout[k], x: sh.x[k], zoom: sh.zoom[k],
     sx: sh.sx ? sh.sx.map((v) => v[k]) : null, sy: sh.sy ? sh.sy.map((v) => v[k]) : null, size: sh.size, box: sh.box,
     gx: sh.gx ? sh.gx[k] : 0.5, segLayout: false, y: sh.y?.[k] ?? null, panels: sh.panels?.[k] ?? null };
+  const fx = sh.fx?.[k] ?? null;
   // même règle que apply_framing : l'instant de l'image décide du segment
   const t = plan.start + i / plan.fps;
   const seg = montage?.framing.find((g) => g.start - 1e-6 <= t && t < g.end - 1e-6);
   if (seg) {
     if (seg.layout && (seg.layout !== "STACK" || spec.sx || seg.panels)) spec.layout = seg.layout;
     if (seg.layout) spec.segLayout = true;
+    // personne suivie (comme apply_framing) : cadre unique centré sur elle, sauf position choisie à la main
+    if (seg.follow && fx != null && seg.x == null) { spec.x = fx; if (!seg.layout) spec.layout = "S0"; }
     if (seg.x != null) { spec.x = seg.x; spec.gx = seg.x; }   // x règle aussi le centre du jeu (camsplit)
     if (seg.zoom != null) spec.zoom = seg.zoom;
     if (seg.y != null) spec.y = seg.y;

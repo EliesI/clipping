@@ -12,7 +12,7 @@ from clipfactory.config import FramingParams, load_framing
 from clipfactory.db.models import Clip, Task, Video
 from clipfactory.errors import PermanentError
 from clipfactory.media import iter_frames, read_frames
-from clipfactory.montage.apply import plan_range
+from clipfactory.montage.apply import follow_targets, plan_range
 from clipfactory.montage.store import get_montage
 from clipfactory.pipeline.analyze.cuts import detect_shots
 from clipfactory.pipeline.analyze.plan import PLAN_VERSION, analysis_size, build_plan
@@ -82,7 +82,7 @@ def build_inputs(s: Session, task: Task) -> dict:
     start, end = plan_range(clip.start_s, clip.end_s, montage)
     return {"video_id": video.id, "clip_id": clip.id, "width": video.width, "height": video.height,
             "fps": video.fps, "fps_str": video.fps_str, "start": start, "end": end, "cam_box": video.cam_box,
-            "layout": video.profile.template.config.get("layout"),
+            "layout": video.profile.template.config.get("layout"), "follows": follow_targets(montage),
             "framing": load_framing(get_settings().config_dir).model_dump()}
 
 
@@ -102,7 +102,7 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     cam_box = find_cam_box(inputs["cam_box"], inputs["layout"], src, start, end, width, height, models_dir)
     plan = build_plan(frames, dets, detect_shots(frames), _ocr(), p, src_w=width, src_h=height,
                       fps=inputs["fps"], fps_str=inputs["fps_str"], start=start, end=end, speakers=speakers,
-                      cam_box=cam_box or None)
+                      cam_box=cam_box or None, follows=inputs.get("follows") or [])
     key = plan_key(video_id, clip_id)
     put_json(key, plan.model_dump_json())
     return {"plan_path": key, "plan_version": PLAN_VERSION, "cam_box": cam_box}

@@ -1,15 +1,21 @@
 export type Layout = "S0" | "S1" | "DUO" | "STACK" | "FIT" | "GAME";
 export interface Shot { a: number; b: number; layout: Layout[]; x: number[]; zoom: number[];
   sx: number[][] | null; sy: number[][] | null; size: number[] | null; box: number[] | null; gx?: number[] | null;
-  y?: (number | null)[] | null; panels?: (number[][] | null)[] | null; }
+  y?: (number | null)[] | null; panels?: (number[][] | null)[] | null;
+  fx?: (number | null)[] | null;   // centre de la personne suivie (clic de l'éditeur), calculé à l'analyse
+}
 export interface Plan { start: number; end: number; fps: number; fps_str: string; src_w: number; src_h: number;
-  frames: number; shots: Shot[]; }
+  frames: number; shots: Shot[];
+  follows?: number[][];   // suivis calculés dans ce plan : [début, fin, instant, x, y]
+}
 export interface Word { w: string; s: number; e: number; p: number; }
 export interface FontInfo { label: string; ass: string; bold: boolean; scale: number; }
 /** Segment de cadrage du montage. `y` : centre vertical du cadre unique (absent : en haut) ; `panels` : cadres de
  * l'écran partagé choisis à la main, `[cx, cy, largeur]` normalisés, du haut vers le bas. */
 export interface FramingSegment { start: number; end: number; layout?: Layout | null; x?: number | null; zoom?: number | null;
-  y?: number | null; panels?: number[][] | null; }
+  y?: number | null; panels?: number[][] | null;
+  /** Personne à suivre : [instant source, x, y] normalisés, calculée à la prochaine analyse. */
+  follow?: number[] | null; }
 /** Phrase affichée par le rendu (accroche ou groupe de sous-titres) : indices des mots dans la transcription. */
 export interface Phrase { kind: "hook" | "subtitle"; words: number[]; start: number; end: number; }
 export interface WordEdit { text?: string | null; start?: number | null; end?: number | null; hidden?: boolean;

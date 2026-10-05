@@ -121,6 +121,13 @@ export async function startRender(clipId: number): Promise<{ id: number }> {
   return r.json();
 }
 
+/** Analyse seule (nouvelles bornes, personne à suivre) : l'aperçu se met à jour sans rendu. */
+export async function startAnalyze(clipId: number): Promise<{ id: number }> {
+  const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/analyze`, { method: "POST" });
+  if (!r.ok) await fail(r);
+  return r.json();
+}
+
 export async function renderStatus(clipId: number, since: number): Promise<RenderStatus> {
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/status?since=${since}`);
   if (!r.ok) await fail(r);

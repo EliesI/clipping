@@ -384,16 +384,19 @@
         "qa": "Contrôle…",
         "waiting": "En attente…",
         "done": "Terminé",
-        "failed": "Échec"
+        "failed": "Échec",
+        "analyzed": "Analyse terminée : aperçu à jour"
       },
       "failedDetail": "{detail}",
       "failedUnknown": "Erreur inconnue",
       "warnings": "Avertissements du contrôle",
-      "download": "Télécharger"
+      "download": "Télécharger",
+      "analyze": "Analyser",
+      "analyzeHint": "Met l'aperçu à jour (nouvelles bornes, personne suivie) sans faire de rendu, environ 1 min"
     },
     "preview": {
       "label": "Aperçu du clip",
-      "pending": "Sous-titres disponibles après l'analyse des nouvelles bornes",
+      "pending": "Aperçu à mettre à jour : clique sur « Analyser » (nouvelles bornes ou personne suivie)",
       "invalid": "Sous-titres indisponibles : {detail}",
       "failed": "Sous-titres indisponibles pour l'instant"
     },
@@ -632,7 +635,15 @@
       "open": "Recadrer…",
       "dblClick": "Double-clic ou X : recadrer",
       "menuHint": "Mise en page du segment (ou de la sélection)",
-      "camsplit": "webcam + jeu"
+      "camsplit": "webcam + jeu",
+      "follow": "Suivre une personne",
+      "followChange": "Suivre quelqu'un d'autre",
+      "followCancel": "Annuler le choix",
+      "followStop": "Ne plus suivre",
+      "followPick": "Clique sur la personne à garder au centre.",
+      "followHelp": "Le cadre suit automatiquement la personne choisie sur tout le segment.",
+      "followPending": "Personne choisie : clique sur « Analyser » sous l'aperçu pour calculer le suivi (≈ 1 min).",
+      "followReady": "Suivi calculé : le cadre reste sur cette personne."
     },
     "phrases": {
       "loading": "Chargement des sous-titres…",

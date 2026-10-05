@@ -11,6 +11,7 @@ import { composeAt, drawComposed, type Composed } from "@/lib/compose";
 import { fmtTime } from "@/lib/panels";
 import { clearReframe, fieldsFromRects, sameLayout, updateTargets, withLayout, type Target } from "@/lib/reframe";
 import type { EditorData, FramingSegment, Layout, Montage } from "@/lib/types";
+import { Crosshair } from "lucide-react";
 import LayoutIcon from "./LayoutIcon";
 
 /** Mises en page proposées : avec le recadrage manuel, « une personne à gauche / à droite » et « deux personnes »
@@ -65,6 +66,10 @@ export default function ReframeDialog({ data, montage, target, time, band, onApp
   const [viewW, setViewW] = useState(560);
   const scale = viewW / w, viewH = Math.round(h * scale);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // suivi : un clic sur l'image choisit la personne à garder au centre (calculée à la prochaine analyse)
+  const [picking, setPicking] = useState(false);
+  const computed = (data.plan?.follows ?? []).some((f) => draft.follow && f[2] === draft.follow[0]
+    && f[3] === draft.follow[1] && f[4] === draft.follow[2] && f[0] === draft.start && f[1] === draft.end);
 
   useEffect(() => {
     const v = document.createElement("video");
@@ -98,7 +103,16 @@ export default function ReframeDialog({ data, montage, target, time, band, onApp
 
   if (!composed) return null;
   const rects = composed.src;
-  const apply = (next: number[][]) => setDraft((d) => ({ ...d, ...fieldsFromRects(composed, next, w, h) }));
+  // déplacer le cadre à la main remplace le suivi
+  const apply = (next: number[][]) => setDraft((d) => ({ ...d, ...fieldsFromRects(composed, next, w, h),
+    ...(composed.mode === "single" ? { follow: null } : {}) }));
+  const pick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    setDraft((d) => ({ ...d, x: null, follow: [Math.round(at * 1000) / 1000, Math.round(px * 1e4) / 1e4, Math.round(py * 1e4) / 1e4],
+      ...(d.layout && d.layout !== "S0" && d.layout !== "S1" && d.layout !== "DUO" ? { layout: "S0" as const } : {}) }));
+    setPicking(false);
+  };
 
   const begin = (j: number, mode: "move" | "resize") => (e: ReactPointerEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -123,7 +137,8 @@ export default function ReframeDialog({ data, montage, target, time, band, onApp
   const layout = sameLayout(draft.layout ?? null);
   const help = camsplit ? t("helpCam") : composed.mode === "fit" ? t("helpFit") : composed.mode === "game" ? t("helpGame")
     : composed.mode === "stack" ? t("helpStack") : t("helpSingle");
-  const empty = !draft.layout && draft.x == null && draft.y == null && draft.zoom == null && !draft.panels;
+  const empty = !draft.layout && draft.x == null && draft.y == null && draft.zoom == null && !draft.panels && !draft.follow;
+  const canFollow = !camsplit && (composed.mode === "single" || composed.mode === "fit" || composed.mode === "game");
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -149,6 +164,11 @@ export default function ReframeDialog({ data, montage, target, time, band, onApp
         <div className="ed-reframe-body">
           <div ref={stageRef} className="ed-cam-stage ed-reframe-stage" onPointerMove={move} onPointerUp={() => setDrag(null)}>
             <canvas ref={srcCanvas} width={viewW} height={viewH} />
+            {draft.follow && Math.abs(draft.follow[0] - at) < 0.05 && (
+              <span className="ed-follow-dot" style={{ left: draft.follow[1] * viewW, top: draft.follow[2] * viewH }} aria-hidden="true" />
+            )}
+            {picking && <div className="ed-follow-pick" role="button" tabIndex={0} aria-label={t("followPick")} onClick={pick}
+                             onKeyDown={(e) => { if (e.key === "Escape") setPicking(false); }} />}
             {rects.map(([x, y, rw, rh], j) => {
               const style = { left: x * scale, top: y * scale, width: rw * scale, height: rh * scale };
               if (!editable(composed, j))
@@ -169,6 +189,17 @@ export default function ReframeDialog({ data, montage, target, time, band, onApp
           </figure>
         </div>
         {camsplit && <Button type="button" variant="outline" size="sm" onClick={onCamZone}>{t("camZone")}</Button>}
+        {canFollow && (
+          <div className="ed-follow">
+            <Button type="button" variant={picking ? "primary" : "outline"} size="sm" onClick={() => setPicking((p) => !p)}>
+              <Crosshair aria-hidden="true" />{picking ? t("followCancel") : draft.follow ? t("followChange") : t("follow")}
+            </Button>
+            {draft.follow && !picking && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setDraft((d) => ({ ...d, follow: null }))}>{t("followStop")}</Button>
+            )}
+            <span className="muted">{picking ? t("followPick") : draft.follow ? t(computed ? "followReady" : "followPending") : t("followHelp")}</span>
+          </div>
+        )}
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose}>{t("cancel")}</Button>
           <Button type="button" variant="outline" onClick={() => setDraft((d) => withLayout(data, clearReframe(d), d.layout ?? null))}>

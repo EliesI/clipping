@@ -70,7 +70,8 @@ def cut_plan(plan: ClipPlan, removed: Frames) -> ClipPlan:
                 "a": n, "b": n + hi - lo, "layout": sh.layout[i:j], "x": sh.x[i:j], "zoom": sh.zoom[i:j],
                 "sx": [v[i:j] for v in sh.sx] if sh.sx else None, "sy": [v[i:j] for v in sh.sy] if sh.sy else None,
                 "tops": [v[i:j] for v in sh.tops] if sh.tops else None, "gx": sh.gx[i:j] if sh.gx else None,
-                "y": sh.y[i:j] if sh.y else None, "panels": sh.panels[i:j] if sh.panels else None}))
+                "y": sh.y[i:j] if sh.y else None, "panels": sh.panels[i:j] if sh.panels else None,
+                "fx": sh.fx[i:j] if sh.fx else None}))
             n += hi - lo
     shots.sort(key=lambda s: s.a)
     return plan.model_copy(update={"frames": n, "end": plan.start + n / plan.fps, "shots": shots})

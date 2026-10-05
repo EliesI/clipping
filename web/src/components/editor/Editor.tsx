@@ -316,7 +316,8 @@ function EditorBody({ clipId, data, onReload, onRestart }:
       selection={selected ? { onBack: () => setSelected(null), content: panel(
         <Inspector data={data} montage={montage} selected={selected} assets={assets} dispatch={dispatch} edit={edit}
                    onSelect={onSelect} />) } : null}
-      renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering} />}
+      renderBar={<RenderBar clipId={clipId} blocked={blocked} onAnalyzed={onReload} onRunning={setRendering}
+                           needsAnalysis={subs?.notice?.key === "editor.preview.pending"} />}
       timeline={<Timeline data={data} montage={montage} time={time} onSeek={onSeek} dispatch={dispatch} selected={selected}
                           onSelect={onSelect} onDragChange={onDragChange}
                           onMenu={readOnly ? undefined : setMenuAt} />}

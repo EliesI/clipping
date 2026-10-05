@@ -119,6 +119,18 @@ def test_cut_passage_removes_its_words_and_is_validated(client, clip_id):
     assert r.status_code == 422 and "hors des bornes" in json.dumps(r.json(), ensure_ascii=False)
 
 
+def test_follow_needs_an_analysis_only_task(client, clip_id, sf):
+    from clipfactory.db.models import Task
+    seg = {"start": 0.0, "end": 3.0, "follow": [1.0, 0.5, 0.4]}
+    mt = {**MONTAGE, "framing": [seg]}
+    assert client.post(f"/clips/{clip_id}/montage/preview", json=mt).status_code == 409   # pas encore analysé
+    r = client.post(f"/clips/{clip_id}/montage/analyze")
+    assert r.status_code == 202 and r.json()["kind"] == "analyze"
+    with sf() as s:
+        assert s.get(Task, r.json()["id"]).payload == {"then_render": False}
+    assert client.post(f"/clips/{clip_id}/montage/analyze").status_code == 409             # déjà en cours
+
+
 def test_asset_upload_checks_type_and_size(client, clip_id, tmp_path):
     img = np.zeros((40, 40, 3), np.uint8)
     ok, png = cv2.imencode(".png", img)

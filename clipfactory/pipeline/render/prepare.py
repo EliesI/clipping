@@ -15,7 +15,8 @@ from clipfactory.config import TemplateConfig, load_framing
 from clipfactory.db.models import Clip, Template
 from clipfactory.errors import PermanentError
 from clipfactory.montage.apply import (
-    apply_framing, covers, effective_keyword, effective_template, effective_title, effective_words, slice_plan,
+    apply_framing, covers, effective_keyword, effective_template, effective_title, effective_words, plan_fits,
+    slice_plan,
 )
 from clipfactory.montage.cuts import Frames, cut_plan, remap_span, remap_words, removed_frames
 from clipfactory.montage.model import Montage
@@ -106,8 +107,8 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
         raise NeedsAnalysis("clip pas encore analysé")
     montage = Montage.model_validate(ctx.montage) if ctx.montage is not None else None
     if montage is not None:
-        if not covers(plan, montage.trim.start, montage.trim.end):
-            raise NeedsAnalysis("bornes du montage hors de la plage analysée")
+        if not plan_fits(plan, montage, montage.trim.start, montage.trim.end):
+            raise NeedsAnalysis("bornes ou suivis du montage pas encore analysés")
         plan = apply_framing(slice_plan(plan, montage.trim.start, montage.trim.end), montage.framing)
     elif plan.start < ctx.start_s - 1 / plan.fps or plan.end > ctx.end_s + 1 / plan.fps:
         # plan élargi par une analyse enchaînée puis montage effacé : l'automatique reste aux bornes du clip
@@ -154,8 +155,8 @@ def check_analysed(clip: Clip, montage: Montage | None) -> None:
     plan = read_plan_key(clip.plan_path)
     if plan is None:
         raise NeedsAnalysis("clip pas encore analysé")
-    if montage is not None and not covers(plan, montage.trim.start, montage.trim.end):
-        raise NeedsAnalysis("bornes du montage hors de la plage analysée")
+    if montage is not None and not plan_fits(plan, montage, montage.trim.start, montage.trim.end):
+        raise NeedsAnalysis("bornes ou suivis du montage pas encore analysés")
 
 
 def prepare(s: Session, clip: Clip, template_name: str | None, montage: Montage | None) -> RenderInputs:
