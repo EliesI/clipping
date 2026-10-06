@@ -54,7 +54,8 @@ def _edited(s: Session, clip: Clip) -> bool:
 def _card(s: Session, clip: Clip) -> dict:
     _, row = current_render(s, clip)
     return {"id": clip.id, "title": _title(clip), "duration": round(clip.end_s - clip.start_s, 2),
-            "status": clip_status(s, clip), "edited": _edited(s, clip), "has_render": row is not None}
+            "status": clip_status(s, clip), "edited": _edited(s, clip), "has_render": row is not None,
+            "potential": round(clip.moment.score * 10)}
 
 
 @router.get("/me/videos")

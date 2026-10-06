@@ -1,5 +1,8 @@
 export type ClipStatus = "rendering" | "failed" | "ready" | "to_review";
-export interface CardClip { id: number; title: string; duration: number; status: ClipStatus; edited: boolean; has_render: boolean; }
+export interface CardClip {
+  id: number; title: string; duration: number; status: ClipStatus; edited: boolean; has_render: boolean;
+  potential?: number;   // potentiel du moment (0–100)
+}
 export interface MeVideo {
   id: number; title: string | null; channel: string | null; duration_s: number | null; created_at: string;
   state: string; parent_id: number | null; at_s?: number | null; clips: CardClip[];

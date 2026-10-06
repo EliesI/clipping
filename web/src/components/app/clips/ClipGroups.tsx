@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
 import ClipCard from "@/components/app/ClipCard";
+import ClipDialog from "./ClipDialog";
 import { formatDuration } from "@/lib/backoffice";
 import type { ClipGroup } from "@/lib/clips";
 import { cn } from "@/lib/utils";
@@ -30,10 +31,24 @@ const noSubscribe = () => () => {};
 
 /** Sections de « Mes clips », une par vidéo d'origine : sommaire, en-tête repliable (mémorisé dans le navigateur ;
  *  plus de 30 jours : replié par défaut), grille des clips rendus, résumé des passages en préparation ou sans clip. */
-export default function ClipGroups({ groups, statusLabels, now }: {
+export default function ClipGroups({ groups, statusLabels, now, openClip = null }: {
   groups: ClipGroup[]; statusLabels: Record<string, string>; now: number;   // `now` : heure du rendu serveur
+  openClip?: number | null;   // ?clip=… : détail ouvert à l'arrivée (anciens liens /app/clips/<id>)
 }) {
   const t = useTranslations("clips");
+  const tq = useTranslations("scoring");
+  // ordre des clips dans chaque section : potentiel (par défaut) ou minutage dans la vidéo d'origine
+  const [order, setOrder] = useState<"score" | "time">("score");
+  // clip ouvert en fenêtre, reflété dans l'adresse (?clip=…) pour le partager ou recharger la page
+  const [opened, setOpened] = useState<number | null>(openClip);
+  function open(id: number | null) {
+    setOpened(id);
+    const url = new URL(window.location.href);
+    if (id === null) url.searchParams.delete("clip"); else url.searchParams.set("clip", String(id));
+    window.history.replaceState(window.history.state, "", url);
+  }
+  const sorted = (g: ClipGroup) => order === "time" ? g.clips
+    : [...g.clips].sort((a, b) => (b.potential ?? -1) - (a.potential ?? -1) || (a.at_s ?? 0) - (b.at_s ?? 0));
   // replis mémorisés dans le navigateur (lus après l'hydratation : le serveur n'en sait rien) et choix de la visite
   const stored = useSyncExternalStore(noSubscribe, readStored, () => "{}");
   const [changed, setChanged] = useState<Record<string, boolean>>({});
@@ -46,6 +61,13 @@ export default function ClipGroups({ groups, statusLabels, now }: {
   }
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <select aria-label={t("sortBy")} value={order} onChange={(e) => setOrder(e.target.value as "score" | "time")}
+          className="min-h-9 rounded-md border border-border-strong bg-canvas px-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus">
+          <option value="score">{t("sortScore")}</option>
+          <option value="time">{t("sortTime")}</option>
+        </select>
+      </div>
       {groups.length > 1 && (
         <nav aria-label={t("toc")} data-scroll-x className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <ul className="flex w-max gap-2">
@@ -84,16 +106,18 @@ export default function ClipGroups({ groups, statusLabels, now }: {
             </button>
             {!closed && g.clips.length > 0 && (
               <div className="grid grid-cols-2 gap-3 @md/main:grid-cols-3 @xl/main:grid-cols-4 @4xl/main:grid-cols-5 @6xl/main:grid-cols-6 md:gap-4">
-                {g.clips.map((c) => (
+                {sorted(g).map((c) => (
                   <ClipCard key={c.id} clip={c} href={{ pathname: "/app/clips/[id]", params: { id: c.id } }}
-                    labels={{ edited: t("edited"), status: statusLabels[c.status] ?? c.status }}
-                    at={c.at_s !== null ? formatDuration(c.at_s) : undefined} />
+                    labels={{ edited: t("edited"), status: statusLabels[c.status] ?? c.status,
+                      potential: c.potential != null ? `${tq("potential")} ${tq("outOf", { value: c.potential })}` : undefined }}
+                    at={c.at_s !== null ? formatDuration(c.at_s) : undefined} onOpen={() => open(c.id)} />
                 ))}
               </div>
             )}
           </section>
         );
       })}
+      <ClipDialog clipId={opened} onClose={() => open(null)} />
     </div>
   );
 }

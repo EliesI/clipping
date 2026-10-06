@@ -16,7 +16,10 @@ import { apiGet } from "@/lib/session";
 import { isIdle, type Progress } from "@/lib/progress";
 import { cn } from "@/lib/utils";
 
-type Props = { params: Promise<{ locale: string }>; searchParams: Promise<{ etat?: string | string[]; ajouter?: string | string[] }> };
+type Props = {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ etat?: string | string[]; ajouter?: string | string[]; clip?: string | string[] }>;
+};
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslations({ locale: (await params).locale as Locale, namespace: "clips" });
@@ -29,6 +32,8 @@ export default async function MyClips({ params, searchParams }: Props) {
   const sp = await searchParams;
   const filter = parseFilter(sp.etat);
   const ajouter = Array.isArray(sp.ajouter) ? sp.ajouter[0] : sp.ajouter;
+  const clipParam = Array.isArray(sp.clip) ? sp.clip[0] : sp.clip;
+  const openClip = clipParam && /^\d+$/.test(clipParam) ? Number(clipParam) : null;
   const [{ data }, { data: progress }, t, ts] = await Promise.all([apiGet<MeVideo[]>("/me/videos"),
     apiGet<Progress>("/me/progress"), getTranslations("clips"), getTranslations("status")]);
   const all = data ?? [];
@@ -89,7 +94,7 @@ export default async function MyClips({ params, searchParams }: Props) {
           {groups.length === 0 ? (
             <EmptyState icon={SearchX} title={t("noMatchTitle")} description={t("noMatchText")}
               action={<Button asChild variant="outline"><Link href="/app/clips">{t("showAll")}</Link></Button>} />
-          ) : <ClipGroups groups={groups} now={nowMs()} statusLabels={Object.fromEntries((["ready", "to_review", "rendering", "failed"] as const).map((k) => [k, ts(k)]))} />}
+          ) : <ClipGroups groups={groups} now={nowMs()} openClip={openClip} statusLabels={Object.fromEntries((["ready", "to_review", "rendering", "failed"] as const).map((k) => [k, ts(k)]))} />}
         </>
       )}
     </div>
