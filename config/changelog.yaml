@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.2"
+    date: 2026-10-07
+    fr:
+      title: "Rediffs réservées aux abonnés"
+      items:
+        - "Une rediff Twitch réservée aux abonnés est reconnue dès que tu colles le lien : Clipy t'explique comment récupérer le fichier et passe directement à l'envoi."
+    en:
+      title: "Subscriber-only VODs"
+      items:
+        - "A subscriber-only Twitch VOD is recognised as soon as you paste the link: Clipy explains how to get the file and switches straight to upload."
   - version: "0.1.1"
     date: 2026-10-06
     fr:

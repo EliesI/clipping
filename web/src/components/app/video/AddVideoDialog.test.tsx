@@ -128,3 +128,14 @@ it("fichier : progression de l'envoi puis aperçu", async () => {
   expect(await screen.findByText("talk.mp4")).toBeTruthy();
   expect((screen.getByLabelText("Fin") as HTMLInputElement).value).toBe("00:00:12");
 });
+
+it("rediff réservée aux abonnés : message clair et bascule sur l'envoi du fichier", async () => {
+  billing.fetchBalance.mockResolvedValue({ monthly: 20, pack: 0, total: 20, unlimited: false });
+  videos.probeUrl.mockRejectedValue(new AddVideoError("sub_only"));
+  view();
+  fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://www.twitch.tv/videos/2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("réservée aux abonnés");
+  expect(screen.getByRole("tab", { name: "Fichier" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByText(/Producteur vidéo/)).toBeTruthy();
+});

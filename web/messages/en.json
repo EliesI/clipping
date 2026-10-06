@@ -1226,7 +1226,8 @@
       "upload_complete": "This file is already uploaded.",
       "generic": "Something went wrong, try again in a moment",
       "email_unverified": "Confirm your email address before adding a video: a link was sent to you.",
-      "rate_limited": "Too many attempts, try again in a few minutes."
+      "rate_limited": "Too many attempts, try again in a few minutes.",
+      "sub_only": "This VOD is for subscribers only: Clipy can't fetch it from Twitch. Upload the file instead."
     },
     "searchCost": "Moment search",
     "searchIncluded": "Included in your plan",
@@ -1236,7 +1237,8 @@
     "searching": "Moment search started: you can pick your clips in a few minutes.",
     "kind": "Video type",
     "kindHint": "Sets how moments are scored: guessed from the video, you can change it.",
-    "kindAuto": "Automatic"
+    "kindAuto": "Automatic",
+    "subOnlyHint": "Subscriber-only VOD? If it's your channel, download it from Twitch's Video Producer (the VOD's ⋮ menu → Download). If you clip for a streamer, ask them for the file."
   },
   "legal": {
     "phone": "Phone",
