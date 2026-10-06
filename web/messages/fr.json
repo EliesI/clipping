@@ -424,7 +424,10 @@
     "pendingOpen": "Choisir les moments",
     "toc": "Vidéos sources",
     "preparing": "{count, plural, one {# en préparation} other {# en préparation}}",
-    "emptyPassages": "{count, plural, one {# moment sans clip} other {# moments sans clip}}"
+    "emptyPassages": "{count, plural, one {# moment sans clip} other {# moments sans clip}}",
+    "sortBy": "Trier les clips",
+    "sortScore": "Par potentiel",
+    "sortTime": "Dans l'ordre de la vidéo"
   },
   "clip": {
     "back": "Mes clips",

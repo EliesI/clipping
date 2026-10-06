@@ -424,7 +424,10 @@
     "pendingOpen": "Pick the moments",
     "toc": "Source videos",
     "preparing": "{count, plural, one {# in progress} other {# in progress}}",
-    "emptyPassages": "{count, plural, one {# moment without a clip} other {# moments without a clip}}"
+    "emptyPassages": "{count, plural, one {# moment without a clip} other {# moments without a clip}}",
+    "sortBy": "Sort clips",
+    "sortScore": "By potential",
+    "sortTime": "In video order"
   },
   "clip": {
     "back": "My clips",

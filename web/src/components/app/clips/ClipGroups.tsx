@@ -34,6 +34,11 @@ export default function ClipGroups({ groups, statusLabels, now }: {
   groups: ClipGroup[]; statusLabels: Record<string, string>; now: number;   // `now` : heure du rendu serveur
 }) {
   const t = useTranslations("clips");
+  const tq = useTranslations("scoring");
+  // ordre des clips dans chaque section : potentiel (par défaut) ou minutage dans la vidéo d'origine
+  const [order, setOrder] = useState<"score" | "time">("score");
+  const sorted = (g: ClipGroup) => order === "time" ? g.clips
+    : [...g.clips].sort((a, b) => (b.potential ?? -1) - (a.potential ?? -1) || (a.at_s ?? 0) - (b.at_s ?? 0));
   // replis mémorisés dans le navigateur (lus après l'hydratation : le serveur n'en sait rien) et choix de la visite
   const stored = useSyncExternalStore(noSubscribe, readStored, () => "{}");
   const [changed, setChanged] = useState<Record<string, boolean>>({});
@@ -46,6 +51,13 @@ export default function ClipGroups({ groups, statusLabels, now }: {
   }
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <select aria-label={t("sortBy")} value={order} onChange={(e) => setOrder(e.target.value as "score" | "time")}
+          className="min-h-9 rounded-md border border-border-strong bg-canvas px-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus">
+          <option value="score">{t("sortScore")}</option>
+          <option value="time">{t("sortTime")}</option>
+        </select>
+      </div>
       {groups.length > 1 && (
         <nav aria-label={t("toc")} data-scroll-x className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <ul className="flex w-max gap-2">
@@ -84,9 +96,10 @@ export default function ClipGroups({ groups, statusLabels, now }: {
             </button>
             {!closed && g.clips.length > 0 && (
               <div className="grid grid-cols-2 gap-3 @md/main:grid-cols-3 @xl/main:grid-cols-4 @4xl/main:grid-cols-5 @6xl/main:grid-cols-6 md:gap-4">
-                {g.clips.map((c) => (
+                {sorted(g).map((c) => (
                   <ClipCard key={c.id} clip={c} href={{ pathname: "/app/clips/[id]", params: { id: c.id } }}
-                    labels={{ edited: t("edited"), status: statusLabels[c.status] ?? c.status }}
+                    labels={{ edited: t("edited"), status: statusLabels[c.status] ?? c.status,
+                      potential: c.potential != null ? `${tq("potential")} ${tq("outOf", { value: c.potential })}` : undefined }}
                     at={c.at_s !== null ? formatDuration(c.at_s) : undefined} />
                 ))}
               </div>
