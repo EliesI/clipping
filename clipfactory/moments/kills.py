@@ -13,10 +13,10 @@ import subprocess
 import unicodedata
 from collections import Counter
 from collections.abc import Iterator
-from itertools import pairwise
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from difflib import SequenceMatcher
 from functools import lru_cache
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
