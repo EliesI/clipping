@@ -8,14 +8,29 @@ from clipfactory.brain.anthropic_api import AnthropicApiBrain
 from clipfactory.errors import QuotaExceeded
 
 
+class FakeStream:
+    def __init__(self, message):
+        self.message = message
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def get_final_message(self):
+        return self.message
+
+
 class FakeMessages:
     def __init__(self):
         self.kwargs = None
 
-    def create(self, **kwargs):
+    def stream(self, **kwargs):
         self.kwargs = kwargs
-        return SimpleNamespace(content=[SimpleNamespace(type="thinking"), SimpleNamespace(type="text", text='{"moments": []}')],
-                               stop_reason="end_turn", usage=SimpleNamespace(input_tokens=11, output_tokens=7))
+        return FakeStream(SimpleNamespace(
+            content=[SimpleNamespace(type="thinking"), SimpleNamespace(type="text", text='{"moments": []}')],
+            stop_reason="end_turn", usage=SimpleNamespace(input_tokens=11, output_tokens=7)))
 
 
 def test_structured_output_without_forced_tool():
@@ -27,6 +42,7 @@ def test_structured_output_without_forced_tool():
     assert r.data == {"moments": []} and (r.input_tokens, r.output_tokens) == (11, 7)
     kw = client.messages.kwargs
     assert "tool_choice" not in kw and "tools" not in kw                 # refusé par Claude Opus 5.5
+    assert kw["max_tokens"] == 64000                                     # réflexion comprise : longues réponses
     sent = kw["output_config"]["format"]
     assert sent["type"] == "json_schema"
     s = sent["schema"]
@@ -40,7 +56,7 @@ def test_rate_limit_maps_to_quota():
         "rate", response=httpx.Response(429, request=httpx.Request("POST", "https://api.anthropic.com")), body=None)
 
     class Boom:
-        def create(self, **kw):
+        def stream(self, **kw):
             raise err
 
     with pytest.raises(QuotaExceeded):
