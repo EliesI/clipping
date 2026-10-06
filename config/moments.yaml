@@ -9,4 +9,4 @@ propose:
   opus_weight_no_chat: 0.85
   max_per_hour: 40
   min_score: 5.0
-  precheck_min: 7.5
+  precheck_min: 8.5

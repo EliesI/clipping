@@ -1,6 +1,19 @@
 import pytest
 
-from clipfactory.scoring import Criteria, guess_kind, potential, signal_only
+from clipfactory import scoring
+from clipfactory.scoring import Criteria, calibrate, guess_kind, potential, signal_only
+
+
+@pytest.fixture(autouse=True)
+def raw_scale(monkeypatch):
+    """Grille testée sur l'échelle brute ; l'étalement a son propre test."""
+    cfg = scoring.config().model_copy(update={"calibration": {"a": 1.0, "b": 0.0}})
+    monkeypatch.setattr(scoring, "config", lambda config_dir=None: cfg)
+
+
+def test_calibration_spreads_the_raw_scale(monkeypatch):
+    monkeypatch.undo()
+    assert (calibrate(80), calibrate(68), calibrate(52), calibrate(90)) == (95.0, 77.0, 53.0, 100.0)
 
 FLAT = Criteria(hook=5, standalone=5, payoff=5, emotion=5, value=5, rhythm=5)
 

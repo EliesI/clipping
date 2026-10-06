@@ -79,7 +79,7 @@ def ask_opus(segments: list[dict], candidates: list[Candidate], brain: Brain, la
              cfg: ProposeCfg, kind: str | None = None) -> tuple[list[MomentOut], int, int]:
     template, _ = load_prompt("propose")
     moments, tin, tout = [], 0, 0
-    for chunk in chunk_segments(segments):
+    for chunk in chunk_segments(segments, max_s=cfg.chunk_s):
         if not chunk:                       # 40 min sans parole (pause, musique) : rien à lire
             continue
         lo, hi = chunk[0]["start"], chunk[-1]["end"]

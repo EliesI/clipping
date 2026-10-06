@@ -95,16 +95,22 @@ def potential(kind: str | None, criteria: Criteria, *, duration_s: float, signal
     total = sum(weights.values()) or 1.0
     raw = sum(weights[c] * values[c] for c in weights) * 10 / total
     raw -= _duration_penalty(duration_s, k.duration)
+    shown = calibrate(raw, cfg)
     if floor:
-        raw = max(raw, cfg.signal_floor)
-    shown = min(100.0, max(0.0, cfg.calibration.get("a", 1.0) * raw + cfg.calibration.get("b", 0.0)))
+        shown = max(shown, cfg.signal_floor)
     strong = sorted((c for c in weights if weights[c] > 0 and values[c] >= BADGE_MIN),
                     key=lambda c: (-values[c] * weights[c], c))
     return round(shown, 1), strong[:MAX_BADGES]
 
 
+def calibrate(raw: float, cfg: ScoringCfg | None = None) -> float:
+    """Potentiel affiché (0–100) d'un potentiel brut, étalé sur l'échelle réglée par références."""
+    cal = (cfg or config()).calibration
+    return min(100.0, max(0.0, cal.get("a", 1.0) * raw + cal.get("b", 0.0)))
+
+
 def signal_only(strength: float, floor: bool = False, config_dir: Path | None = None) -> float:
-    """Potentiel d'un moment trouvé par les seuls signaux (le cerveau ne l'a pas retenu)."""
+    """Potentiel (affiché, non étalé) d'un moment trouvé par les seuls signaux (le cerveau ne l'a pas retenu)."""
     cfg = config(config_dir)
     raw = cfg.signal_only_max * min(1.0, max(0.0, strength))
     return round(max(raw, cfg.signal_floor) if floor else raw, 1)

@@ -34,5 +34,6 @@ kinds:
 signal_floor: 75
 # moment trouvé par les seuls signaux (sans le cerveau) : potentiel = ce plafond × force des signaux
 signal_only_max: 60
-# étalement du potentiel affiché : affiché = a × brut + b (borné à 0–100), réglé sur des références (clip eval)
-calibration: {a: 1.0, b: 0.0}
+# étalement du potentiel affiché : affiché = a × brut + b (borné à 0–100). Réglé le 2026-10-06 sur LOCKIN #17 (Jiraya,
+# podcast 2 h 15) contre les 42 clips d'Opus : brut 52–80 → affiché 52–95, médiane 76 ; à revoir avec d'autres types.
+calibration: {a: 1.5, b: -25.0}

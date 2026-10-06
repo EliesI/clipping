@@ -48,7 +48,9 @@ class ProposeCfg(BaseModel):
     min_signal: float = 0.5      # candidat sans moment d'Opus gardé s'il atteint ce score
     min_score: float = 5.0       # note finale minimale pour être proposé (potentiel 50/100)
     max_per_hour: int = 40       # garde-fou : c'est la note minimale qui fait le tri
-    precheck_min: float = 7.5    # pré-coché à partir de ce potentiel (75/100), sans quota : le solde limite
+    precheck_min: float = 8.5    # pré-coché à partir de ce potentiel (85/100, ≈ le 1er cinquième), sans quota : le solde limite
+    # tranche de transcription lue par Opus à chaque appel : sur 40 min, il ne garde qu'une dizaine de moments
+    chunk_s: int = 1200
     min_duration_s: int = 10
     max_duration_s: int = 90
 

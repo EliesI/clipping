@@ -49,7 +49,7 @@ def test_empty_transcript_window_is_skipped(monkeypatch):
         def complete_json(self, prompt, schema):
             return BrainResult({"moments": []}, "m", 1, 1, 1)
     segs = [{"start": 0, "end": 10, "text": "a"}]
-    monkeypatch.setattr(propose, "chunk_segments", lambda s: [[], segs])
+    monkeypatch.setattr(propose, "chunk_segments", lambda s, **_: [[], segs])
     assert propose.ask_opus(segs, [], Brain(), "fr", ProposeCfg())[0] == []
 
 
@@ -68,13 +68,13 @@ def graded(start, end, flags=(), **c):
 
 
 def test_graded_moments_get_the_type_potential_and_prechecks_follow_the_threshold():
-    cfg = ProposeCfg(min_score=5, precheck_min=7.5)
+    cfg = ProposeCfg(min_score=5, precheck_min=8.5)
     strong = dict(hook=9, standalone=9, payoff=9, emotion=6, value=10, rhythm=8)
     out = combine([graded(100, 140, **strong), graded(300, 340, **strong), graded(500, 540, ["sensitive"], **strong),
                    graded(700, 740, ["sponsor"], **strong), graded(900, 940, hook=2, standalone=3)],
                   [], cfg, duration_s=3600, chat=False, kind="podcast")
     assert [(p.start, round(p.score, 1), p.prechecked) for p in out] == \
-        [(100, 8.8, True), (300, 8.8, True), (500, 8.8, False)]     # tous au-dessus du seuil, sans quota
+        [(100, 10.0, True), (300, 10.0, True), (500, 10.0, False)]  # tous au-dessus du seuil, sans quota
     assert out[0].grid["badges"] == ["value", "hook", "payoff"] and out[2].flags == ["sensitive"]
 
 

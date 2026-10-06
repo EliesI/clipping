@@ -266,12 +266,12 @@ def graded(start, end, **c):
 def test_select_scores_the_grid_by_video_type(session, video, data_dir):
     video.kind = "podcast"
     write_transcript(video, make_words())
-    take = dict(hook=9, standalone=9, payoff=8, emotion=3, value=10, rhythm=8)      # avis tranché chiffré
+    take = dict(hook=8, standalone=7, payoff=7, emotion=3, value=8, rhythm=7)        # avis tranché chiffré
     brain = FakeBrain([{"moments": [graded(10.1, 45.3, **take), graded(50.0, 80.4)]}])
     run(session, video, brain)
     best, flat = session.query(Moment).order_by(Moment.start_s).all()
-    assert best.score == 8.35 and best.criteria["kind"] == "podcast"
-    assert best.criteria["badges"] == ["value", "hook", "standalone"]
+    assert best.score == 8.08 and best.criteria["kind"] == "podcast"      # brut 70,5 → affiché 80,75
+    assert best.criteria["badges"] == ["value", "hook", "payoff"]
     assert (best.selected, flat.selected, flat.rejection_reason) == (True, False, "score")   # 5,0 < 7 du profil
     assert "podcast" in brain.prompts[0]
 
