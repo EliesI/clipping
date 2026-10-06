@@ -74,3 +74,8 @@ def test_game_is_recognised_from_the_title(tmp_path):
     games = load_games(Path("config"))
     assert kills.detect_game("Ma run H1Z1 du soir", tmp_path / "absent.mp4", games, 0) == "h1z1"
     assert kills.detect_game("I Extracted With 7 AWMs in Delta Force", tmp_path / "absent.mp4", games, 0) == "deltaforce"
+
+
+def test_twitch_category_wins_over_the_title(tmp_path):
+    games = load_games(Path("config"))
+    assert kills.detect_game("ZZ ON TOP | TOP 160", tmp_path / "absent.mp4", games, 0, "Z1: Battle Royale") == "h1z1"

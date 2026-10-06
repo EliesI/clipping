@@ -62,6 +62,7 @@ class LogCfg(BaseModel):
 
 class GameCfg(BaseModel):
     name: str
+    twitch: list[str] = []      # catégorie Twitch de la rediff
     ocr_side: int = 480         # agrandissement des zones avant lecture (petit texte : plus grand, plus lent)
     title: str
     signature_box: Box
@@ -221,6 +222,16 @@ def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
 
 # ---- images et OCR ----
 
+def twitch_stream(url: str) -> str:
+    """Adresse du flux vidéo d'une rediff Twitch (variante la plus légère encore lisible : 720p30, sinon 720p60, 480p,
+    sinon l'originale), lue directement par ffmpeg : rien n'est téléchargé sur le disque (une rediff 1080p60 de 2 h 30
+    pèse près de 7 Go)."""
+    import yt_dlp
+    fmt = "720p30/720p/720p60/480p30/480p/best[height<=720]/best"
+    with yt_dlp.YoutubeDL({"quiet": True, "format": fmt}) as ydl:
+        return ydl.extract_info(url, download=False)["url"]
+
+
 def download_video(url: str, dest: Path, window: tuple[float, float] | None = None) -> Path:
     """Vidéo seule en 720p au plus (lien Twitch ou YouTube), limitée à la plage analysée."""
     import yt_dlp
@@ -274,11 +285,12 @@ def _mark(crop: np.ndarray, quad) -> float:
     return float(np.mean((hsv[:, 0] >= 10) & (hsv[:, 0] <= 35) & (hsv[:, 1] >= 90) & (hsv[:, 2] >= 120)))
 
 
-def frames(path: Path, start_s: float = 0.0, length_s: float | None = None) -> Iterator[tuple[float, np.ndarray]]:
+def frames(path: Path | str, start_s: float = 0.0, length_s: float | None = None) -> Iterator[tuple[float, np.ndarray]]:
     """Une image toutes les 2 s, en 720p, images clés seulement (décodage rapide)."""
     probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                             "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout
-    w, h = (int(v) for v in probe.strip().split(",")[:2])
+    first = next(line for line in probe.splitlines() if line.strip())     # un flux HLS peut en lister plusieurs
+    w, h = (int(v) for v in first.strip().strip(",").split(",")[:2])
     width = int(round(w * HEIGHT / h / 2) * 2)
     cmd = ["ffmpeg", "-v", "error", "-skip_frame", "nokey"]
     if start_s:
@@ -295,8 +307,26 @@ def frames(path: Path, start_s: float = 0.0, length_s: float | None = None) -> I
             i += 1
 
 
-def detect_game(title: str | None, path: Path, games: dict[str, GameCfg], duration_s: float) -> str | None:
-    """Jeu de la vidéo : d'après le titre, sinon d'après le texte toujours affiché en jeu (8 images réparties)."""
+def twitch_game(vod_id: str) -> str | None:
+    """Catégorie (jeu) d'une rediff Twitch, par l'API publique du site (celle du chat) ; None si indisponible."""
+    import httpx
+
+    from clipfactory.moments.chat import GQL_CLIENT_ID, GQL_URL
+    try:
+        r = httpx.post(GQL_URL, headers={"Client-ID": GQL_CLIENT_ID}, timeout=20,
+                       json={"query": f'query {{ video(id: "{int(vod_id)}") {{ game {{ name }} }} }}'})
+        r.raise_for_status()
+        return ((r.json().get("data") or {}).get("video") or {}).get("game", {}).get("name")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+
+
+def detect_game(title: str | None, path: Path | str, games: dict[str, GameCfg], duration_s: float,
+                category: str | None = None) -> str | None:
+    """Jeu de la vidéo : catégorie Twitch, sinon titre, sinon texte toujours affiché en jeu (8 images réparties)."""
+    for key, game in games.items():
+        if category and any(category.strip().lower() == c.lower() for c in game.twitch):
+            return key
     for key, game in games.items():
         if title and re.search(game.title, title, re.IGNORECASE):
             return key
@@ -317,7 +347,7 @@ def detect_game(title: str | None, path: Path, games: dict[str, GameCfg], durati
     return best[0][0] if best and best[0][1] >= 3 else None
 
 
-def read_video(path: Path, game: GameCfg, start_s: float = 0.0, length_s: float | None = None,
+def read_video(path: Path | str, game: GameCfg, start_s: float = 0.0, length_s: float | None = None,
                on_progress=None) -> list[dict]:
     """Lectures image par image des zones du jeu ; une zone qui n'a pas changé n'est pas relue."""
     zones = {"feed": game.feed.box if game.feed else None, "counter": game.counter.box if game.counter else None,
@@ -350,10 +380,10 @@ def _read_part(args: tuple) -> list[dict]:
     path, game, start, length, shift, threads = args
     global THREADS
     THREADS = threads                            # processus neuf : le moteur n'est pas encore créé
-    return [{**row, "t": row["t"] + shift} for row in read_video(Path(path), game, start, length)]
+    return [{**row, "t": row["t"] + shift} for row in read_video(path, game, start, length)]  # fichier ou flux
 
 
-def read_video_parallel(path: Path, game: GameCfg, start_s: float = 0.0, length_s: float = 0.0,
+def read_video_parallel(path: Path | str, game: GameCfg, start_s: float = 0.0, length_s: float = 0.0,
                         on_progress=None, workers: int | None = None) -> list[dict]:
     """Même lecture que `read_video`, la vidéo découpée en tranches lues en parallèle (un processus par tranche) :
     environ 10 min de calcul par heure de rediff sur un seul cœur."""

@@ -238,6 +238,9 @@ class Video(Base):
     # type de vidéo (scoring.KINDS : gaming, discussion, podcast, vlog), choisi à l'ajout ou deviné ; règle la notation
     # des moments. None : vidéo antérieure, notée comme une discussion
     kind: Mapped[str | None] = mapped_column(String(20))
+    # vidéo gaming, lecture des kills : {"game", "player", "status" (ok, unknown_game, no_player, error), "category"}
+    # (moments/kills.py) ; None : pas de lecture (autre type, ou vidéo antérieure)
+    game: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()
     owner: Mapped[AppUser | None] = relationship()

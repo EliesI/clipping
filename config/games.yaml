@@ -2,7 +2,7 @@
 # (x0, y0, x1, y1), valables quelle que soit la résolution. Réglées le 2026-10-07 sur des rediffs 1080p et 720p :
 # H1Z1 (ZZ LINK), Delta Force (6GoopBeliever7), League of Legends (Jezu).
 #
-# - title : mots du titre qui désignent le jeu ; signature : texte toujours visible dans `signature_box` quand on joue
+# - twitch : noms de la catégorie Twitch de la rediff (le plus sûr) ; title : mots du titre qui désignent le jeu ; signature : texte toujours visible dans `signature_box` quand on joue
 #   (jeu reconnu sans le titre).
 # - feed : fil des éliminations « tueur → victime » ; killer_max_x / victim_min_x : position du tueur et de la victime
 #   dans la ligne (fraction de la largeur du fil) ; ignore : textes du HUD voisins, jamais des pseudos.
@@ -14,6 +14,7 @@
 games:
   h1z1:
     name: H1Z1
+    twitch: ['Z1: Battle Royale', 'H1Z1', 'H1Z1: King of the Kill']
     title: '\bh1z1\b|king of the kill'
     signature_box: [0.0, 0.0, 0.25, 0.06]
     signature: 'remain|per\s*kill|teams'
@@ -23,6 +24,7 @@ games:
   deltaforce:
     name: Delta Force
     ocr_side: 736               # fil écrit petit : agrandissement complet
+    twitch: ['Delta Force']
     title: 'delta\s*force'
     signature_box: [0.0, 0.88, 0.2, 0.99]
     signature: 'operator'
@@ -30,6 +32,7 @@ games:
     name_box: [0.04, 0.92, 0.2, 0.955]
   lol:
     name: League of Legends
+    twitch: ['League of Legends']
     title: 'league of legends|\blol\b|\blcs\b|\blec\b|\blfl\b'
     signature_box: [0.8, 0.0, 1.0, 0.035]
     signature: '\d+\s*vs\s*\d+'

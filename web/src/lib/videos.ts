@@ -27,6 +27,8 @@ export interface MomentsPage {
   id: number; state: string; title: string | null; url: string | null; duration_s: number | null;
   range_start_s: number | null; range_end_s: number | null; clip_credits: number; moments: ProposedMoment[];
   kind: VideoKind | null;
+  /** Vidéo gaming : lecture des kills (statut ok, unknown_game, no_player, error ; nom du jeu ou catégorie Twitch). */
+  game?: { status: string | null; name: string | null } | null;
 }
 export const CLIP_CREDITS = 6;
 export const MAX_CLIP_S = 90;

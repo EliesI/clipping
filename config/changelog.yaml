@@ -9,11 +9,13 @@ releases:
       items:
         - "Streams gaming : Clipy lit le fil des éliminations, le compteur de kills et le journal du jeu pour repérer tes kills, tes doublés et tes triplés, même quand tu ne dis rien. Ces actions sont proposées comme moments, avec leur badge."
         - "Jeux pris en charge pour commencer : H1Z1, Delta Force et League of Legends. Le jeu et ton pseudo sont reconnus tout seuls."
+        - "Si ton jeu n'est pas encore pris en charge, Clipy te prévient avant de créer les clips : tu choisis de continuer sans les kills ou de t'arrêter là, et on est prévenus pour l'ajouter."
     en:
       title: "Kills spotted on screen"
       items:
         - "Gaming streams: Clipy reads the kill feed, kill counter and game log to spot your kills, doubles and triples, even when you say nothing. These actions are suggested as moments, with their badge."
         - "Supported games to start with: H1Z1, Delta Force and League of Legends. The game and your in-game name are recognised automatically."
+        - "If your game isn't supported yet, Clipy tells you before creating clips: you choose to continue without kills or stop there, and we're notified to add it."
   - version: "0.1.2"
     date: 2026-10-07
     fr:

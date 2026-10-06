@@ -12,6 +12,16 @@ from clipfactory.moments_choice import MAX_PASSAGES, ChoiceError, choose
 router = APIRouter()
 
 
+def game_view(game: dict | None) -> dict | None:
+    """Lecture des kills d'une vidéo gaming pour l'écran de choix : jeu (nom affiché) et statut."""
+    if not game:
+        return None
+    from clipfactory.moments.kills import load_games
+    from clipfactory.settings import get_settings
+    known = load_games(get_settings().config_dir).get(game.get("game") or "")
+    return {"status": game.get("status"), "name": known.name if known else game.get("category")}
+
+
 @router.get("/me/videos/{video_id}/moments")
 def list_moments(video_id: int, request: Request, s: SessionDep) -> dict:
     video = owned_video(request, s, video_id)
@@ -19,7 +29,7 @@ def list_moments(video_id: int, request: Request, s: SessionDep) -> dict:
                      .order_by(Moment.start_s, Moment.id)).all()
     return {"id": video.id, "state": video.state, "title": video.title, "url": video.url,
             "duration_s": video.duration_s, "range_start_s": video.range_start_s, "range_end_s": video.range_end_s,
-            "clip_credits": pricing.CLIP_CREDITS, "kind": video.kind,
+            "clip_credits": pricing.CLIP_CREDITS, "kind": video.kind, "game": game_view(video.game),
             "moments": [{"id": m.id, "start_s": m.start_s, "end_s": m.end_s, "score": round(m.score, 1),
                          "potential": round(m.score * 10), "badges": (m.criteria or {}).get("badges", []),
                          "sensitive": "sensitive" in (m.flags or []),
