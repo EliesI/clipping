@@ -34,7 +34,8 @@ def build_inputs(s: Session, task: Task) -> dict:
     window = window_of(video)
     return {"video_id": video.id, "url": video.url, "source_path": video.source_path,
             "upload": bool(video.source_path) and is_upload_key(video.source_path),
-            "window": list(window) if window else None, "youtube": youtube_auth.for_inputs(video.url)}
+            "window": list(window) if window else None, "youtube": youtube_auth.for_inputs(video.url),
+            "kind": video.kind}
 
 
 def compute(inputs: dict, ws: Workspace) -> dict:
@@ -58,7 +59,7 @@ def compute(inputs: dict, ws: Workspace) -> dict:
         youtube_auth.use(inputs["youtube"])
     try:
         det = detect(source, settings.cache_dir / "moments" / str(video_id), load_config(settings.config_dir),
-                     window=tuple(w) if w else None)
+                     window=tuple(w) if w else None, kind=inputs.get("kind"))
     except yt_dlp.utils.DownloadError as e:
         if youtube_auth.is_blocked(str(e)):     # blocage : réessayé (et signalé à l'administrateur par queue.fail)
             raise
@@ -83,7 +84,8 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
                         input_tokens=result["input_tokens"], output_tokens=result["output_tokens"], ok=True))
     for p in (Proposal(**d) for d in result["proposals"]):
         s.add(Moment(video_id=video.id, start_s=p.start + base, end_s=p.end + base, score=round(p.score, 2), hook="",
-                     reason=p.reason, title_idea=(p.title if p.opus else f"Moment à {hms(base + (p.start + p.end) / 2)}")[:200], flags=[], selected=False, prompt_version=version,
+                     reason=p.reason, title_idea=(p.title if p.opus else f"Moment à {hms(base + (p.start + p.end) / 2)}")[:200], flags=p.flags, selected=False, prompt_version=version,
+                     criteria=p.grid,
                      proposal=True, prechecked=p.prechecked, algo=result.get("algo"),
                      # raisons affichées, puis signaux datés (repères de rythme de l'éditeur, temps de la vidéo)
                      sources=[{"detail": r} for r in p.reasons]

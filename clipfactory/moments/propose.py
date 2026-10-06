@@ -4,11 +4,12 @@ import re
 from dataclasses import dataclass, field
 from string import Template
 
+from clipfactory import scoring
 from clipfactory.brain.base import Brain
 from clipfactory.brain.prompts import load_prompt
 from clipfactory.moments.config import ProposeCfg
 from clipfactory.moments.fuse import Candidate
-from clipfactory.moments.peaks import COMMUNITY
+from clipfactory.moments.peaks import COMMUNITY, VOICE
 from clipfactory.pipeline.select import (MAX_OVERLAP, MomentOut, RawSelectOut, SelectOut, chunk_segments,
                                          overlap_ratio, parse_moments)
 
@@ -26,6 +27,8 @@ class Proposal:
     community: bool = False
     # signaux datés du moment (repères de rythme de l'éditeur) : [instant (s, plage analysée), type, force, détail]
     marks: list[list] = field(default_factory=list)
+    flags: list[str] = field(default_factory=list)      # sponsor (écarté), sensitive (jamais pré-coché)
+    grid: dict | None = None                             # grille de la note (Moment.criteria)
 
 
 CLIPS_RE = re.compile(r"^(\d+) clips? de spectateurs \((\d+) vues\)$")
@@ -73,16 +76,17 @@ def annotate(segments: list[dict], candidates: list[Candidate]) -> str:
 
 
 def ask_opus(segments: list[dict], candidates: list[Candidate], brain: Brain, language: str,
-             cfg: ProposeCfg) -> tuple[list[MomentOut], int, int]:
+             cfg: ProposeCfg, kind: str | None = None) -> tuple[list[MomentOut], int, int]:
     template, _ = load_prompt("propose")
     moments, tin, tout = [], 0, 0
-    for chunk in chunk_segments(segments):
+    for chunk in chunk_segments(segments, max_s=cfg.chunk_s):
         if not chunk:                       # 40 min sans parole (pause, musique) : rien à lire
             continue
         lo, hi = chunk[0]["start"], chunk[-1]["end"]
         inside = [c for c in candidates if lo <= (c.start + c.end) / 2 < hi]
         prompt = Template(template).safe_substitute(language=language, min_duration=cfg.min_duration_s,
                                                     max_duration=cfg.max_duration_s,
+                                                    kind_brief=scoring.brief(kind),
                                                     transcript=annotate(chunk, inside))
         res = brain.complete_json(prompt, SelectOut.model_json_schema())
         moments += parse_moments(RawSelectOut.model_validate(res.data).moments)
@@ -99,28 +103,45 @@ def _marks(peaks) -> list[list]:
 
 
 def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeCfg,
-            duration_s: float) -> list[Proposal]:
-    w = cfg.opus_weight
+            duration_s: float, chat: bool = True, kind: str | None = None) -> list[Proposal]:
+    """Propositions notées. Moment noté par la grille : potentiel du type de vidéo (`scoring`), signaux compris
+    quand la vidéo a un chat ou des clips de spectateurs (`chat`). Ancienne forme (note globale du cerveau) :
+    mélange pondéré de sa note et des signaux, l'IA pesant davantage sans chat."""
+    w = cfg.opus_weight if chat else cfg.opus_weight_no_chat
+    graded = any(mo.criteria is not None for mo in moments)
     used: set[int] = set()
     out: list[Proposal] = []
     for mo in moments:
         if not (0 <= mo.start < mo.end <= duration_s) or mo.end - mo.start > cfg.max_duration_s * 1.2:
             continue
+        if "sponsor" in mo.flags:
+            continue
         near = [i for i, c in enumerate(candidates) if _overlaps(mo.start, mo.end, c)]
         used.update(near)
         signal = max((candidates[i].score for i in near), default=0.0)
         reasons = [r for i in near for r in candidates[i].reasons()]
-        out.append(Proposal(mo.start, mo.end, 10 * (w * mo.score / 10 + (1 - w) * signal), mo.title_idea, mo.reason,
-                            reasons, opus=True,
-                            community=any(p.kind == COMMUNITY for i in near for p in candidates[i].peaks),
-                            marks=_marks(p for i in near for p in candidates[i].peaks)))
+        peaks = [p for i in near for p in candidates[i].peaks]
+        community = any(p.kind == COMMUNITY for p in peaks)
+        grid = None
+        if mo.criteria is not None:
+            value, badges = scoring.potential(kind, mo.criteria, duration_s=mo.end - mo.start, signals=signal,
+                                              chat=chat, floor=community or any(p.kind == VOICE for p in peaks))
+            score, grid = value / 10, scoring.grid(kind, mo.criteria, badges)
+        else:
+            score = 10 * (w * (mo.score or 0.0) / 10 + (1 - w) * signal)
+        out.append(Proposal(mo.start, mo.end, score, mo.title_idea, mo.reason, reasons, opus=True,
+                            community=community, marks=_marks(peaks), flags=list(mo.flags), grid=grid))
     for i, c in enumerate(candidates):
         if i in used or c.score < cfg.min_signal:
             continue
         mid = (c.start + c.end) / 2
-        out.append(Proposal(c.start, c.end, 10 * (1 - w) * c.score if moments else 10 * c.score,
-                            f"Moment à {hms(mid)}", ", ".join(c.reasons()), c.reasons(),
-                            community=any(p.kind == COMMUNITY for p in c.peaks), marks=_marks(c.peaks)))
+        community = any(p.kind == COMMUNITY for p in c.peaks)
+        if graded:
+            score = scoring.signal_only(c.score, floor=community or any(p.kind == VOICE for p in c.peaks)) / 10
+        else:
+            score = 10 * (1 - cfg.opus_weight) * c.score if moments else 10 * c.score
+        out.append(Proposal(c.start, c.end, score, f"Moment à {hms(mid)}", ", ".join(c.reasons()), c.reasons(),
+                            community=community, marks=_marks(c.peaks)))
     for p in out:
         p.reasons = summarise(p.reasons)
         if not p.opus:
@@ -134,9 +155,8 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
     out = kept
     hours = max(duration_s / 3600, 1.0)
     out = out[: max(1, round(cfg.max_per_hour * hours))]
-    budget = max(1, round(cfg.precheck_per_hour * hours))
+    # pré-cochés : tout ce qui atteint le seuil (l'écran de choix n'en coche jamais plus que le solde ne paie),
+    # jamais un sujet sensible ; toujours les clips des spectateurs
     for p in out:
-        if p.community or (budget > 0 and p.score >= cfg.precheck_min):
-            p.prechecked = True
-            budget -= 0 if p.community else 1
+        p.prechecked = p.community or (p.score >= cfg.precheck_min and "sensitive" not in p.flags)
     return out

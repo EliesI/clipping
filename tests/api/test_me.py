@@ -103,6 +103,15 @@ def test_me_clip_detail(client, sf, profile):
     assert d["render_url"] == f"/clips/{cid}/render?template=classic" and d["hook"] == "L'accroche"
     assert d["metadata"]["tiktok"] == {"title": "Titre TikTok", "description": "desc", "hashtags": ["#a"]}
     assert d["video"] == {"id": vid, "title": "Vidéo A"} and d["qa_score"] == 8.5
+    assert (d["potential"], d["kind"], d["badges"], d["qa_issues"]) == (80, None, [], [])
+    with sf() as s:
+        c = s.get(Clip, cid)
+        c.qa_report = {"checks": {"cut_start": True, "cut_end": False, "loudness": False}}
+        c.moment.criteria = {"kind": "podcast", "criteria": {}, "badges": ["value"]}
+        c.video.kind = "podcast"
+        s.commit()
+    d = client.get(f"/me/clips/{cid}").json()
+    assert (d["kind"], d["badges"], d["qa_issues"]) == ("podcast", ["value"], ["cut_end", "loudness"])
 
 
 def test_expired_clip_has_no_render(client, sf, profile):

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ArrowRight, CheckCircle2, Coins, Film, Infinity as InfinityIcon, Upload } from "lucide-react";
 import AddVideoButton from "@/components/app/video/AddVideoButton";
+import ReleaseDialog from "@/components/app/changelog/ReleaseDialog";
 import EmptyState from "@/components/app/EmptyState";
 import PageHeader from "@/components/app/PageHeader";
 import RecentClipsTable from "@/components/app/RecentClipsTable";
@@ -11,6 +12,7 @@ import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import type { Balance } from "@/lib/billing";
 import type { MeVideo } from "@/lib/backoffice";
+import type { ChangelogPage } from "@/lib/changelog";
 import { recentClips, summary } from "@/lib/clips";
 import { apiGet, sessionUser } from "@/lib/session";
 import { shownName } from "@/lib/username";
@@ -24,15 +26,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 // session vérifiée à chaque navigation par apiGet / sessionUser (la garde de app/layout.tsx ne tourne qu'au chargement)
 export default async function Dashboard({ params }: Props) {
-  setRequestLocale((await params).locale as Locale);
-  const [{ data }, { data: balance }, user, t, ts] = await Promise.all([
+  const { locale } = await params;
+  setRequestLocale(locale as Locale);
+  const [{ data }, { data: balance }, user, t, ts, { data: notes }] = await Promise.all([
     apiGet<MeVideo[]>("/me/videos"), apiGet<Balance>("/billing/balance"), sessionUser(), getTranslations("dashboard"), getTranslations("status"),
+    apiGet<ChangelogPage>(`/me/changelog?locale=${locale}`),
   ]);
   const videos = data ?? [];
   const { total, ready } = summary(videos);
   const recent = recentClips(videos, 8);
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
+      {/* dernière version des notes pas encore vue : fenêtre à l'arrivée */}
+      {notes?.unseen && notes.releases[0] && <ReleaseDialog release={notes.releases[0]} />}
       {/* « Bonjour {nom affiché} », sinon « Bonjour @pseudo » */}
       <PageHeader title={user ? t("greeting", { name: shownName(user) }) : t("title")} description={t("subtitle")} actions={<AddVideoButton />} />
       {/* dashboard-01 « section-cards » : 3 colonnes dès que la zone de contenu fait 42 rem */}

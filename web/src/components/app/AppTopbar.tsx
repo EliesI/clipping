@@ -12,7 +12,7 @@ import { activeItem } from "@/lib/navigation";
 import type { ThemeChoice } from "@/lib/theme";
 import ThemeToggle from "./ThemeToggle";
 
-type Href = "/app" | "/app/clips" | "/app/subscription" | "/app/settings" | "/app/help" | { pathname: "/app/clips/[id]"; params: { id: string } };
+type Href = "/app" | "/app/clips" | "/app/subscription" | "/app/settings" | "/app/help" | "/app/changelog" | { pathname: "/app/clips/[id]"; params: { id: string } };
 export interface Crumb { label: string; href?: Href }
 
 /** Fil d'Ariane : accueil du backoffice → section → page (la dernière étape n'est pas un lien). */

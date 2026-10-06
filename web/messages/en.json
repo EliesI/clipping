@@ -36,7 +36,8 @@
     "clipCrumb": "Clip #{id}",
     "logout": "Sign out",
     "editorCrumb": "Editor",
-    "toggleSidebar": "Show or hide the sidebar"
+    "toggleSidebar": "Show or hide the sidebar",
+    "changelog": "Release notes"
   },
   "landing": {
     "description": "Turn long videos into ready-to-post vertical clips",
@@ -224,7 +225,7 @@
       "items": {
         "credit": {
           "q": "What is a credit?",
-          "a": "Each clip created costs 6 credits, whatever its length. Searching your videos for the best moments is included in your plan (1.5 h, 5 h or 15 h of video per month), then costs 1 credit per 2 minutes. Edits are free."
+          "a": "Each clip created costs 6 credits, whatever its length. Searching your videos for the best moments is included in your plan (1.5 h, 3 h or 8 h of video per month), then costs 1 credit per 2 minutes. Edits are free."
         },
         "sources": {
           "q": "Which videos can I import?",
@@ -448,7 +449,8 @@
     "qaNone": "Not scored yet",
     "hook": "Hook",
     "video": "Video {id}",
-    "player": "Clip playback"
+    "player": "Clip playback",
+    "potential": "Clip potential"
   },
   "editor": {
     "metaTitle": "Editor",
@@ -1224,7 +1226,10 @@
     "searchHint": "We find the best moments, then you pick the ones to turn into clips ({clip} credits per clip).",
     "searchLeft": "Search left this month: {left}.",
     "findMoments": "Find the moments",
-    "searching": "Moment search started: you can pick your clips in a few minutes."
+    "searching": "Moment search started: you can pick your clips in a few minutes.",
+    "kind": "Video type",
+    "kindHint": "Sets how moments are scored: guessed from the video, you can change it.",
+    "kindAuto": "Automatic"
   },
   "legal": {
     "phone": "Phone",
@@ -1292,7 +1297,7 @@
         },
         "credits": {
           "title": "Credits",
-          "body": "Each clip created costs 6 credits, whatever its length. For a video longer than a clip, the Service first searches for the best moments (\"moment search\"): each plan includes a number of hours of search per period (Découverte 1.5 h, Clippeur 5 h, Pro 15 h, not carried over); beyond that, the search costs 1 credit per started 2 minutes of analysed video. The cost is shown before confirming; search credits are reserved when the video is added, clip credits when the user confirms the chosen moments.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf the moment search fails or finds no moment, its credits are returned. If processing a clip fails before its moment is selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
+          "body": "Each clip created costs 6 credits, whatever its length. For a video longer than a clip, the Service first searches for the best moments (\"moment search\"): each plan includes a number of hours of search per period (Découverte 1.5 h, Clippeur 3 h, Pro 8 h, not carried over); beyond that, the search costs 1 credit per started 2 minutes of analysed video. The cost is shown before confirming; search credits are reserved when the video is added, clip credits when the user confirms the chosen moments.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf the moment search fails or finds no moment, its credits are returned. If processing a clip fails before its moment is selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
         },
         "payment": {
           "title": "Payment and invoices",
@@ -1392,7 +1397,7 @@
     "failed": "The search failed: it was refunded. Try again or upload the file.",
     "done": "The moments were already picked: your clips are coming in “My clips”.",
     "toClips": "See my clips",
-    "intro": "{count, plural, one {# suggested moment} other {# suggested moments}}, from start to end. The best ones are already checked.",
+    "intro": "{count, plural, one {# suggested moment} other {# suggested moments}}. Those with the most potential are already checked, within your balance.",
     "checkAll": "Check all",
     "uncheckAll": "Uncheck all",
     "score": "{score}/10",
@@ -1414,7 +1419,10 @@
       "nothing_chosen": "Check at least one moment.",
       "bad_range": "A part lasts between 10 and 90 seconds.",
       "generic": "Error, try again in a moment"
-    }
+    },
+    "sortBy": "Sort moments",
+    "sortScore": "By potential",
+    "sortTime": "In order"
   },
   "progress": {
     "searching": "Finding the moments…",
@@ -1443,5 +1451,46 @@
       "transcript": "Transcribing…",
       "brain": "AI picking the moments…"
     }
+  },
+  "scoring": {
+    "potential": "Potential",
+    "outOf": "{value}/100",
+    "kinds": {
+      "gaming": "Gaming stream",
+      "discussion": "Talk stream",
+      "podcast": "Podcast, interview",
+      "vlog": "Vlog, storytelling"
+    },
+    "badges": {
+      "hook": "Strong hook",
+      "standalone": "Works on its own",
+      "payoff": "Clear payoff",
+      "emotion": "Emotional",
+      "value": "Strong take",
+      "rhythm": "Fast-paced",
+      "signals": "Chat reacted"
+    },
+    "sensitive": "Sensitive topic",
+    "issues": {
+      "cut_start": "Cut mid-speech at the start",
+      "cut_end": "Cut mid-speech at the end",
+      "empty_frames": "Nobody is framed for part of the clip",
+      "subtitle_overflow": "A subtitle overflows the screen",
+      "loudness": "Volume needs adjusting",
+      "format": "Wrong output format",
+      "no_words": "No speech detected"
+    },
+    "toReview": "To review",
+    "noIssue": "No issue found"
+  },
+  "changelog": {
+    "title": "Release notes",
+    "subtitle": "What changes in Clipy, release after release (beta: versions 0.x).",
+    "empty": "No release notes yet.",
+    "popupTitle": "What's new in Clipy?",
+    "popupText": "Clipy was updated since your last visit.",
+    "seeAll": "All release notes",
+    "ok": "Got it",
+    "close": "Close"
   }
 }

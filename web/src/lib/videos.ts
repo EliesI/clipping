@@ -6,8 +6,11 @@ export const MIN_RANGE_S = 10;
 
 export interface Probe {
   url: string; title: string | null; channel: string | null; duration_s: number; thumbnail: string | null;
-  profile: string; max_clip_s: number;
+  profile: string; max_clip_s: number; kind?: VideoKind;
 }
+/** Type de vidéo : règle la notation des moments (clipfactory/scoring.py). */
+export const KINDS = ["gaming", "discussion", "podcast", "vlog"] as const;
+export type VideoKind = (typeof KINDS)[number];
 export interface Uploaded { upload_id: string; filename: string; duration_s: number }
 export interface Added {
   id: number; state: string; title: string | null; existing: boolean; credits_reserved: number; mode: "choose" | "direct";
@@ -17,14 +20,28 @@ export interface Quote { included_s: number; credits: number; clip_credits: numb
 export interface ProposedMoment {
   id: number; start_s: number; end_s: number; score: number; title: string; reason: string;
   sources: { detail: string }[]; prechecked: boolean;
+  /** Potentiel (0–100), critères forts de la grille, sujet sensible (jamais pré-coché). */
+  potential: number; badges: string[]; sensitive: boolean;
 }
 export interface MomentsPage {
   id: number; state: string; title: string | null; url: string | null; duration_s: number | null;
   range_start_s: number | null; range_end_s: number | null; clip_credits: number; moments: ProposedMoment[];
+  kind: VideoKind | null;
 }
 export const CLIP_CREDITS = 6;
 export const MAX_CLIP_S = 90;
-export interface AddBody { url?: string; upload_id?: string; profile: string; start_s?: number; end_s?: number }
+export interface AddBody {
+  url?: string; upload_id?: string; profile: string; start_s?: number; end_s?: number; kind?: VideoKind | "auto";
+}
+
+/** Moments pré-cochés, du plus fort au moins fort, jamais plus que le solde ne paie (solde inconnu ou illimité :
+ *  tous). */
+export function prechecks(moments: ProposedMoment[], clipCredits: number,
+  balance: { total: number; unlimited: boolean } | null): Set<number> {
+  const picked = moments.filter((m) => m.prechecked).sort((a, b) => b.potential - a.potential);
+  const room = balance && !balance.unlimited ? Math.floor(balance.total / clipCredits) : picked.length;
+  return new Set(picked.slice(0, Math.max(0, room)).map((m) => m.id));
+}
 
 /** Erreur d'ajout : `code` de l'API (bad_url, private, unavailable, playlist, no_duration, bad_format, too_big,
  *  unreadable, missing_parts, bad_range, too_many, insufficient_credits…) ou du site (upload_failed, generic). */

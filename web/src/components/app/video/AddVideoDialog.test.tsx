@@ -43,7 +43,7 @@ it("passage court : un clip, 6 crédits, solde après, ajout", async () => {
   expect(screen.getByTestId("balance-after").textContent).toBe("14");
   fireEvent.click(screen.getByRole("button", { name: "Ajouter la vidéo" }));
   await waitFor(() => expect(videos.addVideo).toHaveBeenCalledWith({
-    url: "https://www.twitch.tv/videos/1", profile: "twitch", start_s: 60, end_s: 120 }));
+    url: "https://www.twitch.tv/videos/1", profile: "twitch", kind: "auto", start_s: 60, end_s: 120 }));
   expect(toast.success).toHaveBeenCalledWith("Vidéo ajoutée : tes clips arriveront d'ici quelques minutes.");
   expect(router.refresh).toHaveBeenCalled();
   expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -61,7 +61,7 @@ it("vidéo entière plus longue qu'un clip : recherche des moments puis écran d
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
   expect(await screen.findByText("5 crédits")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Trouver les moments" }));
-  await waitFor(() => expect(videos.addVideo).toHaveBeenCalledWith({ url: PROBE.url, profile: "twitch" }));
+  await waitFor(() => expect(videos.addVideo).toHaveBeenCalledWith({ url: PROBE.url, profile: "twitch", kind: "auto" }));
   expect(router.push).toHaveBeenCalledWith({ pathname: "/app/videos/[id]/moments", params: { id: 9 } });
 });
 

@@ -11,20 +11,20 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { type Balance, fetchBalance } from "@/lib/billing";
 import { formatTimecode, parseTimecode } from "@/lib/timecode";
 import {
-  AddVideoError, addVideo, CLIP_CREDITS, fetchProfiles, fetchQuote, MAX_CLIP_S, MIN_RANGE_S, probeUrl, type Quote,
-  uploadFile,
+  AddVideoError, addVideo, CLIP_CREDITS, fetchProfiles, fetchQuote, KINDS, MAX_CLIP_S, MIN_RANGE_S, probeUrl, type Quote,
+  uploadFile, type VideoKind,
 } from "@/lib/videos";
 
 type Source =
-  | { kind: "url"; url: string; title: string; duration: number; profile: string; maxClip: number }
-  | { kind: "upload"; uploadId: string; title: string; duration: number; profile: string; maxClip: number };
+  | { kind: "url"; url: string; title: string; duration: number; profile: string; maxClip: number; videoKind?: VideoKind }
+  | { kind: "upload"; uploadId: string; title: string; duration: number; profile: string; maxClip: number; videoKind?: VideoKind };
 type Step = "source" | "preview" | "confirm";
 type Range = { start: number; end: number; choose: boolean } | { error: "bad_time" | "bad_range" };
 
 const FIELD = "min-h-10 w-full rounded-md border border-border-strong bg-canvas px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** Ajout d'une vidéo en trois étapes : source (lien ou fichier, barre de progression de l'envoi), aperçu (titre,
- *  durée, plage hh:mm:ss, profil deviné), confirmation (coût, solde après ; bouton désactivé si le solde manque).
+ *  durée, plage hh:mm:ss, profil et type de vidéo devinés), confirmation (coût, solde après ; bouton désactivé si le solde manque).
  *  Plage plus longue qu'un clip : recherche des moments (incluse dans le forfait ou en crédits), puis écran de choix ;
  *  sinon un clip, 6 crédits. */
 export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: {
@@ -45,6 +45,8 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
   const [endText, setEndText] = useState("");
   const [profile, setProfile] = useState("default");
   const [profiles, setProfiles] = useState<string[]>(["default"]);
+  const [videoKind, setVideoKind] = useState<VideoKind | "auto">("auto");
+  const tk = useTranslations("scoring");
   const [balance, setBalance] = useState<Balance | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
 
@@ -70,7 +72,8 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
     onOpenChange(next);
   }
   function ready(s: Source) {
-    setSource(s); setProfile(s.profile); setStartText("00:00:00"); setEndText(formatTimecode(s.duration));
+    setSource(s); setProfile(s.profile); setVideoKind(s.videoKind ?? "auto");
+    setStartText("00:00:00"); setEndText(formatTimecode(s.duration));
     setError(null); setStep("preview");
   }
 
@@ -79,7 +82,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
     try {
       const p = await probeUrl(url.trim());
       ready({ kind: "url", url: p.url, title: p.title ?? p.url, duration: p.duration_s, profile: p.profile,
-        maxClip: p.max_clip_s ?? MAX_CLIP_S });
+        maxClip: p.max_clip_s ?? MAX_CLIP_S, videoKind: p.kind });
     } catch (e) {
       setError(message(e));
     } finally {
@@ -125,7 +128,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
     setBusy(true); setError(null);
     try {
       const res = await addVideo({
-        ...(source.kind === "url" ? { url: source.url } : { upload_id: source.uploadId }), profile,
+        ...(source.kind === "url" ? { url: source.url } : { upload_id: source.uploadId }), profile, kind: videoKind,
         ...(valid.start > 0 ? { start_s: valid.start } : {}), ...(valid.end < source.duration ? { end_s: valid.end } : {}),
       });
       toast.success(res.existing ? t("existing") : res.mode === "choose" ? t("searching") : t("added"));
@@ -201,6 +204,15 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
               <select id="add-profile" className={FIELD} value={profile} onChange={(e) => setProfile(e.target.value)}>
                 {[...new Set([...profiles, profile])].map((p) => <option key={p} value={p}>{label(p)}</option>)}
               </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="add-kind">{t("kind")}</Label>
+              <select id="add-kind" className={FIELD} value={videoKind} aria-describedby="add-kind-hint"
+                onChange={(e) => setVideoKind(e.target.value as VideoKind | "auto")}>
+                {videoKind === "auto" && <option value="auto">{t("kindAuto")}</option>}
+                {KINDS.map((k) => <option key={k} value={k}>{tk(`kinds.${k}`)}</option>)}
+              </select>
+              <p id="add-kind-hint" className="text-xs text-ink-muted">{t("kindHint")}</p>
             </div>
           </div>
         )}

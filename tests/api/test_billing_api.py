@@ -102,7 +102,7 @@ def test_balance_quota_follows_the_plan(client, sf, fake_stripe):
     assert client.post("/billing/webhook", content=body, headers={"stripe-signature": sig}).status_code == 200
     login(client, "moi@ex.fr")
     assert client.get("/billing/balance").json() == {"monthly": 600, "pack": 0, "total": 600, "unlimited": False, "quota": 600,
-                                                     "preanalysis_left_s": 5 * 3600}
+                                                     "preanalysis_left_s": 3 * 3600}
 
 
 def test_webhook_signature_and_replay(client, sf, fake_stripe):

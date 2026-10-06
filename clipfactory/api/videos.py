@@ -12,6 +12,7 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -28,6 +29,7 @@ from clipfactory.config import profile_config
 from clipfactory.db.models import AppUser, Profile, TaskKind, Video, VideoState
 from clipfactory.media import INTERNAL_HTTP, probe
 from clipfactory.queue import enqueue
+from clipfactory.scoring import guess_kind
 from clipfactory.storage import UPLOAD_EXTS, UPLOAD_ID_RE, put_json, upload_key, upload_meta_key
 from clipfactory.pipeline.ingest import ALLOWED_EXTRACTORS
 from clipfactory.settings import get_settings
@@ -95,7 +97,7 @@ def probe_youtube_api(vid: str, key: str) -> dict:
     thumbs = snippet.get("thumbnails", {})
     thumb = next((thumbs[k]["url"] for k in ("maxres", "high", "medium") if k in thumbs), None)
     return {"title": snippet.get("title"), "channel": snippet.get("channelTitle"),
-            "duration_s": float(duration), "thumbnail": thumb}
+            "duration_s": float(duration), "thumbnail": thumb, "category": snippet.get("categoryId")}
 
 
 def ingest_kind(url: str | None) -> TaskKind:
@@ -121,6 +123,8 @@ def _probe(user_id: int, url: str) -> dict:
     key, vid = get_settings().youtube_api_key, youtube_id(url)
     if key and vid:
         out = {"url": url, **probe_youtube_api(vid, key), "profile": guess_profile(url)}
+        out["kind"] = guess_kind(twitch=False, title=out["title"], category=out.pop("category"),
+                                 duration_s=out["duration_s"])
         _PROBES[(user_id, url)] = (time.monotonic(), out)
         return out
     try:
@@ -131,8 +135,11 @@ def _probe(user_id: int, url: str) -> dict:
         raise _err(422, "playlist")
     if not info.get("duration") or info.get("is_live"):
         raise _err(422, "no_duration")
+    profile = guess_profile(url)
     out = {"url": url, "title": info.get("title"), "channel": info.get("channel") or info.get("uploader"),
-           "duration_s": float(info["duration"]), "thumbnail": info.get("thumbnail"), "profile": guess_profile(url)}
+           "duration_s": float(info["duration"]), "thumbnail": info.get("thumbnail"), "profile": profile,
+           "kind": guess_kind(twitch=profile == "twitch", title=info.get("title"),
+                              category=(info.get("categories") or [None])[0], duration_s=float(info["duration"]))}
     _PROBES[(user_id, url)] = (time.monotonic(), out)
     return out
 
@@ -253,6 +260,7 @@ class AddVideoIn(BaseModel):
     profile: str = Field("default", max_length=100)
     start_s: float | None = Field(None, ge=0)
     end_s: float | None = Field(None, gt=0)
+    kind: Literal["auto", "gaming", "discussion", "podcast", "vlog"] = "auto"   # type de vidéo (notation) ; auto : deviné
 
     @model_validator(mode="after")
     def _one_source(self) -> "AddVideoIn":
@@ -286,6 +294,7 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
         url = _http_url(body.url)
         info = _probe(user.id, url)    # yt-dlp (parfois lent) avant de prendre le verrou du solde
         source, duration, title, channel = {"url": url}, info["duration_s"], info["title"], info["channel"]
+        guessed = info.get("kind")
     credits.lock_balance(s, user.id)   # verrou par compte : deux ajouts simultanés passent l'un après l'autre
     if body.upload_id is not None:
         key = _own_upload(user.id, body.upload_id)
@@ -298,6 +307,7 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
             raise _err(409, "upload_incomplete")
         source, duration = {"source_path": key}, float(meta["duration_s"])
         title, channel = Path(meta["filename"]).stem, None
+        guessed = guess_kind(twitch=False, title=title, duration_s=duration)
     start = body.start_s or 0.0
     if body.end_s is not None and body.end_s > duration + DURATION_SLACK_S:
         raise _err(422, "bad_range")
@@ -323,7 +333,8 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
             raise HTTPException(429, {"code": "too_many", "message": "Attends la fin d'un traitement"})
     try:
         video = create_video(s, user, profile, source=source, title=title, channel=channel, duration=duration,
-                             range_start=range_start, range_end=range_end, url=url)
+                             range_start=range_start, range_end=range_end, url=url,
+                             kind=guessed if body.kind == "auto" else body.kind)
     except credits.InsufficientCredits as e:
         s.rollback()
         raise _err(402, "insufficient_credits", needed=e.needed, available=e.available) from None
@@ -333,7 +344,7 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
 
 def create_video(s: Session, user: AppUser, profile: Profile, *, source: dict, title: str | None,
                  channel: str | None, duration: float, range_start: float | None = None,
-                 range_end: float | None = None, url: str | None = None) -> Video:
+                 range_end: float | None = None, url: str | None = None, kind: str | None = None) -> Video:
     """Vidéo, crédits réservés et première tâche (site et banc d'essai) ; ne valide pas.
     Lève `credits.InsufficientCredits` (l'appelant annule la transaction)."""
     start, end = range_start or 0.0, duration if range_end is None else range_end
@@ -344,11 +355,11 @@ def create_video(s: Session, user: AppUser, profile: Profile, *, source: dict, t
         video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
                       range_start_s=range_start, range_end_s=range_end, credits_reserved=cost,
                       state=VideoState.PREANALYZING, preanalysis_s=included, preanalysis_credits=cost,
-                      duration_s=duration)   # durée d'origine : bornes des passages (jamais téléchargée en vidéo)
+                      duration_s=duration, kind=kind)   # durée d'origine : bornes des passages (jamais téléchargée en vidéo)
     else:
         cost = pricing.CLIP_CREDITS
         video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
-                      range_start_s=range_start, range_end_s=range_end, credits_reserved=cost)
+                      range_start_s=range_start, range_end_s=range_end, credits_reserved=cost, kind=kind)
     s.add(video)
     s.flush()
     if cost:

@@ -1,0 +1,39 @@
+# Notation des moments par type de vidéo (clipfactory/scoring.py). Le cerveau note six critères de 0 à 10 ; les signaux
+# (chat, clips de spectateurs, « clippez », pics de son) forment un septième critère, calculé sans lui. Potentiel
+# affiché (0–100) = Σ poids × critère, ajusté (durée, planchers) puis étalé (calibration).
+# Poids en points (total 100). Sans chat ni clips de spectateurs, le poids des signaux est réparti sur les autres.
+kinds:
+  gaming:
+    weights: {hook: 15, standalone: 5, payoff: 15, emotion: 25, value: 0, rhythm: 10, signals: 30}
+    duration: [15, 45]
+    brief: |
+      Vidéo de type « stream gaming » (jeu + webcam du streamer). Le texte ne montre ni l'écran ni le ton : la
+      RÉACTION du streamer fait le clip (action marquante, fail, rage, cri, fou rire, réplique culte), pas une chute
+      écrite. Les moments courts et intenses sont bons ; « valeur » compte peu ici.
+  discussion:
+    weights: {hook: 15, standalone: 15, payoff: 15, emotion: 20, value: 5, rhythm: 10, signals: 20}
+    duration: [20, 60]
+    brief: |
+      Vidéo de type « stream discussion » (Just Chatting, IRL) : anecdotes, clashs, fous rires, réactions au chat.
+      Un bon moment raconte quelque chose de complet ou provoque une vraie réaction.
+  podcast:
+    weights: {hook: 20, standalone: 15, payoff: 15, emotion: 10, value: 25, rhythm: 15, signals: 0}
+    duration: [25, 75]
+    brief: |
+      Vidéo de type « podcast, interview, talk-show » (plusieurs personnes qui parlent face caméra). Les meilleurs
+      moments ne sont pas toujours drôles : un avis tranché, un chiffre choc, une révélation, une histoire vécue avec
+      une chute, un conseil concret ou un débat qui fait réagir valent autant qu'un fou rire. Une explication claire
+      d'un sujet que les gens se posent (marché, argent, coulisses d'un milieu) est un bon clip.
+  vlog:
+    weights: {hook: 20, standalone: 15, payoff: 20, emotion: 15, value: 10, rhythm: 20, signals: 0}
+    duration: [20, 50]
+    brief: |
+      Vidéo de type « vlog, storytelling » : récit, rebondissement, révélation, moment fort vécu. Le rythme et la
+      chute comptent beaucoup.
+# moment demandé par le streamer (« clippez ») ou clippé par des spectateurs : jamais sous ce potentiel
+signal_floor: 75
+# moment trouvé par les seuls signaux (sans le cerveau) : potentiel = ce plafond × force des signaux
+signal_only_max: 60
+# étalement du potentiel affiché : affiché = a × brut + b (borné à 0–100). Réglé le 2026-10-06 sur LOCKIN #17 (Jiraya,
+# podcast 2 h 15) contre les 42 clips d'Opus : brut 52–80 → affiché 52–95, médiane 76 ; à revoir avec d'autres types.
+calibration: {a: 1.5, b: -25.0}
