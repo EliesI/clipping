@@ -10,8 +10,8 @@ demos:
   - {key: landing/demo-3.mp4, title: "Mieux vaut un amour vaincu qu'une réussite sans amour", duration: 47.2}
 plans:
   - {key: decouverte, name: Découverte, price_eur: 9, credits: 120, preanalysis_h: 1.5}
-  - {key: clippeur, name: Clippeur, price_eur: 29, credits: 600, popular: true, preanalysis_h: 5}
-  - {key: pro, name: Pro, price_eur: 79, credits: 2000, preanalysis_h: 15}
+  - {key: clippeur, name: Clippeur, price_eur: 29, credits: 600, popular: true, preanalysis_h: 3}
+  - {key: pro, name: Pro, price_eur: 79, credits: 2000, preanalysis_h: 8}
 packs:
   - {key: "100"}
   - {key: "500", popular: true}

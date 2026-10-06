@@ -117,6 +117,7 @@ class AppUser(Base):
     terms_version: Mapped[str | None] = mapped_column(String(20))                         # version de config/legal.yaml
     notify_clips_ready: Mapped[bool] = mapped_column(default=True, server_default="true")  # e-mail « clips prêts »
     unlimited: Mapped[bool] = mapped_column(default=False, server_default="false")   # bêta : aucun débit, tout est tracé
+    seen_release: Mapped[str | None] = mapped_column(String(20))   # dernière note de version vue (config/changelog.yaml)
     # écarté des indicateurs de pilotage (`clip stats`) : comptes du banc, comptes de test de l'administrateur
     exclude_from_stats: Mapped[bool] = mapped_column(default=False, server_default="false")
     created_at: Mapped[datetime] = _now_col()

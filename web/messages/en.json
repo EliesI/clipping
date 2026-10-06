@@ -36,7 +36,8 @@
     "clipCrumb": "Clip #{id}",
     "logout": "Sign out",
     "editorCrumb": "Editor",
-    "toggleSidebar": "Show or hide the sidebar"
+    "toggleSidebar": "Show or hide the sidebar",
+    "changelog": "Release notes"
   },
   "landing": {
     "description": "Turn long videos into ready-to-post vertical clips",
@@ -224,7 +225,7 @@
       "items": {
         "credit": {
           "q": "What is a credit?",
-          "a": "Each clip created costs 6 credits, whatever its length. Searching your videos for the best moments is included in your plan (1.5 h, 5 h or 15 h of video per month), then costs 1 credit per 2 minutes. Edits are free."
+          "a": "Each clip created costs 6 credits, whatever its length. Searching your videos for the best moments is included in your plan (1.5 h, 3 h or 8 h of video per month), then costs 1 credit per 2 minutes. Edits are free."
         },
         "sources": {
           "q": "Which videos can I import?",
@@ -1296,7 +1297,7 @@
         },
         "credits": {
           "title": "Credits",
-          "body": "Each clip created costs 6 credits, whatever its length. For a video longer than a clip, the Service first searches for the best moments (\"moment search\"): each plan includes a number of hours of search per period (Découverte 1.5 h, Clippeur 5 h, Pro 15 h, not carried over); beyond that, the search costs 1 credit per started 2 minutes of analysed video. The cost is shown before confirming; search credits are reserved when the video is added, clip credits when the user confirms the chosen moments.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf the moment search fails or finds no moment, its credits are returned. If processing a clip fails before its moment is selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
+          "body": "Each clip created costs 6 credits, whatever its length. For a video longer than a clip, the Service first searches for the best moments (\"moment search\"): each plan includes a number of hours of search per period (Découverte 1.5 h, Clippeur 3 h, Pro 8 h, not carried over); beyond that, the search costs 1 credit per started 2 minutes of analysed video. The cost is shown before confirming; search credits are reserved when the video is added, clip credits when the user confirms the chosen moments.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf the moment search fails or finds no moment, its credits are returned. If processing a clip fails before its moment is selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
         },
         "payment": {
           "title": "Payment and invoices",
@@ -1481,5 +1482,15 @@
     },
     "toReview": "To review",
     "noIssue": "No issue found"
+  },
+  "changelog": {
+    "title": "Release notes",
+    "subtitle": "What changes in Clipy, release after release (beta: versions 0.x).",
+    "empty": "No release notes yet.",
+    "popupTitle": "What's new in Clipy?",
+    "popupText": "Clipy was updated since your last visit.",
+    "seeAll": "All release notes",
+    "ok": "Got it",
+    "close": "Close"
   }
 }

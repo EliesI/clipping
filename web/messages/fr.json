@@ -36,7 +36,8 @@
     "clipCrumb": "Clip n° {id}",
     "logout": "Se déconnecter",
     "editorCrumb": "Éditeur",
-    "toggleSidebar": "Afficher ou masquer la barre latérale"
+    "toggleSidebar": "Afficher ou masquer la barre latérale",
+    "changelog": "Notes de version"
   },
   "landing": {
     "description": "Tes vidéos longues en clips verticaux prêts à poster",
@@ -224,7 +225,7 @@
       "items": {
         "credit": {
           "q": "Qu'est-ce qu'un crédit ?",
-          "a": "Un clip créé coûte 6 crédits, quelle que soit sa durée. La recherche des moments forts dans tes vidéos est incluse dans ta formule (1 h 30, 5 h ou 15 h de vidéo par mois), puis coûte 1 crédit par tranche de 2 minutes. Les retouches sont gratuites."
+          "a": "Un clip créé coûte 6 crédits, quelle que soit sa durée. La recherche des moments forts dans tes vidéos est incluse dans ta formule (1 h 30, 3 h ou 8 h de vidéo par mois), puis coûte 1 crédit par tranche de 2 minutes. Les retouches sont gratuites."
         },
         "sources": {
           "q": "Quelles vidéos puis-je importer ?",
@@ -1296,7 +1297,7 @@
         },
         "credits": {
           "title": "Crédits",
-          "body": "Un clip créé coûte 6 crédits, quelle que soit sa durée. Pour une vidéo plus longue qu'un clip, le Service recherche d'abord les moments forts (« recherche des moments ») : chaque formule inclut un nombre d'heures de recherche par période (Découverte 1 h 30, Clippeur 5 h, Pro 15 h, non reportées) ; au-delà, la recherche coûte 1 crédit par tranche de 2 minutes, commencée, de vidéo analysée. Le coût est affiché avant de confirmer ; les crédits de la recherche sont réservés à l'ajout de la vidéo, ceux des clips quand l'utilisateur valide les moments choisis.\n\nLes crédits de l'abonnement sont remis à zéro à chaque date anniversaire de l'abonnement : ceux qui n'ont pas servi pendant la période ne sont pas reportés. Les crédits des packs ne sont jamais remis à zéro et restent utilisables après la fin de l'abonnement ; ils ne peuvent être achetés que par un abonné. Les crédits de l'abonnement sont utilisés en premier.\n\nSi la recherche des moments échoue ou ne trouve aucun moment, ses crédits sont rendus. Si le traitement d'un clip échoue avant la sélection de son moment, ou si la même vidéo a déjà été ajoutée par le compte, les crédits réservés sont rendus automatiquement (ceux de l'abonnement seulement si la période pendant laquelle ils ont été réservés n'est pas terminée). Les retouches dans l'éditeur sont gratuites. Les crédits n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
+          "body": "Un clip créé coûte 6 crédits, quelle que soit sa durée. Pour une vidéo plus longue qu'un clip, le Service recherche d'abord les moments forts (« recherche des moments ») : chaque formule inclut un nombre d'heures de recherche par période (Découverte 1 h 30, Clippeur 3 h, Pro 8 h, non reportées) ; au-delà, la recherche coûte 1 crédit par tranche de 2 minutes, commencée, de vidéo analysée. Le coût est affiché avant de confirmer ; les crédits de la recherche sont réservés à l'ajout de la vidéo, ceux des clips quand l'utilisateur valide les moments choisis.\n\nLes crédits de l'abonnement sont remis à zéro à chaque date anniversaire de l'abonnement : ceux qui n'ont pas servi pendant la période ne sont pas reportés. Les crédits des packs ne sont jamais remis à zéro et restent utilisables après la fin de l'abonnement ; ils ne peuvent être achetés que par un abonné. Les crédits de l'abonnement sont utilisés en premier.\n\nSi la recherche des moments échoue ou ne trouve aucun moment, ses crédits sont rendus. Si le traitement d'un clip échoue avant la sélection de son moment, ou si la même vidéo a déjà été ajoutée par le compte, les crédits réservés sont rendus automatiquement (ceux de l'abonnement seulement si la période pendant laquelle ils ont été réservés n'est pas terminée). Les retouches dans l'éditeur sont gratuites. Les crédits n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
         },
         "payment": {
           "title": "Paiement et factures",
@@ -1481,5 +1482,15 @@
     },
     "toReview": "À revoir",
     "noIssue": "Aucun problème détecté"
+  },
+  "changelog": {
+    "title": "Notes de version",
+    "subtitle": "Ce qui change dans Clipy, version après version (bêta : versions 0.x).",
+    "empty": "Aucune note de version pour l'instant.",
+    "popupTitle": "Quoi de neuf dans Clipy ?",
+    "popupText": "Clipy a été mis à jour depuis ta dernière visite.",
+    "seeAll": "Toutes les notes de version",
+    "ok": "J'ai compris",
+    "close": "Fermer"
   }
 }
