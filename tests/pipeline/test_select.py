@@ -104,7 +104,7 @@ def test_select_creates_moments_and_clips(session, video, data_dir):
     run(session, video, brain)
     moments = session.query(Moment).order_by(Moment.start_s).all()
     assert [(m.selected, m.rejection_reason) for m in moments] == [(True, None), (False, "score")]
-    assert moments[0].prompt_version == "select/v3"
+    assert moments[0].prompt_version == "select/v4"
     clip = session.query(Clip).one()
     assert (clip.start_s, clip.end_s, clip.state) == (10.0, 45.4, "analyzing")
     assert session.query(BrainCall).count() == 1
@@ -204,3 +204,91 @@ def test_short_source_keeps_the_whole_clip_and_passage_keeps_its_moment():
     out = cover([talk], [talk], 130.0, rules, focus=(45.0, 85.0))   # moment détecté 45–85 s dans le passage
     assert [(c.start, c.end) for c in out] == [(45.0, 100.0)]
     assert [(c.start, c.end) for c in cover([], [], 130.0, rules, focus=(45.0, 85.0), fallback_title="M")] == [(45.0, 85.0)]
+
+
+def sentences(*texts, gap=0.1):
+    """Mots de 0,4 s, une phrase par texte, enchaînés sans silence."""
+    words, t = [], 0.0
+    for text in texts:
+        for w in text.split():
+            words.append({"w": " " + w, "s": round(t, 2), "e": round(t + 0.4, 2), "p": 0.9})
+            t += 0.4 + gap
+    return words
+
+
+def test_sentence_bounds_widen_to_whole_sentences():
+    from clipfactory.pipeline.select import sentence_bounds
+    w = sentences("un deux trois quatre.", "cinq six sept huit.", "neuf dix onze douze.")   # 4 mots = 2 s par phrase
+    assert sentence_bounds(w, 2.6, 4.6) == (2.0, 5.9)          # début et fin en pleine phrase : la phrase entière
+    assert sentence_bounds(w, 2.0, 3.9) == (2.0, 3.9)          # déjà calé : rien ne bouge
+    silent = [{"w": " go.", "s": 50.0, "e": 50.4, "p": 0.9}]
+    assert sentence_bounds(silent, 10.0, 60.0) == (10.0, 60.0)  # bornes dans le silence (action muette) : intactes
+
+
+def test_passage_keeps_the_ai_moment_below_the_profile_threshold():
+    from clipfactory.pipeline.select import cover
+    rules = ProfileRules(min_score=7, min_duration_s=1, max_duration_s=90)
+    low = cand(2.0, 5.9, 6.2)
+    retain([low], rules)
+    assert low.rejection == "score"
+    w = sentences("un deux trois quatre.", "cinq six sept huit.", "neuf dix onze douze.")
+    out = cover([], [low], 6.0, rules, focus=(2.5, 4.0), words=w)
+    assert [(c.start, c.end, c.score) for c in out] == [(2.0, 5.9, 6.2)]   # l'utilisateur a choisi ce passage
+
+
+def test_passage_fallback_is_cut_on_sentences_and_long_enough():
+    from clipfactory.pipeline.select import cover
+    rules = ProfileRules(min_duration_s=3, max_duration_s=90)
+    w = sentences("un deux trois quatre.", "cinq six sept huit.", "neuf dix onze douze.")
+    out = cover([], [], 6.0, rules, focus=(2.6, 3.4), fallback_title="M")
+    assert out[0].reason == "moment choisi"
+    assert (out[0].start, out[0].end) == (2.6, 3.4)            # sans mots : bornes brutes
+    out = cover([], [], 6.0, rules, focus=(2.6, 3.4), fallback_title="M", words=w)
+    assert (out[0].start, out[0].end) == (2.0, 5.9)            # phrase entière, allongée d'une phrase (≥ 3 s)
+
+
+def test_passage_skips_a_moment_that_tells_the_neighbour_story():
+    from clipfactory.pipeline.select import cover
+    rules = ProfileRules(min_score=7, min_duration_s=1, max_duration_s=90)
+    both = cand(40.0, 95.0, 8)          # déborde sur le moment détecté du passage voisin (70–95 s)
+    own = cand(42.0, 60.0, 6.5)
+    out = cover([both], [both, own], 130.0, rules, focus=(45.0, 60.0), siblings=[(70.0, 95.0)])
+    assert [(c.start, c.end) for c in out] == [(42.0, 60.0)]
+    assert both.rejection == "sibling"
+
+
+def graded(start, end, **c):
+    base = {"hook": 5, "standalone": 5, "payoff": 5, "emotion": 5, "value": 5, "rhythm": 5}
+    return {"start": start, "end": end, "hook": "h", "reason": "r", "title_idea": "t", "flags": [],
+            "criteria": {**base, **c}}
+
+
+def test_select_scores_the_grid_by_video_type(session, video, data_dir):
+    video.kind = "podcast"
+    write_transcript(video, make_words())
+    take = dict(hook=8, standalone=7, payoff=7, emotion=3, value=8, rhythm=7)        # avis tranché chiffré
+    brain = FakeBrain([{"moments": [graded(10.1, 45.3, **take), graded(50.0, 80.4)]}])
+    run(session, video, brain)
+    best, flat = session.query(Moment).order_by(Moment.start_s).all()
+    assert best.score == 8.08 and best.criteria["kind"] == "podcast"      # brut 70,5 → affiché 80,75
+    assert best.criteria["badges"] == ["value", "hook", "payoff"]
+    assert (best.selected, flat.selected, flat.rejection_reason) == (True, False, "score")   # 5,0 < 7 du profil
+    assert "podcast" in brain.prompts[0]
+
+
+def test_passage_without_a_fitting_ai_moment_keeps_the_proposal_note(session, video, data_dir):
+    from clipfactory.db.models import Video
+    parent = Video(url="https://x.y/v", title="P", profile_id=video.profile_id, kind="podcast")
+    session.add(parent)
+    session.flush()
+    grid = {"kind": "podcast", "criteria": {}, "badges": ["value"]}
+    session.add(Moment(video_id=parent.id, start_s=1045.0, end_s=1060.0, score=8.2, hook="", reason="r",
+                       title_idea="Le chiffre", flags=[], selected=False, prompt_version="propose/v2", proposal=True,
+                       criteria=grid))
+    video.parent_id, video.passage, video.kind = parent.id, True, "podcast"
+    video.range_start_s, video.focus_start_s, video.focus_end_s = 1000.0, 1045.0, 1060.0
+    video.duration_s = 100.0
+    write_transcript(video, make_words())
+    run(session, video, FakeBrain([{"moments": []}]))
+    m = session.query(Moment).filter_by(video_id=video.id, selected=True).one()
+    assert (m.reason, m.score, m.criteria) == ("moment choisi", 8.2, grid)

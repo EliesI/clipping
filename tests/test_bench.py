@@ -145,9 +145,9 @@ def test_report_gives_times_costs_and_margins(session, profile):
     price = 79 / 2000
     assert pro["passage_price_eur"] == pytest.approx(6 * price)
     assert pro["passage_margin"] == pytest.approx(1 - 0.025 / (6 * price))
-    assert pro["included_eur"] == pytest.approx(15 * 0.20) and pro["included_share"] == pytest.approx(3 / 79)
+    assert pro["included_eur"] == pytest.approx(8 * 0.20) and pro["included_share"] == pytest.approx(1.6 / 79)
     assert pro["overage_margin"] == pytest.approx(1 - 0.20 / (30 * price))
-    assert pro["plan_margin"] == pytest.approx(1 - (2000 / 6 * 0.025 + 3) / 79)
+    assert pro["plan_margin"] == pytest.approx(1 - (2000 / 6 * 0.025 + 1.6) / 79)
     assert [o["offer"] for o in r["offers"]] == ["Découverte 9 €/120", "Clippeur 29 €/600", "Pro 79 €/2000"]
 
     kids[1].state = VideoState.FAILED                  # panne à la transcription : remboursée, non facturée

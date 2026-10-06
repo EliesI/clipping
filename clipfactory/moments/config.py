@@ -42,11 +42,15 @@ class FuseCfg(BaseModel):
 
 class ProposeCfg(BaseModel):
     opus_weight: float = 0.6     # note finale = 10 × (w × note Opus/10 + (1 − w) × score des signaux)
+    # sans chat ni clips de spectateurs (vidéo YouTube, podcast) : les seuls signaux sont le son et la voix, qui ratent
+    # les moments posés (avis, analyse) ; la note d'Opus pèse alors davantage
+    opus_weight_no_chat: float = 0.85
     min_signal: float = 0.5      # candidat sans moment d'Opus gardé s'il atteint ce score
-    min_score: float = 3.0       # note finale minimale pour être proposé
-    max_per_hour: int = 15
-    precheck_per_hour: int = 6
-    precheck_min: float = 6.0
+    min_score: float = 5.0       # note finale minimale pour être proposé (potentiel 50/100)
+    max_per_hour: int = 40       # garde-fou : c'est la note minimale qui fait le tri
+    precheck_min: float = 8.5    # pré-coché à partir de ce potentiel (85/100, ≈ le 1er cinquième), sans quota : le solde limite
+    # tranche de transcription lue par Opus à chaque appel : sur 40 min, il ne garde qu'une dizaine de moments
+    chunk_s: int = 1200
     min_duration_s: int = 10
     max_duration_s: int = 90
 

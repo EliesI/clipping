@@ -12,20 +12,24 @@ import { Label } from "@/components/ui/label";
 import { Link, useRouter } from "@/i18n/navigation";
 import { type Balance, fetchBalance } from "@/lib/billing";
 import { formatTimecode, parseTimecode } from "@/lib/timecode";
-import { AddVideoError, chooseMoments, fetchMoments, type MomentsPage } from "@/lib/videos";
+import Potential from "@/components/app/Potential";
+import { AddVideoError, chooseMoments, fetchMoments, type MomentsPage, prechecks } from "@/lib/videos";
 
 const POLL_MS = 15_000;
 type Extra = { start_s: number; end_s: number };
 
-/** Écran de choix : attente de la recherche (rafraîchie toutes les 10 s), puis moments proposés (pré-cochés),
+/** Écran de choix : attente de la recherche (rafraîchie toutes les 10 s), puis moments proposés avec leur potentiel
+ *  (pré-cochés du plus fort au moins fort, jamais plus que le solde ne paie ; triés par potentiel ou dans l'ordre),
  *  passages ajoutés à la main, total en crédits et création des clips. */
 export default function MomentPicker({ videoId, initial }: { videoId: number; initial: MomentsPage | null }) {
   const t = useTranslations("moments");
+  const ts = useTranslations("scoring");
   const router = useRouter();
   const [page, setPage] = useState<MomentsPage | null>(initial);
   const [failed, setFailed] = useState(false);
-  const [checked, setChecked] = useState<Set<number>>(
-    () => new Set(initial?.state === "choosing" ? initial.moments.filter((m) => m.prechecked).map((m) => m.id) : []));
+  // sélection touchée à la main ; null : pré-cochés, ramenés à ce que le solde paie (il arrive après la page)
+  const [manual, setManual] = useState<Set<number> | null>(null);
+  const [order, setOrder] = useState<"score" | "time">("score");
   const [extra, setExtra] = useState<Extra[]>([]);
   const [startText, setStartText] = useState("");
   const [endText, setEndText] = useState("");
@@ -36,10 +40,7 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
   const load = useCallback(async () => {
     try {
       const p = await fetchMoments(videoId);
-      setPage((old) => {
-        if (old?.state !== "choosing" && p.state === "choosing") setChecked(new Set(p.moments.filter((m) => m.prechecked).map((m) => m.id)));
-        return p;
-      });
+      setPage(p);
     } catch {
       setFailed(true);
     }
@@ -55,13 +56,21 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
     return () => clearInterval(id);
   }, [page?.state, load]);
 
+  const checked = useMemo(() => manual ?? (page?.state === "choosing"
+    ? prechecks(page.moments, page.clip_credits, balance) : new Set<number>()), [manual, page, balance]);
   const count = checked.size + extra.length;
   const total = count * (page?.clip_credits ?? 6);
   const missing = balance && !balance.unlimited ? Math.max(0, total - balance.total) : 0;
-  const sorted = useMemo(() => page?.moments ?? [], [page]);
+  const sorted = useMemo(() => {
+    const list = [...(page?.moments ?? [])];
+    return order === "score" ? list.sort((a, b) => b.potential - a.potential || a.start_s - b.start_s)
+      : list.sort((a, b) => a.start_s - b.start_s);
+  }, [page, order]);
 
   function toggle(id: number) {
-    setChecked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+    const n = new Set(checked);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    setManual(n);
   }
   function addExtra() {
     const a = parseTimecode(startText), b = parseTimecode(endText);
@@ -113,10 +122,18 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
     <div className="flex flex-col gap-6 pb-24">
       {header}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-ink-muted">{t("intro", { count: sorted.length })}</p>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setChecked(new Set(sorted.map((m) => m.id)))}>{t("checkAll")}</Button>
-          <Button variant="outline" size="sm" onClick={() => setChecked(new Set())}>{t("uncheckAll")}</Button>
+        <p className="text-sm text-ink-muted">
+          {page.kind && <span className="font-medium text-ink">{ts(`kinds.${page.kind}`)} · </span>}
+          {t("intro", { count: sorted.length })}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <select aria-label={t("sortBy")} value={order} onChange={(e) => setOrder(e.target.value as "score" | "time")}
+            className="min-h-8 rounded-md border border-border-strong bg-canvas px-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus">
+            <option value="score">{t("sortScore")}</option>
+            <option value="time">{t("sortTime")}</option>
+          </select>
+          <Button variant="outline" size="sm" onClick={() => setManual(new Set(sorted.map((m) => m.id)))}>{t("checkAll")}</Button>
+          <Button variant="outline" size="sm" onClick={() => setManual(new Set())}>{t("uncheckAll")}</Button>
         </div>
       </div>
       <ul className="flex flex-col gap-2">
@@ -128,8 +145,8 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
                 <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <span className="font-mono text-sm tabular-nums text-ink-muted">{formatTimecode(m.start_s)}</span>
                   <span className="font-medium break-words text-ink">{m.title}</span>
-                  <span className="ml-auto text-sm tabular-nums text-ink-muted">{t("score", { score: m.score.toFixed(1) })}</span>
                 </span>
+                <Potential value={m.potential} badges={m.badges} sensitive={m.sensitive} />
                 {m.reason && <span className="text-sm text-ink-muted">{m.reason}</span>}
                 {m.sources.length > 0 && (
                   <span className="flex flex-wrap gap-1.5">

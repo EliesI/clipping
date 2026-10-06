@@ -28,6 +28,7 @@ export const routing = defineRouting({
     "/app/settings": "/app/settings",
     "/app/subscription": { fr: "/app/abonnement", en: "/app/subscription" },
     "/app/help": "/app/help",
+    "/app/changelog": "/app/changelog",
     "/app/billing/success": "/app/billing/success",
   },
 });

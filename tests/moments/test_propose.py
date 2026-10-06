@@ -16,7 +16,7 @@ def test_annotation_marks_the_segment_containing_the_candidate():
 
 
 def test_combine_scores_prechecks_and_fills_uncovered_candidates():
-    cfg = ProposeCfg(opus_weight=0.5, min_signal=0.5, min_score=3, precheck_per_hour=1, precheck_min=5)
+    cfg = ProposeCfg(opus_weight=0.5, min_signal=0.5, min_score=3, precheck_min=5)
     cands = [Candidate(100, 130, 0.8, [Peak(115, 0.8, CHAT, "chat ×6")]),
              Candidate(900, 930, 0.6, [Peak(915, 0.6, COMMUNITY, "2 clips de spectateurs (40 vues)")])]
     out = combine([m(95, 140, 8), m(2000, 2050, 4), m(50, 40, 9), m(3500, 3700, 9)], cands, cfg, duration_s=3600)
@@ -26,6 +26,13 @@ def test_combine_scores_prechecks_and_fills_uncovered_candidates():
     assert second.start == 900 and second.title.startswith("Moment à 0:15") and second.prechecked
     # signaux datés gardés pour les repères de rythme de l'éditeur
     assert first.marks == [[115, CHAT, 0.8, "chat ×6"]] and second.marks[0][0] == 915
+
+
+def test_without_chat_the_ai_score_weighs_more():
+    cfg = ProposeCfg(opus_weight=0.6, opus_weight_no_chat=0.85, min_score=0)
+    with_chat = combine([m(100, 140, 8)], [], cfg, duration_s=3600)
+    without = combine([m(100, 140, 8)], [], cfg, duration_s=3600, chat=False)
+    assert (round(with_chat[0].score, 1), round(without[0].score, 1)) == (4.8, 6.8)   # avis posé, sans rires ni chat
 
 
 def test_too_long_and_duplicate_moments_are_dropped():
@@ -42,7 +49,7 @@ def test_empty_transcript_window_is_skipped(monkeypatch):
         def complete_json(self, prompt, schema):
             return BrainResult({"moments": []}, "m", 1, 1, 1)
     segs = [{"start": 0, "end": 10, "text": "a"}]
-    monkeypatch.setattr(propose, "chunk_segments", lambda s: [[], segs])
+    monkeypatch.setattr(propose, "chunk_segments", lambda s, **_: [[], segs])
     assert propose.ask_opus(segs, [], Brain(), "fr", ProposeCfg())[0] == []
 
 
@@ -51,3 +58,28 @@ def test_reasons_are_summarised_by_kind():
     assert summarise(["son +10 LU", "chat ×3", "son +17 LU", "1 clip de spectateurs (53 vues)", "chat ×5, rires",
                       "1 clip de spectateurs (11 vues)", "« clippez »", "le chat demande un clip", "« clippez »"]) == \
         ["2 clips de spectateurs (64 vues)", "« clippez »", "chat ×5, rires", "le chat demande un clip", "son fort ×2"]
+
+
+def graded(start, end, flags=(), **c):
+    from clipfactory.scoring import Criteria
+    base = {"hook": 5, "standalone": 5, "payoff": 5, "emotion": 5, "value": 5, "rhythm": 5}
+    return MomentOut(start=start, end=end, hook="h", reason="r", title_idea="T", flags=list(flags),
+                     criteria=Criteria(**{**base, **c}))
+
+
+def test_graded_moments_get_the_type_potential_and_prechecks_follow_the_threshold():
+    cfg = ProposeCfg(min_score=5, precheck_min=8.5)
+    strong = dict(hook=9, standalone=9, payoff=9, emotion=6, value=10, rhythm=8)
+    out = combine([graded(100, 140, **strong), graded(300, 340, **strong), graded(500, 540, ["sensitive"], **strong),
+                   graded(700, 740, ["sponsor"], **strong), graded(900, 940, hook=2, standalone=3)],
+                  [], cfg, duration_s=3600, chat=False, kind="podcast")
+    assert [(p.start, round(p.score, 1), p.prechecked) for p in out] == \
+        [(100, 10.0, True), (300, 10.0, True), (500, 10.0, False)]  # tous au-dessus du seuil, sans quota
+    assert out[0].grid["badges"] == ["value", "hook", "payoff"] and out[2].flags == ["sensitive"]
+
+
+def test_viewer_clips_lift_a_graded_moment_to_the_floor():
+    cfg = ProposeCfg(min_score=5, precheck_min=7.5)
+    cands = [Candidate(100, 130, 0.6, [Peak(115, 0.6, COMMUNITY, "2 clips de spectateurs (40 vues)")])]
+    out = combine([graded(95, 130, hook=3, standalone=3)], cands, cfg, duration_s=3600, chat=True, kind="gaming")
+    assert round(out[0].score, 1) == 7.5 and out[0].prechecked

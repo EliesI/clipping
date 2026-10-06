@@ -19,8 +19,10 @@ def list_moments(video_id: int, request: Request, s: SessionDep) -> dict:
                      .order_by(Moment.start_s, Moment.id)).all()
     return {"id": video.id, "state": video.state, "title": video.title, "url": video.url,
             "duration_s": video.duration_s, "range_start_s": video.range_start_s, "range_end_s": video.range_end_s,
-            "clip_credits": pricing.CLIP_CREDITS,
+            "clip_credits": pricing.CLIP_CREDITS, "kind": video.kind,
             "moments": [{"id": m.id, "start_s": m.start_s, "end_s": m.end_s, "score": round(m.score, 1),
+                         "potential": round(m.score * 10), "badges": (m.criteria or {}).get("badges", []),
+                         "sensitive": "sensitive" in (m.flags or []),
                          "title": m.title_idea, "reason": m.reason, "sources": m.sources,
                          "prechecked": m.prechecked} for m in rows]}
 

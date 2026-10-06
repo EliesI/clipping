@@ -1,7 +1,7 @@
 # Identité de l'éditeur et prestataires : pages légales du site (GET /legal), version des CGU/CGV acceptée à
 # l'inscription. Source : fiche société.com de la micro-entreprise (SIREN 102 574 902), relevée le 2026-10-03.
 # Identité validée par l'exploitant le 2026-10-03. Toute correction se fait ici, et seulement ici.
-version: "2026-10-03"          # changer la date à chaque modification des CGU/CGV (gardée en base à l'inscription)
+version: "2026-10-06"          # changer la date à chaque modification des CGU/CGV (gardée en base à l'inscription)
 editeur:
   denomination: "Elies Hariate EI"            # fiche : « MONSIEUR ELIES HARIATE » ; mention EI obligatoire
   forme: "entrepreneur individuel (micro-entreprise)"

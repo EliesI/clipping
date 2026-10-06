@@ -1,0 +1,28 @@
+# Notes de version de Clipy (bêta : versions 0.x). La plus récente en premier ; chaque changement visible pour les
+# utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
+# tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
+releases:
+  - version: "0.1.0"
+    date: 2026-10-06
+    fr:
+      title: "Une note pour chaque moment"
+      items:
+        - "Chaque moment proposé reçoit un potentiel sur 100, calculé selon le type de ta vidéo (stream gaming, stream discussion, podcast ou vlog), avec ses points forts en badges : accroche forte, chute nette, propos fort…"
+        - "Le type de vidéo est deviné à l'ajout ; tu peux le changer avant de lancer la recherche."
+        - "Plus de moments trouvés sur les vidéos longues : l'IA lit la vidéo par tranches plus courtes et ne garde plus seulement les plus évidents."
+        - "Les meilleurs moments sont pré-cochés, dans la limite de ton solde ; tu peux trier les moments par potentiel ou dans l'ordre de la vidéo."
+        - "Les clips commencent et finissent sur des phrases complètes : fini les coupes en plein milieu d'une phrase."
+        - "Deux moments choisis qui se chevauchent ne donnent plus deux clips qui racontent la même histoire."
+        - "Page du clip : son potentiel, ses points forts et, s'il y en a, les points à revoir du contrôle qualité."
+        - "Nouveau : ces notes de version, dans la barre latérale."
+    en:
+      title: "A score for every moment"
+      items:
+        - "Every suggested moment gets a potential score out of 100, based on your video type (gaming stream, talk stream, podcast or vlog), with its strengths as badges: strong hook, clear payoff, strong take…"
+        - "The video type is guessed when you add a video; you can change it before the search starts."
+        - "More moments found in long videos: the AI reads the video in shorter chunks and no longer keeps only the most obvious ones."
+        - "The best moments are pre-checked, within your balance; you can sort moments by potential or in video order."
+        - "Clips now start and end on complete sentences: no more cuts in the middle of a sentence."
+        - "Two chosen moments that overlap no longer give two clips telling the same story."
+        - "Clip page: its potential, its strengths and, if any, the quality-check points to review."
+        - "New: these release notes, in the sidebar."
