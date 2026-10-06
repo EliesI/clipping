@@ -5,14 +5,19 @@ import { type CardClip, formatDuration } from "@/lib/backoffice";
 import { Badge } from "@/components/ui/badge";
 import StatusBadge from "./StatusBadge";
 
-export default function ClipCard({ clip, href, labels, at }: {
+export default function ClipCard({ clip, href, labels, at, onOpen }: {
   clip: CardClip; href: ComponentProps<typeof Link>["href"];
   labels: { edited: string; status: string; potential?: string };   // potential : « Potentiel 87/100 » (lecteur d'écran)
   at?: string;   // minutage du moment dans la vidéo d'origine (« 0:53:31 »)
+  onOpen?: () => void;   // clic simple : ouvre le détail en fenêtre (le lien reste pour un nouvel onglet)
 }) {
   const style = clip.has_render ? { backgroundImage: `url(${BACKEND}/clips/${clip.id}/thumb.jpg)` } : undefined;
   return (
-    <Link href={href} className="group flex flex-col overflow-hidden rounded-lg border border-border bg-surface outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus">
+    <Link href={href} onClick={(e) => {
+      if (!onOpen || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      onOpen();
+    }} className="group flex flex-col overflow-hidden rounded-lg border border-border bg-surface outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-focus">
       <div className="relative aspect-[9/16] w-full bg-surface-raised bg-cover bg-center" data-testid="thumb" style={style}>
         {clip.edited && <Badge variant="secondary" className="absolute top-2 left-2">{labels.edited}</Badge>}
         {clip.potential != null && (

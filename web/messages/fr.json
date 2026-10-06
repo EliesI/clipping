@@ -453,7 +453,11 @@
     "hook": "Accroche",
     "video": "Vidéo {id}",
     "player": "Lecture du clip",
-    "potential": "Potentiel du clip"
+    "potential": "Potentiel du clip",
+    "loading": "Chargement du clip…",
+    "notFound": "Ce clip est introuvable.",
+    "dialogHint": "Détail du clip : lecture, téléchargement, retouche et potentiel.",
+    "close": "Fermer"
   },
   "editor": {
     "metaTitle": "Éditeur",

@@ -453,7 +453,11 @@
     "hook": "Hook",
     "video": "Video {id}",
     "player": "Clip playback",
-    "potential": "Clip potential"
+    "potential": "Clip potential",
+    "loading": "Loading the clip…",
+    "notFound": "This clip can't be found.",
+    "dialogHint": "Clip details: playback, download, editing and potential.",
+    "close": "Close"
   },
   "editor": {
     "metaTitle": "Editor",
