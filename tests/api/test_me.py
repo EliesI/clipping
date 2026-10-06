@@ -67,7 +67,7 @@ def test_me_videos_lists_only_own(client, sf, profile):
     assert [v["title"] for v in data] == ["C", "A"]            # plus récente d'abord
     card = data[1]["clips"][0]
     assert card == {"id": card["id"], "title": "Titre TikTok", "duration": 30.0, "status": "to_review",
-                    "edited": False, "has_render": True}
+                    "edited": False, "has_render": True, "potential": 80}
     assert data[0]["clips"][0]["has_render"] is False and data[0]["clips"][0]["id"] == second[1]
 
 

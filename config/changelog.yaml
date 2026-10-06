@@ -2,6 +2,18 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.1"
+    date: 2026-10-06
+    fr:
+      title: "Tes meilleurs clips en premier"
+      items:
+        - "Mes clips : chaque clip affiche son potentiel sur 100, et les clips sont classés du plus fort au moins fort ; tu peux revenir à l'ordre de la vidéo."
+        - "Le détail d'un clip (lecture, téléchargement, retouche, potentiel) s'ouvre en fenêtre depuis Mes clips, sans quitter la liste."
+    en:
+      title: "Your best clips first"
+      items:
+        - "My clips: each clip shows its potential out of 100, and clips are sorted from strongest to weakest; you can switch back to video order."
+        - "A clip's details (playback, download, editing, potential) open in a window from My clips, without leaving the list."
   - version: "0.1.0"
     date: 2026-10-06
     fr:
