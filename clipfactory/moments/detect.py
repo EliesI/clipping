@@ -16,7 +16,7 @@ from clipfactory.moments import audio as audio_sig
 from clipfactory.moments.chat import ChatCounts, chat_peaks, fetch_chat
 from clipfactory.moments.config import MomentsConfig
 from clipfactory.moments.fuse import fuse
-from clipfactory.moments.peaks import Peak
+from clipfactory.moments.peaks import CHAT, COMMUNITY, Peak
 from clipfactory.moments.propose import Proposal, ask_opus, combine
 from clipfactory.moments.twitch_api import (ClipGroup, ClipInfo, TwitchApi, TwitchUnavailable, community_peaks,
                                             group_clips)
@@ -189,4 +189,6 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
         moments = [MomentOut.model_validate(mo) for mo in saved["moments"]]
         tin, tout = saved["input_tokens"], saved["output_tokens"]
     cost = brain_eur(load_costs(settings.config_dir), settings.brain_model, tin, tout) if use_ai else 0.0
-    return Detection(duration, combine(moments, candidates, cfg.propose, duration), groups, missing, cost, tin, tout)
+    chat = any(p.kind in (CHAT, COMMUNITY) for p in peaks)
+    return Detection(duration, combine(moments, candidates, cfg.propose, duration, chat=chat), groups, missing, cost,
+                     tin, tout)

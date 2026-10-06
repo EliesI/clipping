@@ -28,6 +28,13 @@ def test_combine_scores_prechecks_and_fills_uncovered_candidates():
     assert first.marks == [[115, CHAT, 0.8, "chat ×6"]] and second.marks[0][0] == 915
 
 
+def test_without_chat_the_ai_score_weighs_more():
+    cfg = ProposeCfg(opus_weight=0.6, opus_weight_no_chat=0.85, min_score=0)
+    with_chat = combine([m(100, 140, 8)], [], cfg, duration_s=3600)
+    without = combine([m(100, 140, 8)], [], cfg, duration_s=3600, chat=False)
+    assert (round(with_chat[0].score, 1), round(without[0].score, 1)) == (4.8, 6.8)   # avis posé, sans rires ni chat
+
+
 def test_too_long_and_duplicate_moments_are_dropped():
     cfg = ProposeCfg(min_score=0, max_duration_s=90)
     out = combine([m(100, 160, 8), m(105, 165, 6), m(1000, 2200, 9)], [], cfg, duration_s=3600)

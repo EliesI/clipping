@@ -99,8 +99,9 @@ def _marks(peaks) -> list[list]:
 
 
 def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeCfg,
-            duration_s: float) -> list[Proposal]:
-    w = cfg.opus_weight
+            duration_s: float, chat: bool = True) -> list[Proposal]:
+    """`chat` : la vidéo a un chat ou des clips de spectateurs ; sinon la note d'Opus pèse davantage."""
+    w = cfg.opus_weight if chat else cfg.opus_weight_no_chat
     used: set[int] = set()
     out: list[Proposal] = []
     for mo in moments:
@@ -118,7 +119,7 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         if i in used or c.score < cfg.min_signal:
             continue
         mid = (c.start + c.end) / 2
-        out.append(Proposal(c.start, c.end, 10 * (1 - w) * c.score if moments else 10 * c.score,
+        out.append(Proposal(c.start, c.end, 10 * (1 - cfg.opus_weight) * c.score if moments else 10 * c.score,
                             f"Moment à {hms(mid)}", ", ".join(c.reasons()), c.reasons(),
                             community=any(p.kind == COMMUNITY for p in c.peaks), marks=_marks(c.peaks)))
     for p in out:

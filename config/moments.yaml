@@ -5,6 +5,7 @@ fuse:
   weights: {community_clip: 1.0, chat: 0.8, audio: 0.5, voice: 1.0}
 propose:
   opus_weight: 0.6
-  max_per_hour: 15
+  opus_weight_no_chat: 0.85
+  max_per_hour: 40
   precheck_per_hour: 6
   precheck_min: 6.0
