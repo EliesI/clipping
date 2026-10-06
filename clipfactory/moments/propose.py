@@ -123,7 +123,7 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
             continue
         near = [i for i, c in enumerate(candidates) if _overlaps(mo.start, mo.end, c)]
         used.update(near)
-        signal = max((candidates[i].score for i in near), default=0.0)
+        signal = float(max((candidates[i].score for i in near), default=0.0))   # numpy → float (résultat en JSON)
         reasons = [r for i in near for r in candidates[i].reasons()]
         peaks = [p for i in near for p in candidates[i].peaks]
         community = any(p.kind == COMMUNITY for p in peaks)
@@ -163,5 +163,6 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
     # pré-cochés : tout ce qui atteint le seuil (l'écran de choix n'en coche jamais plus que le solde ne paie),
     # jamais un sujet sensible ; toujours les clips des spectateurs
     for p in out:
-        p.prechecked = p.community or (p.score >= cfg.precheck_min and "sensitive" not in p.flags)
+        p.score = float(p.score)
+        p.prechecked = bool(p.community or (p.score >= cfg.precheck_min and "sensitive" not in p.flags))
     return out
