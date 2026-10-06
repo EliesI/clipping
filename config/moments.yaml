@@ -4,8 +4,9 @@ fuse:
   pad_s: 15
   weights: {community_clip: 1.0, chat: 0.8, audio: 0.5, voice: 1.0}
 propose:
+  # opus_weight* : ancienne notation (note globale du cerveau) ; la grille par type est dans scoring.yaml
   opus_weight: 0.6
   opus_weight_no_chat: 0.85
   max_per_hour: 40
-  precheck_per_hour: 6
-  precheck_min: 6.0
+  min_score: 5.0
+  precheck_min: 7.5

@@ -46,10 +46,9 @@ class ProposeCfg(BaseModel):
     # les moments posés (avis, analyse) ; la note d'Opus pèse alors davantage
     opus_weight_no_chat: float = 0.85
     min_signal: float = 0.5      # candidat sans moment d'Opus gardé s'il atteint ce score
-    min_score: float = 3.0       # note finale minimale pour être proposé
+    min_score: float = 5.0       # note finale minimale pour être proposé (potentiel 50/100)
     max_per_hour: int = 40       # garde-fou : c'est la note minimale qui fait le tri
-    precheck_per_hour: int = 6
-    precheck_min: float = 6.0
+    precheck_min: float = 7.5    # pré-coché à partir de ce potentiel (75/100), sans quota : le solde limite
     min_duration_s: int = 10
     max_duration_s: int = 90
 

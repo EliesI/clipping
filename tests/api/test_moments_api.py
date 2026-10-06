@@ -155,3 +155,33 @@ def test_failing_event_never_blocks_the_choice(sf, client, links, monkeypatch):
     assert r.status_code == 201
     with sf() as s:
         assert s.query(Video).filter_by(parent_id=out["id"]).count() == 2
+
+
+def test_video_type_is_guessed_kept_and_passed_to_passages(sf, client, links):
+    u, out = long_video(sf, client, links)
+    with sf() as s:
+        assert s.get(Video, out["id"]).kind == "vlog"            # YouTube de 10 min sans catégorie : vlog
+    ids = propose(sf, out["id"], (20, 50))
+    with sf() as s:
+        m = s.get(Moment, ids[0])
+        m.criteria = {"kind": "vlog", "criteria": {}, "badges": ["hook", "payoff"]}
+        m.flags = ["sensitive"]
+        s.commit()
+    page = client.get(f"/me/videos/{out['id']}/moments").json()
+    assert page["kind"] == "vlog"
+    assert {k: page["moments"][0][k] for k in ("potential", "badges", "sensitive")} == \
+        {"potential": 80, "badges": ["hook", "payoff"], "sensitive": True}
+    client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": ids})
+    with sf() as s:
+        assert [k.kind for k in s.query(Video).filter_by(parent_id=out["id"])] == ["vlog"]
+
+
+def test_chosen_video_type_wins_over_the_guess(sf, client, links):
+    known, _ = links
+    known[YT] = INFO
+    account(sf, client, pack=100)
+    r = client.post("/me/videos", json={"url": YT, "kind": "podcast"})
+    assert r.status_code == 201, r.text
+    with sf() as s:
+        assert s.get(Video, r.json()["id"]).kind == "podcast"
+    assert client.post("/me/videos", json={"url": YT, "start_s": 5, "kind": "cuisine"}).status_code == 422

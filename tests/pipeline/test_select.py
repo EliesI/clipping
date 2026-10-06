@@ -104,7 +104,7 @@ def test_select_creates_moments_and_clips(session, video, data_dir):
     run(session, video, brain)
     moments = session.query(Moment).order_by(Moment.start_s).all()
     assert [(m.selected, m.rejection_reason) for m in moments] == [(True, None), (False, "score")]
-    assert moments[0].prompt_version == "select/v3"
+    assert moments[0].prompt_version == "select/v4"
     clip = session.query(Clip).one()
     assert (clip.start_s, clip.end_s, clip.state) == (10.0, 45.4, "analyzing")
     assert session.query(BrainCall).count() == 1
@@ -255,3 +255,40 @@ def test_passage_skips_a_moment_that_tells_the_neighbour_story():
     out = cover([both], [both, own], 130.0, rules, focus=(45.0, 60.0), siblings=[(70.0, 95.0)])
     assert [(c.start, c.end) for c in out] == [(42.0, 60.0)]
     assert both.rejection == "sibling"
+
+
+def graded(start, end, **c):
+    base = {"hook": 5, "standalone": 5, "payoff": 5, "emotion": 5, "value": 5, "rhythm": 5}
+    return {"start": start, "end": end, "hook": "h", "reason": "r", "title_idea": "t", "flags": [],
+            "criteria": {**base, **c}}
+
+
+def test_select_scores_the_grid_by_video_type(session, video, data_dir):
+    video.kind = "podcast"
+    write_transcript(video, make_words())
+    take = dict(hook=9, standalone=9, payoff=8, emotion=3, value=10, rhythm=8)      # avis tranché chiffré
+    brain = FakeBrain([{"moments": [graded(10.1, 45.3, **take), graded(50.0, 80.4)]}])
+    run(session, video, brain)
+    best, flat = session.query(Moment).order_by(Moment.start_s).all()
+    assert best.score == 8.35 and best.criteria["kind"] == "podcast"
+    assert best.criteria["badges"] == ["value", "hook", "standalone"]
+    assert (best.selected, flat.selected, flat.rejection_reason) == (True, False, "score")   # 5,0 < 7 du profil
+    assert "podcast" in brain.prompts[0]
+
+
+def test_passage_without_a_fitting_ai_moment_keeps_the_proposal_note(session, video, data_dir):
+    from clipfactory.db.models import Video
+    parent = Video(url="https://x.y/v", title="P", profile_id=video.profile_id, kind="podcast")
+    session.add(parent)
+    session.flush()
+    grid = {"kind": "podcast", "criteria": {}, "badges": ["value"]}
+    session.add(Moment(video_id=parent.id, start_s=1045.0, end_s=1060.0, score=8.2, hook="", reason="r",
+                       title_idea="Le chiffre", flags=[], selected=False, prompt_version="propose/v2", proposal=True,
+                       criteria=grid))
+    video.parent_id, video.passage, video.kind = parent.id, True, "podcast"
+    video.range_start_s, video.focus_start_s, video.focus_end_s = 1000.0, 1045.0, 1060.0
+    video.duration_s = 100.0
+    write_transcript(video, make_words())
+    run(session, video, FakeBrain([{"moments": []}]))
+    m = session.query(Moment).filter_by(video_id=video.id, selected=True).one()
+    assert (m.reason, m.score, m.criteria) == ("moment choisi", 8.2, grid)

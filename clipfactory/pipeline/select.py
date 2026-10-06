@@ -5,9 +5,10 @@ from string import Template
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from clipfactory import scoring
 from clipfactory.brain.base import Brain
 from clipfactory.brain.factory import get_brain
 from clipfactory.brain.prompts import load_prompt
@@ -15,6 +16,7 @@ from clipfactory.brain.service import ask_validated
 from clipfactory.config import ProfileRules, profile_config
 from clipfactory.db.models import Clip, ClipState, Moment, Task, Video, VideoState
 from clipfactory.pipeline.words import Word
+from clipfactory.scoring import Criteria, grid, potential
 from clipfactory.settings import get_settings
 from clipfactory.storage import read_transcript
 
@@ -26,7 +28,8 @@ MAX_OVERLAP = 0.2
 class MomentOut(BaseModel):
     start: float
     end: float
-    score: float = Field(ge=0, le=10)
+    score: float | None = Field(None, ge=0, le=10)    # ancienne forme (note globale) ; sinon calculée de la grille
+    criteria: Criteria | None = None
     hook: str
     reason: str
     title_idea: str
@@ -66,6 +69,8 @@ class Candidate:
     title_idea: str
     flags: list[str] = field(default_factory=list)
     rejection: str | None = None
+    criteria: Criteria | None = None         # grille du cerveau (note recalculée si les bornes changent)
+    grid: dict | None = None                 # contenu de Moment.criteria
 
 
 def format_transcript(segments: list[dict]) -> str:
@@ -208,12 +213,14 @@ def _share(c: Candidate, a: float, b: float) -> float:
 
 def cover(selected: list[Candidate], cands: list[Candidate], duration: float, rules: ProfileRules,
           focus: tuple[float, float] | None = None, fallback_title: str = "Clip", words: list[Word] | None = None,
-          siblings: list[tuple[float, float]] = ()) -> list[Candidate]:
+          siblings: list[tuple[float, float]] = (), fallback: tuple[float, dict | None] = (5.0, None)
+          ) -> list[Candidate]:
     """Un seul clip attendu. Source courte (clip Twitch…) : le clip couvre toute la source — l'action muette (kills,
     actions de jeu) est invisible dans la transcription. Passage de l'écran de choix (`focus`, secondes de la
     source) : l'utilisateur a déjà choisi ce moment, la note minimale du profil ne s'applique donc pas ; le meilleur
     moment proposé sur le moment détecté est gardé, sauf s'il raconte celui d'un passage voisin (`siblings`). Le
-    clip couvre au moins le moment détecté, calé sur des phrases entières, dans les durées du profil."""
+    clip couvre au moins le moment détecté, calé sur des phrases entières, dans les durées du profil. `fallback` :
+    note et grille du moment proposé à l'écran de choix, reprises quand aucun moment du cerveau ne convient."""
     if focus is None:
         best = max(selected, key=lambda c: c.score) if selected else None
         if best is None:
@@ -242,7 +249,7 @@ def cover(selected: list[Candidate], cands: list[Candidate], duration: float, ru
         if c is not best:
             c.rejection = "overlap"
     if best is None:
-        best = Candidate(a, b, 5.0, "", "moment choisi", fallback_title)
+        best = Candidate(a, b, fallback[0], "", "moment choisi", fallback_title, grid=fallback[1])
         cands.append(best)
     start, end = min(best.start, a), max(best.end, b)
     if end - start > rules.max_duration_s:
@@ -255,6 +262,29 @@ def cover(selected: list[Candidate], cands: list[Candidate], duration: float, ru
     return [best]
 
 
+def kind_brief(kind: str | None) -> str:
+    return f"Type de vidéo, à garder en tête pour noter :\n{scoring.brief(kind)}\n"
+
+
+def rescore(c: Candidate, kind: str | None) -> None:
+    """Note (0–10) d'un candidat noté par la grille : potentiel du type de vidéo, à la durée actuelle."""
+    if c.criteria is None:
+        return
+    value, badges = potential(kind, c.criteria, duration_s=c.end - c.start)
+    c.score, c.grid = round(value / 10, 2), grid(kind, c.criteria, badges)
+
+
+def proposal_note(s: Session, video: Video) -> tuple[float, dict | None]:
+    """Note et grille du moment de l'écran de choix d'où vient ce passage (5,0 sans grille s'il est introuvable :
+    passage ajouté à la main)."""
+    if video.parent_id is None or video.focus_start_s is None:
+        return 5.0, None
+    m = s.scalar(select(Moment).where(Moment.video_id == video.parent_id, Moment.proposal.is_(True),
+                                      func.abs(Moment.start_s - video.focus_start_s) < 0.5,
+                                      func.abs(Moment.end_s - video.focus_end_s) < 0.5))
+    return (m.score, m.criteria) if m is not None else (5.0, None)
+
+
 def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     settings = get_settings()
     video = s.get(Video, task.video_id)
@@ -263,6 +293,7 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     rules = profile_config(s, video.profile_id).rules
     short_source = video.duration_s is not None and video.duration_s <= rules.max_duration_s
     template, version = load_prompt("select")
+    kind = video.kind
     cands: list[Candidate] = []
     for chunk in chunk_segments(transcript["segments"]):
         brain = brain or get_brain(settings)
@@ -270,17 +301,18 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
                  if rules.brief.strip() else "") + (SHORT_SOURCE if short_source else "")
         prompt = Template(template).safe_substitute(
             language=transcript["language"], min_duration=int(rules.min_duration_s),
-            max_duration=int(rules.max_duration_s), brief=brief,
+            max_duration=int(rules.max_duration_s), brief=brief, kind_brief=kind_brief(kind),
             transcript=format_transcript(chunk))
         out = ask_validated(s, task, brain, stage="select", prompt=prompt, prompt_version=version,
                             model=RawSelectOut, limit_per_hour=settings.brain_max_calls_per_hour,
                             schema=SelectOut.model_json_schema())
         for m in parse_moments(out.moments):
-            c = Candidate(m.start, m.end, m.score, m.hook, m.reason, m.title_idea, m.flags)
+            c = Candidate(m.start, m.end, m.score or 0.0, m.hook, m.reason, m.title_idea, m.flags, criteria=m.criteria)
             if (snapped := snap_bounds(words, m.start, m.end)) is None:
                 c.rejection = "bounds_not_on_words"
             else:
                 c.start, c.end = words[snapped[0]]["s"], words[snapped[1]]["e"]
+            rescore(c, kind)
             cands.append(c)
     selected = retain(cands, rules, short_source)
     if video.passage and video.focus_start_s is not None:
@@ -291,13 +323,15 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
                                     Video.focus_start_s.is_not(None), Video.focus_end_s.is_not(None)))]
         selected = cover(selected, cands, video.duration_s, rules,
                          focus=(video.focus_start_s - base, video.focus_end_s - base), fallback_title=video.title or "Clip",
-                         words=words, siblings=siblings)
+                         words=words, siblings=siblings, fallback=proposal_note(s, video))
     elif short_source:
         selected = cover(selected, cands, video.duration_s, rules, fallback_title=video.title or "Clip")
+    for c in selected:                         # bornes recalées : la note suit la durée finale
+        rescore(c, kind)
     for c in cands:
         row = Moment(video_id=video.id, start_s=c.start, end_s=c.end, score=c.score, hook=c.hook,
                      reason=c.reason, title_idea=c.title_idea, flags=c.flags, selected=c in selected,
-                     rejection_reason=c.rejection, prompt_version=version)
+                     rejection_reason=c.rejection, prompt_version=version, criteria=c.grid)
         s.add(row)
         if c in selected:
             s.add(Clip(video_id=video.id, moment=row, start_s=c.start, end_s=c.end, state=ClipState.ANALYZING))

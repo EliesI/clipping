@@ -74,7 +74,8 @@ def test_probe_link(client, sf, links):
     account(sf, client)
     r = client.post("/me/videos/probe", json={"url": "https://youtu.be/abc"})
     assert r.status_code == 200 and r.json() == {"url": YT, "title": "Vegas", "channel": "Sara", "duration_s": 600.0,
-                                                 "thumbnail": INFO["thumbnail"], "profile": "default", "max_clip_s": 90}
+                                                 "thumbnail": INFO["thumbnail"], "profile": "default", "max_clip_s": 90,
+                                                     "kind": "vlog"}
     r = client.post("/me/videos/probe", json={"url": "https://www.twitch.tv/videos/1"})
     assert r.json()["profile"] == "twitch" and r.json()["channel"] == "streamer"
     for url, code in [("pas un lien", "bad_url"), ("ftp://x.y/v", "bad_url"), ("https://x.y/prive", "private"),
@@ -310,7 +311,7 @@ def test_probe_via_youtube_api(client, sf, links, monkeypatch):
     r = client.post("/me/videos/probe", json={"url": "https://youtu.be/abc"})
     assert r.status_code == 200, r.text
     assert r.json() == {"url": YT, "title": "Vegas", "channel": "Sara", "duration_s": 3723.0,
-                        "thumbnail": "h.jpg", "profile": "default", "max_clip_s": 90}
+                        "thumbnail": "h.jpg", "profile": "default", "max_clip_s": 90, "kind": "podcast"}
     assert seen["params"]["id"] == "abc" and seen["timeout"] == 10
     assert links[1] == []                                  # yt-dlp non sollicité
 

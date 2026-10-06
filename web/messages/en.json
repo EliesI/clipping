@@ -448,7 +448,8 @@
     "qaNone": "Not scored yet",
     "hook": "Hook",
     "video": "Video {id}",
-    "player": "Clip playback"
+    "player": "Clip playback",
+    "potential": "Clip potential"
   },
   "editor": {
     "metaTitle": "Editor",
@@ -1224,7 +1225,10 @@
     "searchHint": "We find the best moments, then you pick the ones to turn into clips ({clip} credits per clip).",
     "searchLeft": "Search left this month: {left}.",
     "findMoments": "Find the moments",
-    "searching": "Moment search started: you can pick your clips in a few minutes."
+    "searching": "Moment search started: you can pick your clips in a few minutes.",
+    "kind": "Video type",
+    "kindHint": "Sets how moments are scored: guessed from the video, you can change it.",
+    "kindAuto": "Automatic"
   },
   "legal": {
     "phone": "Phone",
@@ -1392,7 +1396,7 @@
     "failed": "The search failed: it was refunded. Try again or upload the file.",
     "done": "The moments were already picked: your clips are coming in “My clips”.",
     "toClips": "See my clips",
-    "intro": "{count, plural, one {# suggested moment} other {# suggested moments}}, from start to end. The best ones are already checked.",
+    "intro": "{count, plural, one {# suggested moment} other {# suggested moments}}. Those with the most potential are already checked, within your balance.",
     "checkAll": "Check all",
     "uncheckAll": "Uncheck all",
     "score": "{score}/10",
@@ -1414,7 +1418,10 @@
       "nothing_chosen": "Check at least one moment.",
       "bad_range": "A part lasts between 10 and 90 seconds.",
       "generic": "Error, try again in a moment"
-    }
+    },
+    "sortBy": "Sort moments",
+    "sortScore": "By potential",
+    "sortTime": "In order"
   },
   "progress": {
     "searching": "Finding the moments…",
@@ -1443,5 +1450,36 @@
       "transcript": "Transcribing…",
       "brain": "AI picking the moments…"
     }
+  },
+  "scoring": {
+    "potential": "Potential",
+    "outOf": "{value}/100",
+    "kinds": {
+      "gaming": "Gaming stream",
+      "discussion": "Talk stream",
+      "podcast": "Podcast, interview",
+      "vlog": "Vlog, storytelling"
+    },
+    "badges": {
+      "hook": "Strong hook",
+      "standalone": "Works on its own",
+      "payoff": "Clear payoff",
+      "emotion": "Emotional",
+      "value": "Strong take",
+      "rhythm": "Fast-paced",
+      "signals": "Chat reacted"
+    },
+    "sensitive": "Sensitive topic",
+    "issues": {
+      "cut_start": "Cut mid-speech at the start",
+      "cut_end": "Cut mid-speech at the end",
+      "empty_frames": "Nobody is framed for part of the clip",
+      "subtitle_overflow": "A subtitle overflows the screen",
+      "loudness": "Volume needs adjusting",
+      "format": "Wrong output format",
+      "no_words": "No speech detected"
+    },
+    "toReview": "To review",
+    "noIssue": "No issue found"
   }
 }

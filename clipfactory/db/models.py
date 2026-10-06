@@ -234,6 +234,9 @@ class Video(Base):
     focus_end_s: Mapped[float | None]
     preanalysis_s: Mapped[int | None]                     # secondes pré-analysées (forfait du mois)
     preanalysis_credits: Mapped[int] = mapped_column(default=0, server_default="0")   # dépassement facturé
+    # type de vidéo (scoring.KINDS : gaming, discussion, podcast, vlog), choisi à l'ajout ou deviné ; règle la notation
+    # des moments. None : vidéo antérieure, notée comme une discussion
+    kind: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()
     owner: Mapped[AppUser | None] = relationship()
@@ -259,6 +262,9 @@ class Moment(Base):
     proposal: Mapped[bool] = mapped_column(default=False, server_default="false")
     sources: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
     prechecked: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # grille de la note (scoring.Criteria) : {"kind", "criteria": {critère: 0–10}, "badges": [critères forts]} ;
+    # None : moment noté avant la grille (note brute du cerveau)
+    criteria: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class Clip(Base):

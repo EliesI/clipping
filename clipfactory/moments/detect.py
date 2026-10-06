@@ -92,8 +92,9 @@ def _audio_file(source: Source, cache: Path) -> Path:
 def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = False, use_ai: bool = True,
            brain: Brain | None = None, transcribe_fn: Callable[[Path], dict] | None = None,
            twitch: TwitchApi | None = None, signals_to_opus: bool = True,
-           window: tuple[float, float] | None = None) -> Detection:
+           window: tuple[float, float] | None = None, kind: str | None = None) -> Detection:
     """`signals_to_opus=False` : référence « Opus seul » du banc (texte sans marqueurs, sans candidats).
+    `kind` : type de vidéo (scoring.KINDS), qui règle les consignes d'Opus et la notation.
     `window=(début, fin)` en secondes : seule cette tranche est analysée (banc court) ; les temps rendus sont relatifs
     au début de la tranche."""
     cache.mkdir(parents=True, exist_ok=True)
@@ -176,19 +177,19 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     if use_ai:
         progress.report("brain", 0)
         _, version = load_prompt("propose")
-        key = ("aveugle" if blind else "complet") if signals_to_opus else "texte"
+        key = (("aveugle" if blind else "complet") if signals_to_opus else "texte") + (f"-{kind}" if kind else "")
         opus_path = cache / f"opus-{version.replace('/', '-')}-{key}{sfx}.json"
         if opus_path.exists():
             saved = json.loads(opus_path.read_text(encoding="utf-8"))
         else:
             from clipfactory.brain.factory import get_brain
             found, tin, tout = ask_opus(transcript["segments"], candidates, brain or get_brain(settings),
-                                        transcript["language"], cfg.propose)
+                                        transcript["language"], cfg.propose, kind=kind)
             saved = {"moments": [mo.model_dump() for mo in found], "input_tokens": tin, "output_tokens": tout}
             opus_path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
         moments = [MomentOut.model_validate(mo) for mo in saved["moments"]]
         tin, tout = saved["input_tokens"], saved["output_tokens"]
     cost = brain_eur(load_costs(settings.config_dir), settings.brain_model, tin, tout) if use_ai else 0.0
     chat = any(p.kind in (CHAT, COMMUNITY) for p in peaks)
-    return Detection(duration, combine(moments, candidates, cfg.propose, duration, chat=chat), groups, missing, cost,
+    return Detection(duration, combine(moments, candidates, cfg.propose, duration, chat=chat, kind=kind), groups, missing, cost,
                      tin, tout)

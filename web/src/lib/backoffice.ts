@@ -7,6 +7,8 @@ export interface MeVideo {
 export interface MeClip extends CardClip {
   video: { id: number; title: string | null };
   render_url: string | null; expired: boolean; qa_score: number | null; hook: string;
+  /** Potentiel (0–100), type de la vidéo, critères forts ; contrôles qualité ratés (voyants « à revoir »). */
+  potential: number; kind: string | null; badges: string[]; qa_issues: string[];
   metadata: Record<string, { title: string | null; description: string; hashtags: string[] }>;
 }
 export const STATUS_LABEL: Record<ClipStatus, string> = {

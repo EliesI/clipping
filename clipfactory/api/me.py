@@ -97,6 +97,10 @@ def my_clip(clip_id: int, request: Request, s: SessionDep) -> dict:
     return {**_card(s, clip), "expired": clip.files_expired_at is not None, "video": {"id": clip.video.id, "title": clip.video.title},
             "render_url": f"/clips/{clip.id}/render?template={name}" if row else None,
             "qa_score": clip.qa_score, "hook": clip.moment.hook,
+            # potentiel (0–100), type de vidéo et badges ; contrôles qualité ratés (voyants « à revoir »)
+            "potential": round(clip.moment.score * 10), "kind": clip.video.kind,
+            "badges": (clip.moment.criteria or {}).get("badges", []),
+            "qa_issues": [k for k, ok in ((clip.qa_report or {}).get("checks") or {}).items() if not ok],
             "metadata": {m.platform: {"title": m.title, "description": m.description, "hashtags": m.hashtags}
                          for m in clip.metadata_rows}}
 
