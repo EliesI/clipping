@@ -1,5 +1,9 @@
 """Cerveau via l'API Anthropic (clé ANTHROPIC_API_KEY). Sortie JSON par les sorties structurées
-(`output_config.format`) : les modèles récents (Claude Opus 5.5) refusent l'outil imposé (`tool_choice`)."""
+(`output_config.format`) : les modèles récents (Claude Opus 5.5) refusent l'outil imposé (`tool_choice`).
+
+Réponse en streaming, plafond de 64 000 jetons : sur Claude Opus 5.5 la réflexion (toujours active) compte dans le
+plafond, et une tranche de stream gaming riche en moments dépassait 16 000 jetons (réponse coupée, `max_tokens`) ; le
+streaming évite le délai d'attente HTTP des longues réponses."""
 import json
 import time
 from datetime import datetime, timedelta, timezone
@@ -31,7 +35,7 @@ def strict_schema(node: Any) -> Any:
 class AnthropicApiBrain:
     backend = "anthropic_api"
 
-    def __init__(self, model: str, client: Any = None, max_tokens: int = 16000):
+    def __init__(self, model: str, client: Any = None, max_tokens: int = 64000):
         if client is None:
             import anthropic
             client = anthropic.Anthropic()
@@ -42,10 +46,11 @@ class AnthropicApiBrain:
 
         t0 = time.monotonic()
         try:
-            msg = self.client.messages.create(
-                model=self.model, max_tokens=self.max_tokens,
-                output_config={"format": {"type": "json_schema", "schema": strict_schema(schema)}},
-                messages=[{"role": "user", "content": prompt}])
+            with self.client.messages.stream(
+                    model=self.model, max_tokens=self.max_tokens,
+                    output_config={"format": {"type": "json_schema", "schema": strict_schema(schema)}},
+                    messages=[{"role": "user", "content": prompt}]) as stream:
+                msg = stream.get_final_message()
         except anthropic.RateLimitError as e:
             raise QuotaExceeded(datetime.now(timezone.utc) + timedelta(minutes=1), str(e)) from e
         except (anthropic.APIConnectionError, anthropic.InternalServerError) as e:
