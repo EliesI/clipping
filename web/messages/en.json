@@ -1431,7 +1431,17 @@
     },
     "sortBy": "Sort moments",
     "sortScore": "By potential",
-    "sortTime": "In order"
+    "sortTime": "In order",
+    "game": {
+      "unknownTitle": "{game}: kill reading not available yet",
+      "noPlayerTitle": "{game}: your in-game name wasn't recognised on screen",
+      "errorTitle": "Kills couldn't be read on this video",
+      "thisGame": "This game",
+      "text": "Kills, doubles and triples aren't spotted: {count, plural, one {the suggested moment comes} other {the # suggested moments come}} only from speech, sound and chat. You can still create your clips, or stop here.",
+      "notified": "We've been notified and will add this game soon.",
+      "continue": "See the moments and continue",
+      "stop": "Don't create clips"
+    }
   },
   "progress": {
     "searching": "Finding the moments…",

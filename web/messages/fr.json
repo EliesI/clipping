@@ -1431,7 +1431,17 @@
     },
     "sortBy": "Trier les moments",
     "sortScore": "Par potentiel",
-    "sortTime": "Dans l'ordre"
+    "sortTime": "Dans l'ordre",
+    "game": {
+      "unknownTitle": "{game} : lecture des kills pas encore disponible",
+      "noPlayerTitle": "{game} : ton pseudo n'a pas été reconnu à l'écran",
+      "errorTitle": "Les kills n'ont pas pu être lus sur cette vidéo",
+      "thisGame": "Ce jeu",
+      "text": "Les kills, doublés et triplés ne sont donc pas repérés : {count, plural, one {le moment proposé vient} other {les # moments proposés viennent}} seulement de la parole, du son et du chat. Tu peux créer tes clips quand même, ou t'arrêter là.",
+      "notified": "On a été prévenus : on ajoute ce jeu au plus vite.",
+      "continue": "Voir les moments et continuer",
+      "stop": "Ne pas créer de clips"
+    }
   },
   "progress": {
     "searching": "Recherche des moments…",

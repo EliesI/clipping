@@ -47,6 +47,8 @@ class Detection:
     brain_eur: float = 0.0
     input_tokens: int = 0
     output_tokens: int = 0
+    # vidéo gaming : jeu reconnu, joueur, statut (ok, unknown_game, no_player, error) et catégorie Twitch
+    kills: dict | None = None
 
 
 def parse_source(arg: str) -> Source:
@@ -95,6 +97,7 @@ def _kills(source: Source, cache: Path, window: tuple[float, float] | None, titl
     """Kills du joueur lus à l'écran (vidéo gaming d'un jeu réglé dans config/games.yaml) ; la vidéo téléchargée pour
     l'occasion est supprimée ensuite. Jamais bloquant : un échec est noté dans les signaux absents."""
     games = kill_sig.load_games(get_settings().config_dir)
+    category = kill_sig.twitch_game(source.ref) if source.kind == "twitch_vod" else None
     downloaded = None
     try:
         if source.kind == "file":
@@ -102,17 +105,20 @@ def _kills(source: Source, cache: Path, window: tuple[float, float] | None, titl
         else:
             path = downloaded = kill_sig.download_video(source.url, cache / "video", window)
             start, length = 0.0, duration
-        game = kill_sig.detect_game(title, path, games, duration)
+        game = kill_sig.detect_game(title, path, games, duration, category)
         if game is None:
-            return {"peaks": [], "missing": "kills : jeu non reconnu"}
+            return {"peaks": [], "status": "unknown_game", "category": category, "missing": "kills : jeu non reconnu"}
         rows = kill_sig.read_video_parallel(path, games[game], start, length,
                                    on_progress=lambda pct: progress.report("kills", pct))
         player, peaks = kill_sig.events(rows, games[game])
         if player is None:
-            return {"game": game, "peaks": [], "missing": f"kills : joueur non reconnu ({games[game].name})"}
-        return {"game": game, "player": player, "peaks": [asdict(p) for p in peaks]}
+            return {"game": game, "status": "no_player", "category": category, "peaks": [],
+                    "missing": f"kills : joueur non reconnu ({games[game].name})"}
+        return {"game": game, "player": player, "status": "ok", "category": category,
+                "peaks": [asdict(p) for p in peaks]}
     except Exception as e:   # noqa: BLE001 — un signal en panne ne bloque pas la recherche
-        return {"peaks": [], "missing": f"kills indisponibles : {type(e).__name__}"}
+        return {"peaks": [], "status": "error", "category": category,
+                "missing": f"kills indisponibles : {type(e).__name__}"}
     finally:
         if downloaded is not None:
             downloaded.unlink(missing_ok=True)
@@ -201,10 +207,12 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     progress.report("transcript", 0)
     transcript = _cached(cache / f"transcript{sfx}.json", lambda: (transcribe_fn or transcribe_file)(audio_path()))
     peaks += voice_peaks(transcript["words"], cfg.voice)
+    kills = None
     if kind == "gaming":
         progress.report("kills", 0)
         found = _cached(cache / f"kills{sfx}.json", lambda: _kills(source, cache, window, title, duration))
         peaks += [Peak(**p) for p in found["peaks"]]
+        kills = {k: found.get(k) for k in ("game", "player", "status", "category")}
         if found.get("missing"):
             missing.append(found["missing"])
 
@@ -229,4 +237,4 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     cost = brain_eur(load_costs(settings.config_dir), settings.brain_model, tin, tout) if use_ai else 0.0
     chat = any(p.kind in (CHAT, COMMUNITY, GAME) for p in peaks)
     return Detection(duration, combine(moments, candidates, cfg.propose, duration, chat=chat, kind=kind), groups, missing, cost,
-                     tin, tout)
+                     tin, tout, kills)

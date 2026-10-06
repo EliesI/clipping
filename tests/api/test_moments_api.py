@@ -185,3 +185,16 @@ def test_chosen_video_type_wins_over_the_guess(sf, client, links):
     with sf() as s:
         assert s.get(Video, r.json()["id"]).kind == "podcast"
     assert client.post("/me/videos", json={"url": YT, "start_s": 5, "kind": "cuisine"}).status_code == 422
+
+
+def test_choice_screen_shows_whether_kills_were_read(sf, client, links):
+    u, out = long_video(sf, client, links)
+    propose(sf, out["id"], (20, 50))
+    with sf() as s:
+        s.get(Video, out["id"]).game = {"game": None, "status": "unknown_game", "category": "Counter-Strike"}
+        s.commit()
+    assert client.get(f"/me/videos/{out['id']}/moments").json()["game"] == {"status": "unknown_game", "name": "Counter-Strike"}
+    with sf() as s:
+        s.get(Video, out["id"]).game = {"game": "h1z1", "status": "ok", "category": "Z1: Battle Royale"}
+        s.commit()
+    assert client.get(f"/me/videos/{out['id']}/moments").json()["game"] == {"status": "ok", "name": "H1Z1"}

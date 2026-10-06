@@ -62,6 +62,7 @@ class LogCfg(BaseModel):
 
 class GameCfg(BaseModel):
     name: str
+    twitch: list[str] = []      # catégorie Twitch de la rediff
     ocr_side: int = 480         # agrandissement des zones avant lecture (petit texte : plus grand, plus lent)
     title: str
     signature_box: Box
@@ -295,8 +296,26 @@ def frames(path: Path, start_s: float = 0.0, length_s: float | None = None) -> I
             i += 1
 
 
-def detect_game(title: str | None, path: Path, games: dict[str, GameCfg], duration_s: float) -> str | None:
-    """Jeu de la vidéo : d'après le titre, sinon d'après le texte toujours affiché en jeu (8 images réparties)."""
+def twitch_game(vod_id: str) -> str | None:
+    """Catégorie (jeu) d'une rediff Twitch, par l'API publique du site (celle du chat) ; None si indisponible."""
+    import httpx
+
+    from clipfactory.moments.chat import GQL_CLIENT_ID, GQL_URL
+    try:
+        r = httpx.post(GQL_URL, headers={"Client-ID": GQL_CLIENT_ID}, timeout=20,
+                       json={"query": f'query {{ video(id: "{int(vod_id)}") {{ game {{ name }} }} }}'})
+        r.raise_for_status()
+        return ((r.json().get("data") or {}).get("video") or {}).get("game", {}).get("name")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+
+
+def detect_game(title: str | None, path: Path, games: dict[str, GameCfg], duration_s: float,
+                category: str | None = None) -> str | None:
+    """Jeu de la vidéo : catégorie Twitch, sinon titre, sinon texte toujours affiché en jeu (8 images réparties)."""
+    for key, game in games.items():
+        if category and any(category.strip().lower() == c.lower() for c in game.twitch):
+            return key
     for key, game in games.items():
         if title and re.search(game.title, title, re.IGNORECASE):
             return key
