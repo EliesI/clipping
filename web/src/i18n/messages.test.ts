@@ -22,7 +22,7 @@ it.each([["fr", fr], ["en", en]] as const)("tous les espaces de noms existent (%
 });
 // codes renvoyés par les routes d'ajout de vidéo (clipfactory/api/videos.py) : chacun a son message
 const ADD_VIDEO_CODES = ["bad_url", "private", "unavailable", "playlist", "no_duration", "bad_format", "too_big",
-  "unreadable", "missing_parts", "bad_range", "too_many", "insufficient_credits", "unknown_upload",
+  "unreadable", "missing_parts", "bad_range", "too_many", "insufficient_credits", "unknown_upload", "sub_only",
   "upload_incomplete", "bad_profile", "bad_part", "upload_complete"];
 it.each([["fr", fr], ["en", en]] as const)("chaque code d'erreur de l'ajout de vidéo est traduit (%s)", (_l, m) => {
   for (const code of ADD_VIDEO_CODES) expect(Object.keys(m.addVideo.errors)).toContain(code);

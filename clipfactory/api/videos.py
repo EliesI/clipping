@@ -57,6 +57,15 @@ def guess_profile(url: str) -> str:
     return "twitch" if host == "twitch.tv" or host.endswith(".twitch.tv") else "default"
 
 
+def probe_error_code(message: str) -> str:
+    """Code d'erreur d'un lien que yt-dlp n'a pas pu lire : rediff Twitch réservée aux abonnés (à envoyer en fichier),
+    vidéo privée, sinon indisponible."""
+    m = message.lower()
+    if "subscriber-only" in m or "vod_manifest_restricted" in m or "unauthorized_entitlements" in m:
+        return "sub_only"
+    return "private" if "private" in m else "unavailable"
+
+
 def probe_url(url: str) -> dict:
     """Infos d'un lien sans téléchargement (yt-dlp)."""
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
@@ -130,7 +139,7 @@ def _probe(user_id: int, url: str) -> dict:
     try:
         info = probe_url(url)
     except yt_dlp.utils.DownloadError as e:
-        raise _err(422, "private" if "private" in str(e).lower() else "unavailable") from e
+        raise _err(422, probe_error_code(str(e))) from e
     if info.get("_type") == "playlist" or info.get("entries") is not None:
         raise _err(422, "playlist")
     if not info.get("duration") or info.get("is_live"):

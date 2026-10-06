@@ -1226,7 +1226,8 @@
       "upload_complete": "Ce fichier est déjà envoyé.",
       "generic": "Erreur, réessaie dans un instant",
       "email_unverified": "Confirme ton adresse e-mail avant d'ajouter une vidéo : un lien t'a été envoyé.",
-      "rate_limited": "Trop de tentatives, réessaie dans quelques minutes."
+      "rate_limited": "Trop de tentatives, réessaie dans quelques minutes.",
+      "sub_only": "Cette rediff est réservée aux abonnés : Clipy ne peut pas la récupérer depuis Twitch. Envoie le fichier à la place."
     },
     "searchCost": "Recherche des moments",
     "searchIncluded": "Incluse dans ta formule",
@@ -1236,7 +1237,8 @@
     "searching": "Recherche des moments lancée : tu pourras choisir tes clips dans quelques minutes.",
     "kind": "Type de vidéo",
     "kindHint": "Règle la façon dont les moments sont notés : deviné d'après la vidéo, tu peux le changer.",
-    "kindAuto": "Automatique"
+    "kindAuto": "Automatique",
+    "subOnlyHint": "Rediff réservée aux abonnés ? C'est ta chaîne : télécharge-la depuis le Producteur vidéo de Twitch (menu ⋮ de la rediff → Télécharger). Tu clippes pour un streamer : demande-lui le fichier."
   },
   "legal": {
     "phone": "Téléphone",
