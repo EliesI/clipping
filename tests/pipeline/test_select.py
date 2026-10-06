@@ -204,3 +204,54 @@ def test_short_source_keeps_the_whole_clip_and_passage_keeps_its_moment():
     out = cover([talk], [talk], 130.0, rules, focus=(45.0, 85.0))   # moment détecté 45–85 s dans le passage
     assert [(c.start, c.end) for c in out] == [(45.0, 100.0)]
     assert [(c.start, c.end) for c in cover([], [], 130.0, rules, focus=(45.0, 85.0), fallback_title="M")] == [(45.0, 85.0)]
+
+
+def sentences(*texts, gap=0.1):
+    """Mots de 0,4 s, une phrase par texte, enchaînés sans silence."""
+    words, t = [], 0.0
+    for text in texts:
+        for w in text.split():
+            words.append({"w": " " + w, "s": round(t, 2), "e": round(t + 0.4, 2), "p": 0.9})
+            t += 0.4 + gap
+    return words
+
+
+def test_sentence_bounds_widen_to_whole_sentences():
+    from clipfactory.pipeline.select import sentence_bounds
+    w = sentences("un deux trois quatre.", "cinq six sept huit.", "neuf dix onze douze.")   # 4 mots = 2 s par phrase
+    assert sentence_bounds(w, 2.6, 4.6) == (2.0, 5.9)          # début et fin en pleine phrase : la phrase entière
+    assert sentence_bounds(w, 2.0, 3.9) == (2.0, 3.9)          # déjà calé : rien ne bouge
+    silent = [{"w": " go.", "s": 50.0, "e": 50.4, "p": 0.9}]
+    assert sentence_bounds(silent, 10.0, 60.0) == (10.0, 60.0)  # bornes dans le silence (action muette) : intactes
+
+
+def test_passage_keeps_the_ai_moment_below_the_profile_threshold():
+    from clipfactory.pipeline.select import cover
+    rules = ProfileRules(min_score=7, min_duration_s=1, max_duration_s=90)
+    low = cand(2.0, 5.9, 6.2)
+    retain([low], rules)
+    assert low.rejection == "score"
+    w = sentences("un deux trois quatre.", "cinq six sept huit.", "neuf dix onze douze.")
+    out = cover([], [low], 6.0, rules, focus=(2.5, 4.0), words=w)
+    assert [(c.start, c.end, c.score) for c in out] == [(2.0, 5.9, 6.2)]   # l'utilisateur a choisi ce passage
+
+
+def test_passage_fallback_is_cut_on_sentences_and_long_enough():
+    from clipfactory.pipeline.select import cover
+    rules = ProfileRules(min_duration_s=3, max_duration_s=90)
+    w = sentences("un deux trois quatre.", "cinq six sept huit.", "neuf dix onze douze.")
+    out = cover([], [], 6.0, rules, focus=(2.6, 3.4), fallback_title="M")
+    assert out[0].reason == "moment choisi"
+    assert (out[0].start, out[0].end) == (2.6, 3.4)            # sans mots : bornes brutes
+    out = cover([], [], 6.0, rules, focus=(2.6, 3.4), fallback_title="M", words=w)
+    assert (out[0].start, out[0].end) == (2.0, 5.9)            # phrase entière, allongée d'une phrase (≥ 3 s)
+
+
+def test_passage_skips_a_moment_that_tells_the_neighbour_story():
+    from clipfactory.pipeline.select import cover
+    rules = ProfileRules(min_score=7, min_duration_s=1, max_duration_s=90)
+    both = cand(40.0, 95.0, 8)          # déborde sur le moment détecté du passage voisin (70–95 s)
+    own = cand(42.0, 60.0, 6.5)
+    out = cover([both], [both, own], 130.0, rules, focus=(45.0, 60.0), siblings=[(70.0, 95.0)])
+    assert [(c.start, c.end) for c in out] == [(42.0, 60.0)]
+    assert both.rejection == "sibling"

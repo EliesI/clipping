@@ -5,6 +5,7 @@ from string import Template
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clipfactory.brain.base import Brain
@@ -133,26 +134,123 @@ def retain(cands: list[Candidate], rules: ProfileRules, short_source: bool = Fal
     return selected
 
 
+SENTENCE_END = (".", "!", "?", "…")
+PAUSE_S = 1.5          # un silence plus long que ça sépare aussi deux phrases (sinon : la ponctuation)
+# un moment proposé dans un passage qui reprend plus de 30 % du moment détecté d'un passage voisin raconte l'histoire
+# du voisin : écarté, sinon deux clips de la même vidéo racontent la même chose
+SIBLING_SHARE = 0.3
+# en passage, un moment proposé doit couvrir au moins 30 % du moment détecté (ou être couvert à 30 % par lui)
+FOCUS_SHARE = 0.3
+# en passage, un moment noté sous ce plancher par le cerveau (il le juge raté) laisse la place au moment détecté
+PASSAGE_FLOOR = 4.0
+
+
+def _ends_sentence(words: list[Word], i: int) -> bool:
+    if words[i]["w"].strip().endswith(SENTENCE_END):
+        return True
+    return i + 1 >= len(words) or words[i + 1]["s"] - words[i]["e"] >= PAUSE_S
+
+
+def sentence_bounds(words: list[Word], start: float, end: float, back_s: float = 6.0,
+                    forward_s: float = 8.0) -> tuple[float, float]:
+    """Bornes calées sur des phrases entières : un début en pleine phrase recule au début de la phrase (sinon avance
+    à la suivante), une fin en pleine phrase avance jusqu'à la fin de la phrase (sinon recule à la précédente). Une
+    borne posée dans un silence (action muette d'un jeu, réaction) ne bouge pas."""
+    if not words or end <= start:
+        return start, end
+    k = next((i for i, w in enumerate(words) if w["e"] > start), None)
+    if k is not None and words[k]["s"] <= start + 1.0 and not (k == 0 or _ends_sentence(words, k - 1)):
+        back = next((i for i in range(k - 1, -1, -1)
+                     if (i == 0 or _ends_sentence(words, i - 1)) and words[k]["s"] - words[i]["s"] <= back_s), None)
+        fwd = next((i for i in range(k + 1, len(words))
+                    if _ends_sentence(words, i - 1) and words[i]["s"] - start <= 4.0), None)
+        if back is not None:
+            start = words[back]["s"]
+        elif fwd is not None and words[fwd]["s"] < end:
+            start = words[fwd]["s"]
+    k = next((i for i in range(len(words) - 1, -1, -1) if words[i]["s"] < end), None)
+    if k is not None and words[k]["e"] >= end - 1.0 and not _ends_sentence(words, k):
+        fwd = next((i for i in range(k, len(words)) if _ends_sentence(words, i) and words[i]["e"] - end <= forward_s),
+                   None)
+        back = next((i for i in range(k - 1, -1, -1)
+                     if _ends_sentence(words, i) and end - words[i]["e"] <= back_s and words[i]["e"] > start), None)
+        if fwd is not None:
+            end = words[fwd]["e"]
+        elif back is not None:
+            end = words[back]["e"]
+    elif k is not None and words[k]["e"] > end:
+        end = words[k]["e"]
+    return start, end
+
+
+def fit_duration(words: list[Word], start: float, end: float, duration: float,
+                 rules: ProfileRules) -> tuple[float, float]:
+    """Durée ramenée entre le minimum et le maximum du profil, phrase par phrase quand c'est possible : un clip trop
+    court s'allonge des phrases suivantes (puis précédentes), un clip trop long s'arrête à la dernière phrase finie."""
+    ends = [w["e"] for i, w in enumerate(words) if _ends_sentence(words, i)]
+    starts = [w["s"] for i, w in enumerate(words) if i == 0 or _ends_sentence(words, i - 1)]
+    if end - start < rules.min_duration_s:
+        end = next((e for e in ends if e - start >= rules.min_duration_s and e <= duration), end)
+        if end - start < rules.min_duration_s:
+            end = min(duration, start + rules.min_duration_s)
+        if end - start < rules.min_duration_s:
+            start = next((s for s in reversed(starts) if end - s >= rules.min_duration_s), max(0.0, end - rules.min_duration_s))
+    if end - start > rules.max_duration_s:
+        end = next((e for e in reversed(ends) if start + rules.min_duration_s <= e <= start + rules.max_duration_s),
+                   start + rules.max_duration_s)
+    return max(0.0, start), min(duration, end)
+
+
+def _share(c: Candidate, a: float, b: float) -> float:
+    """Part du moment [a, b] reprise par le candidat."""
+    return max(0.0, min(c.end, b) - max(c.start, a)) / max(1e-9, b - a)
+
+
 def cover(selected: list[Candidate], cands: list[Candidate], duration: float, rules: ProfileRules,
-          focus: tuple[float, float] | None = None, fallback_title: str = "Clip") -> list[Candidate]:
+          focus: tuple[float, float] | None = None, fallback_title: str = "Clip", words: list[Word] | None = None,
+          siblings: list[tuple[float, float]] = ()) -> list[Candidate]:
     """Un seul clip attendu. Source courte (clip Twitch…) : le clip couvre toute la source — l'action muette (kills,
-    actions de jeu) est invisible dans la transcription. Passage de l'écran de choix : le clip couvre au moins le
-    moment détecté (`focus`, secondes de la source), plus ce qu'Opus ajoute autour, dans la durée maximale."""
-    best = max(selected, key=lambda c: c.score) if selected else None
-    if best is None:
-        best = Candidate(0.0, duration, 5.0, "", "moment choisi", fallback_title)
-        cands.append(best)
-    for c in selected:
+    actions de jeu) est invisible dans la transcription. Passage de l'écran de choix (`focus`, secondes de la
+    source) : l'utilisateur a déjà choisi ce moment, la note minimale du profil ne s'applique donc pas ; le meilleur
+    moment proposé sur le moment détecté est gardé, sauf s'il raconte celui d'un passage voisin (`siblings`). Le
+    clip couvre au moins le moment détecté, calé sur des phrases entières, dans les durées du profil."""
+    if focus is None:
+        best = max(selected, key=lambda c: c.score) if selected else None
+        if best is None:
+            best = Candidate(0.0, duration, 5.0, "", "moment choisi", fallback_title)
+            cands.append(best)
+        for c in selected:
+            if c is not best:
+                c.rejection = "overlap"
+        best.start, best.end = 0.0, duration
+        best.rejection = None
+        return [best]
+    a, b = focus
+    eligible = []
+    for c in cands:
+        if c.rejection not in (None, "score", "overlap", "duration") or c.score < PASSAGE_FLOOR:   # durée : recalée
+            continue
+        if overlap_ratio(c.start, c.end, a, b) < FOCUS_SHARE:
+            if c.rejection is None:
+                c.rejection = "off_focus"
+        elif any(_share(c, sa, sb) > SIBLING_SHARE for sa, sb in siblings):
+            c.rejection = "sibling"
+        else:
+            eligible.append(c)
+    best = max(eligible, key=lambda c: c.score) if eligible else None
+    for c in eligible:
         if c is not best:
             c.rejection = "overlap"
-    if focus is None:
-        best.start, best.end = 0.0, duration
-    else:
-        a, b = focus
-        start, end = min(best.start, a), max(best.end, b)
-        if end - start > rules.max_duration_s:
-            start, end = a, min(b, a + rules.max_duration_s)
-        best.start, best.end = max(0.0, start), min(duration, end)
+    if best is None:
+        best = Candidate(a, b, 5.0, "", "moment choisi", fallback_title)
+        cands.append(best)
+    start, end = min(best.start, a), max(best.end, b)
+    if end - start > rules.max_duration_s:
+        start, end = (best.start, best.end) if best.end - best.start <= rules.max_duration_s else (a, b)
+    if words:
+        start, end = sentence_bounds(words, max(0.0, start), min(duration, end))
+        start, end = fit_duration(words, start, end, duration, rules)
+    best.start, best.end = max(0.0, start), min(duration, end)
     best.rejection = None
     return [best]
 
@@ -187,8 +285,13 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     selected = retain(cands, rules, short_source)
     if video.passage and video.focus_start_s is not None:
         base = video.range_start_s or 0.0
+        siblings = [] if video.parent_id is None else [
+            (v.focus_start_s - base, v.focus_end_s - base) for v in s.scalars(
+                select(Video).where(Video.parent_id == video.parent_id, Video.id != video.id,
+                                    Video.focus_start_s.is_not(None), Video.focus_end_s.is_not(None)))]
         selected = cover(selected, cands, video.duration_s, rules,
-                         focus=(video.focus_start_s - base, video.focus_end_s - base), fallback_title=video.title or "Clip")
+                         focus=(video.focus_start_s - base, video.focus_end_s - base), fallback_title=video.title or "Clip",
+                         words=words, siblings=siblings)
     elif short_source:
         selected = cover(selected, cands, video.duration_s, rules, fallback_title=video.title or "Clip")
     for c in cands:
