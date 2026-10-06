@@ -16,7 +16,8 @@ from clipfactory.moments import audio as audio_sig
 from clipfactory.moments.chat import ChatCounts, chat_peaks, fetch_chat
 from clipfactory.moments.config import MomentsConfig
 from clipfactory.moments.fuse import fuse
-from clipfactory.moments.peaks import CHAT, COMMUNITY, Peak
+from clipfactory.moments import kills as kill_sig
+from clipfactory.moments.peaks import CHAT, COMMUNITY, GAME, Peak
 from clipfactory.moments.propose import Proposal, ask_opus, combine
 from clipfactory.moments.twitch_api import (ClipGroup, ClipInfo, TwitchApi, TwitchUnavailable, community_peaks,
                                             group_clips)
@@ -89,12 +90,42 @@ def _audio_file(source: Source, cache: Path) -> Path:
     return audio_sig.download_audio(source.url, cache / "audio")
 
 
+def _kills(source: Source, cache: Path, window: tuple[float, float] | None, title: str | None,
+           duration: float) -> dict:
+    """Kills du joueur lus à l'écran (vidéo gaming d'un jeu réglé dans config/games.yaml) ; la vidéo téléchargée pour
+    l'occasion est supprimée ensuite. Jamais bloquant : un échec est noté dans les signaux absents."""
+    games = kill_sig.load_games(get_settings().config_dir)
+    downloaded = None
+    try:
+        if source.kind == "file":
+            path, start, length = Path(source.ref), (window[0] if window else 0.0), duration
+        else:
+            path = downloaded = kill_sig.download_video(source.url, cache / "video", window)
+            start, length = 0.0, duration
+        game = kill_sig.detect_game(title, path, games, duration)
+        if game is None:
+            return {"peaks": [], "missing": "kills : jeu non reconnu"}
+        rows = kill_sig.read_video_parallel(path, games[game], start, length,
+                                   on_progress=lambda pct: progress.report("kills", pct))
+        player, peaks = kill_sig.events(rows, games[game])
+        if player is None:
+            return {"game": game, "peaks": [], "missing": f"kills : joueur non reconnu ({games[game].name})"}
+        return {"game": game, "player": player, "peaks": [asdict(p) for p in peaks]}
+    except Exception as e:   # noqa: BLE001 — un signal en panne ne bloque pas la recherche
+        return {"peaks": [], "missing": f"kills indisponibles : {type(e).__name__}"}
+    finally:
+        if downloaded is not None:
+            downloaded.unlink(missing_ok=True)
+
+
 def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = False, use_ai: bool = True,
            brain: Brain | None = None, transcribe_fn: Callable[[Path], dict] | None = None,
            twitch: TwitchApi | None = None, signals_to_opus: bool = True,
-           window: tuple[float, float] | None = None, kind: str | None = None) -> Detection:
+           window: tuple[float, float] | None = None, kind: str | None = None,
+           title: str | None = None) -> Detection:
     """`signals_to_opus=False` : référence « Opus seul » du banc (texte sans marqueurs, sans candidats).
-    `kind` : type de vidéo (scoring.KINDS), qui règle les consignes d'Opus et la notation.
+    `kind` : type de vidéo (scoring.KINDS), qui règle les consignes d'Opus et la notation ; vidéo gaming : kills lus à
+    l'écran (`title` aide à reconnaître le jeu).
     `window=(début, fin)` en secondes : seule cette tranche est analysée (banc court) ; les temps rendus sont relatifs
     au début de la tranche."""
     cache.mkdir(parents=True, exist_ok=True)
@@ -170,6 +201,12 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     progress.report("transcript", 0)
     transcript = _cached(cache / f"transcript{sfx}.json", lambda: (transcribe_fn or transcribe_file)(audio_path()))
     peaks += voice_peaks(transcript["words"], cfg.voice)
+    if kind == "gaming":
+        progress.report("kills", 0)
+        found = _cached(cache / f"kills{sfx}.json", lambda: _kills(source, cache, window, title, duration))
+        peaks += [Peak(**p) for p in found["peaks"]]
+        if found.get("missing"):
+            missing.append(found["missing"])
 
     candidates = fuse(peaks, cfg.fuse, blind=blind, duration_s=duration) if signals_to_opus else []
     moments: list[MomentOut] = []
@@ -190,6 +227,6 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
         moments = [MomentOut.model_validate(mo) for mo in saved["moments"]]
         tin, tout = saved["input_tokens"], saved["output_tokens"]
     cost = brain_eur(load_costs(settings.config_dir), settings.brain_model, tin, tout) if use_ai else 0.0
-    chat = any(p.kind in (CHAT, COMMUNITY) for p in peaks)
+    chat = any(p.kind in (CHAT, COMMUNITY, GAME) for p in peaks)
     return Detection(duration, combine(moments, candidates, cfg.propose, duration, chat=chat, kind=kind), groups, missing, cost,
                      tin, tout)

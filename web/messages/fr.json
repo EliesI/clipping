@@ -1456,7 +1456,8 @@
       "chat": "Lecture du chat…",
       "audio": "Écoute du son…",
       "transcript": "Transcription…",
-      "brain": "Choix des moments par l'IA…"
+      "brain": "Choix des moments par l'IA…",
+      "kills": "Lecture des kills à l'écran…"
     }
   },
   "scoring": {

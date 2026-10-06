@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 
 COMMUNITY, CHAT, AUDIO, VOICE = "community_clip", "chat", "audio", "voice"
+GAME = "game"           # action de jeu lue à l'écran (moments/kills.py)
 
 
 @dataclass(frozen=True)

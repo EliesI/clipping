@@ -35,7 +35,7 @@ def build_inputs(s: Session, task: Task) -> dict:
     return {"video_id": video.id, "url": video.url, "source_path": video.source_path,
             "upload": bool(video.source_path) and is_upload_key(video.source_path),
             "window": list(window) if window else None, "youtube": youtube_auth.for_inputs(video.url),
-            "kind": video.kind}
+            "kind": video.kind, "title": video.title}
 
 
 def compute(inputs: dict, ws: Workspace) -> dict:
@@ -59,7 +59,8 @@ def compute(inputs: dict, ws: Workspace) -> dict:
         youtube_auth.use(inputs["youtube"])
     try:
         det = detect(source, settings.cache_dir / "moments" / str(video_id), load_config(settings.config_dir),
-                     window=tuple(w) if w else None, kind=inputs.get("kind"))
+                     window=tuple(w) if w else None, kind=inputs.get("kind"),
+                     title=inputs.get("title"))
     except yt_dlp.utils.DownloadError as e:
         if youtube_auth.is_blocked(str(e)):     # blocage : réessayé (et signalé à l'administrateur par queue.fail)
             raise

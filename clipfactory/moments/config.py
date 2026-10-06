@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from clipfactory.moments.peaks import AUDIO, CHAT, COMMUNITY, VOICE
+from clipfactory.moments.peaks import AUDIO, CHAT, COMMUNITY, GAME, VOICE
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class FuseCfg(BaseModel):
     gap_s: float = 30
     pad_s: float = 15
     max_span_s: float = 60       # un candidat ne couvre jamais plus (sinon un stream agité devient un seul bloc)
-    weights: dict[str, float] = {COMMUNITY: 1.0, CHAT: 0.8, AUDIO: 0.5, VOICE: 1.0}
+    weights: dict[str, float] = {COMMUNITY: 1.0, CHAT: 0.8, AUDIO: 0.5, VOICE: 1.0, GAME: 1.0}
 
 
 class ProposeCfg(BaseModel):
