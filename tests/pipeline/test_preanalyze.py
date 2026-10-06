@@ -73,7 +73,7 @@ def test_unknown_game_is_kept_and_reported_to_the_admin(session, profile, monkey
     kills = {"game": None, "player": None, "status": "unknown_game", "category": "Counter-Strike"}
     monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(3600, [Proposal(100, 140, 8.2, "T", "r", [])],
                                                                   kills=kills))
-    u, v, t = parent(session, profile, kind="gaming")
+    _, v, t = parent(session, profile, kind="gaming")
     pre.preanalyze(session, t)
     assert v.game == kills and v.state == VideoState.CHOOSING
     assert len(sent) == 1 and sent[0][0] == "jeu à ajouter : Counter-Strike" and f"Vidéo {v.id}" in sent[0][1]
@@ -85,6 +85,6 @@ def test_known_game_sends_no_alert(session, profile, monkeypatch):
     kills = {"game": "h1z1", "player": "zzlink", "status": "ok", "category": "Z1: Battle Royale"}
     monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(3600, [Proposal(100, 140, 8.2, "T", "r", [])],
                                                                   kills=kills))
-    u, v, t = parent(session, profile, kind="gaming")
+    _, v, t = parent(session, profile, kind="gaming")
     pre.preanalyze(session, t)
     assert v.game["status"] == "ok" and sent == []
