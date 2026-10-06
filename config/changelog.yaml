@@ -14,6 +14,16 @@ releases:
       items:
         - "Gaming streams: Clipy reads the kill feed, kill counter and game log to spot your kills, doubles and triples, even when you say nothing. These actions are suggested as moments, with their badge."
         - "Supported games to start with: H1Z1, Delta Force and League of Legends. The game and your in-game name are recognised automatically."
+  - version: "0.1.2"
+    date: 2026-10-07
+    fr:
+      title: "Rediffs réservées aux abonnés"
+      items:
+        - "Une rediff Twitch réservée aux abonnés est reconnue dès que tu colles le lien : Clipy t'explique comment récupérer le fichier et passe directement à l'envoi."
+    en:
+      title: "Subscriber-only VODs"
+      items:
+        - "A subscriber-only Twitch VOD is recognised as soon as you paste the link: Clipy explains how to get the file and switches straight to upload."
   - version: "0.1.1"
     date: 2026-10-06
     fr:
