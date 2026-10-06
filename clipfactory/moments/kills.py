@@ -1,0 +1,373 @@
+"""Signal « kills » des vidéos gaming : le jeu affiche les éliminations (fil « tueur → victime », compteur de kills du
+joueur, journal écrit) ; on les lit à l'écran (OCR) sur une image toutes les 2 secondes en 720p, on reconnaît le
+joueur, et ses kills deviennent des pics : un kill seul, ou une série (doublé, triplé…) qui fait souvent le clip même
+sans un mot du streamer.
+
+Réglages par jeu dans config/games.yaml (zones en fractions de l'image). Le joueur est reconnu sans rien demander :
+le tueur dont les kills font monter son compteur, ou le pseudo affiché dans son HUD (vote sur toute la vidéo).
+Essai du 2026-10-07 : H1Z1, Delta Force et League of Legends lus en 1080p comme en 720p."""
+import logging
+import os
+import re
+import subprocess
+import unicodedata
+from collections import Counter
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from difflib import SequenceMatcher
+from functools import lru_cache
+from itertools import pairwise
+from pathlib import Path
+
+import numpy as np
+import yaml
+from pydantic import BaseModel
+
+from clipfactory.moments.peaks import GAME, Peak
+
+log = logging.getLogger(__name__)
+
+EVERY_S = 2.0                 # une image toutes les 2 s : une ligne du fil reste affichée 5 à 6 s
+HEIGHT = 720                  # 720p suffit (essai) et se télécharge plus vite
+SAME = 0.7                    # deux pseudos lus sont le même joueur à partir de cette ressemblance
+SERIES_GAP_S = 15.0           # deux kills à moins de 15 s font partie de la même série
+DEDUP_S = 12.0                # une même ligne du fil reste affichée plusieurs images
+UNCHANGED = 3.0               # zone quasi identique à l'image précédente : pas relue (écart moyen des pixels)
+SERIES_WORDS = {"doubl": 2, "tripl": 3, "quadr": 4, "penta": 5}
+SERIES_NAMES = {2: "doublé", 3: "triplé", 4: "quadruplé", 5: "pentakill"}
+
+Box = tuple[float, float, float, float]
+# texte lu, x (fraction de la largeur de la zone), y (pixels, en 720p), part de l'insigne d'équipe autour du texte (0–1)
+Item = tuple[str, float, float, float]
+TEAM_MARK = 0.02              # au-delà, le pseudo porte l'insigne de l'équipe du joueur (H1Z1 : jaune)
+
+
+class FeedCfg(BaseModel):
+    box: Box
+    killer_max_x: float
+    victim_min_x: float
+    ignore: str = ""            # textes du HUD pris dans la zone (« SCORE », « 2 KILLS »…), jamais des pseudos
+    team_mark: bool = False     # le jeu marque les pseudos de l'équipe du joueur (insigne jaune) : seuls candidats
+
+
+class CounterCfg(BaseModel):
+    box: Box
+    re: str
+
+
+class LogCfg(BaseModel):
+    box: Box
+    re: str
+
+
+class GameCfg(BaseModel):
+    name: str
+    ocr_side: int = 480         # agrandissement des zones avant lecture (petit texte : plus grand, plus lent)
+    title: str
+    signature_box: Box
+    signature: str
+    feed: FeedCfg | None = None
+    counter: CounterCfg | None = None
+    name_box: Box | None = None
+    log: LogCfg | None = None
+
+
+@lru_cache
+def _load(path: str) -> dict[str, GameCfg]:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    return {k: GameCfg.model_validate(v) for k, v in (data.get("games") or {}).items()}
+
+
+def load_games(config_dir: Path) -> dict[str, GameCfg]:
+    path = config_dir / "games.yaml"
+    return _load(str(path)) if path.exists() else {}
+
+
+def norm(text: str) -> str:
+    """Pseudo comparable : sans accents, minuscules, lettres et chiffres seulement."""
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", ascii_text.lower())
+
+
+def same(a: str, b: str) -> bool:
+    return bool(a) and bool(b) and SequenceMatcher(None, a, b).ratio() >= SAME
+
+
+# ---- lecture : ce que l'OCR voit, ramené à des événements (fonctions pures, testées sans OCR) ----
+
+def _lines(items: list[Item], tol: float = 7.0) -> list[list[Item]]:
+    """Textes regroupés en lignes (même hauteur à ±7 px en 720p), chacune triée de gauche à droite."""
+    out: list[list[Item]] = []
+    for it in sorted(items, key=lambda i: i[2]):
+        if out and abs(out[-1][-1][2] - it[2]) <= tol:
+            out[-1].append(it)
+        else:
+            out.append([it])
+    return [sorted(line, key=lambda i: i[1]) for line in out]
+
+
+def feed_kills(rows: list[dict], cfg: FeedCfg) -> list[tuple[float, str, str, bool]]:
+    """Kills du fil, tous joueurs confondus : (instant, tueur, victime, tueur de l'équipe du joueur), une fois par ligne
+    affichée."""
+    seen: list[tuple[float, str, str, bool]] = []
+    for row in rows:
+        for line in _lines(row.get("feed") or []):
+            if len(line) < 2:
+                continue
+            killer, victim = line[0], line[-1]
+            k, v = norm(killer[0]), norm(victim[0])
+            if killer[1] > cfg.killer_max_x or victim[1] < cfg.victim_min_x or not k or not v or same(k, v):
+                continue
+            if k.isdigit() or v.isdigit() or (cfg.ignore and re.search(cfg.ignore, f"{killer[0]} {victim[0]}", re.IGNORECASE)):
+                continue
+            if not any(same(v, v2) and same(k, k2) and row["t"] - t2 <= DEDUP_S for t2, k2, v2, _ in seen):
+                seen.append((row["t"], k, v, cfg.team_mark and killer[3] >= TEAM_MARK))
+    return seen
+
+
+def log_kills(rows: list[dict], cfg: LogCfg) -> list[tuple[float, str, int]]:
+    """Kills écrits dans le journal du jeu : (instant, tueur, taille de la série annoncée, 1 sans annonce)."""
+    pattern, seen, out = re.compile(cfg.re, re.IGNORECASE), set(), []
+    for row in rows:
+        for text in row.get("log") or []:
+            m = pattern.search(text)
+            key = norm(text)[:40]
+            if not m or key in seen:
+                continue
+            seen.add(key)
+            word = (m.group(2) or "").lower() if m.lastindex and m.lastindex >= 2 else ""
+            size = next((n for w, n in SERIES_WORDS.items() if word.startswith(w)), 1)
+            killer = norm(re.sub(r"^\d{1,2}:\d{2}", "", m.group(1)))
+            if killer:
+                out.append((row["t"], killer, size))
+    return out
+
+
+def counter_steps(rows: list[dict], cfg: CounterCfg) -> list[tuple[float, int]]:
+    """Moments où le compteur de kills du joueur change : valeur lue deux fois de suite (lectures isolées écartées)."""
+    pattern = re.compile(cfg.re, re.IGNORECASE)
+    reads = [(row["t"], int(m.group(1))) for row in rows
+             if (m := pattern.search(row.get("counter") or "")) and int(m.group(1)) < 60]
+    steps: list[tuple[float, int]] = []
+    for (t1, a), (t2, b) in pairwise(reads):
+        if a == b and t2 - t1 <= 3 * EVERY_S and (not steps or steps[-1][1] != a):
+            steps.append((t1, a))
+    return steps
+
+
+def infer_player(kills: list[tuple[float, str]], steps: list[tuple[float, int]],
+                 names: list[str]) -> str | None:
+    """Pseudo du joueur : le tueur dont les kills tombent au moment où son compteur change (le compteur ne compte que
+    ses kills : une coïncidence suffit, la plus fréquente l'emporte), sinon le pseudo le plus lu dans son HUD (au
+    moins 5 lectures). Un compteur qui repart d'une valeur plus basse est une nouvelle partie, pas un kill de moins."""
+    rises = [t for t, n in steps[1:] if n >= 1]     # la 1re valeur lue était déjà affichée : pas un kill vu
+    score: Counter[str] = Counter()
+    for t, killer in kills:
+        gaps = [abs(r - t) for r in rises if -3.0 <= r - t <= 4.0]
+        if gaps:                     # un kill pile au moment où le compteur change compte plus qu'un kill voisin
+            key = next((k for k in score if same(k, killer)), killer)
+            score[key] += 1 / (1 + min(gaps))
+    if score:
+        return score.most_common(1)[0][0]
+    votes: Counter[str] = Counter()
+    for name in filter(None, (norm(n) for n in names)):
+        votes[next((k for k in votes if same(k, name)), name)] += 1
+    if votes:
+        best, n = votes.most_common(1)[0]
+        if n >= 5:
+            return best
+    return None
+
+
+def series(times: list[float], gap: float = SERIES_GAP_S) -> list[list[float]]:
+    out: list[list[float]] = []
+    for t in sorted(times):
+        if out and t - out[-1][-1] <= gap:
+            out[-1].append(t)
+        else:
+            out.append([t])
+    return out
+
+
+def kill_peaks(times: list[float], announced: list[tuple[float, int]] = ()) -> list[Peak]:
+    """Pics des kills du joueur : un par série (doublé, triplé…, la plus grande entre la série comptée et celle annoncée
+    par le jeu), et un plus faible par kill isolé."""
+    peaks = []
+    for group in series(times):
+        size = max([len(group)] + [n for t, n in announced if group[0] - 2 <= t <= group[-1] + 6])
+        if size >= 2:
+            label = SERIES_NAMES.get(size, f"série de {size} kills")
+            peaks.append(Peak(group[0], min(1.0, 0.5 + 0.2 * size), GAME, label, span=group[-1] - group[0]))
+        else:
+            peaks.append(Peak(group[0], 0.4, GAME, "kill"))
+    return peaks
+
+
+def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
+    """Joueur reconnu et pics de ses kills, à partir des lectures image par image."""
+    steps = counter_steps(rows, game.counter) if game.counter else []
+    feed = feed_kills(rows, game.feed) if game.feed else []
+    logged = log_kills(rows, game.log) if game.log else []
+    kills = [(t, k) for t, k, _, _ in feed] + [(t, k) for t, k, _ in logged]
+    team = [(t, k) for t, k, _, mark in feed if mark]
+    # insigne d'équipe : seuls ses membres peuvent être le joueur ; le compteur tranche entre eux
+    player = infer_player(team or kills, steps, [row.get("name") or "" for row in rows])
+    if player is None:
+        return None, []
+    mine = sorted({t for t, k in kills if same(k, player)})
+    announced = [(t, n) for t, k, n in logged if n >= 2 and same(k, player)]
+    return player, kill_peaks(mine, announced)
+
+
+# ---- images et OCR ----
+
+def download_video(url: str, dest: Path, window: tuple[float, float] | None = None) -> Path:
+    """Vidéo seule en 720p au plus (lien Twitch ou YouTube), limitée à la plage analysée."""
+    import yt_dlp
+
+    from clipfactory import youtube_auth
+    opts = {"format": "bv*[height<=720][vcodec^=avc1]/bv*[height<=720]/b[height<=720]/worst",
+            "outtmpl": str(dest.with_suffix(".%(ext)s")), "quiet": True, "noprogress": True,
+            **youtube_auth.ydl_opts(url)}
+    if window:
+        opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [window])
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+        return Path(ydl.prepare_filename(info))
+
+
+def _crop(frame: np.ndarray, box: Box) -> np.ndarray:
+    h, w = frame.shape[:2]
+    x0, y0, x1, y1 = box
+    return frame[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)]
+
+
+THREADS = int(os.environ.get("CF_KILLS_OCR_THREADS", "0")) or -1   # par processus (lecture parallèle : 2)
+
+
+@lru_cache(maxsize=4)
+def _engine(side: int = 480):
+    from rapidocr_onnxruntime import RapidOCR  # image GPU seulement
+    # texte du HUD toujours horizontal : pas de classement de l'orientation ; zones agrandies à `side` px (736 par
+    # défaut dans RapidOCR : 3 fois plus lent, utile seulement au texte très petit)
+    return RapidOCR(use_cls=False, intra_op_num_threads=THREADS, inter_op_num_threads=1,
+                    det_limit_type="min", det_limit_side_len=side)
+
+
+def read_box(frame: np.ndarray, box: Box, side: int = 480) -> list[Item]:
+    crop = _crop(frame, box)
+    if crop.size == 0:
+        return []
+    result, _ = _engine(side)(crop)
+    width = crop.shape[1]
+    return [(r[1], r[0][0][0] / width, r[0][0][1], _mark(crop, r[0])) for r in (result or [])]
+
+
+def _mark(crop: np.ndarray, quad) -> float:
+    """Part de pixels jaune-orangé saturés autour du texte (insigne d'équipe)."""
+    import cv2
+    xs, ys = [p[0] for p in quad], [p[1] for p in quad]
+    region = crop[max(0, int(min(ys)) - 2):int(max(ys)) + 2, max(0, int(min(xs)) - 4):int(max(xs)) + 4]
+    if region.size == 0:
+        return 0.0
+    hsv = cv2.cvtColor(region, cv2.COLOR_BGR2HSV).reshape(-1, 3)
+    return float(np.mean((hsv[:, 0] >= 10) & (hsv[:, 0] <= 35) & (hsv[:, 1] >= 90) & (hsv[:, 2] >= 120)))
+
+
+def frames(path: Path, start_s: float = 0.0, length_s: float | None = None) -> Iterator[tuple[float, np.ndarray]]:
+    """Une image toutes les 2 s, en 720p, images clés seulement (décodage rapide)."""
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                            "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout
+    w, h = (int(v) for v in probe.strip().split(",")[:2])
+    width = int(round(w * HEIGHT / h / 2) * 2)
+    cmd = ["ffmpeg", "-v", "error", "-skip_frame", "nokey"]
+    if start_s:
+        cmd += ["-ss", str(start_s)]
+    cmd += ["-i", str(path)] + (["-t", str(length_s)] if length_s else [])
+    cmd += ["-vf", f"fps=1/{EVERY_S},scale={width}:{HEIGHT}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    size = width * HEIGHT * 3
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
+        i = 0
+        while chunk := proc.stdout.read(size):
+            if len(chunk) < size:
+                break
+            yield i * EVERY_S, np.frombuffer(chunk, np.uint8).reshape(HEIGHT, width, 3)
+            i += 1
+
+
+def detect_game(title: str | None, path: Path, games: dict[str, GameCfg], duration_s: float) -> str | None:
+    """Jeu de la vidéo : d'après le titre, sinon d'après le texte toujours affiché en jeu (8 images réparties)."""
+    for key, game in games.items():
+        if title and re.search(game.title, title, re.IGNORECASE):
+            return key
+    hits: Counter[str] = Counter()
+    for k in range(8):
+        t = duration_s * (k + 0.5) / 8
+        try:
+            frame = next(frames(path, start_s=t, length_s=EVERY_S * 2), None)
+        except (subprocess.CalledProcessError, ValueError):
+            frame = None
+        if frame is None:
+            continue
+        for key, game in games.items():
+            text = " ".join(i[0] for i in read_box(frame[1], game.signature_box))
+            if re.search(game.signature, text, re.IGNORECASE):
+                hits[key] += 1
+    best = hits.most_common(1)
+    return best[0][0] if best and best[0][1] >= 3 else None
+
+
+def read_video(path: Path, game: GameCfg, start_s: float = 0.0, length_s: float | None = None,
+               on_progress=None) -> list[dict]:
+    """Lectures image par image des zones du jeu ; une zone qui n'a pas changé n'est pas relue."""
+    zones = {"feed": game.feed.box if game.feed else None, "counter": game.counter.box if game.counter else None,
+             "name": game.name_box, "log": game.log.box if game.log else None}
+    prev: dict[str, tuple[np.ndarray, object]] = {}
+    rows = []
+    for t, frame in frames(path, start_s, length_s):
+        row: dict = {"t": t}
+        for key, box in zones.items():
+            if box is None:
+                continue
+            crop = _crop(frame, box)
+            old = prev.get(key)
+            if old is not None and old[0].shape == crop.shape \
+                    and float(np.mean(np.abs(old[0].astype(np.int16) - crop.astype(np.int16)))) < UNCHANGED:
+                row[key] = old[1]
+                continue
+            items = read_box(frame, box, game.ocr_side)
+            value = items if key == "feed" else " ".join(i[0] for i in items) if key in ("counter", "name") \
+                else [" ".join(i[0] for i in line) for line in _lines(items)]
+            prev[key] = (crop.copy(), value)
+            row[key] = value
+        rows.append(row)
+        if on_progress and length_s:
+            on_progress(min(100.0, 100 * t / length_s))
+    return rows
+
+
+def _read_part(args: tuple) -> list[dict]:
+    path, game, start, length, shift, threads = args
+    global THREADS
+    THREADS = threads                            # processus neuf : le moteur n'est pas encore créé
+    return [{**row, "t": row["t"] + shift} for row in read_video(Path(path), game, start, length)]
+
+
+def read_video_parallel(path: Path, game: GameCfg, start_s: float = 0.0, length_s: float = 0.0,
+                        on_progress=None, workers: int | None = None) -> list[dict]:
+    """Même lecture que `read_video`, la vidéo découpée en tranches lues en parallèle (un processus par tranche) :
+    environ 10 min de calcul par heure de rediff sur un seul cœur."""
+    workers = workers or max(1, min(6, (os.cpu_count() or 2) - 1))
+    if workers == 1 or length_s < 600:
+        return read_video(path, game, start_s, length_s, on_progress)
+    part = length_s / workers
+    threads = max(1, (os.cpu_count() or 2) // workers)
+    jobs = [(str(path), game, start_s + k * part, part, k * part, threads) for k in range(workers)]
+    rows: list[dict] = []
+    with ProcessPoolExecutor(workers) as pool:
+        futures = [pool.submit(_read_part, job) for job in jobs]
+        for done, future in enumerate(as_completed(futures), 1):
+            rows += future.result()
+            if on_progress:
+                on_progress(100 * done / workers)
+    return sorted(rows, key=lambda r: r["t"])

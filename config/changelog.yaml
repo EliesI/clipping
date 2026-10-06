@@ -2,6 +2,18 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.3"
+    date: 2026-10-07
+    fr:
+      title: "Les kills repérés à l'écran"
+      items:
+        - "Streams gaming : Clipy lit le fil des éliminations, le compteur de kills et le journal du jeu pour repérer tes kills, tes doublés et tes triplés, même quand tu ne dis rien. Ces actions sont proposées comme moments, avec leur badge."
+        - "Jeux pris en charge pour commencer : H1Z1, Delta Force et League of Legends. Le jeu et ton pseudo sont reconnus tout seuls."
+    en:
+      title: "Kills spotted on screen"
+      items:
+        - "Gaming streams: Clipy reads the kill feed, kill counter and game log to spot your kills, doubles and triples, even when you say nothing. These actions are suggested as moments, with their badge."
+        - "Supported games to start with: H1Z1, Delta Force and League of Legends. The game and your in-game name are recognised automatically."
   - version: "0.1.2"
     date: 2026-10-07
     fr:

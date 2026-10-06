@@ -1458,7 +1458,8 @@
       "chat": "Reading the chat…",
       "audio": "Listening to the audio…",
       "transcript": "Transcribing…",
-      "brain": "AI picking the moments…"
+      "brain": "AI picking the moments…",
+      "kills": "Reading kills on screen…"
     }
   },
   "scoring": {
