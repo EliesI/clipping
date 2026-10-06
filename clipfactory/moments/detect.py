@@ -98,12 +98,13 @@ def _kills(source: Source, cache: Path, window: tuple[float, float] | None, titl
     l'occasion est supprimée ensuite. Jamais bloquant : un échec est noté dans les signaux absents."""
     games = kill_sig.load_games(get_settings().config_dir)
     category = kill_sig.twitch_game(source.ref) if source.kind == "twitch_vod" else None
-    downloaded = None
     try:
         if source.kind == "file":
             path, start, length = Path(source.ref), (window[0] if window else 0.0), duration
-        else:
-            path = downloaded = kill_sig.download_video(source.url, cache / "video", window)
+        elif source.kind == "twitch_vod":             # flux lu directement, sans téléchargement
+            path, start, length = kill_sig.twitch_stream(source.url), (window[0] if window else 0.0), duration
+        else:                                         # YouTube : adresse liée au proxy, téléchargement nécessaire
+            path = kill_sig.download_video(source.url, cache / "video", window)
             start, length = 0.0, duration
         game = kill_sig.detect_game(title, path, games, duration, category)
         if game is None:
@@ -119,9 +120,9 @@ def _kills(source: Source, cache: Path, window: tuple[float, float] | None, titl
     except Exception as e:   # noqa: BLE001 — un signal en panne ne bloque pas la recherche
         return {"peaks": [], "status": "error", "category": category,
                 "missing": f"kills indisponibles : {type(e).__name__}"}
-    finally:
-        if downloaded is not None:
-            downloaded.unlink(missing_ok=True)
+    finally:                 # vidéo téléchargée, ou restes d'un téléchargement interrompu
+        for leftover in cache.glob("video.*"):
+            leftover.unlink(missing_ok=True)
 
 
 def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = False, use_ai: bool = True,
