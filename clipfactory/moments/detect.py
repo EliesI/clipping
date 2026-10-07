@@ -109,6 +109,8 @@ def _kills(source: Source, cache: Path, window: tuple[float, float] | None, titl
         game = kill_sig.detect_game(title, path, games, duration, category)
         if game is None:
             return {"peaks": [], "status": "unknown_game", "category": category, "missing": "kills : jeu non reconnu"}
+        if source.kind == "twitch_vod" and games[game].height > kill_sig.HEIGHT:   # HUD trop petit en 720p
+            path = kill_sig.twitch_stream(source.url, games[game].height)
         rows = kill_sig.read_video_parallel(path, games[game], start, length,
                                    on_progress=lambda pct: progress.report("kills", pct))
         player, peaks = kill_sig.events(rows, games[game])

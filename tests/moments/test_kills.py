@@ -71,6 +71,17 @@ def test_lol_counter_counts_the_streamer_kills_without_the_journal():
     assert player == "" and [(p.t, p.detail) for p in peaks] == [(40, "triplé"), (910, "kill")]
 
 
+def test_delta_force_counts_lines_in_the_player_name_without_reading_victims():
+    cfg = load_games(Path("config"))["deltaforce"]
+    me = lambda y, text="FemboiSeeker67": [(text, 0.05, y, 0.0)]                      # noqa: E731
+    them = lambda y: [("Bosalamhy", 0.05, y, 0.0), ("FemboiSeeker67", 0.6, y, 0.0)]  # noqa: E731 — il meurt
+    feeds = [[], me(10), me(10) + me(30, "FamboiSeeker67"), me(10, "Seek") + me(30),   # 3e image : ligne manquée
+             me(10) + me(30), [], [], them(10) + me(50, "FemboiSeekerB7-r"), them(10)]
+    rows = [{"t": 2.0 * i, "feed": f, "name": "FemboiSeeker67"} for i, f in enumerate(feeds)]
+    player, peaks = events(rows, cfg)
+    assert player == "femboiseeker67" and [(p.t, p.detail) for p in peaks] == [(2.0, "triplé")]
+
+
 def test_every_configured_game_is_valid():
     games = load_games(Path("config"))
     assert {"h1z1", "deltaforce", "lol"} <= set(games)

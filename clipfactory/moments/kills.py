@@ -48,6 +48,7 @@ class FeedCfg(BaseModel):
     victim_min_x: float
     ignore: str = ""            # textes du HUD pris dans la zone (« SCORE », « 2 KILLS »…), jamais des pseudos
     team_mark: bool = False     # le jeu marque les pseudos de l'équipe du joueur (insigne jaune) : seuls candidats
+    solo: bool = False          # victime souvent illisible (Delta Force) : une ligne au nom du joueur suffit
 
 
 class CounterCfg(BaseModel):
@@ -65,6 +66,7 @@ class GameCfg(BaseModel):
     name: str
     twitch: list[str] = []      # catégorie Twitch de la rediff
     ocr_side: int = 480         # agrandissement des zones avant lecture (petit texte : plus grand, plus lent)
+    height: int = HEIGHT        # hauteur des images lues (HUD écrit trop petit pour le 720p : 1080)
     title: str
     signature_box: Box
     signature: str
@@ -142,6 +144,22 @@ def log_kills(rows: list[dict], cfg: LogCfg) -> list[tuple[float, str, int]]:
             killer = norm(re.sub(r"^\d{1,2}:\d{2}", "", m.group(1)))
             if killer:
                 out.append((row["t"], killer, size))
+    return out
+
+
+def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
+    """Kills du joueur sans lire la victime : chaque ligne du fil à son nom qui apparaît (le nombre de lignes à son nom
+    affichées augmente d'une image à la suivante) est un kill. Une ligne manquée sur une seule image (lecture ratée)
+    ne compte pas deux fois."""
+    def mine(line: list[Item]) -> bool:
+        k = norm(line[0][0])
+        return line[0][1] <= cfg.killer_max_x and (same(k, player) or same(k[:len(player)], player))
+    counts = [sum(1 for line in _lines(row.get("feed") or []) if mine(line)) for row in rows]
+    # creux d'une seule image (ligne mal lue) comblé par ses voisines
+    level = [max(n, min(counts[i - 1], counts[i + 1])) if 0 < i < len(counts) - 1 else n for i, n in enumerate(counts)]
+    out: list[float] = []
+    for i, n in enumerate(level):
+        out += [rows[i]["t"]] * max(0, n - (level[i - 1] if i else 0))
     return out
 
 
@@ -228,19 +246,21 @@ def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
     if player is None and not own:
         return None, []
     # compteur propre au joueur : il fait foi (le journal du jeu n'écrit pas tous les kills) ; sinon kills à son nom
-    mine = own or sorted({t for t, k in kills if same(k, player)})
+    solo = solo_kills(rows, game.feed, player) if game.feed and game.feed.solo and player else []
+    mine = own or solo or sorted({t for t, k in kills if same(k, player)})
     announced = [(t, n) for t, k, n in logged if n >= 2 and player and same(k, player)]
     return player or "", kill_peaks(mine, announced)
 
 
 # ---- images et OCR ----
 
-def twitch_stream(url: str) -> str:
+def twitch_stream(url: str, height: int = HEIGHT) -> str:
     """Adresse du flux vidéo d'une rediff Twitch (variante la plus légère encore lisible : 720p30, sinon 720p60, 480p,
     sinon l'originale), lue directement par ffmpeg : rien n'est téléchargé sur le disque (une rediff 1080p60 de 2 h 30
     pèse près de 7 Go)."""
     import yt_dlp
-    fmt = "720p30/720p/720p60/480p30/480p/best[height<=720]/best"
+    fmt = "720p30/720p/720p60/480p30/480p/best[height<=720]/best" if height <= 720 else \
+        "1080p30/1080p/1080p60/best[height<=1080]/best"
     with yt_dlp.YoutubeDL({"quiet": True, "format": fmt}) as ydl:
         return ydl.extract_info(url, download=False)["url"]
 
@@ -283,8 +303,8 @@ def read_box(frame: np.ndarray, box: Box, side: int = 480) -> list[Item]:
     if crop.size == 0:
         return []
     result, _ = _engine(side)(crop)
-    width = crop.shape[1]
-    return [(r[1], r[0][0][0] / width, r[0][0][1], _mark(crop, r[0])) for r in (result or [])]
+    width, scale = crop.shape[1], HEIGHT / frame.shape[0]       # hauteur ramenée au 720p (regroupement en lignes)
+    return [(r[1], r[0][0][0] / width, r[0][0][1] * scale, _mark(crop, r[0])) for r in (result or [])]
 
 
 def _mark(crop: np.ndarray, quad) -> float:
@@ -298,25 +318,26 @@ def _mark(crop: np.ndarray, quad) -> float:
     return float(np.mean((hsv[:, 0] >= 10) & (hsv[:, 0] <= 35) & (hsv[:, 1] >= 90) & (hsv[:, 2] >= 120)))
 
 
-def frames(path: Path | str, start_s: float = 0.0, length_s: float | None = None) -> Iterator[tuple[float, np.ndarray]]:
-    """Une image toutes les 2 s, en 720p, images clés seulement (décodage rapide)."""
+def frames(path: Path | str, start_s: float = 0.0, length_s: float | None = None,
+           height: int = HEIGHT) -> Iterator[tuple[float, np.ndarray]]:
+    """Une image toutes les 2 s, en 720p (ou `height`), images clés seulement (décodage rapide)."""
     probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                             "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout
     first = next(line for line in probe.splitlines() if line.strip())     # un flux HLS peut en lister plusieurs
     w, h = (int(v) for v in first.strip().strip(",").split(",")[:2])
-    width = int(round(w * HEIGHT / h / 2) * 2)
+    width = int(round(w * height / h / 2) * 2)
     cmd = ["ffmpeg", "-v", "error", "-skip_frame", "nokey"]
     if start_s:
         cmd += ["-ss", str(start_s)]
     cmd += ["-i", str(path)] + (["-t", str(length_s)] if length_s else [])
-    cmd += ["-vf", f"fps=1/{EVERY_S},scale={width}:{HEIGHT}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
-    size = width * HEIGHT * 3
+    cmd += ["-vf", f"fps=1/{EVERY_S},scale={width}:{height}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    size = width * height * 3
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
         i = 0
         while chunk := proc.stdout.read(size):
             if len(chunk) < size:
                 break
-            yield i * EVERY_S, np.frombuffer(chunk, np.uint8).reshape(HEIGHT, width, 3)
+            yield i * EVERY_S, np.frombuffer(chunk, np.uint8).reshape(height, width, 3)
             i += 1
 
 
@@ -367,7 +388,7 @@ def read_video(path: Path | str, game: GameCfg, start_s: float = 0.0, length_s: 
              "name": game.name_box, "log": game.log.box if game.log else None}
     prev: dict[str, tuple[np.ndarray, object]] = {}
     rows = []
-    for t, frame in frames(path, start_s, length_s):
+    for t, frame in frames(path, start_s, length_s, game.height):
         row: dict = {"t": t}
         for key, box in zones.items():
             if box is None:
