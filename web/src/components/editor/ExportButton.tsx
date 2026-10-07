@@ -16,6 +16,7 @@ interface Props { render: ReturnType<typeof useRender>; blocked: Msg | null; onR
 
 export default function ExportButton({ render, blocked, onRunning }: Props) {
   const t = useTranslations("editor.render");
+  const tq = useTranslations("scoring");
   const tm = useMsg();
   const { start, status, step } = render;
   const [error, setError] = useState<Msg | null>(null);
@@ -59,14 +60,18 @@ export default function ExportButton({ render, blocked, onRunning }: Props) {
           {url && (
             <div className="render-result">
               {/* le paramètre v contourne le cache : l'adresse du rendu reste la même d'un rendu à l'autre */}
-              <video src={`${BACKEND}${url}&v=${taskId}`} controls playsInline preload="metadata" />
+              {/* crossOrigin : l'éditeur exige CORS pour toute ressource d'un autre domaine (COEP require-corp) ; sans
+                  lui, la vidéo du stockage est bloquée et reste noire */}
+              <video src={`${BACKEND}${url}&v=${taskId}`} controls playsInline preload="metadata" crossOrigin="anonymous" />
               <Button asChild variant="outline" size="sm">
                 <a href={`${BACKEND}${url}&download=1`} download><Download aria-hidden="true" />{t("download")}</a>
               </Button>
             </div>
           )}
           {status && status.warnings.length > 0 && (
-            <ul className="warnings" aria-label={t("warnings")}>{status.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+            <ul className="warnings" aria-label={t("warnings")}>
+              {status.warnings.map((w) => <li key={w}>{tq.has(`issues.${w}` as "issues.cut_end") ? tq(`issues.${w}` as "issues.cut_end") : w}</li>)}
+            </ul>
           )}
         </DialogContent>
       </Dialog>
