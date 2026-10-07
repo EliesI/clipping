@@ -9,13 +9,13 @@ releases:
       items:
         - "Les réactions du chat comptent aussi sur les streams au chat calme : quelques messages d'un coup suffisent à signaler un moment."
         - "League of Legends : tous tes kills sont repérés grâce à ton score (K/D/A), même ceux que le jeu n'écrit pas dans le chat."
-        - "Certaines rediffs Twitch récentes, dont l'analyse échouait, sont de nouveau prises en charge."
+        - "Certaines rediffs Twitch récentes, dont l'analyse ou les clips échouaient, sont de nouveau prises en charge, et les passages des rediffs Twitch se préparent bien plus vite."
     en:
       title: "More moments on smaller streams"
       items:
         - "Chat reactions now count on quieter streams too: a handful of messages at once is enough to flag a moment."
         - "League of Legends: all your kills are spotted from your score (K/D/A), even those the game doesn't write in chat."
-        - "Some recent Twitch VODs whose analysis failed are supported again."
+        - "Some recent Twitch VODs whose analysis or clips failed are supported again, and Twitch VOD passages are prepared much faster."
   - version: "0.1.3"
     date: 2026-10-07
     fr:
