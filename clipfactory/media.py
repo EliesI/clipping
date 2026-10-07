@@ -25,9 +25,9 @@ LOCAL_ONLY = "file"
 INTERNAL_HTTP = "http,https,tcp,tls"   # lien signé interne vers le stockage, lu par ffprobe dans l'API
 
 
-def untrusted_input(protocols: str = LOCAL_ONLY) -> list[str]:
+def untrusted_input(protocols: str = LOCAL_ONLY, formats: str = UPLOAD_FORMATS) -> list[str]:
     """Options d'entrée de ffmpeg/ffprobe pour un fichier envoyé (à placer avant `-i` ou le chemin)."""
-    return ["-protocol_whitelist", protocols, "-format_whitelist", UPLOAD_FORMATS]
+    return ["-protocol_whitelist", protocols, "-format_whitelist", formats]
 
 
 def probe(path: Path | str, *, untrusted: str | None = None) -> VideoInfo:

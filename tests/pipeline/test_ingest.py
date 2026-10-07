@@ -428,3 +428,21 @@ def test_faststart_moves_index_to_the_front(tmp_path):
     out = faststart(src, tmp_path / "fs.mp4")
     assert out != src and moov_first(out)
     assert faststart(out, tmp_path / "again.mp4") == out     # déjà au début : pas de recopie
+
+
+def test_twitch_vod_passage_skips_ytdlp_ranges(monkeypatch, tmp_path):
+    from contextlib import ExitStack
+
+    from clipfactory.workspace import Workspace
+    calls = []
+
+    def fake_section(url, dest_dir, section):
+        calls.append(section)
+        return tmp_path / "dl.mp4", {"title": "rediff"}
+
+    monkeypatch.setattr(ingest_mod, "twitch_section", fake_section)
+    monkeypatch.setattr(ingest_mod, "faststart", lambda path, dest: path)
+    monkeypatch.setattr(ingest_mod, "download", lambda *a: pytest.fail("yt-dlp lit les rediffs en temps réel"))
+    ws = Workspace(tmp_path, ExitStack())
+    path, info = ingest_mod.fetch_url("https://www.twitch.tv/videos/2893566610", ws, (4244.0, 4370.3))
+    assert calls == [(4244.0, 4370.3)] and info["title"] == "rediff"

@@ -49,3 +49,15 @@ def test_fmp4_vod_gets_its_init_segment_first(tmp_path):
                        http=httpx.Client(transport=httpx.MockTransport(answer)))
     assert out.suffix == ".mp4"                     # rediff Twitch récente : morceaux fMP4, en-tête d'abord
     assert out.read_text() == "[init-0.mp4][0.mp4][1.mp4][init-1.mp4][2.mp4]"
+
+
+def test_a_passage_takes_only_its_segments_with_their_init_segment():
+    from clipfactory.moments.audio import hls_section
+    playlist = ('#EXTM3U\n#EXT-X-MAP:URI="init-0.mp4"\n#EXTINF:10,\n0.mp4\n#EXTINF:10,\n1.mp4\n#EXTINF:10,\n2.mp4\n'
+                '#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI="init-1.mp4"\n#EXTINF:10,\n3.mp4\n#EXTINF:10,\n4.mp4\n')
+    base = "https://cdn.example/vod/index.m3u8"
+    parts, t0, fmp4 = hls_section(playlist, base, 15, 32)        # de la 15e à la 32e seconde
+    assert [p.rsplit("/", 1)[1] for p in parts] == ["init-0.mp4", "1.mp4", "2.mp4", "init-1.mp4", "3.mp4"]
+    assert t0 == 10 and fmp4
+    parts, t0, fmp4 = hls_section("#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n", base, 7, 9)
+    assert [p.rsplit("/", 1)[1] for p in parts] == ["b.ts"] and t0 == 6 and not fmp4
