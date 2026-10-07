@@ -36,7 +36,7 @@ games:
     title: 'league of legends|\blol\b|\blcs\b|\blec\b|\blfl\b'
     signature_box: [0.8, 0.0, 1.0, 0.035]
     signature: '\d+\s*vs\s*\d+'
-    counter: {box: [0.833, 0.0, 0.917, 0.03], re: '(\d{1,2})\s*/\s*\d{1,2}\s*/\s*\d{1,2}'}
+    counter: {box: [0.833, 0.0, 0.917, 0.03], re: '(\d{1,2})\s*/\s*\d{1,2}\s*/\s*\d{1,2}', own: true}
     log:
       box: [0.0, 0.5, 0.37, 0.705]
       re: '(?:\d{1,2}:\d{2})?\s*(.+?)\s*\(.+?\)\s*(?:a\s*tu[ée]|has\s*slain)(?:.*?(doubl|tripl|quadr|penta|double|triple))?'

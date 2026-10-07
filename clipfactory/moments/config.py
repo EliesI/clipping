@@ -14,7 +14,7 @@ class ChatCfg(BaseModel):
     window_s: int = 10           # débit mesuré sur 10 s glissantes
     baseline_s: int = 300        # rythme normal : médiane sur 5 min
     ratio: float = 3.0           # pic si débit ≥ 3 × rythme normal
-    min_rate: float = 5.0        # plancher du rythme normal (chats calmes)
+    min_rate: float = 2.0        # plancher du rythme normal : un chat de ~5 messages/min doit encore pouvoir piquer
     delay_s: float = 8.0         # le chat réagit après le moment
     emotes: list[str] = ["KEKW", "OMEGALUL", "LUL", "LULW", "ICANT", "Pog", "PogChamp", "POGGERS", "monkaS",
                          "WTF", "MDR", "PTDR", "XD", "😂", "🤣"]
