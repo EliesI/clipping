@@ -85,7 +85,7 @@ def test_preanalyze_through_the_api_without_database(sf, store, profile, api, mo
     store.put_bytes(upload + ".json", b"{}")
 
     assert process_remote(api, beat_s=5) is True
-    assert seen == {"window": None, "kind": "file"}
+    assert seen == {"window": None, "kind": "file", "title": "Envoi"}
     with sf() as s:
         task = s.get(Task, tid)
         assert task.state == TaskState.DONE, task.error
