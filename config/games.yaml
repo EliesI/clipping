@@ -1,0 +1,42 @@
+# Lecture des kills à l'écran (clipfactory/moments/kills.py), vidéos de type gaming. Zones en fractions de l'image
+# (x0, y0, x1, y1), valables quelle que soit la résolution. Réglées le 2026-10-07 sur des rediffs 1080p et 720p :
+# H1Z1 (ZZ LINK), Delta Force (6GoopBeliever7), League of Legends (Jezu).
+#
+# - twitch : noms de la catégorie Twitch de la rediff (le plus sûr) ; title : mots du titre qui désignent le jeu ; signature : texte toujours visible dans `signature_box` quand on joue
+#   (jeu reconnu sans le titre).
+# - feed : fil des éliminations « tueur → victime » ; killer_max_x / victim_min_x : position du tueur et de la victime
+#   dans la ligne (fraction de la largeur du fil) ; ignore : textes du HUD voisins, jamais des pseudos.
+# - counter : compteur de kills du joueur (`counter_re` : le nombre de kills en groupe 1) ; sert à reconnaître son
+#   pseudo dans le fil ou le journal (le tueur dont les kills font monter le compteur).
+# - name_box : zone où le jeu affiche le pseudo du joueur (vote sur toute la vidéo), quand il n'y a pas de compteur.
+# - log : journal du jeu qui écrit les kills en toutes lettres (`log_re` : tueur en groupe 1, série éventuelle en
+#   groupe 2).
+games:
+  h1z1:
+    name: H1Z1
+    twitch: ['Z1: Battle Royale', 'H1Z1', 'H1Z1: King of the Kill']
+    title: '\bh1z1\b|king of the kill'
+    signature_box: [0.0, 0.0, 0.25, 0.06]
+    signature: 'remain|per\s*kill|teams'
+    feed: {box: [0.0, 0.08, 0.27, 0.28], killer_max_x: 0.25, victim_min_x: 0.33, ignore: 'score|kills?|remain|teams',
+           team_mark: true}
+    counter: {box: [0.07, 0.045, 0.17, 0.095], re: '^\s*(\d{1,2})(?:\s*kills?)?\s*$'}   # la zone ne montre que le nombre
+  deltaforce:
+    name: Delta Force
+    ocr_side: 736               # fil écrit petit : agrandissement complet
+    twitch: ['Delta Force']
+    title: 'delta\s*force'
+    signature_box: [0.0, 0.88, 0.2, 0.99]
+    signature: 'operator'
+    feed: {box: [0.77, 0.07, 1.0, 0.24], killer_max_x: 0.5, victim_min_x: 0.55}
+    name_box: [0.04, 0.92, 0.2, 0.955]
+  lol:
+    name: League of Legends
+    twitch: ['League of Legends']
+    title: 'league of legends|\blol\b|\blcs\b|\blec\b|\blfl\b'
+    signature_box: [0.8, 0.0, 1.0, 0.035]
+    signature: '\d+\s*vs\s*\d+'
+    counter: {box: [0.833, 0.0, 0.917, 0.03], re: '(\d{1,2})\s*/\s*\d{1,2}\s*/\s*\d{1,2}'}
+    log:
+      box: [0.0, 0.5, 0.37, 0.705]
+      re: '(?:\d{1,2}:\d{2})?\s*(.+?)\s*\(.+?\)\s*(?:a\s*tu[ée]|has\s*slain)(?:.*?(doubl|tripl|quadr|penta|double|triple))?'

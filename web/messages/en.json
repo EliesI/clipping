@@ -1226,7 +1226,8 @@
       "upload_complete": "This file is already uploaded.",
       "generic": "Something went wrong, try again in a moment",
       "email_unverified": "Confirm your email address before adding a video: a link was sent to you.",
-      "rate_limited": "Too many attempts, try again in a few minutes."
+      "rate_limited": "Too many attempts, try again in a few minutes.",
+      "sub_only": "This VOD is for subscribers only: Clipy can't fetch it from Twitch. Upload the file instead."
     },
     "searchCost": "Moment search",
     "searchIncluded": "Included in your plan",
@@ -1236,7 +1237,8 @@
     "searching": "Moment search started: you can pick your clips in a few minutes.",
     "kind": "Video type",
     "kindHint": "Sets how moments are scored: guessed from the video, you can change it.",
-    "kindAuto": "Automatic"
+    "kindAuto": "Automatic",
+    "subOnlyHint": "Subscriber-only VOD? If it's your channel, download it from Twitch's Video Producer (the VOD's ⋮ menu → Download). If you clip for a streamer, ask them for the file."
   },
   "legal": {
     "phone": "Phone",
@@ -1429,7 +1431,17 @@
     },
     "sortBy": "Sort moments",
     "sortScore": "By potential",
-    "sortTime": "In order"
+    "sortTime": "In order",
+    "game": {
+      "unknownTitle": "{game}: kill reading not available yet",
+      "noPlayerTitle": "{game}: your in-game name wasn't recognised on screen",
+      "errorTitle": "Kills couldn't be read on this video",
+      "thisGame": "This game",
+      "text": "Kills, doubles and triples aren't spotted: {count, plural, one {the suggested moment comes} other {the # suggested moments come}} only from speech, sound and chat. You can still create your clips, or stop here.",
+      "notified": "We've been notified and will add this game soon.",
+      "continue": "See the moments and continue",
+      "stop": "Don't create clips"
+    }
   },
   "progress": {
     "searching": "Finding the moments…",
@@ -1456,7 +1468,8 @@
       "chat": "Reading the chat…",
       "audio": "Listening to the audio…",
       "transcript": "Transcribing…",
-      "brain": "AI picking the moments…"
+      "brain": "AI picking the moments…",
+      "kills": "Reading kills on screen…"
     }
   },
   "scoring": {
@@ -1475,7 +1488,7 @@
       "emotion": "Emotional",
       "value": "Strong take",
       "rhythm": "Fast-paced",
-      "signals": "Chat reacted"
+      "signals": "Highlight spotted"
     },
     "sensitive": "Sensitive topic",
     "issues": {
@@ -1485,7 +1498,8 @@
       "subtitle_overflow": "A subtitle overflows the screen",
       "loudness": "Volume needs adjusting",
       "format": "Wrong output format",
-      "no_words": "No speech detected"
+      "no_words": "No speech detected",
+      "no_webcam": "No webcam found: automatic layout"
     },
     "toReview": "To review",
     "noIssue": "No issue found"

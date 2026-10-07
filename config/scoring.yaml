@@ -6,10 +6,15 @@ kinds:
   gaming:
     weights: {hook: 15, standalone: 5, payoff: 15, emotion: 25, value: 0, rhythm: 10, signals: 30}
     duration: [15, 45]
+    # réglé le 2026-10-07 sur la rediff H1Z1 complète (2 h 32, kills lus) : brut 52–83 → affiché 55–96, médiane 73,
+    # 11 pré-cochés sur 51 (doublés, triplé, kills avec réaction)
+    calibration: {a: 1.3, b: -12.0}
     brief: |
       Vidéo de type « stream gaming » (jeu + webcam du streamer). Le texte ne montre ni l'écran ni le ton : la
       RÉACTION du streamer fait le clip (action marquante, fail, rage, cri, fou rire, réplique culte), pas une chute
-      écrite. Les moments courts et intenses sont bons ; « valeur » compte peu ici.
+      écrite. Les moments courts et intenses sont bons ; « valeur » compte peu ici. Un signal « doublé », « triplé »
+      ou « série de N kills » est une action de jeu lue à l'écran : propose ce moment même si personne ne parle
+      (10 à 30 s autour des kills, note l'émotion et la chute comme pour un temps fort de jeu).
   discussion:
     weights: {hook: 15, standalone: 15, payoff: 15, emotion: 20, value: 5, rhythm: 10, signals: 20}
     duration: [20, 60]

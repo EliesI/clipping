@@ -25,7 +25,7 @@ def test_combine_scores_prechecks_and_fills_uncovered_candidates():
     assert (first.start, round(first.score, 1), first.prechecked, first.reasons) == (95, 8.0, True, ["chat ×6"])
     assert second.start == 900 and second.title.startswith("Moment à 0:15") and second.prechecked
     # signaux datés gardés pour les repères de rythme de l'éditeur
-    assert first.marks == [[115, CHAT, 0.8, "chat ×6"]] and second.marks[0][0] == 915
+    assert first.marks == [[115, CHAT, 0.8, "chat ×6", 0.0]] and second.marks[0][0] == 915
 
 
 def test_without_chat_the_ai_score_weighs_more():
@@ -83,3 +83,14 @@ def test_viewer_clips_lift_a_graded_moment_to_the_floor():
     cands = [Candidate(100, 130, 0.6, [Peak(115, 0.6, COMMUNITY, "2 clips de spectateurs (40 vues)")])]
     out = combine([graded(95, 130, hook=3, standalone=3)], cands, cfg, duration_s=3600, chat=True, kind="gaming")
     assert round(out[0].score, 1) == 7.5 and out[0].prechecked
+
+
+def test_proposals_survive_a_json_round_trip_with_numpy_signals():
+    import json
+    from dataclasses import asdict
+
+    import numpy as np
+    cfg = ProposeCfg(min_score=5, precheck_min=7.5)
+    cands = [Candidate(100, 130, np.float64(0.9), [Peak(115, 0.9, "game", "triplé")])]
+    out = combine([graded(95, 130, hook=9, emotion=9, payoff=9)], cands, cfg, duration_s=3600, chat=True, kind="gaming")
+    assert json.loads(json.dumps([asdict(p) for p in out]))[0]["prechecked"] in (True, False)

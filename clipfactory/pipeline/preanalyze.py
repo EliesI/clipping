@@ -35,7 +35,7 @@ def build_inputs(s: Session, task: Task) -> dict:
     return {"video_id": video.id, "url": video.url, "source_path": video.source_path,
             "upload": bool(video.source_path) and is_upload_key(video.source_path),
             "window": list(window) if window else None, "youtube": youtube_auth.for_inputs(video.url),
-            "kind": video.kind}
+            "kind": video.kind, "title": video.title}
 
 
 def compute(inputs: dict, ws: Workspace) -> dict:
@@ -59,7 +59,8 @@ def compute(inputs: dict, ws: Workspace) -> dict:
         youtube_auth.use(inputs["youtube"])
     try:
         det = detect(source, settings.cache_dir / "moments" / str(video_id), load_config(settings.config_dir),
-                     window=tuple(w) if w else None, kind=inputs.get("kind"))
+                     window=tuple(w) if w else None, kind=inputs.get("kind"),
+                     title=inputs.get("title"))
     except yt_dlp.utils.DownloadError as e:
         if youtube_auth.is_blocked(str(e)):     # blocage : réessayé (et signalé à l'administrateur par queue.fail)
             raise
@@ -70,7 +71,7 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     return {"proposals": [asdict(p) for p in det.proposals], "missing": det.missing,
             "input_tokens": det.input_tokens, "output_tokens": det.output_tokens,
             "brain_backend": settings.brain_backend, "brain_model": settings.brain_model,
-            "prompt_version": version, "source_key": published, "algo": feedback.algo_version()}
+            "prompt_version": version, "source_key": published, "algo": feedback.algo_version(), "kills": det.kills}
 
 
 def apply_result(s: Session, task: Task, result: dict) -> None:
@@ -89,7 +90,8 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
                      proposal=True, prechecked=p.prechecked, algo=result.get("algo"),
                      # raisons affichées, puis signaux datés (repères de rythme de l'éditeur, temps de la vidéo)
                      sources=[{"detail": r} for r in p.reasons]
-                     + [{"t": round(t + base, 2), "kind": k, "strength": f, "detail": d} for t, k, f, d in p.marks]))
+                     + [{"t": round(t + base, 2), "kind": k, "strength": f, "detail": d, "span": rest[0] if rest else 0.0}
+                        for t, k, f, d, *rest in p.marks]))
     if result["missing"]:
         log.info("vidéo %s : signaux absents : %s", video.id, "; ".join(result["missing"]))
     if result["source_key"]:
@@ -98,6 +100,9 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
         if upload and is_upload_key(upload):
             blobstore.delete(upload)
             blobstore.delete(upload_meta_key(upload))
+    if result.get("kills"):
+        video.game = result["kills"]
+        game_alert(s, video, result["kills"])
     if result["proposals"]:
         video.state = VideoState.CHOOSING
         from clipfactory.notifications import moments_ready
@@ -106,6 +111,19 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
         video.state = VideoState.NO_CLIPS
         credits.refund(s, video, "aucun moment trouvé")
     s.flush()
+
+
+def game_alert(s: Session, video: Video, kills: dict) -> None:
+    """Jeu sans modèle de lecture des kills (ou joueur introuvable) : l'administrateur est prévenu pour l'ajouter
+    (config/games.yaml), avec de quoi retrouver la vidéo."""
+    if kills.get("status") not in ("unknown_game", "no_player"):
+        return
+    from clipfactory.alerts import admin_alert
+    label = kills.get("category") or kills.get("game") or "jeu inconnu"
+    what = "Jeu sans modèle de lecture des kills" if kills["status"] == "unknown_game" else "Joueur non reconnu"
+    admin_alert(s, f"jeu à ajouter : {label}"[:80],
+                f"{what} : {label}.\nVidéo {video.id} « {video.title or ''} »\n{video.url or video.source_path or ''}\n\n"
+                "Ajouter le jeu dans config/games.yaml (zones du fil, compteur ou journal) avec une rediff de référence.")
 
 
 def preanalyze(s: Session, task: Task) -> None:

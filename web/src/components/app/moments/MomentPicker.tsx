@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Gamepad2, Loader2, Plus, Trash2 } from "lucide-react";
 import PageHeader from "@/components/app/PageHeader";
 import SearchWait from "@/components/app/progress/SearchWait";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,8 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
   // sélection touchée à la main ; null : pré-cochés, ramenés à ce que le solde paie (il arrive après la page)
   const [manual, setManual] = useState<Set<number> | null>(null);
   const [order, setOrder] = useState<"score" | "time">("score");
+  // jeu sans lecture des kills : le client choisit de continuer (moments tirés de la parole et du son) ou d'arrêter
+  const [goOn, setGoOn] = useState(false);
   const [extra, setExtra] = useState<Extra[]>([]);
   const [startText, setStartText] = useState("");
   const [endText, setEndText] = useState("");
@@ -115,6 +117,26 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
         {header}
         <p className="text-sm text-ink-muted">{t(page.state === "no_clips" ? "none" : page.state === "failed" ? "failed" : "done")}</p>
         <Button asChild variant="outline" className="self-start"><Link href="/app/clips">{t("toClips")}</Link></Button>
+      </div>
+    );
+  }
+  const noKills = page.game && page.game.status !== "ok" && !goOn;
+  if (noKills) {
+    const reason = page.game?.status === "unknown_game" ? "unknown" : page.game?.status === "no_player" ? "noPlayer" : "error";
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <section role="alert" className="flex flex-col gap-3 rounded-lg border border-warning-ink/40 bg-warning p-4">
+          <h2 className="flex items-center gap-2 font-medium text-warning-ink">
+            <Gamepad2 aria-hidden="true" className="size-5" />{t(`game.${reason}Title`, { game: page.game?.name ?? t("game.thisGame") })}
+          </h2>
+          <p className="text-sm text-ink">{t("game.text", { count: sorted.length })}</p>
+          <p className="text-sm text-ink-muted">{t("game.notified")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setGoOn(true)}>{t("game.continue")}</Button>
+            <Button asChild variant="outline"><Link href="/app/clips">{t("game.stop")}</Link></Button>
+          </div>
+        </section>
       </div>
     );
   }

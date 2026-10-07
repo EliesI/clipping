@@ -1,0 +1,81 @@
+from pathlib import Path
+
+from clipfactory.moments import kills
+from clipfactory.moments.kills import (
+    CounterCfg,
+    FeedCfg,
+    counter_steps,
+    events,
+    feed_kills,
+    infer_player,
+    kill_peaks,
+    load_games,
+    log_kills,
+)
+
+FEED = FeedCfg(box=(0, 0, 1, 1), killer_max_x=0.25, victim_min_x=0.33, ignore="score|kills?", team_mark=True)
+
+
+def line(y, killer, victim, mark=0.0):
+    return [(killer, 0.05, y, mark), (victim, 0.6, y, 0.0)]
+
+
+def test_feed_lines_are_read_once_while_displayed():
+    rows = [{"t": 0, "feed": line(10, "ZZ LINK", "Preferit", 0.05) + line(30, "SkSwivl", "skunkl")},
+            {"t": 2, "feed": line(10, "ZZLINK-", "Preferit", 0.04) + [("SCORE", 0.05, 50, 0.0), ("2 KILLS", 0.6, 50, 0.0)]},
+            {"t": 4, "feed": line(10, "ZZ LINK", "kouma", 0.05)}]
+    assert feed_kills(rows, FEED) == [(0, "zzlink", "preferit", True), (0, "skswivl", "skunkl", False),
+                                      (4, "zzlink", "kouma", True)]
+
+
+def test_player_is_the_killer_whose_kills_move_his_counter():
+    kills_seen = [(100, "zzlink"), (102, "zzlink"), (100, "teammate"), (300, "teammate")]
+    steps = [(99, 1), (103, 2), (500, 1)]            # nouvelle partie à 500 s : le compteur repart à 1
+    assert infer_player(kills_seen, steps, []) == "zzlink"
+    assert infer_player([], [], ["6GoopBeliever7"] * 6 + ["Aznboi"]) == "6goopbeliever7"   # sans compteur : son HUD
+    assert infer_player([], [], ["6GoopBeliever7"] * 3) is None
+
+
+def test_counter_ignores_single_misreads():
+    cfg = CounterCfg(box=(0, 0, 1, 1), re=r"^\s*(\d{1,2})(?:\s*kills?)?\s*$")
+    rows = [{"t": t, "counter": c} for t, c in [(0, "1"), (2, "1"), (4, "7"), (6, "2"), (8, "2"), (10, "ED")]]
+    assert counter_steps(rows, cfg) == [(0, 1), (6, 2)]
+
+
+def test_series_become_doubles_and_triples():
+    peaks = kill_peaks([10, 14, 100, 200, 205, 212])
+    assert [(p.t, p.detail, p.kind) for p in peaks] == [(10, "doublé", "game"), (100, "kill", "game"),
+                                                         (200, "triplé", "game")]
+    assert peaks[0].strength == 0.9 and peaks[1].strength == 0.4 and peaks[2].span == 12
+
+
+def test_lol_journal_tells_whose_double_it_is():
+    cfg = load_games(Path("config"))["lol"]
+    rows = [{"t": 176, "log": ["08:56twtyPeng04(Ahri) a tue Dekap(Rell)et reussi un double!"], "counter": "6/1/0"},
+            {"t": 178, "log": [], "counter": "6/1/0"},
+            {"t": 180, "log": ["09:05Jezu (Kalista)a tueYukino7(Naafiri)etreussi un double!"], "counter": "7/1/0"},
+            {"t": 182, "log": [], "counter": "7/1/0"},
+            {"t": 386, "log": ["18:36CarlFriedrich(Jhin)a tueOLEGINSEC(Yone)etreussi un triple!"], "counter": "7/1/0"}]
+    assert [(t, k, n) for t, k, n in log_kills(rows, cfg.log)] == [(176, "twtypeng04", 2), (180, "jezu", 2),
+                                                                     (386, "carlfriedrich", 3)]
+    player, peaks = events(rows, cfg)
+    assert player == "jezu" and [(p.t, p.detail) for p in peaks] == [(180, "doublé")]   # pas le triplé de Jhin
+
+
+def test_every_configured_game_is_valid():
+    games = load_games(Path("config"))
+    assert {"h1z1", "deltaforce", "lol"} <= set(games)
+    for g in games.values():
+        assert g.feed or g.log, g.name
+        assert all(0 <= v <= 1 for v in (g.feed.box if g.feed else g.log.box))
+
+
+def test_game_is_recognised_from_the_title(tmp_path):
+    games = load_games(Path("config"))
+    assert kills.detect_game("Ma run H1Z1 du soir", tmp_path / "absent.mp4", games, 0) == "h1z1"
+    assert kills.detect_game("I Extracted With 7 AWMs in Delta Force", tmp_path / "absent.mp4", games, 0) == "deltaforce"
+
+
+def test_twitch_category_wins_over_the_title(tmp_path):
+    games = load_games(Path("config"))
+    assert kills.detect_game("ZZ ON TOP | TOP 160", tmp_path / "absent.mp4", games, 0, "Z1: Battle Royale") == "h1z1"

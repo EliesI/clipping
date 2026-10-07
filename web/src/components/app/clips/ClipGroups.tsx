@@ -69,7 +69,7 @@ export default function ClipGroups({ groups, statusLabels, now, openClip = null 
         </select>
       </div>
       {groups.length > 1 && (
-        <nav aria-label={t("toc")} data-scroll-x className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+        <nav aria-label={t("toc")} data-scroll-x className="scrollbar-none -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <ul className="flex w-max gap-2">
             {groups.map((g) => (
               <li key={g.id}>

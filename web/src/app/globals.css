@@ -83,3 +83,9 @@
 /* Accueil : les ancres (« Voir comment ça marche », menu) défilent en douceur au lieu de sauter ; immobile si les
    animations sont réduites (règle de base ci-dessus, scroll-behavior: auto) */
 html:has(.landing-page) { scroll-behavior: smooth; }
+
+/* défilement horizontal sans barre visible (étiquettes, filtres) : la molette, le doigt et le clavier défilent toujours */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}

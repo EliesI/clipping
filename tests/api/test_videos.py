@@ -69,6 +69,8 @@ def test_probe_link(client, sf, links):
     known[YT] = INFO
     known["https://www.twitch.tv/videos/1"] = {**INFO, "uploader": "streamer", "channel": None}
     known["https://x.y/prive"] = yt_dlp.utils.DownloadError("ERROR: Private video. Sign in")
+    known["https://www.twitch.tv/videos/2"] = yt_dlp.utils.DownloadError(
+        "ERROR: [twitch:vod] v2: You must be logged into an account that has access to this subscriber-only content")
     known["https://x.y/liste"] = {"_type": "playlist", "entries": []}
     known["https://x.y/direct"] = {"title": "Live", "is_live": True, "duration": None}
     account(sf, client)
@@ -79,6 +81,7 @@ def test_probe_link(client, sf, links):
     r = client.post("/me/videos/probe", json={"url": "https://www.twitch.tv/videos/1"})
     assert r.json()["profile"] == "twitch" and r.json()["channel"] == "streamer"
     for url, code in [("pas un lien", "bad_url"), ("ftp://x.y/v", "bad_url"), ("https://x.y/prive", "private"),
+                      ("https://www.twitch.tv/videos/2", "sub_only"),
                       ("https://x.y/absent", "unavailable"), ("https://x.y/liste", "playlist"),
                       ("https://x.y/direct", "no_duration")]:
         r = client.post("/me/videos/probe", json={"url": url})

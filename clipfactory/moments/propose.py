@@ -9,7 +9,7 @@ from clipfactory.brain.base import Brain
 from clipfactory.brain.prompts import load_prompt
 from clipfactory.moments.config import ProposeCfg
 from clipfactory.moments.fuse import Candidate
-from clipfactory.moments.peaks import COMMUNITY, VOICE
+from clipfactory.moments.peaks import COMMUNITY, GAME, VOICE
 from clipfactory.pipeline.select import (MAX_OVERLAP, MomentOut, RawSelectOut, SelectOut, chunk_segments,
                                          overlap_ratio, parse_moments)
 
@@ -99,7 +99,14 @@ def _overlaps(a0: float, a1: float, c: Candidate, margin: float = 15) -> bool:
 
 
 def _marks(peaks) -> list[list]:
-    return sorted([round(p.t, 2), p.kind, round(float(p.strength), 2), p.detail] for p in peaks)
+    """[instant, type, force, détail, durée] : la durée couvre une série de kills (doublé, triplé…)."""
+    return sorted([round(float(p.t), 2), p.kind, round(float(p.strength), 2), p.detail, round(float(p.span), 1)]
+                  for p in peaks)
+
+
+def _floored(peaks) -> bool:
+    """Moment jamais noté sous le plancher : clip demandé (« clippez ») ou série de kills du joueur (doublé et plus)."""
+    return any(p.kind == VOICE or (p.kind == GAME and p.strength >= 0.7) for p in peaks)
 
 
 def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeCfg,
@@ -118,14 +125,14 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
             continue
         near = [i for i, c in enumerate(candidates) if _overlaps(mo.start, mo.end, c)]
         used.update(near)
-        signal = max((candidates[i].score for i in near), default=0.0)
+        signal = float(max((candidates[i].score for i in near), default=0.0))   # numpy → float (résultat en JSON)
         reasons = [r for i in near for r in candidates[i].reasons()]
         peaks = [p for i in near for p in candidates[i].peaks]
         community = any(p.kind == COMMUNITY for p in peaks)
         grid = None
         if mo.criteria is not None:
             value, badges = scoring.potential(kind, mo.criteria, duration_s=mo.end - mo.start, signals=signal,
-                                              chat=chat, floor=community or any(p.kind == VOICE for p in peaks))
+                                              chat=chat, floor=community or _floored(peaks))
             score, grid = value / 10, scoring.grid(kind, mo.criteria, badges)
         else:
             score = 10 * (w * (mo.score or 0.0) / 10 + (1 - w) * signal)
@@ -137,7 +144,7 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         mid = (c.start + c.end) / 2
         community = any(p.kind == COMMUNITY for p in c.peaks)
         if graded:
-            score = scoring.signal_only(c.score, floor=community or any(p.kind == VOICE for p in c.peaks)) / 10
+            score = scoring.signal_only(c.score, floor=community or _floored(c.peaks)) / 10
         else:
             score = 10 * (1 - cfg.opus_weight) * c.score if moments else 10 * c.score
         out.append(Proposal(c.start, c.end, score, f"Moment à {hms(mid)}", ", ".join(c.reasons()), c.reasons(),
@@ -158,5 +165,6 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
     # pré-cochés : tout ce qui atteint le seuil (l'écran de choix n'en coche jamais plus que le solde ne paie),
     # jamais un sujet sensible ; toujours les clips des spectateurs
     for p in out:
-        p.prechecked = p.community or (p.score >= cfg.precheck_min and "sensitive" not in p.flags)
+        p.score = float(p.score)
+        p.prechecked = bool(p.community or (p.score >= cfg.precheck_min and "sensitive" not in p.flags))
     return out

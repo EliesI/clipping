@@ -49,6 +49,8 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
   const tk = useTranslations("scoring");
   const [balance, setBalance] = useState<Balance | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
+  // rediff Twitch réservée aux abonnés : on bascule sur l'envoi du fichier, avec la marche à suivre
+  const [subOnly, setSubOnly] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +65,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
   const label = (p: string) => (t.has(`profiles.${p}` as "profiles.default") ? t(`profiles.${p}` as "profiles.default") : p);
 
   function reset() {
-    setStep("source"); setSource(null); setUrl(""); setProgress(null); setError(null); setBusy(false);
+    setStep("source"); setSource(null); setUrl(""); setProgress(null); setError(null); setBusy(false); setSubOnly(false);
     setStartText("00:00:00"); setEndText("");
   }
   function change(next: boolean) {
@@ -85,6 +87,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
         maxClip: p.max_clip_s ?? MAX_CLIP_S, videoKind: p.kind });
     } catch (e) {
       setError(message(e));
+      if (e instanceof AddVideoError && e.code === "sub_only") { setSubOnly(true); setMode("file"); }
     } finally {
       setBusy(false);
     }
@@ -153,7 +156,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
         </DialogHeader>
 
         {step === "source" && (
-          <Tabs value={mode} onValueChange={(v) => { setMode(v as "url" | "file"); setError(null); }}>
+          <Tabs value={mode} onValueChange={(v) => { setMode(v as "url" | "file"); if (!subOnly) setError(null); }}>
             <TabsList className="w-full">
               <TabsTrigger value="url" className="flex-1" disabled={busy}>{t("link")}</TabsTrigger>
               <TabsTrigger value="file" className="flex-1" disabled={busy}>{t("file")}</TabsTrigger>
@@ -169,6 +172,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
               <Input id="add-file" type="file" accept=".mp4,.mov,.mkv,.webm,video/mp4,video/quicktime,video/x-matroska,video/webm"
                 disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void sendFile(f); }} />
               <p className="text-xs text-ink-muted">{t("fileHint")}</p>
+              {subOnly && <p className="rounded-md bg-info px-3 py-2 text-sm text-info-ink">{t("subOnlyHint")}</p>}
               {progress !== null && (
                 <div className="flex flex-col gap-1">
                   <div role="progressbar" aria-label={t("uploadingLabel")} aria-valuemin={0} aria-valuemax={100}

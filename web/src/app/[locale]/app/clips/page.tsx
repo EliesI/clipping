@@ -76,7 +76,7 @@ export default async function MyClips({ params, searchParams }: Props) {
       ) : (
         <>
           {/* filtres : contrôle segmenté au style des Tabs shadcn ; ce sont des liens (état dans l'adresse, ?etat=) */}
-          <nav aria-label={t("filterLabel")} data-scroll-x className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+          <nav aria-label={t("filterLabel")} data-scroll-x className="scrollbar-none -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
             <ul className="inline-flex w-max items-center gap-1 rounded-lg bg-surface-raised p-1">
               {CLIP_FILTERS.map((f) => (
                 <li key={f}>

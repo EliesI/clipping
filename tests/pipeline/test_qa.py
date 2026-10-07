@@ -261,3 +261,12 @@ def test_overflow_ignores_subtitles_when_they_are_off():
     words = [{"w": " anticonstitutionnellement", "s": 0, "e": 1, "p": 1}]
     assert overflowing_groups(words, TemplateConfig(size=200, max_chars=60, subtitles=False)) == []
     assert overflowing_groups(words, TemplateConfig(size=200, max_chars=60)) != []
+
+
+def test_gaming_clip_without_words_is_kept_for_review(session, video, data_dir):
+    video.kind = "gaming"                    # doublé joué sans un mot : signalé, pas rejeté
+    clip = _prepare_clip(session, video, data_dir)
+    put_json(transcript_key(video.id), {"words": []})
+    qa(session, enqueue(session, TaskKind.QA, clip_id=clip.id), hear=lambda audio, lang: [])
+    assert clip.state == ClipState.TO_REVIEW and clip.qa_report["blocking"] == []
+    assert "no_words" in clip.qa_report["warnings"]

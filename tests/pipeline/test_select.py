@@ -292,3 +292,24 @@ def test_passage_without_a_fitting_ai_moment_keeps_the_proposal_note(session, vi
     run(session, video, FakeBrain([{"moments": []}]))
     m = session.query(Moment).filter_by(video_id=video.id, selected=True).one()
     assert (m.reason, m.score, m.criteria) == ("moment choisi", 8.2, grid)
+
+
+def test_passage_clip_always_covers_the_kill_series(session, video, data_dir):
+    from clipfactory.db.models import Video
+    parent = Video(url="https://x.y/v", title="P", profile_id=video.profile_id, kind="gaming")
+    session.add(parent)
+    session.flush()
+    # doublé lu à 1060 s dans la vidéo d'origine (60 s dans le passage), sans un mot autour
+    session.add(Moment(video_id=parent.id, start_s=1045.0, end_s=1075.0, score=9.0, hook="", reason="r",
+                       title_idea="Doublé", flags=[], selected=False, prompt_version="propose/v2", proposal=True,
+                       criteria={"kind": "gaming", "criteria": {}, "badges": []},
+                       sources=[{"t": 1060.0, "kind": "game", "strength": 0.9, "detail": "doublé", "span": 6.0}]))
+    video.parent_id, video.passage, video.kind = parent.id, True, "gaming"
+    video.range_start_s, video.focus_start_s, video.focus_end_s, video.duration_s = 1000.0, 1045.0, 1075.0, 100.0
+    write_transcript(video, make_words())
+    talk = graded(66.0, 90.0, emotion=8)             # l'IA choisit la parole d'après, sans le doublé
+    run(session, video, FakeBrain([{"moments": [talk]}]))
+    clip = session.query(Clip).one()
+    assert clip.start_s <= 60 - 4 and clip.end_s >= 60 + 6 + 3     # toute la série, avec ses marges
+    m = session.query(Moment).filter_by(video_id=video.id, selected=True).one()
+    assert m.score >= 7.5                                            # série de kills : note plancher

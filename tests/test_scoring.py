@@ -7,7 +7,9 @@ from clipfactory.scoring import Criteria, calibrate, guess_kind, potential, sign
 @pytest.fixture(autouse=True)
 def raw_scale(monkeypatch):
     """Grille testée sur l'échelle brute ; l'étalement a son propre test."""
-    cfg = scoring.config().model_copy(update={"calibration": {"a": 1.0, "b": 0.0}})
+    base = scoring.config()
+    kinds = {k: v.model_copy(update={"calibration": None}) for k, v in base.kinds.items()}
+    cfg = base.model_copy(update={"calibration": {"a": 1.0, "b": 0.0}, "kinds": kinds})
     monkeypatch.setattr(scoring, "config", lambda config_dir=None: cfg)
 
 
@@ -70,3 +72,10 @@ def test_badges_are_the_strongest_weighted_criteria():
 ])
 def test_kind_is_guessed_from_source_category_title_and_length(args, kind):
     assert guess_kind(**args) == kind
+
+
+def test_gaming_has_its_own_scale(monkeypatch):
+    monkeypatch.undo()
+    from clipfactory.scoring import config
+    gaming = config().kinds["gaming"]
+    assert calibrate(83, kind=gaming) == pytest.approx(95.9) and calibrate(83) == 99.5   # podcast : 1,5 × − 25
