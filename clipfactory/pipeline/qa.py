@@ -170,7 +170,8 @@ def build_inputs(s: Session, task: Task) -> dict:
     if render_row is None:
         raise PermanentError("aucun rendu du modèle du clip à contrôler")
     return {"ctx": ctx.model_dump(mode="json"), "render_path": render_row.path, "language": video.language,
-            "fps_str": video.fps_str, "whisper_model": get_settings().whisper_model}
+            "fps_str": video.fps_str, "whisper_model": get_settings().whisper_model,
+            "gaming": video.kind == "gaming"}
 
 
 def compute(inputs: dict, ws: Workspace, hear: Hear | None = None) -> dict:
@@ -218,10 +219,12 @@ def compute(inputs: dict, ws: Workspace, hear: Hear | None = None) -> dict:
     if montage is not None:  # clip monté : l'utilisateur a choisi ses bornes, on signale sans rejeter
         report["warnings"], report["blocking"] = report["blocking"], []
     else:
-        soft = [k for k in report["blocking"] if k not in HARD_BLOCKING]
+        # gaming : une action jouée sans un mot (doublé, triplé) est un vrai clip, signalé sans être rejeté
+        hard = tuple(k for k in HARD_BLOCKING if not (k == "no_words" and inputs.get("gaming")))
+        soft = [k for k in report["blocking"] if k not in hard]
         if soft:
             report["warnings"] = soft
-            report["blocking"] = [k for k in report["blocking"] if k in HARD_BLOCKING]
+            report["blocking"] = [k for k in report["blocking"] if k in hard]
     if inp.tpl.layout == "camsplit":
         # webcam introuvable : rendu avec la mise en page automatique, signalé sans rejeter le clip
         report["details"]["layout"] = "camsplit" if inp.cam is not None else "auto"

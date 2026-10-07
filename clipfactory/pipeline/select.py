@@ -213,14 +213,15 @@ def _share(c: Candidate, a: float, b: float) -> float:
 
 def cover(selected: list[Candidate], cands: list[Candidate], duration: float, rules: ProfileRules,
           focus: tuple[float, float] | None = None, fallback_title: str = "Clip", words: list[Word] | None = None,
-          siblings: list[tuple[float, float]] = (), fallback: tuple[float, dict | None] = (5.0, None)
-          ) -> list[Candidate]:
+          siblings: list[tuple[float, float]] = (), fallback: tuple[float, dict | None] = (5.0, None),
+          keep: tuple[float, float] | None = None) -> list[Candidate]:
     """Un seul clip attendu. Source courte (clip Twitch…) : le clip couvre toute la source — l'action muette (kills,
     actions de jeu) est invisible dans la transcription. Passage de l'écran de choix (`focus`, secondes de la
     source) : l'utilisateur a déjà choisi ce moment, la note minimale du profil ne s'applique donc pas ; le meilleur
     moment proposé sur le moment détecté est gardé, sauf s'il raconte celui d'un passage voisin (`siblings`). Le
     clip couvre au moins le moment détecté, calé sur des phrases entières, dans les durées du profil. `fallback` :
-    note et grille du moment proposé à l'écran de choix, reprises quand aucun moment du cerveau ne convient."""
+    note et grille du moment proposé à l'écran de choix, reprises quand aucun moment du cerveau ne convient. `keep` :
+    plage que le clip couvre toujours (série de kills lue à l'écran, souvent jouée sans un mot)."""
     if focus is None:
         best = max(selected, key=lambda c: c.score) if selected else None
         if best is None:
@@ -233,6 +234,8 @@ def cover(selected: list[Candidate], cands: list[Candidate], duration: float, ru
         best.rejection = None
         return [best]
     a, b = focus
+    if keep is not None:
+        a, b = min(a, keep[0]), max(b, keep[1])
     eligible = []
     for c in cands:
         if c.rejection not in (None, "score", "overlap", "duration") or c.score < PASSAGE_FLOOR:   # durée : recalée
@@ -257,6 +260,11 @@ def cover(selected: list[Candidate], cands: list[Candidate], duration: float, ru
     if words:
         start, end = sentence_bounds(words, max(0.0, start), min(duration, end))
         start, end = fit_duration(words, start, end, duration, rules)
+    if keep is not None:                       # les kills d'abord : la parole autour ne doit pas les couper
+        start, end = min(start, keep[0]), max(end, keep[1])
+        if end - start > rules.max_duration_s:
+            start = max(start, keep[1] - rules.max_duration_s)
+            end = min(end, start + rules.max_duration_s)
     best.start, best.end = max(0.0, start), min(duration, end)
     best.rejection = None
     return [best]
@@ -266,23 +274,53 @@ def kind_brief(kind: str | None) -> str:
     return f"Type de vidéo, à garder en tête pour noter :\n{scoring.brief(kind)}\n"
 
 
-def rescore(c: Candidate, kind: str | None) -> None:
-    """Note (0–10) d'un candidat noté par la grille : potentiel du type de vidéo, à la durée actuelle."""
+def rescore(c: Candidate, kind: str | None, signals: list[dict] = ()) -> None:
+    """Note (0–10) d'un candidat noté par la grille : potentiel du type de vidéo, à la durée actuelle, avec les signaux
+    du moment proposé qui tombent dans ses bornes (chat, kills…), comme à la recherche des moments."""
     if c.criteria is None:
         return
-    value, badges = potential(kind, c.criteria, duration_s=c.end - c.start)
+    inside = [x for x in signals if c.start - 2 <= x["t"] <= c.end]
+    rich = any(x.get("kind") in ("chat", "community_clip", "game") for x in signals)
+    floor = any(x.get("kind") == "voice" or (x.get("kind") == "game" and x.get("strength", 0) >= SERIES_STRENGTH)
+                for x in inside)
+    value, badges = potential(kind, c.criteria, duration_s=c.end - c.start,
+                              signals=max((x.get("strength", 0) for x in inside), default=0.0), chat=rich, floor=floor)
     c.score, c.grid = round(value / 10, 2), grid(kind, c.criteria, badges)
 
 
-def proposal_note(s: Session, video: Video) -> tuple[float, dict | None]:
-    """Note et grille du moment de l'écran de choix d'où vient ce passage (5,0 sans grille s'il est introuvable :
-    passage ajouté à la main)."""
+def proposal_of(s: Session, video: Video) -> Moment | None:
+    """Moment de l'écran de choix d'où vient ce passage (None : passage ajouté à la main)."""
     if video.parent_id is None or video.focus_start_s is None:
-        return 5.0, None
-    m = s.scalar(select(Moment).where(Moment.video_id == video.parent_id, Moment.proposal.is_(True),
-                                      func.abs(Moment.start_s - video.focus_start_s) < 0.5,
-                                      func.abs(Moment.end_s - video.focus_end_s) < 0.5))
+        return None
+    return s.scalar(select(Moment).where(Moment.video_id == video.parent_id, Moment.proposal.is_(True),
+                                         func.abs(Moment.start_s - video.focus_start_s) < 0.5,
+                                         func.abs(Moment.end_s - video.focus_end_s) < 0.5))
+
+
+def proposal_note(s: Session, video: Video) -> tuple[float, dict | None]:
+    """Note et grille du moment proposé d'où vient ce passage (5,0 sans grille s'il est introuvable)."""
+    m = proposal_of(s, video)
     return (m.score, m.criteria) if m is not None else (5.0, None)
+
+
+SERIES_STRENGTH = 0.7         # pic de jeu à partir duquel c'est une série (doublé et plus), pas un kill seul
+KILL_BEFORE_S = 4.0           # le fil affiche un kill 1 à 2 s après qu'il a eu lieu : marge avant la série
+KILL_AFTER_S = 3.0
+SERIES_SPAN_S = 10.0          # durée d'une série quand la recherche ne l'a pas notée (propositions plus anciennes)
+
+
+def passage_signals(m: Moment | None, base: float) -> list[dict]:
+    """Signaux datés du moment proposé, en secondes du passage."""
+    return [{**x, "t": x["t"] - base} for x in ((m.sources or []) if m is not None else []) if "t" in x]
+
+
+def kill_window(signals: list[dict]) -> tuple[float, float] | None:
+    """Plage que le clip doit couvrir : chaque série de kills du joueur, avec ses marges."""
+    series = [x for x in signals if x.get("kind") == "game" and x.get("strength", 0) >= SERIES_STRENGTH]
+    if not series:
+        return None
+    return (min(x["t"] for x in series) - KILL_BEFORE_S,
+            max(x["t"] + (x.get("span") or SERIES_SPAN_S) for x in series) + KILL_AFTER_S)
 
 
 def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
@@ -321,13 +359,20 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
             (v.focus_start_s - base, v.focus_end_s - base) for v in s.scalars(
                 select(Video).where(Video.parent_id == video.parent_id, Video.id != video.id,
                                     Video.focus_start_s.is_not(None), Video.focus_end_s.is_not(None)))]
+        proposal = proposal_of(s, video)
+        signals = passage_signals(proposal, base)
         selected = cover(selected, cands, video.duration_s, rules,
                          focus=(video.focus_start_s - base, video.focus_end_s - base), fallback_title=video.title or "Clip",
-                         words=words, siblings=siblings, fallback=proposal_note(s, video))
+                         words=words, siblings=siblings,
+                         fallback=(proposal.score, proposal.criteria) if proposal is not None else (5.0, None),
+                         keep=kill_window(signals))
     elif short_source:
+        signals = []
         selected = cover(selected, cands, video.duration_s, rules, fallback_title=video.title or "Clip")
-    for c in selected:                         # bornes recalées : la note suit la durée finale
-        rescore(c, kind)
+    else:
+        signals = []
+    for c in selected:                         # bornes recalées : la note suit la durée finale (et les signaux)
+        rescore(c, kind, signals)
     for c in cands:
         row = Moment(video_id=video.id, start_s=c.start, end_s=c.end, score=c.score, hook=c.hook,
                      reason=c.reason, title_idea=c.title_idea, flags=c.flags, selected=c in selected,

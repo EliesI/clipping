@@ -90,7 +90,8 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
                      proposal=True, prechecked=p.prechecked, algo=result.get("algo"),
                      # raisons affichées, puis signaux datés (repères de rythme de l'éditeur, temps de la vidéo)
                      sources=[{"detail": r} for r in p.reasons]
-                     + [{"t": round(t + base, 2), "kind": k, "strength": f, "detail": d} for t, k, f, d in p.marks]))
+                     + [{"t": round(t + base, 2), "kind": k, "strength": f, "detail": d, "span": rest[0] if rest else 0.0}
+                        for t, k, f, d, *rest in p.marks]))
     if result["missing"]:
         log.info("vidéo %s : signaux absents : %s", video.id, "; ".join(result["missing"]))
     if result["source_key"]:
