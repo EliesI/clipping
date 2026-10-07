@@ -43,7 +43,32 @@ def download_hls(playlist_url: str, dest: Path, http: httpx.Client | None = None
     urls, fmp4 = hls_parts(text, playlist_url)
     if fmp4:
         dest = dest.with_suffix(".mp4")
+    return fetch_parts(urls, dest, http, workers)
 
+
+def hls_section(playlist: str, base_url: str, start: float, end: float) -> tuple[list[str], float, bool]:
+    """Morceaux qui couvrent [start, end] (segment d'initialisation fMP4 en tête, comme `hls_parts`), instant où
+    commence le premier, et True si fMP4."""
+    parts, init, written, t, t0, length = [], None, None, 0.0, None, 0.0
+    for raw in playlist.splitlines():
+        line = raw.strip()
+        if m := MAP_URI.match(line):
+            init = urljoin(base_url, m.group(1))
+        elif line.startswith("#EXTINF:"):
+            length = float(line[8:].split(",")[0])
+        elif line and not line.startswith("#"):
+            if t + length > start and t < end:
+                if init and init != written:
+                    parts.append(init)
+                    written = init
+                parts.append(urljoin(base_url, line))
+                t0 = t if t0 is None else t0
+            t += length
+    return parts, t0 or 0.0, init is not None
+
+
+def fetch_parts(urls: list[str], dest: Path, http: httpx.Client, workers: int = 16) -> Path:
+    """Morceaux téléchargés en parallèle et mis bout à bout dans l'ordre."""
     def fetch(url: str) -> bytes:
         for attempt in range(3):
             try:

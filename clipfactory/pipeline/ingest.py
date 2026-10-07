@@ -2,10 +2,12 @@
 le site (uploads/…, découpé sans réencodage) ou fichier de data/inbox (administration) —, envoie la source dans le
 stockage, la décrit et détecte les doublons parmi les vidéos du même compte (doublon : crédits remboursés)."""
 import hashlib
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+import httpx
 import yt_dlp
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,7 +15,8 @@ from sqlalchemy.orm import Session
 from clipfactory import blobstore, credits, youtube_auth
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
-from clipfactory.media import LOCAL_ONLY, VideoInfo, probe, untrusted_input
+from clipfactory.moments.audio import fetch_parts, hls_section
+from clipfactory.media import LOCAL_ONLY, UPLOAD_FORMATS, VideoInfo, probe, untrusted_input
 from clipfactory.settings import get_settings
 from clipfactory.storage import is_upload_key, source_key, upload_meta_key
 from clipfactory.workspace import Workspace, workspace
@@ -61,7 +64,27 @@ def download(url: str, dest_dir: Path, section: tuple[float, float] | None = Non
     return found[0], info
 
 
-def cut(src: Path, dest: Path, start: float | None, max_s: float | None) -> None:
+TWITCH_VOD = re.compile(r"twitch\.tv/videos/\d+")
+
+
+def twitch_section(url: str, dest_dir: Path, section: tuple[float, float]) -> tuple[Path, dict]:
+    """Plage d'une rediff Twitch : seuls les morceaux HLS qui la couvrent (yt-dlp lit ces playlists comme un direct,
+    en temps réel, et rend un fichier vide sur les rediffs fMP4), puis coupe au début demandé."""
+    opts = {"format": "best[height<=1080]/best", "quiet": True, "allowed_extractors": ALLOWED_EXTRACTORS}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    http = httpx.Client(timeout=30, follow_redirects=True)
+    urls, t0, fmp4 = hls_section(http.get(info["url"]).raise_for_status().text, info["url"], *section)
+    if not urls:
+        raise PermanentError("plage hors de la rediff")
+    raw = fetch_parts(urls, dest_dir / ("part.mp4" if fmp4 else "part.ts"), http)
+    dest = dest_dir / "dl.mp4"
+    cut(raw, dest, section[0] - t0, section[1] - section[0], formats=UPLOAD_FORMATS + ",mpegts")
+    raw.unlink()
+    return dest, info
+
+
+def cut(src: Path, dest: Path, start: float | None, max_s: float | None, formats: str = UPLOAD_FORMATS) -> None:
     """Extrait au plus `max_s` secondes à partir de `start` (ou tout) sans réencodage et les remet en MP4 (mov, mkv,
     webm acceptés en entrée)."""
     cmd = ["ffmpeg", "-v", "error", "-y"]
@@ -69,7 +92,7 @@ def cut(src: Path, dest: Path, start: float | None, max_s: float | None) -> None
         cmd += ["-ss", f"{start:.3f}"]
     if max_s is not None:
         cmd += ["-t", f"{max_s:.3f}"]
-    cmd += [*untrusted_input(), "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
+    cmd += [*untrusted_input(formats=formats), "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
             "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", str(dest)]
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode != 0 or not dest.exists() or dest.stat().st_size == 0:
@@ -121,6 +144,9 @@ def _drop_upload(key: str) -> None:
 def fetch_url(url: str, ws: Workspace, section: tuple[float, float] | None) -> tuple[Path, dict]:
     """Télécharge le lien (seulement la plage demandée) et remet l'index au début ; renvoie le fichier et les
     informations de yt-dlp. Erreur définitive pour une vidéo privée, supprimée, etc."""
+    if section is not None and TWITCH_VOD.search(url):
+        path, info = twitch_section(url, ws.dir, section)
+        return faststart(path, ws.path("source-faststart.mp4")), info
     try:
         path, info = download(url, ws.dir, section)
     except yt_dlp.utils.DownloadError as e:
