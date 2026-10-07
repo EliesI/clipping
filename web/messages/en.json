@@ -1498,7 +1498,8 @@
       "subtitle_overflow": "A subtitle overflows the screen",
       "loudness": "Volume needs adjusting",
       "format": "Wrong output format",
-      "no_words": "No speech detected"
+      "no_words": "No speech detected",
+      "no_webcam": "No webcam found: automatic layout"
     },
     "toReview": "To review",
     "noIssue": "No issue found"

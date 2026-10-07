@@ -1498,7 +1498,8 @@
       "subtitle_overflow": "Un sous-titre déborde de l'écran",
       "loudness": "Volume à ajuster",
       "format": "Format de sortie incorrect",
-      "no_words": "Aucune parole détectée"
+      "no_words": "Aucune parole détectée",
+      "no_webcam": "Pas de webcam trouvée : mise en page automatique"
     },
     "toReview": "À revoir",
     "noIssue": "Aucun problème détecté"
