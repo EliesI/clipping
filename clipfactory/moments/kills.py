@@ -53,6 +53,7 @@ class FeedCfg(BaseModel):
 class CounterCfg(BaseModel):
     box: Box
     re: str
+    own: bool = False            # compte toujours les kills du joueur (KDA de LoL) : chaque hausse est un de ses kills
 
 
 class LogCfg(BaseModel):
@@ -180,6 +181,16 @@ def infer_player(kills: list[tuple[float, str]], steps: list[tuple[float, int]],
     return None
 
 
+def counter_kills(steps: list[tuple[float, int]], max_jump: int = 5) -> list[float]:
+    """Kills du joueur lus sur son propre compteur : une hausse de n compte n kills. Une baisse est une nouvelle
+    partie ; un saut plus grand que `max_jump`, une erreur de lecture."""
+    out: list[float] = []
+    for (_, a), (t, b) in pairwise(steps):
+        if 0 < b - a <= max_jump:
+            out += [t] * (b - a)
+    return out
+
+
 def series(times: list[float], gap: float = SERIES_GAP_S) -> list[list[float]]:
     out: list[list[float]] = []
     for t in sorted(times):
@@ -213,11 +224,13 @@ def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
     team = [(t, k) for t, k, _, mark in feed if mark]
     # insigne d'équipe : seuls ses membres peuvent être le joueur ; le compteur tranche entre eux
     player = infer_player(team or kills, steps, [row.get("name") or "" for row in rows])
-    if player is None:
+    own = counter_kills(steps) if game.counter and game.counter.own else []
+    if player is None and not own:
         return None, []
-    mine = sorted({t for t, k in kills if same(k, player)})
-    announced = [(t, n) for t, k, n in logged if n >= 2 and same(k, player)]
-    return player, kill_peaks(mine, announced)
+    # compteur propre au joueur : il fait foi (le journal du jeu n'écrit pas tous les kills) ; sinon kills à son nom
+    mine = own or sorted({t for t, k in kills if same(k, player)})
+    announced = [(t, n) for t, k, n in logged if n >= 2 and player and same(k, player)]
+    return player or "", kill_peaks(mine, announced)
 
 
 # ---- images et OCR ----

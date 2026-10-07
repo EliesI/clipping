@@ -62,6 +62,15 @@ def test_lol_journal_tells_whose_double_it_is():
     assert player == "jezu" and [(p.t, p.detail) for p in peaks] == [(180, "doublé")]   # pas le triplé de Jhin
 
 
+def test_lol_counter_counts_the_streamer_kills_without_the_journal():
+    cfg = load_games(Path("config"))["lol"]
+    kda = [(0, "3/1/0"), (2, "3/1/0"), (40, "4/1/0"), (42, "4/1/0"), (46, "6/1/0"), (48, "6/1/0"),
+           (60, "/16/1/0"), (62, "16/1/0"), (900, "0/0/0"), (902, "0/0/0"), (910, "1/0/0"), (912, "1/0/0")]
+    rows = [{"t": t, "log": [], "counter": c} for t, c in kda]
+    player, peaks = events(rows, cfg)   # 3 → 4 → 6 : triplé ; saut à 16 : erreur de lecture ; 0 : nouvelle partie
+    assert player == "" and [(p.t, p.detail) for p in peaks] == [(40, "triplé"), (910, "kill")]
+
+
 def test_every_configured_game_is_valid():
     games = load_games(Path("config"))
     assert {"h1z1", "deltaforce", "lol"} <= set(games)
