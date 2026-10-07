@@ -17,12 +17,32 @@ from clipfactory.moments.peaks import AUDIO, Peak, rolling_median, runs
 M_LINE = re.compile(r"t:\s*([\d.]+)\s+TARGET.*?M:\s*(-?[\d.]+)")
 
 
+MAP_URI = re.compile(r'#EXT-X-MAP:.*?URI="([^"]+)"')
+
+
+def hls_parts(playlist: str, base_url: str) -> tuple[list[str], bool]:
+    """Morceaux à mettre bout à bout, dans l'ordre. Playlist fMP4 (rediffs Twitch récentes) : le segment
+    d'initialisation (`#EXT-X-MAP`) passe avant ses morceaux, sinon le fichier est illisible ; True si fMP4."""
+    parts, init, fmp4 = [], None, False
+    for raw in playlist.splitlines():
+        line = raw.strip()
+        if m := MAP_URI.match(line):
+            fmp4, init = True, urljoin(base_url, m.group(1))
+            parts.append(init)               # nouvel en-tête (une discontinuité peut en changer)
+        elif line and not line.startswith("#"):
+            parts.append(urljoin(base_url, line))
+    return parts, fmp4
+
+
 def download_hls(playlist_url: str, dest: Path, http: httpx.Client | None = None, workers: int = 16) -> Path:
-    """Télécharge une playlist HLS de VOD morceau par morceau en parallèle et les met bout à bout (TS concaténable).
+    """Télécharge une playlist HLS de VOD morceau par morceau en parallèle et les met bout à bout (TS concaténable, ou
+    fMP4 précédé de son segment d'initialisation : le fichier prend alors l'extension .mp4).
     yt-dlp traite les VOD Twitch (`PLAYLIST-TYPE:EVENT`) comme des directs et les lit en temps réel."""
     http = http or httpx.Client(timeout=30, follow_redirects=True)
     text = http.get(playlist_url).raise_for_status().text
-    urls = [urljoin(playlist_url, line.strip()) for line in text.splitlines() if line.strip() and not line.startswith("#")]
+    urls, fmp4 = hls_parts(text, playlist_url)
+    if fmp4:
+        dest = dest.with_suffix(".mp4")
 
     def fetch(url: str) -> bytes:
         for attempt in range(3):
