@@ -99,7 +99,9 @@ def _overlaps(a0: float, a1: float, c: Candidate, margin: float = 15) -> bool:
 
 
 def _marks(peaks) -> list[list]:
-    return sorted([round(p.t, 2), p.kind, round(float(p.strength), 2), p.detail] for p in peaks)
+    """[instant, type, force, détail, durée] : la durée couvre une série de kills (doublé, triplé…)."""
+    return sorted([round(float(p.t), 2), p.kind, round(float(p.strength), 2), p.detail, round(float(p.span), 1)]
+                  for p in peaks)
 
 
 def _floored(peaks) -> bool:
