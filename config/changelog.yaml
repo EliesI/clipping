@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.5"
+    date: 2026-10-08
+    fr:
+      title: "Delta Force mieux lu"
+      items:
+        - "Delta Force : ton pseudo et le fil des éliminations sont lus en haute définition, et chacun de tes kills est repéré même quand le nom de la victime est illisible."
+    en:
+      title: "Better Delta Force reading"
+      items:
+        - "Delta Force: your in-game name and the kill feed are read in high definition, and each of your kills is spotted even when the victim's name is unreadable."
   - version: "0.1.4"
     date: 2026-10-08
     fr:
