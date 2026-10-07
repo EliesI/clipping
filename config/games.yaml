@@ -24,11 +24,12 @@ games:
   deltaforce:
     name: Delta Force
     ocr_side: 736               # fil écrit petit : agrandissement complet
+    height: 1080                # pseudo et fil illisibles en 720p
     twitch: ['Delta Force']
     title: 'delta\s*force'
     signature_box: [0.0, 0.88, 0.2, 0.99]
     signature: 'operator'
-    feed: {box: [0.77, 0.07, 1.0, 0.24], killer_max_x: 0.5, victim_min_x: 0.55}
+    feed: {box: [0.77, 0.07, 1.0, 0.24], killer_max_x: 0.5, victim_min_x: 0.55, solo: true}
     name_box: [0.04, 0.92, 0.2, 0.955]
   lol:
     name: League of Legends
