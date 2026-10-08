@@ -23,6 +23,7 @@ from clipfactory.costs import record_usage
 from clipfactory.errors import PermanentError, QuotaExceeded
 from clipfactory.pipeline.graph import next_tasks, on_final_failure
 from clipfactory.pipeline.registry import Handler, handlers_for
+from clipfactory.shutdown import STOP
 from clipfactory.queue import claim, complete, fail, heartbeat, lock_if_owned, reap_abandoned, wait_quota
 
 log = logging.getLogger("clipfactory.worker")
@@ -136,7 +137,6 @@ def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, erro
         return "failed" if final else "retry"
 
 
-STOP = threading.Event()   # arrêt demandé (SIGTERM du déploiement) : plus de nouvelle tâche, la tâche en cours finit
 
 
 def _loop(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers: dict[TaskKind, Handler],
@@ -189,9 +189,10 @@ def main(role: str) -> None:
     loops = [pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
              for _ in range(settings.io_concurrency)]
     STOP.wait()
-    wait(loops)                              # tâches en cours terminées (jobs RunPod en vol : repris au démarrage)
+    wait(loops)                              # tâches en cours terminées (jobs RunPod en vol : repris par le nouveau)
     log.info("worker %s arrêté proprement", role)
-    os._exit(0)                              # boucles de fond sans fin (e-mails, RunPod, ménage) : coupées ici
+    pool.shutdown(wait=False, cancel_futures=True)
+    os._exit(0)                              # boucles de fond en plein appel réseau : pas la peine de les attendre
 
 
 if __name__ == "__main__":

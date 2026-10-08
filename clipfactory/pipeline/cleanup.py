@@ -2,7 +2,6 @@
 fichiers d'un clip après CF_CLIP_RETENTION_DAYS sans nouveau rendu (sauf les clips de démo de la page d'accueil). Les fiches (clips, textes, montages) restent."""
 import json
 import logging
-import time
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select
@@ -12,6 +11,7 @@ from clipfactory import blobstore
 from clipfactory.db.models import OPEN_TASK_STATES, Clip, Render, Task, TaskKind, Video, VideoState
 from clipfactory.queue import enqueue, utcnow
 from clipfactory.settings import get_settings
+from clipfactory.shutdown import STOP
 from clipfactory.storage import clip_prefix, source_key, speakers_key, transcript_key
 
 log = logging.getLogger("clipfactory.cleanup")
@@ -96,11 +96,11 @@ def ensure_daily_cleanup(s: Session, now: datetime | None = None) -> bool:
 
 
 def periodic(sf: sessionmaker[Session], interval_s: float = 3600) -> None:
-    while True:
+    while not STOP.is_set():
         try:
             with sf() as s:
                 if ensure_daily_cleanup(s):
                     s.commit()
         except Exception:
             log.exception("planification du nettoyage")
-        time.sleep(interval_s)
+        STOP.wait(interval_s)

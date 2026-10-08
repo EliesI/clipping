@@ -44,7 +44,8 @@ else
   dc run --rm -T migrate
 fi
 echo "→ redémarrage"
-dc up -d --remove-orphans api web worker-io backup caddy
+old_io=$(dc ps -q worker-io || true)
+dc up -d --remove-orphans api web backup caddy
 dc exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 echo "→ vérification de /health"
 ok=0
@@ -58,6 +59,19 @@ if [ "$ok" != 1 ]; then
   echo "Journaux : docker compose logs --since 10m api web" >&2
   if [ -n "$PREV" ]; then echo "Retour à la version précédente : ./scripts/deploy.sh $PREV" >&2; fi
   exit 1
+fi
+# relais du worker-io : le nouveau démarre à côté de l'ancien et prend les tâches suivantes ; l'ancien (SIGTERM)
+# finit ses tâches en cours puis s'arrête (15 min au plus), sans faire attendre la file
+if [ -n "$old_io" ]; then
+  echo "→ relais du worker-io"
+  dc up -d --no-deps --no-recreate --scale worker-io=2 worker-io
+  for id in $old_io; do
+    docker stop -t 900 "$id" >/dev/null
+    docker rm "$id" >/dev/null
+  done
+  dc up -d --no-deps --no-recreate --scale worker-io=1 worker-io
+else
+  dc up -d --no-deps worker-io
 fi
 printf '%s\n%s\n' "$TAG" "$PREV" > DEPLOYED
 printf 'CLIPY_TAG=%s\nCOMPOSE_FILE=%s\n' "$TAG" "$COMPOSE_FILE_VALUE" > .env

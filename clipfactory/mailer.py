@@ -8,7 +8,6 @@ le texte est écrit dans les journaux, aucun appel à Brevo. Après un envoi ré
 de réinitialisation) sont effacées de la file."""
 import html
 import logging
-import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from string import Template
@@ -21,6 +20,7 @@ from clipfactory import site_links
 from clipfactory.db.models import EmailOutbox
 from clipfactory.legal import load_legal
 from clipfactory.settings import get_settings
+from clipfactory.shutdown import STOP
 
 log = logging.getLogger("clipfactory.mail")
 BREVO_URL = "https://api.brevo.com/v3/smtp/email"
@@ -189,10 +189,10 @@ def purge_sent(s: Session, days: int = 30) -> int:
 
 
 def deliver_loop(sf: sessionmaker[Session], interval_s: float = 10) -> None:
-    while True:
+    while not STOP.is_set():
         try:
             with sf() as s:
                 deliver_pending(s)
         except Exception:
             log.exception("envoi des e-mails")
-        time.sleep(interval_s)
+        STOP.wait(interval_s)
