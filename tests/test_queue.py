@@ -241,3 +241,27 @@ def test_users_share_the_workers_fairly(session, profile):
     session.commit()
     owners = [session.get(Video, claim(session, {TaskKind.RENDER}, 600).video_id).owner_id for _ in range(5)]
     assert owners == [big.id, small.id, big.id, small.id, big.id]   # chacun son tour, pas 5 du gros d'abord
+
+
+def test_fair_share_with_clip_tasks_running(session, profile):
+    from clipfactory.db.models import AppUser, Clip, Moment, Video
+    a, b = AppUser(email="a@x.fr", username="aaa"), AppUser(email="b@x.fr", username="bbb")
+    session.add_all([a, b])
+    session.flush()
+    va = Video(url="https://www.twitch.tv/videos/1", profile_id=profile.id, owner_id=a.id)
+    vb = Video(url="https://www.twitch.tv/videos/2", profile_id=profile.id, owner_id=b.id)
+    session.add_all([va, vb])
+    session.flush()
+    clips = [Clip(video_id=va.id, moment=Moment(video_id=va.id, start_s=10.0 * i, end_s=10.0 * i + 5, score=7,
+                                                 hook="", reason="", title_idea="", flags=[], selected=True,
+                                                 prompt_version="v"),
+                  start_s=10.0 * i, end_s=10.0 * i + 5) for i in range(3)]
+    session.add_all(clips)
+    session.flush()
+    for c in clips:                                          # plusieurs tâches de clip : la sous-requête doit rester liée
+        enqueue(session, TaskKind.RENDER, clip_id=c.id)
+    enqueue(session, TaskKind.RENDER, video_id=vb.id)
+    session.commit()
+    first = claim(session, {TaskKind.RENDER}, 600)           # un clip de a part : a a une tâche en cours
+    second = claim(session, {TaskKind.RENDER}, 600)
+    assert first.clip_id is not None and second.video_id == vb.id
