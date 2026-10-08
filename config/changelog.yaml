@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.6"
+    date: 2026-10-08
+    fr:
+      title: "Kills repérés sur toute la rediff"
+      items:
+        - "Rediffs Twitch récentes : tes kills sont repérés sur toute la durée de la rediff, et plus seulement dans sa première partie."
+    en:
+      title: "Kills spotted across the whole VOD"
+      items:
+        - "Recent Twitch VODs: your kills are spotted across the whole VOD, not only in its first part."
   - version: "0.1.5"
     date: 2026-10-08
     fr:

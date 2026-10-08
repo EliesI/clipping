@@ -321,12 +321,15 @@ def _mark(crop: np.ndarray, quad) -> float:
 def frames(path: Path | str, start_s: float = 0.0, length_s: float | None = None,
            height: int = HEIGHT) -> Iterator[tuple[float, np.ndarray]]:
     """Une image toutes les 2 s, en 720p (ou `height`), images clés seulement (décodage rapide)."""
-    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+    # tranche d'un flux HLS : playlist locale dont les morceaux sont en ligne
+    guard = ["-protocol_whitelist", "file,http,https,tcp,tls,crypto"] if str(path).endswith(".m3u8") else []
+    probe = subprocess.run(["ffprobe", "-v", "error", *guard, "-select_streams", "v:0",
+                            "-show_entries", "stream=width,height",
                             "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout
     first = next(line for line in probe.splitlines() if line.strip())     # un flux HLS peut en lister plusieurs
     w, h = (int(v) for v in first.strip().strip(",").split(",")[:2])
     width = int(round(w * height / h / 2) * 2)
-    cmd = ["ffmpeg", "-v", "error", "-skip_frame", "nokey"]
+    cmd = ["ffmpeg", "-v", "error", "-skip_frame", "nokey", *guard]
     if start_s:
         cmd += ["-ss", str(start_s)]
     cmd += ["-i", str(path)] + (["-t", str(length_s)] if length_s else [])
@@ -417,6 +420,26 @@ def _read_part(args: tuple) -> list[dict]:
     return [{**row, "t": row["t"] + shift} for row in read_video(path, game, start, length)]  # fichier ou flux
 
 
+def hls_slices(url: str, start_s: float, part: float, count: int) -> list[tuple[str, float]]:
+    """Tranches d'un flux HLS en playlists locales lues depuis leur début : ffmpeg ne sait pas sauter dans une rediff
+    Twitch fMP4 (chaque tranche après la première ne lisait rien). Renvoie (playlist, décalage depuis `start_s`)."""
+    import tempfile
+
+    import httpx
+
+    from clipfactory.moments.audio import sub_playlist
+    text = httpx.get(url, timeout=30, follow_redirects=True).raise_for_status().text
+    folder = Path(tempfile.mkdtemp(prefix="hls-"))
+    out = []
+    for k in range(count):
+        a = start_s + k * part
+        sub, t0 = sub_playlist(text, url, a, a + part)
+        path = folder / f"part{k}.m3u8"
+        path.write_text(sub, encoding="utf-8")
+        out.append((str(path), t0 - start_s))
+    return out
+
+
 def read_video_parallel(path: Path | str, game: GameCfg, start_s: float = 0.0, length_s: float = 0.0,
                         on_progress=None, workers: int | None = None) -> list[dict]:
     """Même lecture que `read_video`, la vidéo découpée en tranches lues en parallèle (un processus par tranche) :
@@ -426,7 +449,10 @@ def read_video_parallel(path: Path | str, game: GameCfg, start_s: float = 0.0, l
         return read_video(path, game, start_s, length_s, on_progress)
     part = length_s / workers
     threads = max(1, (os.cpu_count() or 2) // workers)
-    jobs = [(str(path), game, start_s + k * part, part, k * part, threads) for k in range(workers)]
+    if isinstance(path, str) and ".m3u8" in path:      # flux HLS (rediff Twitch) : une petite playlist par tranche
+        jobs = [(pl, game, 0.0, part, shift, threads) for pl, shift in hls_slices(path, start_s, part, workers)]
+    else:
+        jobs = [(str(path), game, start_s + k * part, part, k * part, threads) for k in range(workers)]
     rows: list[dict] = []
     with ProcessPoolExecutor(workers) as pool:
         futures = [pool.submit(_read_part, job) for job in jobs]
