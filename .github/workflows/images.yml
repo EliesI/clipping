@@ -1,9 +1,10 @@
 name: Images
 # main : images de la prod (sha et latest) ; develop : images de test pour le staging (sha et staging), à mettre sur
-# le point d'accès RunPod clipy-gpu-dev par une New Release
+# le point d'accès RunPod clipy-gpu-dev par une New Release. Develop seulement à la demande (minutes Actions comptées) :
+# gh workflow run Images --ref develop
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
