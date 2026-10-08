@@ -87,8 +87,9 @@ def check_youtube(s: Session) -> bool:
 
 
 def watch(sf: sessionmaker[Session], interval_s: float = 300) -> None:
+    from clipfactory.shutdown import STOP
     next_youtube = 0.0
-    while True:
+    while not STOP.is_set():
         try:
             with sf() as s:
                 check_failed_tasks(s)
@@ -99,4 +100,4 @@ def watch(sf: sessionmaker[Session], interval_s: float = 300) -> None:
                 s.commit()
         except Exception:
             log.exception("surveillance")
-        time.sleep(interval_s)
+        STOP.wait(interval_s)

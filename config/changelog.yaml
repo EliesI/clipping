@@ -5,13 +5,17 @@ releases:
   - version: "0.1.5"
     date: 2026-10-08
     fr:
-      title: "Delta Force mieux lu"
+      title: "Delta Force mieux lu, file partagée"
       items:
         - "Delta Force : ton pseudo et le fil des éliminations sont lus en haute définition, et chacun de tes kills est repéré même quand le nom de la victime est illisible."
+        - "Quand plusieurs personnes créent des clips en même temps, chacune avance à son tour : un gros lot ne fait plus attendre les autres."
+        - "Les mises à jour de Clipy se font sans coupure : plus de page d'erreur pendant quelques secondes, et les clips en préparation continuent."
     en:
-      title: "Better Delta Force reading"
+      title: "Better Delta Force reading, shared queue"
       items:
         - "Delta Force: your in-game name and the kill feed are read in high definition, and each of your kills is spotted even when the victim's name is unreadable."
+        - "When several people create clips at the same time, each one moves forward in turn: a big batch no longer makes the others wait."
+        - "Clipy updates happen without downtime: no more error page for a few seconds, and clips being prepared carry on."
   - version: "0.1.4"
     date: 2026-10-08
     fr:
