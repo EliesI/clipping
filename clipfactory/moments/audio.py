@@ -67,6 +67,31 @@ def hls_section(playlist: str, base_url: str, start: float, end: float) -> tuple
     return parts, t0 or 0.0, init is not None
 
 
+def sub_playlist(playlist: str, base_url: str, start: float, end: float) -> tuple[str, float]:
+    """Playlist HLS réduite aux morceaux qui couvrent [start, end] (adresses absolues, segment d'initialisation fMP4
+    compris) et instant où commence le premier : lue depuis son début, sans saut (ffmpeg ne sait pas sauter dans une
+    rediff Twitch fMP4)."""
+    head, body, init, written, t, t0, length, extinf = [], [], None, None, 0.0, None, 0.0, ""
+    for raw in playlist.splitlines():
+        line = raw.strip()
+        if m := MAP_URI.match(line):
+            init = urljoin(base_url, m.group(1))
+        elif line.startswith("#EXTINF:"):
+            length, extinf = float(line[8:].split(",")[0]), line
+        elif line.startswith(("#EXT-X-TARGETDURATION", "#EXT-X-VERSION")):
+            head.append(line)
+        elif line and not line.startswith("#"):
+            if t + length > start and t < end:
+                if init and init != written:
+                    body += (["#EXT-X-DISCONTINUITY"] if body else []) + [f'#EXT-X-MAP:URI="{init}"']
+                    written = init
+                body += [extinf, urljoin(base_url, line)]
+                t0 = t if t0 is None else t0
+            t += length
+    text = "\n".join(["#EXTM3U", *head, "#EXT-X-PLAYLIST-TYPE:VOD", *body, "#EXT-X-ENDLIST", ""])
+    return text, t0 or 0.0
+
+
 def fetch_parts(urls: list[str], dest: Path, http: httpx.Client, workers: int = 16) -> Path:
     """Morceaux téléchargés en parallèle et mis bout à bout dans l'ordre."""
     def fetch(url: str) -> bytes:

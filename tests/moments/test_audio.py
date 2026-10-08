@@ -61,3 +61,18 @@ def test_a_passage_takes_only_its_segments_with_their_init_segment():
     assert t0 == 10 and fmp4
     parts, t0, fmp4 = hls_section("#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n", base, 7, 9)
     assert [p.rsplit("/", 1)[1] for p in parts] == ["b.ts"] and t0 == 6 and not fmp4
+
+
+def test_a_slice_gets_its_own_playlist_read_from_the_start():
+    from clipfactory.moments.audio import sub_playlist
+    playlist = ('#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:10\n#EXT-X-MAP:URI="init-0.mp4"\n'
+                '#EXTINF:10.000,\n0.mp4\n#EXTINF:10.000,\n1.mp4\n#EXTINF:10.000,\n2.mp4\n#EXT-X-DISCONTINUITY\n'
+                '#EXT-X-MAP:URI="init-1.mp4"\n#EXTINF:10.000,\n3.mp4\n')
+    text, t0 = sub_playlist(playlist, "https://cdn.example/vod/index.m3u8", 15, 32)
+    assert t0 == 10
+    assert text.splitlines() == [
+        "#EXTM3U", "#EXT-X-VERSION:6", "#EXT-X-TARGETDURATION:10", "#EXT-X-PLAYLIST-TYPE:VOD",
+        '#EXT-X-MAP:URI="https://cdn.example/vod/init-0.mp4"', "#EXTINF:10.000,", "https://cdn.example/vod/1.mp4",
+        "#EXTINF:10.000,", "https://cdn.example/vod/2.mp4", "#EXT-X-DISCONTINUITY",
+        '#EXT-X-MAP:URI="https://cdn.example/vod/init-1.mp4"', "#EXTINF:10.000,", "https://cdn.example/vod/3.mp4",
+        "#EXT-X-ENDLIST"]
