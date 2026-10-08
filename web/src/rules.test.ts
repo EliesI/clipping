@@ -139,7 +139,10 @@ describe("règles de l'interface", () => {
 
   it("session expirée en navigation client : chaque page du backoffice lit l'API par apiGet ou sessionUser", () => {
     // Next ne réexécute pas la mise en page commune (et sa garde) lors d'une navigation client
-    const pages = SOURCES.filter((s) => s.file.startsWith("app/[locale]/app/") && /\/page\.tsx$/.test(s.file));
+    // une page qui ne fait que rediriger (ancienne adresse) ne lit rien : la page d'arrivée fait la vérification
+    const redirectOnly = (t: string) => /\bredirect\(/.test(t) && !/\b(fetch|api[A-Z]\w*)\s*[<(]/.test(t);
+    const pages = SOURCES.filter((s) => s.file.startsWith("app/[locale]/app/") && /\/page\.tsx$/.test(s.file)
+      && !redirectOnly(s.text));
     expect(pages.filter((s) => !/\b(apiGet|sessionUser)\s*[<(]/.test(s.text)).map((s) => s.file)).toEqual([]);
   });
 });
