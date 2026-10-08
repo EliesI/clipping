@@ -39,7 +39,8 @@ avec les mêmes fichiers que le VPS (`docker/gpu.prod.Dockerfile`). Un push sur 
 
 **Staging** (local pour l'instant) : point d'accès `clipy-gpu-dev` (`dl2gjykuvgwsit`, 1 machine au plus), mêmes
 variables que `clipy-gpu` sauf `CF_S3_BUCKET=clipy-staging` et la clé R2 staging (secrets `clipy_staging_r2_key_id`,
-`clipy_staging_r2_secret`). Après un push sur `develop` : New Release de `clipy-gpu-dev` sur le sha. Le local s'y
+`clipy_staging_r2_secret`). Images de staging à la demande (`gh workflow run Images --ref develop`), puis New
+Release de `clipy-gpu-dev` sur le sha. Le local s'y
 branche par `CF_EXTRA_ENV_FILE=.env.staging docker compose up -d api worker-io` puis `clip gpu mode runpod`.
 
 **À chaque déploiement qui touche `clipfactory/` ou `prompts/`, mettre l'image du point d'accès sur le même SHA** :

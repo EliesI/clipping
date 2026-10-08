@@ -132,7 +132,7 @@ def test_gpu_image_is_the_runpod_worker():
 def test_env_prod_example_lists_gpu_settings():
     lines = (ROOT / ".env.prod.example").read_text(encoding="utf-8").splitlines()
     values = dict(l.split("=", 1) for l in lines if l and not l.startswith("#"))
-    assert values["CF_GPU_MODE"] == "runpod" and values["CF_RUNPOD_MAX_INFLIGHT"] == "3"
+    assert values["CF_GPU_MODE"] == "runpod" and values["CF_RUNPOD_MAX_INFLIGHT"] == "8"
     assert values["CF_RUNPOD_API_KEY"] == values["CF_RUNPOD_ENDPOINT_ID"] == values["CF_WORKER_TOKEN_LOCAL"] == ""
     assert values["CF_RUNPOD_EUR_PER_SECOND"] == "0.000165"
 
