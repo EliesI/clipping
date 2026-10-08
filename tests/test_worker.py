@@ -200,3 +200,20 @@ def test_cost_error_never_fails_the_task(sf, video, monkeypatch):
     with sf() as s:
         assert s.query(UsageCost).count() == 0
         assert [t.kind for t in s.query(Task).filter(Task.state == "pending")] == ["transcribe"]
+
+
+def test_stop_lets_the_running_task_finish_then_takes_no_new_one(monkeypatch):
+    import threading
+
+    from clipfactory.workers import run as worker
+    calls = []
+
+    def one(sf, kinds, handlers, lease_s):
+        calls.append(1)
+        worker.STOP.set()                  # SIGTERM pendant la tâche : elle finit, la boucle s'arrête ensuite
+        return True
+
+    monkeypatch.setattr(worker, "process_one", one)
+    monkeypatch.setattr(worker, "STOP", threading.Event())
+    worker._loop(None, set(), {}, 600, 0.01)
+    assert calls == [1]

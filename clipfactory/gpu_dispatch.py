@@ -9,7 +9,6 @@ PC ni les REFINE au résultat immédiat, voir gpu_state.ready_count). Jamais de 
 redémarré reprend leur suivi.
 """
 import logging
-import time
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, select
@@ -22,6 +21,7 @@ from clipfactory.pipeline.steps import RUNPOD_KINDS
 from clipfactory.queue import utcnow
 from clipfactory.runpod_api import RunPodClient, RunPodNotFound, RunPodUnavailable, from_settings
 from clipfactory.settings import get_settings
+from clipfactory.shutdown import STOP
 
 log = logging.getLogger("clipfactory.gpu_dispatch")
 HYBRID_BACKLOG = 3                       # hybride : au-delà, RunPod vient en renfort du PC
@@ -189,9 +189,9 @@ def loop(sf: sessionmaker[Session], interval_s: float | None = None) -> None:
         return
     dispatcher = Dispatcher(sf, client)
     log.info("répartiteur RunPod prêt (point d'accès %s)", client.endpoint_id)
-    while True:
+    while not STOP.is_set():       # arrêt du worker : le nouveau worker reprend les tâches en vol (table gpu_job)
         try:
             dispatcher.tick()
         except Exception:   # base pas encore migrée, connexion perdue… : on retente au tour suivant
             log.exception("répartiteur GPU")
-        time.sleep(interval_s or settings.dispatch_interval_s)
+        STOP.wait(interval_s or settings.dispatch_interval_s)

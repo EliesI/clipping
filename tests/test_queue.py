@@ -223,3 +223,21 @@ def test_release_puts_back_without_counting_an_attempt(session, video):
     session.commit()
     assert (t.state, t.attempts, t.lease_until) == (TaskState.PENDING, 0, None)
     assert claim(session, {TaskKind.RENDER}, 600).attempts == 1
+
+
+def test_users_share_the_workers_fairly(session, profile):
+    from clipfactory.db.models import AppUser, Video
+    big, small = AppUser(email="gros@x.fr", username="gros"), AppUser(email="petit@x.fr", username="petit")
+    session.add_all([big, small])
+    session.flush()
+    lot = Video(url="https://www.twitch.tv/videos/1", profile_id=profile.id, owner_id=big.id)
+    one = Video(url="https://www.twitch.tv/videos/2", profile_id=profile.id, owner_id=small.id)
+    session.add_all([lot, one])
+    session.flush()
+    for _ in range(5):                                       # gros lot arrivé en premier
+        enqueue(session, TaskKind.RENDER, video_id=lot.id)
+    enqueue(session, TaskKind.RENDER, video_id=one.id)
+    enqueue(session, TaskKind.RENDER, video_id=one.id)
+    session.commit()
+    owners = [session.get(Video, claim(session, {TaskKind.RENDER}, 600).video_id).owner_id for _ in range(5)]
+    assert owners == [big.id, small.id, big.id, small.id, big.id]   # chacun son tour, pas 5 du gros d'abord

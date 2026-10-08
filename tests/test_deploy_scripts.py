@@ -33,7 +33,7 @@ def test_deploy_dry_run_latest():
     assert "deploy/Caddyfile clipy@vps:/srv/clipy/Caddyfile" in r.stdout and "TAG=latest" in r.stdout
 
 
-def fake_bin(tmp_path: Path, health_ok: bool, db_rev: str = "", known_revs: str = "") -> Path:
+def fake_bin(tmp_path: Path, health_ok: bool, db_rev: str = "", known_revs: str = "", old_io: str = "") -> Path:
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "docker").write_text(f"""#!/usr/bin/env bash
@@ -43,6 +43,7 @@ case "$*" in
   *"alembic_version"*) echo "{db_rev}" ;;
   *"alembic history"*) last="${{*: -1}}"; case " {known_revs} " in *" ${{last%:}} "*) exit 0 ;; *) exit 1 ;; esac ;;
   *"exec -T api curl"*) exit {0 if health_ok else 1} ;;
+  *"ps -q worker-io"*) echo "{old_io}" ;;
 esac
 exit 0
 """)
@@ -56,11 +57,12 @@ exit {0 if health_ok else 1}
     return bin_
 
 
-def remote(tmp_path: Path, tag: str, health_ok: bool, db_rev: str = "", known_revs: str = "") -> subprocess.CompletedProcess:
+def remote(tmp_path: Path, tag: str, health_ok: bool, db_rev: str = "", known_revs: str = "",
+           old_io: str = "") -> subprocess.CompletedProcess:
     srv = tmp_path / "srv"
     srv.mkdir(exist_ok=True)
     (srv / "DEPLOYED").write_text(f"{PREV}\n")
-    env = {**os.environ, "PATH": f"{fake_bin(tmp_path, health_ok, db_rev, known_revs)}:{os.environ['PATH']}", "TAG": tag,
+    env = {**os.environ, "PATH": f"{fake_bin(tmp_path, health_ok, db_rev, known_revs, old_io)}:{os.environ['PATH']}", "TAG": tag,
            "DIR": str(srv), "DOMAIN": "clipy.fr", "CLIPY_HEALTH_TRIES": "2", "CLIPY_HEALTH_DELAY": "0"}
     return subprocess.run(["bash", str(SCRIPTS / "deploy-remote.sh")], capture_output=True, text=True, env=env)
 
@@ -73,7 +75,7 @@ def test_deploy_success_records_tag_and_previous(tmp_path):
     assert f"CLIPY_TAG={SHA}" in (srv / ".env").read_text()
     calls = (tmp_path / "calls").read_text()
     order = [calls.index(s) for s in ("pull", "backup python -m clipfactory.backup run --label predeploy",
-                                      "run --rm -T migrate", "up -d --remove-orphans api web worker-io backup caddy",
+                                      "run --rm -T migrate", "up -d --remove-orphans api web backup caddy",
                                       "caddy reload", "https://clipy.fr/backend/health")]
     assert order == sorted(order)                                       # sauvegarde, migrations, puis redémarrage
 
@@ -142,4 +144,19 @@ def test_deploy_runs_to_the_end_when_piped_through_stdin(tmp_path):
     r = subprocess.run(["bash", "-s"], input=script, capture_output=True, text=True, env=env)
     assert r.returncode == 0, r.stderr
     assert (srv / "DEPLOYED").read_text().split() == [SHA, PREV]          # le script est allé jusqu'au bout
-    assert "up -d --remove-orphans api web worker-io backup caddy" in (tmp_path / "calls").read_text()
+    assert "up -d --remove-orphans api web backup caddy" in (tmp_path / "calls").read_text()
+
+
+def test_new_worker_starts_before_the_old_one_finishes_its_tasks(tmp_path):
+    import time
+    r = remote(tmp_path, SHA, health_ok=True, old_io="c0ffee")
+    assert r.returncode == 0, r.stderr
+    calls = tmp_path / "calls"
+    for _ in range(50):                                   # arrêt de l'ancien lancé en arrière-plan
+        if "docker rm c0ffee" in calls.read_text():
+            break
+        time.sleep(0.1)
+    text = calls.read_text()
+    steps = ["https://clipy.fr/backend/health", "--scale worker-io=2 worker-io", "docker stop -t 3600 c0ffee",
+             "docker rm c0ffee"]
+    assert [text.index(s) for s in steps] == sorted(text.index(s) for s in steps)

@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import and_, case, func, not_, or_, select, update
 from sqlalchemy.orm import Session
 
-from clipfactory.db.models import Task, TaskKind, TaskState
+from clipfactory.db.models import Clip, Task, TaskKind, TaskState, Video
 
 RETRY_DELAYS_S = (60, 300, 1500)
 MAX_ATTEMPTS = 4  # 1 tentative + 3 reprises (1, 5, 25 min)
@@ -38,6 +38,20 @@ STAGE_ORDER = case((Task.kind == TaskKind.QA.value, 0), (Task.kind == TaskKind.R
                    (Task.kind == TaskKind.ANALYZE.value, 2), else_=3)
 
 
+# propriétaire de la tâche (vidéo de la tâche, ou vidéo de son clip)
+OWNER = (select(Video.owner_id)
+         .where(Video.id == func.coalesce(Task.video_id,
+                                          select(Clip.video_id).where(Clip.id == Task.clip_id).scalar_subquery()))
+         .scalar_subquery())
+
+
+def busy_owners(s: Session, now: datetime) -> dict[int, int]:
+    """Tâches en cours par utilisateur."""
+    rows = s.execute(select(OWNER, func.count()).where(Task.state == TaskState.RUNNING, Task.lease_until >= now)
+                     .group_by(OWNER))
+    return {owner: n for owner, n in rows if owner is not None}
+
+
 # tâche réservée au PC (lien YouTube : les IP de datacenter sont bloquées) ; à écarter pour RunPod
 NOT_PC_ONLY = func.coalesce(Task.payload["pc_only"].astext, "") != "true"
 
@@ -54,7 +68,11 @@ def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime |
         stmt = stmt.where(NOT_PC_ONLY)
     if youtube_only:    # PC en mode runpod : seulement ce que RunPod ne peut pas faire (YouTube)
         stmt = stmt.where(or_(Task.kind == TaskKind.INGEST_REMOTE.value, not_(NOT_PC_ONLY)))
-    stmt = (stmt.order_by(STAGE_ORDER, Task.id).limit(1).with_for_update(skip_locked=True))
+    # partage équitable : d'abord l'utilisateur qui a le moins de tâches en cours (un gros lot ne bloque pas les
+    # autres), puis clip par clip
+    busy = busy_owners(s, now)
+    fair = [case(busy, value=OWNER, else_=0)] if busy else []
+    stmt = (stmt.order_by(*fair, STAGE_ORDER, Task.id).limit(1).with_for_update(skip_locked=True))
     task = s.execute(stmt).scalar_one_or_none()
     if task is None:
         s.rollback()
