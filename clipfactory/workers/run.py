@@ -4,12 +4,14 @@ Rôle "gpu" : une tâche à la fois. Rôle "io" : plusieurs boucles en parallèl
 Un worker qui a perdu son bail (tâche reprise par un autre) n'écrit plus rien : voir lock_if_owned().
 """
 import logging
+import os
+import signal
 import sys
 import threading
 import time
 import traceback
 from collections.abc import Collection
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -134,16 +136,26 @@ def _record_failure(sf: sessionmaker[Session], task_id: int, attempts: int, erro
         return "failed" if final else "retry"
 
 
+STOP = threading.Event()   # arrêt demandé (SIGTERM du déploiement) : plus de nouvelle tâche, la tâche en cours finit
+
+
 def _loop(sf: sessionmaker[Session], kinds: Collection[TaskKind], handlers: dict[TaskKind, Handler],
           lease_s: int, poll_s: float) -> None:
-    while True:
+    while not STOP.is_set():
         try:
             worked = process_one(sf, kinds, handlers, lease_s)
         except Exception:  # base pas encore migrée, connexion perdue… : on retente plus tard
             log.exception("boucle du worker")
             worked = False
         if not worked:
-            time.sleep(poll_s)
+            STOP.wait(poll_s)
+
+
+def _stop_on_sigterm() -> None:
+    def stop(signum, frame):
+        log.info("arrêt demandé : fin des tâches en cours, aucune nouvelle")
+        STOP.set()
+    signal.signal(signal.SIGTERM, stop)
 
 
 def main(role: str) -> None:
@@ -160,6 +172,7 @@ def main(role: str) -> None:
     handlers = handlers_for(role)
     kinds = GPU_KINDS if role == "gpu" else IO_KINDS
     log.info("worker %s prêt pour %s", role, sorted(k.value for k in handlers))
+    _stop_on_sigterm()
     if role == "gpu":
         _loop(sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
         return
@@ -168,13 +181,17 @@ def main(role: str) -> None:
 
     from clipfactory.gpu_dispatch import loop as dispatch_loop
 
-    with ThreadPoolExecutor(settings.io_concurrency + 4) as pool:
-        pool.submit(periodic, sf)
-        pool.submit(deliver_loop, sf)            # e-mails de la file (Brevo en prod, journaux ailleurs)
-        pool.submit(watch, sf)                   # alertes de l'administrateur et ménage des tables de passage
-        pool.submit(dispatch_loop, sf)           # calcul GPU : envoi à RunPod selon le mode (clip gpu mode)
-        for _ in range(settings.io_concurrency):
-            pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
+    pool = ThreadPoolExecutor(settings.io_concurrency + 4)
+    pool.submit(periodic, sf)
+    pool.submit(deliver_loop, sf)            # e-mails de la file (Brevo en prod, journaux ailleurs)
+    pool.submit(watch, sf)                   # alertes de l'administrateur et ménage des tables de passage
+    pool.submit(dispatch_loop, sf)           # calcul GPU : envoi à RunPod selon le mode (clip gpu mode)
+    loops = [pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
+             for _ in range(settings.io_concurrency)]
+    STOP.wait()
+    wait(loops)                              # tâches en cours terminées (jobs RunPod en vol : repris au démarrage)
+    log.info("worker %s arrêté proprement", role)
+    os._exit(0)                              # boucles de fond sans fin (e-mails, RunPod, ménage) : coupées ici
 
 
 if __name__ == "__main__":

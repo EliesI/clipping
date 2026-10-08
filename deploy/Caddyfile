@@ -41,10 +41,13 @@ www.{$CLIPY_DOMAIN} {
 			wrap json
 		}
 	}
+	# déploiement : pendant le redémarrage d'un conteneur, les requêtes patientent (30 s au plus) au lieu d'échouer
 	# webhook Stripe : directement vers l'API (corps intact pour la signature, sans le tampon du relais de Next)
 	handle /backend/billing/webhook {
 		rewrite * /billing/webhook
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			lb_try_duration 30s
+		}
 	}
 	# workers GPU distants (PC) : jeton exigé par l'API ; directement vers l'API, sans le relais de Next
 	handle /backend/workers/* {
@@ -52,7 +55,9 @@ www.{$CLIPY_DOMAIN} {
 			max_size 10MB
 		}
 		uri strip_prefix /backend
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			lb_try_duration 30s
+		}
 	}
 	# routes de la ligne de commande (jeton d'administration) : seulement depuis le VPS (docker compose exec api clip …)
 	handle /backend/admin* {
@@ -61,8 +66,20 @@ www.{$CLIPY_DOMAIN} {
 	handle /backend/tasks* {
 		respond 404
 	}
-	# tout le reste, /backend/* compris, passe par le site (relais /backend de Next, comme en local)
+	# reste de l'API : directement (le relais /backend de Next ne patiente pas pendant un redémarrage de l'API)
+	handle /backend/* {
+		request_body {
+			max_size 10MB
+		}
+		uri strip_prefix /backend
+		reverse_proxy api:8000 {
+			lb_try_duration 30s
+		}
+	}
+	# le site
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy web:3000 {
+			lb_try_duration 30s
+		}
 	}
 }

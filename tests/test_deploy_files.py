@@ -135,3 +135,12 @@ def test_env_prod_example_lists_gpu_settings():
     assert values["CF_GPU_MODE"] == "runpod" and values["CF_RUNPOD_MAX_INFLIGHT"] == "3"
     assert values["CF_RUNPOD_API_KEY"] == values["CF_RUNPOD_ENDPOINT_ID"] == values["CF_WORKER_TOKEN_LOCAL"] == ""
     assert values["CF_RUNPOD_EUR_PER_SECOND"] == "0.000165"
+
+
+def test_requests_wait_for_restarting_containers_during_a_deploy():
+    text = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    site = text.split("www.{$CLIPY_DOMAIN} {", 1)[1]
+    api = site.split("handle /backend/* {", 1)[1].split("\n\t}", 1)[0]
+    assert "uri strip_prefix /backend" in api and "reverse_proxy api:8000" in api and "lb_try_duration" in api
+    assert site.count("lb_try_duration") == site.count("reverse_proxy")      # chaque relais patiente
+    assert site.index("handle /backend/admin*") < site.index("handle /backend/* {")
