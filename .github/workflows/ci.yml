@@ -1,8 +1,10 @@
 name: CI
+# une fois par mise en prod (PR vers main) : la suite tourne en local avant chaque commit (minutes Actions comptées) ;
+# à la demande : gh workflow run CI --ref <branche>
 on:
   pull_request:
-  push:
-    branches: [develop]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
