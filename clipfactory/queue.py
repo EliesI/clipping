@@ -38,11 +38,11 @@ STAGE_ORDER = case((Task.kind == TaskKind.QA.value, 0), (Task.kind == TaskKind.R
                    (Task.kind == TaskKind.ANALYZE.value, 2), else_=3)
 
 
-# propriétaire de la tâche (vidéo de la tâche, ou vidéo de son clip)
-OWNER = (select(Video.owner_id)
-         .where(Video.id == func.coalesce(Task.video_id,
-                                          select(Clip.video_id).where(Clip.id == Task.clip_id).scalar_subquery()))
-         .scalar_subquery())
+# propriétaire de la tâche (vidéo de la tâche, ou vidéo de son clip) ; sous-requêtes explicitement liées à la tâche
+# de la requête englobante : sans correlate(), la plus imbriquée balaye toutes les tâches (plusieurs lignes)
+_CLIP_VIDEO = select(Clip.video_id).where(Clip.id == Task.clip_id).correlate(Task).scalar_subquery()
+OWNER = (select(Video.owner_id).where(Video.id == func.coalesce(Task.video_id, _CLIP_VIDEO))
+         .correlate(Task).scalar_subquery())
 
 
 def busy_owners(s: Session, now: datetime) -> dict[int, int]:
