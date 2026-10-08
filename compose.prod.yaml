@@ -68,7 +68,7 @@ services:
   worker-io:
     <<: *api
     command: python -m clipfactory.workers.run io
-    stop_grace_period: 15m          # déploiement : la tâche en cours finit (SIGTERM) avant l'arrêt
+    stop_grace_period: 60m          # arrêt : les tâches en cours finissent (SIGTERM) ; le relais est dans deploy-remote.sh
     volumes: ["worker-cache:/tmp/clipfactory"]
 
   backup:

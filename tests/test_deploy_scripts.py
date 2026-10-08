@@ -148,10 +148,15 @@ def test_deploy_runs_to_the_end_when_piped_through_stdin(tmp_path):
 
 
 def test_new_worker_starts_before_the_old_one_finishes_its_tasks(tmp_path):
+    import time
     r = remote(tmp_path, SHA, health_ok=True, old_io="c0ffee")
     assert r.returncode == 0, r.stderr
-    calls = (tmp_path / "calls").read_text()
-    steps = ["--scale worker-io=2 worker-io", "docker stop -t 900 c0ffee", "docker rm c0ffee",
-             "--scale worker-io=1 worker-io"]
-    assert [calls.index(s) for s in steps] == sorted(calls.index(s) for s in steps)
-    assert calls.index("https://clipy.fr/backend/health") < calls.index(steps[0])    # le site d'abord
+    calls = tmp_path / "calls"
+    for _ in range(50):                                   # arrêt de l'ancien lancé en arrière-plan
+        if "docker rm c0ffee" in calls.read_text():
+            break
+        time.sleep(0.1)
+    text = calls.read_text()
+    steps = ["https://clipy.fr/backend/health", "--scale worker-io=2 worker-io", "docker stop -t 3600 c0ffee",
+             "docker rm c0ffee"]
+    assert [text.index(s) for s in steps] == sorted(text.index(s) for s in steps)

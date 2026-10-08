@@ -61,15 +61,15 @@ if [ "$ok" != 1 ]; then
   exit 1
 fi
 # relais du worker-io : le nouveau démarre à côté de l'ancien et prend les tâches suivantes ; l'ancien (SIGTERM)
-# finit ses tâches en cours puis s'arrête (15 min au plus), sans faire attendre la file
+# finit ses tâches en cours puis s'arrête, en arrière-plan (1 h au plus) : le déploiement n'attend pas
 if [ -n "$old_io" ]; then
   echo "→ relais du worker-io"
-  dc up -d --no-deps --no-recreate --scale worker-io=2 worker-io
+  n=$(echo "$old_io" | wc -w)
+  dc up -d --no-deps --no-recreate --scale worker-io=$((n + 1)) worker-io
   for id in $old_io; do
-    docker stop -t 900 "$id" >/dev/null
-    docker rm "$id" >/dev/null
+    setsid nohup sh -c "docker stop -t 3600 $id >/dev/null; docker rm $id >/dev/null" >/dev/null 2>&1 </dev/null &
   done
-  dc up -d --no-deps --no-recreate --scale worker-io=1 worker-io
+  echo "  ancien worker-io : arrêt en cours, il finit ses tâches (docker ps pour suivre)"
 else
   dc up -d --no-deps worker-io
 fi
