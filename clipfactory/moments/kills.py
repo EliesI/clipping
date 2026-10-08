@@ -287,6 +287,21 @@ def _crop(frame: np.ndarray, box: Box) -> np.ndarray:
 
 
 THREADS = int(os.environ.get("CF_KILLS_OCR_THREADS", "0")) or -1   # par processus (lecture parallèle : 2)
+FFMPEG_THREADS = "2"          # décodage des seules images clés : 2 threads suffisent
+
+
+def cpus() -> int:
+    """Cœurs vraiment alloués au conteneur (quota cgroup, affinité). os.cpu_count() compte ceux de la machine
+    physique (64 et plus sur RunPod) : autant de threads par processus dépassent la limite du conteneur
+    (« Can't spawn new thread ») et ffmpeg s'arrête au début de la tranche."""
+    n = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 2)
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        if quota != "max":
+            n = min(n, max(1, -(-int(quota) // int(period))))
+    except (OSError, ValueError):
+        pass
+    return max(1, n)
 
 
 @lru_cache(maxsize=4)
@@ -329,19 +344,24 @@ def frames(path: Path | str, start_s: float = 0.0, length_s: float | None = None
     first = next(line for line in probe.splitlines() if line.strip())     # un flux HLS peut en lister plusieurs
     w, h = (int(v) for v in first.strip().strip(",").split(",")[:2])
     width = int(round(w * height / h / 2) * 2)
-    cmd = ["ffmpeg", "-v", "error", "-skip_frame", "nokey", *guard]
+    cmd = ["ffmpeg", "-v", "error", "-threads", FFMPEG_THREADS, "-skip_frame", "nokey", *guard]
     if start_s:
         cmd += ["-ss", str(start_s)]
     cmd += ["-i", str(path)] + (["-t", str(length_s)] if length_s else [])
     cmd += ["-vf", f"fps=1/{EVERY_S},scale={width}:{height}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     size = width * height * 3
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as proc:
+    import tempfile
+    with tempfile.TemporaryFile() as err, subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err) as proc:
         i = 0
         while chunk := proc.stdout.read(size):
             if len(chunk) < size:
                 break
             yield i * EVERY_S, np.frombuffer(chunk, np.uint8).reshape(height, width, 3)
             i += 1
+        if proc.wait():            # flux coupé, threads refusés… : jamais en silence (lecture partielle)
+            err.seek(0)
+            log.warning("ffmpeg (%s) arrêté après %d images, code %s : %s", Path(str(path)).name, i, proc.returncode,
+                        err.read().decode(errors="replace").strip()[-300:])
 
 
 def twitch_game(vod_id: str) -> str | None:
@@ -417,6 +437,8 @@ def _read_part(args: tuple) -> list[dict]:
     path, game, start, length, shift, threads = args
     global THREADS
     THREADS = threads                            # processus neuf : le moteur n'est pas encore créé
+    import cv2
+    cv2.setNumThreads(1)                         # sinon un thread par cœur de la machine physique, par processus
     return [{**row, "t": row["t"] + shift} for row in read_video(path, game, start, length)]  # fichier ou flux
 
 
@@ -444,11 +466,11 @@ def read_video_parallel(path: Path | str, game: GameCfg, start_s: float = 0.0, l
                         on_progress=None, workers: int | None = None) -> list[dict]:
     """Même lecture que `read_video`, la vidéo découpée en tranches lues en parallèle (un processus par tranche) :
     environ 10 min de calcul par heure de rediff sur un seul cœur."""
-    workers = workers or max(1, min(6, (os.cpu_count() or 2) - 1))
+    workers = workers or max(1, min(6, cpus() - 1))
     if workers == 1 or length_s < 600:
         return read_video(path, game, start_s, length_s, on_progress)
     part = length_s / workers
-    threads = max(1, (os.cpu_count() or 2) // workers)
+    threads = max(1, cpus() // workers)
     if isinstance(path, str) and ".m3u8" in path:      # flux HLS (rediff Twitch) : une petite playlist par tranche
         jobs = [(pl, game, 0.0, part, shift, threads) for pl, shift in hls_slices(path, start_s, part, workers)]
     else:

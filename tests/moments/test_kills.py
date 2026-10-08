@@ -99,3 +99,17 @@ def test_game_is_recognised_from_the_title(tmp_path):
 def test_twitch_category_wins_over_the_title(tmp_path):
     games = load_games(Path("config"))
     assert kills.detect_game("ZZ ON TOP | TOP 160", tmp_path / "absent.mp4", games, 0, "Z1: Battle Royale") == "h1z1"
+
+
+def test_cpus_follow_the_container_quota_not_the_physical_machine(monkeypatch, tmp_path):
+    real_path = kills.Path
+
+    def fake_path(p):
+        return tmp_path / "cpu.max" if str(p) == "/sys/fs/cgroup/cpu.max" else real_path(p)
+
+    monkeypatch.setattr(kills.os, "sched_getaffinity", lambda pid: set(range(64)), raising=False)
+    monkeypatch.setattr(kills, "Path", fake_path)
+    (tmp_path / "cpu.max").write_text("800000 100000\n")       # 8 cœurs alloués sur une machine de 64
+    assert kills.cpus() == 8
+    (tmp_path / "cpu.max").write_text("max 100000\n")
+    assert kills.cpus() == 64
