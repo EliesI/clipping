@@ -144,3 +144,11 @@ def test_requests_wait_for_restarting_containers_during_a_deploy():
     assert "uri strip_prefix /backend" in api and "reverse_proxy api:8000" in api and "lb_try_duration" in api
     assert site.count("lb_try_duration") == site.count("reverse_proxy")      # chaque relais patiente
     assert site.index("handle /backend/admin*") < site.index("handle /backend/* {")
+
+
+def test_upload_parts_fit_under_the_api_body_limit():
+    from clipfactory.api.videos import PART_SIZE
+    text = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    api = text.split("handle /backend/* {", 1)[1].split("\n\t}", 1)[0]
+    limit_mb = int(re.search(r"max_size (\d+)MB", api).group(1))
+    assert limit_mb * 1024 * 1024 >= PART_SIZE * 1.5          # un morceau d'envoi passe toujours (413 sinon)
