@@ -134,3 +134,40 @@ def test_ocr_threads_never_follow_the_physical_machine(monkeypatch):
     monkeypatch.setattr(kills, "THREADS", -1)
     monkeypatch.setattr(kills, "cpus", lambda: 64)
     assert kills.ocr_threads() == 8                            # plafonné
+
+
+def _feed(*lines, y0=10):
+    """Lignes du fil : (tueur, victime, surlignage), une ligne tous les 20 px."""
+    items = []
+    for n, (killer, victim, mark) in enumerate(lines):
+        items += [(killer, 0.3, y0 + 20 * n, mark), (victim, 0.75, y0 + 20 * n, 0.0)]
+    return items
+
+
+def test_valorant_player_is_the_highlighted_name_and_each_new_victim_counts():
+    cfg = load_games(Path("config"))["valorant"]
+    rows = [{"t": 0.0, "feed": _feed(("Theyq", "snowy", 0.009), ("Me", "Jett", 0.022))},
+            {"t": 2.0, "feed": _feed(("Theyq", "Brimstone", 0.009), ("Me", "ZTN|alets", 0.022),   # Jett parti, alets
+                                     ("Cypher", "Me", 0.0))},
+            {"t": 4.0, "feed": _feed(("Me", "ZTN|alets", 0.023))},
+            {"t": 30.0, "feed": _feed(("Me", "Sova", 0.02))}]
+    player, peaks = events(rows, cfg)
+    assert player == "me"
+    assert [(p.t, p.detail) for p in peaks] == [(0.0, "doublé"), (30.0, "kill")]   # Jett puis alets : un doublé
+
+
+def test_cs2_ignores_bots_and_warmup_and_names_an_ace():
+    cfg = load_games(Path("config"))["cs2"]
+    bots = [{"t": 2.0 * i, "feed": _feed(("ScreaM", f"BOT Larry{i}", 0.3))} for i in range(4)]   # entraînement
+    warmup = [{"t": 100.0, "paused": True, "feed": _feed(("ScreaM", "kpx", 0.4))}]
+    victims = ["kpx", "Toutmahh", "bEssOnNN", "hideko", "m4Rk0"]
+    match = [{"t": 200.0 + 4 * i, "feed": _feed(("ScreaM", v, 0.45), ("Syrop_", "aloezs", 0.0))}
+             for i, v in enumerate(victims)]
+    player, peaks = events(bots + warmup + match, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(200.0, "ace")]
+
+
+def test_series_gap_is_set_per_game():
+    from clipfactory.moments.kills import kill_peaks
+    assert [p.detail for p in kill_peaks([0, 18])] == ["kill", "kill"]                     # 15 s par défaut
+    assert [p.detail for p in kill_peaks([0, 18], gap=20)] == ["doublé"]                    # jeux en manches

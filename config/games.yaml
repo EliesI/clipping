@@ -41,3 +41,40 @@ games:
     log:
       box: [0.0, 0.5, 0.37, 0.705]
       re: '(?:\d{1,2}:\d{2})?\s*(.+?)\s*\(.+?\)\s*(?:a\s*tu[ée]|has\s*slain)(?:.*?(doubl|tripl|quadr|penta|double|triple))?'
+  valorant:
+    name: VALORANT
+    twitch: ['VALORANT']
+    title: '\bvalorant\b|\bvalo\b'
+    ocr_side: 736
+    height: 1080                # fil écrit petit
+    signature_box: [0.42, 0.0, 0.58, 0.08]   # minuteur de manche (au cas où la catégorie et le titre manquent)
+    signature: '^\s*\d:\d\d\s*$'
+    # fil en haut à droite ; la ligne du joueur (souvent « Me ») a un cadre jaune-vert autour de son côté (portrait)
+    feed:
+      box: [0.70, 0.07, 1.0, 0.40]
+      killer_max_x: 0.7
+      victim_min_x: 0.6
+      solo: true
+      highlight: {hue: [25, 45], s_min: 100, v_min: 150, pad_x: 70, pad_y: 22, min: 0.015}
+    series_gap_s: 20            # manches : un 4k se fait en une vingtaine de secondes
+    series_names: {5: ace}
+  cs2:
+    name: Counter-Strike 2
+    twitch: ['Counter-Strike', 'Counter-Strike 2']
+    title: '\bcs2\b|\bcsgo\b|counter[- ]?strike|\bfaceit\b'
+    ocr_side: 736
+    height: 1080
+    signature_box: [0.0, 0.92, 0.15, 0.99]   # argent du joueur en bas à gauche
+    signature: '\$\s*\d{2,5}'
+    # fil en haut à droite ; les lignes du joueur ont un fond rouge ; bots d'entraînement (« BOT Larry ») écartés
+    feed:
+      box: [0.80, 0.06, 1.0, 0.36]
+      killer_max_x: 0.6
+      victim_min_x: 0.4
+      solo: true
+      ignore_victim: '^\s*BOT'
+      highlight: {hue: [170, 8], s_min: 120, v_min: 60, v_max: 200, pad_x: 10, pad_y: 14, min: 0.15}
+    pause_box: [0.38, 0.68, 0.62, 0.74]       # « Warmup 2:06 » au centre : échauffement, kills sans valeur
+    pause: 'warm\s*up'
+    series_gap_s: 20
+    series_names: {5: ace}
