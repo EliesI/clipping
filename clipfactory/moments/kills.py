@@ -468,6 +468,9 @@ def read_video_parallel(path: Path | str, game: GameCfg, start_s: float = 0.0, l
     environ 10 min de calcul par heure de rediff sur un seul cœur."""
     workers = workers or max(1, min(6, cpus() - 1))
     if workers == 1 or length_s < 600:
+        if isinstance(path, str) and ".m3u8" in path and start_s:   # plage d'une rediff : jamais de saut dans le flux
+            (sub, shift), = hls_slices(path, start_s, length_s, 1)
+            return [{**row, "t": row["t"] + shift} for row in read_video(sub, game, 0.0, length_s, on_progress)]
         return read_video(path, game, start_s, length_s, on_progress)
     part = length_s / workers
     threads = max(1, cpus() // workers)
