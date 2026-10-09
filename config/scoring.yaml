@@ -12,7 +12,7 @@ kinds:
     brief: |
       Vidéo de type « stream gaming » (jeu + webcam du streamer). Le texte ne montre ni l'écran ni le ton : la
       RÉACTION du streamer fait le clip (action marquante, fail, rage, cri, fou rire, réplique culte), pas une chute
-      écrite. Les moments courts et intenses sont bons ; « valeur » compte peu ici. Un signal « doublé », « triplé »
+      écrite. Les moments courts et intenses sont bons ; « valeur » compte peu ici. Un signal « doublé », « triplé », « ace »
       ou « série de N kills » est une action de jeu lue à l'écran : propose ce moment même si personne ne parle
       (10 à 30 s autour des kills, note l'émotion et la chute comme pour un temps fort de jeu).
   discussion:
