@@ -60,6 +60,21 @@ class RunPodClient:
     def health(self) -> dict:
         return self._req(self.http, "GET", "/health")
 
+    def template(self) -> dict:
+        """Template du point d'accès (image, variables d'environnement…)."""
+        endpoint = self._req(self.rest, "GET", f"/endpoints/{self.endpoint_id}")
+        # pas de lecture d'un template de point d'accès par son identifiant : il faut passer par la liste
+        templates = self._req(self.rest, "GET", "/templates", params={"includeEndpointBoundTemplates": "true"})
+        return next(t for t in templates if t["id"] == endpoint["templateId"])
+
+    def release(self, image: str) -> dict:
+        """Nouvelle version du point d'accès sur `image` (même effet que « New Release » de la console : les machines
+        en cours finissent leur tâche, les suivantes démarrent sur la nouvelle image) ; renvoie le template à jour."""
+        current = self.template()
+        if current.get("imageName") != image:
+            self._req(self.rest, "PATCH", f"/templates/{current['id']}", json={"imageName": image})
+        return self.template()
+
     def billing(self, start: datetime, end: datetime) -> list[dict]:
         """Facture du point d'accès par jour (montants en dollars, temps facturé en ms)."""
         params = {"bucketSize": "day", "endpointId": self.endpoint_id, "grouping": "endpointId",

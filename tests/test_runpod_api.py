@@ -86,3 +86,23 @@ def test_from_settings_needs_key_and_endpoint(monkeypatch):
     c = from_settings()
     assert c is not None and c.endpoint_id == "ep9"
     get_settings.cache_clear()
+
+
+def test_release_moves_the_endpoint_template_to_the_new_image_only_once():
+    template = {"id": "tpl1", "imageName": "ghcr.io/x/clipy-gpu:old", "env": {"A": "1"}}
+    patches = []
+
+    def handler(request):
+        if request.method == "PATCH":
+            patches.append((request.url.path, json.loads(request.content)))
+            template.update(json.loads(request.content))
+            return httpx.Response(200, json=template)
+        if request.url.path == "/v1/endpoints/ep123":
+            return httpx.Response(200, json={"id": "ep123", "templateId": "tpl1"})
+        return httpx.Response(200, json=[{"id": "autre"}, template])
+
+    c = client_with(handler)
+    assert c.release("ghcr.io/x/clipy-gpu:new")["imageName"] == "ghcr.io/x/clipy-gpu:new"
+    assert patches == [("/v1/templates/tpl1", {"imageName": "ghcr.io/x/clipy-gpu:new"})]   # variables intactes
+    c.release("ghcr.io/x/clipy-gpu:new")
+    assert len(patches) == 1                                     # déjà sur cette image : rien à faire

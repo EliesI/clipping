@@ -73,6 +73,10 @@ if [ -n "$old_io" ]; then
 else
   dc up -d --no-deps worker-io
 fi
+# release GPU : le point d'accès RunPod passe sur l'image GPU du même commit (échec signalé, déploiement du VPS gardé)
+echo "→ release GPU"
+dc exec -T api python -m clipfactory.gpu_release "$REGISTRY/clipy-gpu:$TAG" \
+  || echo "AVERTISSEMENT : release GPU à faire à la main (console RunPod, New Release) : $REGISTRY/clipy-gpu:$TAG" >&2
 printf '%s\n%s\n' "$TAG" "$PREV" > DEPLOYED
 printf 'CLIPY_TAG=%s\nCOMPOSE_FILE=%s\n' "$TAG" "$COMPOSE_FILE_VALUE" > .env
 # caddy et db ne reçoivent plus .env.prod : leurs variables passent par .env (interpolation de compose.prod.yaml)
