@@ -160,3 +160,11 @@ def test_new_worker_starts_before_the_old_one_finishes_its_tasks(tmp_path):
     steps = ["https://clipy.fr/backend/health", "--scale worker-io=2 worker-io", "docker stop -t 3600 c0ffee",
              "docker rm c0ffee"]
     assert [text.index(s) for s in steps] == sorted(text.index(s) for s in steps)
+
+
+def test_deploy_moves_the_gpu_endpoint_to_the_same_commit(tmp_path):
+    r = remote(tmp_path, SHA, health_ok=True)
+    assert r.returncode == 0, r.stderr
+    calls = (tmp_path / "calls").read_text()
+    release = f"exec -T api python -m clipfactory.gpu_release ghcr.io/eliesi/clipy-gpu:{SHA}"
+    assert release in calls and calls.index("https://clipy.fr/backend/health") < calls.index(release)

@@ -137,3 +137,10 @@ docker compose exec api clip bench /tmp/ref.mp4 --mode runpod
 Jetons distincts par machine (32 caractères au moins, comparés en temps constant) ; clé R2 « workers » limitée au
 bucket ; secrets RunPod gardés dans RunPod ; `.env.gpu` jamais commité ; la base n'est jamais exposée (le pont
 provisoire a été retiré : `deploy-remote.sh` supprime `compose.tunnel.yaml` s'il en reste un sur le VPS).
+
+**Release GPU de la prod** : faite par `scripts/deploy.sh` (étape « release GPU », `python -m clipfactory.gpu_release`) :
+le template de `clipy-gpu` passe sur `clipy-gpu:<sha>` du même commit que le VPS, par l'API REST de RunPod. Les
+machines en cours finissent leur tâche sur l'ancienne image : attendre quelques minutes (ou vérifier l'image du
+worker qui prend le job) avant de juger un test. En cas d'échec, le script le signale et la New Release se fait
+dans la console.
+
