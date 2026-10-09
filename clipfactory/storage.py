@@ -66,8 +66,10 @@ def qa_key(video_id: int, clip_id: int) -> str:
     return f"{clip_prefix(video_id, clip_id)}qa.png"
 
 
-def thumb_key(video_id: int, clip_id: int) -> str:
-    return f"{clip_prefix(video_id, clip_id)}thumb.jpg"
+def thumb_key(video_id: int, clip_id: int, version: int | None = None) -> str:
+    """Miniature d'un clip ; `version` (date du rendu) : une clé par rendu, une miniature à jour se reconnaît sans
+    interroger le stockage."""
+    return f"{clip_prefix(video_id, clip_id)}thumb{f'-{version}' if version is not None else ''}.jpg"
 
 
 def assets_prefix(video_id: int, clip_id: int) -> str:

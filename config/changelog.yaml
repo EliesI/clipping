@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.8"
+    date: 2026-10-09
+    fr:
+      title: "« Mes clips » plus rapide"
+      items:
+        - "La page « Mes clips » s'ouvre bien plus vite quand tu as beaucoup de vidéos, et les miniatures se chargent au fil du défilement."
+    en:
+      title: "Faster “My clips”"
+      items:
+        - "The “My clips” page opens much faster when you have lots of videos, and thumbnails load as you scroll."
   - version: "0.1.7"
     date: 2026-10-09
     fr:

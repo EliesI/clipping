@@ -3,7 +3,7 @@ import { ChevronRight, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { BACKEND } from "@/lib/api";
-import { type CardClip, formatDuration } from "@/lib/backoffice";
+import { type CardClip, formatDuration, thumbUrl } from "@/lib/backoffice";
 import DataTable, { type Column } from "./DataTable";
 import StatusBadge from "./StatusBadge";
 
@@ -25,8 +25,12 @@ function Thumb({ clip, label }: { clip: CardClip; label: string }) {
       </span>
     );
   }
-  return <span data-testid="thumb" aria-hidden="true" className="h-[72px] w-10 shrink-0 rounded-sm bg-surface-raised bg-cover bg-center"
-    style={{ backgroundImage: `url(${BACKEND}/clips/${clip.id}/thumb.jpg)` }} />;
+  return (
+    <span data-testid="thumb" aria-hidden="true" className="relative h-[72px] w-10 shrink-0 overflow-hidden rounded-sm bg-surface-raised">
+      {/* eslint-disable-next-line @next/next/no-img-element -- redirection signée vers le stockage */}
+      <img src={thumbUrl(BACKEND, clip)} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+    </span>
+  );
 }
 
 /** « Derniers clips » du tableau de bord (esprit dashboard-01) : tableau ≥ 768 px, cartes compactes en dessous. */
