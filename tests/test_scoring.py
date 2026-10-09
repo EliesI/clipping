@@ -53,6 +53,7 @@ def test_duration_out_of_the_kind_range_costs_points(duration, penalty):
 def test_requested_or_viewer_clipped_moments_have_a_floor():
     assert potential("gaming", FLAT, duration_s=30, floor=True)[0] == 75.0
     assert signal_only(0.5) == 30.0 and signal_only(0.5, floor=True) == 75.0
+    assert potential("gaming", FLAT, duration_s=30, floor=85.0)[0] == 85.0 and signal_only(0.5, floor=85.0) == 85.0
 
 
 def test_badges_are_the_strongest_weighted_criteria():

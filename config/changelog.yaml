@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.7"
+    date: 2026-10-09
+    fr:
+      title: "Doublés toujours pré-cochés"
+      items:
+        - "Streams gaming : chaque doublé, triplé ou série de kills que tu réalises est maintenant pré-coché dans le choix des moments."
+    en:
+      title: "Doubles always pre-selected"
+      items:
+        - "Gaming streams: every double, triple or kill streak you pull off is now pre-selected when choosing moments."
   - version: "0.1.6"
     date: 2026-10-08
     fr:
