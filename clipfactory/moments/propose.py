@@ -104,9 +104,11 @@ def _marks(peaks) -> list[list]:
                   for p in peaks)
 
 
-def _floored(peaks) -> bool:
-    """Moment jamais noté sous le plancher : clip demandé (« clippez ») ou série de kills du joueur (doublé et plus)."""
-    return any(p.kind == VOICE or (p.kind == GAME and p.strength >= 0.7) for p in peaks)
+def _floor(peaks, community: bool = False) -> float | None:
+    """Plancher du moment : série de kills du joueur (doublé et plus, toujours pré-cochée), sinon clip demandé
+    (« clippez ») ou clippé par des spectateurs ; None sans plancher."""
+    series = any(p.kind == GAME and p.strength >= 0.7 for p in peaks)
+    return scoring.floor_of(series, community or any(p.kind == VOICE for p in peaks))
 
 
 def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeCfg,
@@ -132,7 +134,7 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         grid = None
         if mo.criteria is not None:
             value, badges = scoring.potential(kind, mo.criteria, duration_s=mo.end - mo.start, signals=signal,
-                                              chat=chat, floor=community or _floored(peaks))
+                                              chat=chat, floor=_floor(peaks, community) or False)
             score, grid = value / 10, scoring.grid(kind, mo.criteria, badges)
         else:
             score = 10 * (w * (mo.score or 0.0) / 10 + (1 - w) * signal)
@@ -144,7 +146,7 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         mid = (c.start + c.end) / 2
         community = any(p.kind == COMMUNITY for p in c.peaks)
         if graded:
-            score = scoring.signal_only(c.score, floor=community or _floored(c.peaks)) / 10
+            score = scoring.signal_only(c.score, floor=_floor(c.peaks, community) or False) / 10
         else:
             score = 10 * (1 - cfg.opus_weight) * c.score if moments else 10 * c.score
         out.append(Proposal(c.start, c.end, score, f"Moment à {hms(mid)}", ", ".join(c.reasons()), c.reasons(),
