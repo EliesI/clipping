@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.10"
+    date: 2026-10-09
+    fr:
+      title: "Kills sur une plage courte"
+      items:
+        - "Rediffs Twitch récentes : tes kills sont aussi repérés quand tu ne fais analyser qu'une courte plage de la rediff."
+    en:
+      title: "Kills on a short range"
+      items:
+        - "Recent Twitch VODs: your kills are also spotted when you only analyse a short range of the VOD."
   - version: "0.1.9"
     date: 2026-10-09
     fr:

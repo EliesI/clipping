@@ -113,3 +113,13 @@ def test_cpus_follow_the_container_quota_not_the_physical_machine(monkeypatch, t
     assert kills.cpus() == 8
     (tmp_path / "cpu.max").write_text("max 100000\n")
     assert kills.cpus() == 64
+
+
+def test_a_short_range_of_a_twitch_vod_is_read_from_its_own_playlist(monkeypatch):
+    seen = []
+    monkeypatch.setattr(kills, "hls_slices", lambda url, start, part, count: [("/tmp/part0.m3u8", 6.0)])
+    monkeypatch.setattr(kills, "read_video", lambda path, game, start, length, on_progress=None:
+                        seen.append((path, start, length)) or [{"t": 0.0}, {"t": 2.0}])
+    rows = kills.read_video_parallel("https://cdn/vod/index-dvr.m3u8", None, start_s=4200, length_s=300)
+    assert seen == [("/tmp/part0.m3u8", 0.0, 300)]               # lue depuis le début de sa playlist, sans saut
+    assert [r["t"] for r in rows] == [6.0, 8.0]                  # temps ramenés au début de la plage
