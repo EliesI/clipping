@@ -37,6 +37,8 @@ kinds:
       chute comptent beaucoup.
 # moment demandé par le streamer (« clippez ») ou clippé par des spectateurs : jamais sous ce potentiel
 signal_floor: 75
+# série de kills du joueur (doublé et plus) lue à l'écran : un clip à coup sûr, toujours pré-coché (seuil 8,5)
+series_floor: 85
 # moment trouvé par les seuls signaux (sans le cerveau) : potentiel = ce plafond × force des signaux
 signal_only_max: 60
 # étalement du potentiel affiché : affiché = a × brut + b (borné à 0–100). Réglé le 2026-10-06 sur LOCKIN #17 (Jiraya,

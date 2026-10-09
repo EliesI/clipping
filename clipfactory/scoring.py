@@ -53,6 +53,7 @@ class KindCfg(BaseModel):
 class ScoringCfg(BaseModel):
     kinds: dict[str, KindCfg]
     signal_floor: float = 75
+    series_floor: float = 85
     signal_only_max: float = 60
     calibration: dict[str, float] = {"a": 1.0, "b": 0.0}
 
@@ -82,10 +83,11 @@ def _duration_penalty(duration_s: float, ideal: tuple[float, float]) -> float:
 
 
 def potential(kind: str | None, criteria: Criteria, *, duration_s: float, signals: float | None = None,
-              chat: bool = False, floor: bool = False, config_dir: Path | None = None) -> tuple[float, list[str]]:
+              chat: bool = False, floor: bool | float = False,
+              config_dir: Path | None = None) -> tuple[float, list[str]]:
     """Potentiel (0–100) et badges. `signals` : force des signaux (0–1) près du moment ; `chat` : la vidéo a un chat
     ou des clips de spectateurs (sinon le poids des signaux est réparti) ; `floor` : moment demandé (« clippez ») ou
-    clippé par des spectateurs, jamais sous le plancher."""
+    clippé par des spectateurs, jamais sous le plancher (True : `signal_floor`, ou le plancher donné, voir `floor_of`)."""
     cfg = config(config_dir)
     k = cfg.kinds[kind_of(kind)]
     values = {c: getattr(criteria, c) for c in CRITERIA}
@@ -98,7 +100,7 @@ def potential(kind: str | None, criteria: Criteria, *, duration_s: float, signal
     raw -= _duration_penalty(duration_s, k.duration)
     shown = calibrate(raw, cfg, k)
     if floor:
-        shown = max(shown, cfg.signal_floor)
+        shown = max(shown, cfg.signal_floor if floor is True else float(floor))
     strong = sorted((c for c in weights if weights[c] > 0 and values[c] >= BADGE_MIN),
                     key=lambda c: (-values[c] * weights[c], c))
     return round(shown, 1), strong[:MAX_BADGES]
@@ -111,11 +113,17 @@ def calibrate(raw: float, cfg: ScoringCfg | None = None, kind: KindCfg | None = 
     return min(100.0, max(0.0, cal.get("a", 1.0) * raw + cal.get("b", 0.0)))
 
 
-def signal_only(strength: float, floor: bool = False, config_dir: Path | None = None) -> float:
+def floor_of(series: bool, requested: bool, config_dir: Path | None = None) -> float | None:
+    """Plancher d'un moment : série de kills du joueur (doublé et plus), sinon clip demandé ou de spectateurs."""
+    cfg = config(config_dir)
+    return cfg.series_floor if series else cfg.signal_floor if requested else None
+
+
+def signal_only(strength: float, floor: bool | float = False, config_dir: Path | None = None) -> float:
     """Potentiel (affiché, non étalé) d'un moment trouvé par les seuls signaux (le cerveau ne l'a pas retenu)."""
     cfg = config(config_dir)
     raw = cfg.signal_only_max * min(1.0, max(0.0, strength))
-    return round(max(raw, cfg.signal_floor) if floor else raw, 1)
+    return round(max(raw, cfg.signal_floor if floor is True else float(floor)) if floor else raw, 1)
 
 
 def grid(kind: str | None, criteria: Criteria, badges: list[str]) -> dict:

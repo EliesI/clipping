@@ -94,3 +94,14 @@ def test_proposals_survive_a_json_round_trip_with_numpy_signals():
     cands = [Candidate(100, 130, np.float64(0.9), [Peak(115, 0.9, "game", "triplé")])]
     out = combine([graded(95, 130, hook=9, emotion=9, payoff=9)], cands, cfg, duration_s=3600, chat=True, kind="gaming")
     assert json.loads(json.dumps([asdict(p) for p in out]))[0]["prechecked"] in (True, False)
+
+
+def test_a_double_kill_is_always_prechecked_even_if_rated_low():
+    cfg = ProposeCfg(min_score=5, precheck_min=8.5)
+    cands = [Candidate(100, 130, 0.9, [Peak(115, 0.9, "game", "doublé", span=4)]),
+             Candidate(300, 330, 0.4, [Peak(315, 0.4, "game", "kill")])]
+    out = combine([graded(95, 130, hook=3, standalone=3), graded(295, 330, hook=3, standalone=3)], cands, cfg,
+                  duration_s=3600, chat=True, kind="gaming")
+    scores = {round(p.start): (round(p.score, 1), p.prechecked) for p in out}
+    assert scores[95] == (8.5, True)                         # doublé : plancher des séries, pré-coché
+    assert not scores.get(295, (0, False))[1]                # kill simple : pas de plancher (ni pré-coché)
