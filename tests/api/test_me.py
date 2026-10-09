@@ -1,8 +1,10 @@
 import tempfile
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 from fastapi.testclient import TestClient
 
 from clipfactory.api.app import app, get_session
@@ -67,8 +69,30 @@ def test_me_videos_lists_only_own(client, sf, profile):
     assert [v["title"] for v in data] == ["C", "A"]            # plus récente d'abord
     card = data[1]["clips"][0]
     assert card == {"id": card["id"], "title": "Titre TikTok", "duration": 30.0, "status": "to_review",
-                    "edited": False, "has_render": True, "potential": 80}
+                    "edited": False, "has_render": True, "potential": 80, "thumb_v": card["thumb_v"]}
+    assert isinstance(card["thumb_v"], int)                      # version de la miniature : date du rendu
     assert data[0]["clips"][0]["has_render"] is False and data[0]["clips"][0]["id"] == second[1]
+    assert data[0]["clips"][0]["thumb_v"] is None
+
+
+def test_my_videos_reads_the_database_a_few_times_whatever_the_number_of_clips(client, sf, profile):
+    from sqlalchemy import event
+    me = make_user(sf, "moi@ex.fr")
+    for n in range(6):
+        seed(sf, profile, me.id, title=f"V{n}", rendered=n % 2 == 0)
+    login(client, "moi@ex.fr")
+    with sf() as s:
+        engine = s.get_bind()
+    count = [0]
+
+    def tick(*a):
+        count[0] += 1
+    event.listen(engine, "before_cursor_execute", tick)
+    try:
+        assert len(client.get("/me/videos").json()) == 6
+    finally:
+        event.remove(engine, "before_cursor_execute", tick)
+    assert count[0] <= 12                                        # avant : plusieurs requêtes par clip
 
 
 def test_clip_status_values(client, sf, profile):
@@ -133,15 +157,23 @@ def test_thumbnail_created_and_cached(client, sf, profile, store, tmp_path):
     login(client, "moi@ex.fr")
     r = client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)
     assert follow_signed(r).headers["content-type"] == "image/jpeg"
-    key = thumb_key(vid, cid)
+    assert "max-age=" in r.headers["cache-control"]               # redirection gardée par le navigateur
+    with sf() as s:
+        row = s.scalar(select(Render).where(Render.clip_id == cid))
+        key = row.thumb_path
+    assert key == thumb_key(vid, cid, int(row.created_at.timestamp())) and store.exists(key)
     first = store.stat(key)
     assert follow_signed(client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False))
-    assert store.stat(key).etag == first.etag and store.stat(key).last_modified == first.last_modified   # en cache
-    time.sleep(1.1)                                              # horodatage du stockage à la seconde
+    assert store.stat(key).etag == first.etag                    # déjà faite : ni ffmpeg ni réécriture
     other = make_test_video(tmp_path / "autre.mp4", seconds=2, size="640x360")
-    store.put_file(render_key(vid, cid, "classic"), other)       # rendu plus récent → miniature refaite
+    store.put_file(render_key(vid, cid, "classic"), other)       # nouveau rendu → nouvelle miniature, nouvelle clé
+    with sf() as s:
+        row = s.scalar(select(Render).where(Render.clip_id == cid))
+        row.created_at = row.created_at + timedelta(seconds=5)
+        s.commit()
     client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)
-    assert store.stat(key).last_modified > first.last_modified
+    with sf() as s:
+        assert s.scalar(select(Render.thumb_path).where(Render.clip_id == cid)) not in (None, key)
 
 
 def test_landing_demos_are_public_storage_files(client, store):
@@ -172,7 +204,8 @@ def test_thumbnail_of_short_render_uses_first_frame(client, sf, profile, store, 
     put_test_video(render_key(vid, cid, "classic"), tmp_path, seconds=0.5)
     login(client, "moi@ex.fr")
     assert follow_signed(client.get(f"/clips/{cid}/thumb.jpg", follow_redirects=False)).content[:2] == b"\xff\xd8"
-    assert store.exists(thumb_key(vid, cid))
+    with sf() as s:
+        assert store.exists(s.scalar(select(Render.thumb_path).where(Render.clip_id == cid)))
 
 
 def test_thumbnail_timeout_is_404(client, sf, profile, store, monkeypatch):

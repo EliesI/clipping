@@ -325,6 +325,7 @@ class Render(Base):
     duration_s: Mapped[float]
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = _now_col()  # date du dernier rendu (mise à jour à chaque rendu : base de la rétention des fichiers du clip)
+    thumb_path: Mapped[str | None] = mapped_column(Text)  # miniature de ce rendu (clé datée : périmée au rendu suivant)
 
 
 class Task(Base):
