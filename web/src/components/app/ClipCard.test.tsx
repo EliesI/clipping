@@ -9,7 +9,7 @@ const href = { pathname: "/app/clips/[id]" as const, params: { id: 4 } };
 const wrapper = ({ children }: { children: React.ReactNode }) =>
   <NextIntlClientProvider locale="fr" messages={{}}>{children}</NextIntlClientProvider>;
 const labels = { edited: "retouché", status: "Prêt" };
-const clip = { id: 4, title: "Le pari", duration: 75, status: "ready" as const, edited: true, has_render: true };
+const clip = { id: 4, title: "Le pari", duration: 75, status: "ready" as const, edited: true, has_render: true, thumb_v: 1700000000 };
 
 it("affiche titre, durée, état, badge et lien vers le détail", () => {
   render(<ClipCard clip={clip} href={href} labels={labels} />, { wrapper });
@@ -18,12 +18,14 @@ it("affiche titre, durée, état, badge et lien vers le détail", () => {
   expect(screen.getByText("1:15")).toBeTruthy();
   expect(screen.getByText("Prêt")).toBeTruthy();
   expect(screen.getByText("retouché")).toBeTruthy();
-  expect(screen.getByTestId("thumb").getAttribute("style")).toContain("/backend/clips/4/thumb.jpg");
+  const img = screen.getByTestId("thumb").querySelector("img");
+  expect(img?.getAttribute("src")).toBe("/backend/clips/4/thumb.jpg?v=1700000000");   // versionnée : gardée en cache
+  expect(img?.getAttribute("loading")).toBe("lazy");                                  // chargée près de l'écran
 });
 
 it("sans rendu : pas de miniature ni de badge", () => {
   render(<ClipCard clip={{ ...clip, has_render: false, edited: false }} href={href} labels={labels} />, { wrapper });
-  expect(screen.getByTestId("thumb").getAttribute("style") ?? "").not.toContain("thumb.jpg");
+  expect(screen.getByTestId("thumb").querySelector("img")).toBeNull();
   expect(screen.queryByText("retouché")).toBeNull();
 });
 

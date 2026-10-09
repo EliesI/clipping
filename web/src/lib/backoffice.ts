@@ -2,6 +2,12 @@ export type ClipStatus = "rendering" | "failed" | "ready" | "to_review";
 export interface CardClip {
   id: number; title: string; duration: number; status: ClipStatus; edited: boolean; has_render: boolean;
   potential?: number;   // potentiel du moment (0–100)
+  thumb_v?: number | null;   // version de la miniature (date du rendu) : adresse stable, gardée en cache
+}
+
+/** Adresse de la miniature d'un clip rendu : versionnée, le navigateur la garde jusqu'au rendu suivant. */
+export function thumbUrl(backend: string, clip: CardClip): string {
+  return `${backend}/clips/${clip.id}/thumb.jpg${clip.thumb_v ? `?v=${clip.thumb_v}` : ""}`;
 }
 export interface MeVideo {
   id: number; title: string | null; channel: string | null; duration_s: number | null; created_at: string;

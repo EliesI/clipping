@@ -33,7 +33,7 @@ it("tableau : miniature 40×72, titre tronqué avec title, état, durée, retouc
   const thumb = within(row).getByTestId("thumb");
   expect(thumb.className).toContain("w-10");
   expect(thumb.className).toContain("h-[72px]");
-  expect(thumb.getAttribute("style")).toContain("/backend/clips/13/thumb.jpg");
+  expect(thumb.querySelector("img")?.getAttribute("src")).toContain("/backend/clips/13/thumb.jpg");
   expect(within(row).getByText("Prêt")).toBeTruthy();
   expect(within(row).getByText("1:15")).toBeTruthy();
   expect(within(row).getByText("Oui")).toBeTruthy();
