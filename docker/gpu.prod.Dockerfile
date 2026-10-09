@@ -1,7 +1,7 @@
 # Image GPU de production (clipy-gpu, publiée sur GHCR par GitHub Actions) : point d'entrée RunPod Serverless par
 # défaut ; le PC la lance avec `python -m clipfactory.workers.run gpu` et CF_WORKER_REMOTE=1 (compose.gpu.yaml).
 # Aucun accès à la base : entrées par RunPod ou l'API des workers, fichiers par R2 (clé « workers »).
-FROM nvidia/cuda:12.8.0-cudnn-runtime-ubuntu24.04
+FROM nvcr.io/nvidia/cuda:12.8.0-cudnn-runtime-ubuntu24.04
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-venv ffmpeg fonts-montserrat fonts-dejavu-core fonts-urw-base35 fontconfig \

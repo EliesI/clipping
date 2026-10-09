@@ -1,5 +1,5 @@
 # Image de production de l'API, du worker io et des sauvegardes (construite par GitHub Actions, publiée sur GHCR).
-FROM python:3.12-slim-trixie
+FROM public.ecr.aws/docker/library/python:3.12-slim-trixie
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ffmpeg fonts-montserrat fonts-dejavu-core fonts-urw-base35 fontconfig curl unzip ca-certificates gnupg \

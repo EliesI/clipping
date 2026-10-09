@@ -1,4 +1,4 @@
-FROM node:22-slim
+FROM public.ecr.aws/docker/library/node:22-slim
 WORKDIR /app
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
