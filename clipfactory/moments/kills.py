@@ -304,12 +304,21 @@ def cpus() -> int:
     return max(1, n)
 
 
+def ocr_threads() -> int:
+    """Threads du moteur OCR de ce processus : ceux donnés (tranche de la lecture parallèle), sinon les cœurs du
+    conteneur. Jamais le réglage par défaut d'onnxruntime (un thread par cœur de la machine physique : sur RunPod,
+    « Can't spawn new thread » et plus aucun texte lu, d'où « joueur non reconnu » sur une plage courte)."""
+    return THREADS if THREADS > 0 else max(1, min(8, cpus() - 1))
+
+
 @lru_cache(maxsize=4)
 def _engine(side: int = 480):
+    import cv2
     from rapidocr_onnxruntime import RapidOCR  # image GPU seulement
+    cv2.setNumThreads(1)                         # quel que soit le chemin (tranche ou processus unique)
     # texte du HUD toujours horizontal : pas de classement de l'orientation ; zones agrandies à `side` px (736 par
     # défaut dans RapidOCR : 3 fois plus lent, utile seulement au texte très petit)
-    return RapidOCR(use_cls=False, intra_op_num_threads=THREADS, inter_op_num_threads=1,
+    return RapidOCR(use_cls=False, intra_op_num_threads=ocr_threads(), inter_op_num_threads=1,
                     det_limit_type="min", det_limit_side_len=side)
 
 

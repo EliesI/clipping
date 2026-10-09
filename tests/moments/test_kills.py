@@ -123,3 +123,14 @@ def test_a_short_range_of_a_twitch_vod_is_read_from_its_own_playlist(monkeypatch
     rows = kills.read_video_parallel("https://cdn/vod/index-dvr.m3u8", None, start_s=4200, length_s=300)
     assert seen == [("/tmp/part0.m3u8", 0.0, 300)]               # lue depuis le début de sa playlist, sans saut
     assert [r["t"] for r in rows] == [6.0, 8.0]                  # temps ramenés au début de la plage
+
+
+def test_ocr_threads_never_follow_the_physical_machine(monkeypatch):
+    monkeypatch.setattr(kills, "cpus", lambda: 8)
+    monkeypatch.setattr(kills, "THREADS", -1)                  # processus unique (plage courte)
+    assert kills.ocr_threads() == 7
+    monkeypatch.setattr(kills, "THREADS", 2)                   # tranche de la lecture parallèle
+    assert kills.ocr_threads() == 2
+    monkeypatch.setattr(kills, "THREADS", -1)
+    monkeypatch.setattr(kills, "cpus", lambda: 64)
+    assert kills.ocr_threads() == 8                            # plafonné
