@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.9"
+    date: 2026-10-09
+    fr:
+      title: "Envoi de fichiers rétabli"
+      items:
+        - "L'envoi d'un fichier vidéo depuis ton ordinateur fonctionne de nouveau."
+    en:
+      title: "File upload restored"
+      items:
+        - "Uploading a video file from your computer works again."
   - version: "0.1.8"
     date: 2026-10-09
     fr:

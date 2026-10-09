@@ -66,10 +66,11 @@ www.{$CLIPY_DOMAIN} {
 	handle /backend/tasks* {
 		respond 404
 	}
-	# reste de l'API : directement (le relais /backend de Next ne patiente pas pendant un redémarrage de l'API)
+	# reste de l'API : directement (le relais /backend de Next ne patiente pas pendant un redémarrage de l'API) ;
+	# 32 Mo : les morceaux d'un envoi de fichier font 16 Mo (PART_SIZE, clipfactory/api/videos.py)
 	handle /backend/* {
 		request_body {
-			max_size 10MB
+			max_size 32MB
 		}
 		uri strip_prefix /backend
 		reverse_proxy api:8000 {
