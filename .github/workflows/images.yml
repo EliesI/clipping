@@ -21,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+        with:   # outil de construction depuis le miroir de Google : Docker Hub limite ou coupe les machines de GitHub
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -55,6 +57,8 @@ jobs:
           docker system prune -af
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+        with:   # outil de construction depuis le miroir de Google : Docker Hub limite ou coupe les machines de GitHub
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
