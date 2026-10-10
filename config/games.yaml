@@ -77,7 +77,8 @@ games:
       names_only: true
       solo: true
       ignore_victim: '^\s*[B8][O0]T(\s|[A-Z0-9]|$)'   # « BOT York », « BOTYork » ; pas « Bottle »
-      highlight: {hue: [170, 8], s_min: 120, v_min: 60, v_max: 200, pad_x: 10, pad_y: 14, min: 0.15}
+      highlight: {hue: [170, 8], s_min: 120, v_min: 60, v_max: 200, pad_x: 10, pad_y: 14, min: 0.15,
+                  lead_px: [22, 90], lead_min: 0.3}   # « aloezs + [flash] ScreaM » : fond rouge avant son nom = aide
     pause_box: [0.38, 0.68, 0.62, 0.74]       # « Warmup 2:06 » au centre : échauffement, kills sans valeur
     pause: 'invite\s*from|deathmatch'   # menu de CS2 par-dessus le jeu (invitations, file de deathmatch)
     warmup: 'warm\s*up'

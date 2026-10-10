@@ -52,6 +52,11 @@ class HighlightCfg(BaseModel):
     pad_x: int = 10              # marge autour du texte, en pixels de la zone lue (portrait compris : 70)
     pad_y: int = 14
     min: float = 0.1             # au-delà, le nom est surligné
+    # CS2 : la ligne surlignée se prolonge-t-elle à gauche du nom (bande de lead_px pixels avant le texte, au-delà de
+    # la marge de la ligne) ? Oui : un tueur et un « + » le précèdent, le joueur n'a fait que l'aide (même si l'OCR a
+    # raté « aloezs + »). None : pas de contrôle (Valorant : le portrait précède toujours le nom).
+    lead_px: tuple[int, int] | None = None
+    lead_min: float = 0.3
 
 
 class FeedCfg(BaseModel):
@@ -185,8 +190,14 @@ def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
         # préfixe (texte collé lu d'un bloc) ou suffixe (pseudo précédé d'une équipe : « LEGEND | ScreaM ») seulement
         # pour un pseudo assez long : « Me » ne vaut pas « Metro »
         long = len(player) >= 4
+        if cfg.highlight and cfg.highlight.lead_px and len(line[0]) > 4 and line[0][4] >= cfg.highlight.lead_min:
+            return False                         # la ligne continue à gauche du nom : il n'a fait que l'aide
+        raw = killer_of(line[0][0])
+        # suffixe : seulement derrière un séparateur ou un tag d'équipe en capitales (« LEGEND | ScreaM »), pas
+        # derrière un autre pseudo lu d'un bloc avec l'icône d'aide (« aloezs ✈ScreaM » : aloezs tue, ScreaM aveugle)
+        team = "|" in raw or bool(re.match(r"\s*[A-Z0-9]{2,}[^a-z]", raw))
         return line[0][1] <= cfg.killer_max_x and (same(k, player) or (long and same(k[:len(player)], player))
-                                                   or (long and same(k[-len(player):], player)))
+                                                   or (long and team and same(k[-len(player):], player)))
     lines = [[] if row.get("paused") else [line for line in _lines(feed_items(row, cfg)) if mine(line)] for row in rows]
     counts = [len(found) for found in lines]
     # creux d'une seule image (ligne mal lue) comblé par ses voisines
@@ -437,7 +448,21 @@ def read_box(frame: np.ndarray, box: Box, side: int = 480, highlight: HighlightC
     result, _ = _engine(side)(crop)
     width, scale = crop.shape[1], HEIGHT / frame.shape[0]       # hauteur ramenée au 720p (regroupement en lignes)
     mark = (lambda q: _highlight(crop, q, highlight)) if highlight else (lambda q: _mark(crop, q))
+    if highlight and highlight.lead_px:          # 5e valeur : surlignage juste à gauche du texte (voir HighlightCfg)
+        return [(r[1], r[0][0][0] / width, r[0][0][1] * scale, mark(r[0]), _lead(crop, r[0], highlight))
+                for r in (result or [])]
     return [(r[1], r[0][0][0] / width, r[0][0][1] * scale, mark(r[0])) for r in (result or [])]
+
+
+def _lead(crop: np.ndarray, quad, cfg: HighlightCfg) -> float:
+    """Part de pixels de surlignage dans une bande à gauche du texte, à mi-hauteur."""
+    xs, ys = [p[0] for p in quad], [p[1] for p in quad]
+    x0, mid = int(min(xs)), int((min(ys) + max(ys)) / 2)
+    near, far = cfg.lead_px
+    strip = [(x0 - far, mid - 4), (x0 - near, mid - 4), (x0 - near, mid + 4), (x0 - far, mid + 4)]
+    if x0 - far < 0:
+        return 0.0
+    return _highlight(crop, strip, cfg.model_copy(update={"pad_x": 0, "pad_y": 0}))
 
 
 def _highlight(crop: np.ndarray, quad, cfg: HighlightCfg) -> float:
