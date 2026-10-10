@@ -176,7 +176,7 @@ def log_kills(rows: list[dict], cfg: LogCfg) -> list[tuple[float, str, int]]:
     return out
 
 
-def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
+def solo_kills(rows: list[dict], cfg: FeedCfg, player: str, log: list | None = None) -> list[float]:
     """Kills du joueur sans lire la victime : chaque ligne du fil à son nom qui apparaît (le nombre de lignes à son nom
     affichées augmente d'une image à la suivante) est un kill. Une ligne manquée sur une seule image (lecture ratée)
     ne compte pas deux fois."""
@@ -216,7 +216,12 @@ def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
                 continue
             if not any(same(victim, v) for _, v in recent):
                 fresh += 1
+                if log is not None:              # trace pour la vérification : texte lu de chaque ligne comptée
+                    log.append([round(t, 1), " | ".join(item[0] for item in line)])
             recent.append((t, victim))
+        extra = level[i] - (level[i - 1] if i else 0) - fresh
+        if log is not None and extra > 0:
+            log.append([round(t, 1), f"+{extra} (lignes) " + " / ".join(" | ".join(it[0] for it in ln) for ln in found)])
         out += [t] * max(fresh, level[i] - (level[i - 1] if i else 0))
     return out
 
@@ -348,7 +353,7 @@ def spread_pause(rows: list[dict], game: GameCfg, before_s: float = 30.0) -> Non
                 r["paused"] = True
 
 
-def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
+def events(rows: list[dict], game: GameCfg, log: list | None = None) -> tuple[str | None, list[Peak]]:
     """Joueur reconnu et pics de ses kills, à partir des lectures image par image."""
     spread_pause(rows, game)
     steps = counter_steps(rows, game.counter) if game.counter else []
@@ -365,7 +370,7 @@ def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
     if player is None and not own:
         return None, []
     # compteur propre au joueur : il fait foi (le journal du jeu n'écrit pas tous les kills) ; sinon kills à son nom
-    solo = solo_kills(rows, game.feed, player) if game.feed and game.feed.solo and player else []
+    solo = solo_kills(rows, game.feed, player, log) if game.feed and game.feed.solo and player else []
     mine = own or solo or sorted({t for t, k in kills if same(k, player)})
     announced = [(t, n) for t, k, n in logged if n >= 2 and player and same(k, player)]
     return player or "", kill_peaks(mine, announced, game.series_gap_s, game.series_names)
