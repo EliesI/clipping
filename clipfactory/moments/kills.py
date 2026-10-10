@@ -89,7 +89,10 @@ class GameCfg(BaseModel):
     name_box: Box | None = None
     log: LogCfg | None = None
     pause_box: Box | None = None   # texte affiché quand les kills ne comptent pas (échauffement)…
-    pause: str = ""                # …et son motif (« Warmup »)
+    pause: str = ""                # motif d'une image sans kill à compter (menu ouvert par-dessus le jeu), cherché
+                                   # dans `pause_box` et dans le fil
+    warmup: str = ""               # échauffement (« Warmup ») : vu par moments, toute la période est écartée…
+    resume: str = ""               # …jusqu'au début du vrai match (« Match starting »)
     series_gap_s: float = 15.0     # deux kills plus proches forment une série (jeux en manches : plus long)
     series_names: dict[int, str] = {}   # noms propres au jeu (5 kills : « ace »)
 
@@ -169,14 +172,18 @@ def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
     """Kills du joueur sans lire la victime : chaque ligne du fil à son nom qui apparaît (le nombre de lignes à son nom
     affichées augmente d'une image à la suivante) est un kill. Une ligne manquée sur une seule image (lecture ratée)
     ne compte pas deux fois."""
-    ignore = re.compile(cfg.ignore_victim, re.IGNORECASE) if cfg.ignore_victim else None
+    ignore = re.compile(cfg.ignore_victim) if cfg.ignore_victim else None
 
     def mine(line: list[Item]) -> bool:
-        k = norm(line[0][0])
-        if ignore and len(line) > 1 and ignore.search(line[-1][0]):
-            return False                         # victime écartée (bot d'entraînement)
-        # préfixe (texte collé lu d'un bloc) seulement pour un pseudo assez long : « Me » ne vaut pas « Metro »
-        return line[0][1] <= cfg.killer_max_x and (same(k, player) or (len(player) >= 4 and same(k[:len(player)], player)))
+        k = norm(killer_of(line[0][0]))
+        # victime écartée (bot d'entraînement) : n'importe quel texte après le tueur (« BOT » peut être lu à part)
+        if ignore and any(ignore.search(item[0]) for item in line[1:]):
+            return False
+        # préfixe (texte collé lu d'un bloc) ou suffixe (pseudo précédé d'une équipe : « LEGEND | ScreaM ») seulement
+        # pour un pseudo assez long : « Me » ne vaut pas « Metro »
+        long = len(player) >= 4
+        return line[0][1] <= cfg.killer_max_x and (same(k, player) or (long and same(k[:len(player)], player))
+                                                   or (long and same(k[-len(player):], player)))
     lines = [[] if row.get("paused") else [line for line in _lines(row.get("feed") or []) if mine(line)] for row in rows]
     counts = [len(found) for found in lines]
     # creux d'une seule image (ligne mal lue) comblé par ses voisines
@@ -246,6 +253,11 @@ def counter_kills(steps: list[tuple[float, int]], max_jump: int = 5) -> list[flo
     return out
 
 
+def killer_of(text: str) -> str:
+    """Tueur d'un texte « tueur + passeur » (CS2 écrit l'aide au kill ainsi) : la partie avant le « + »."""
+    return re.split(r"\s*\+\s*", text, maxsplit=1)[0]
+
+
 def highlighted_player(rows: list[dict], cfg: FeedCfg) -> str | None:
     """Joueur des jeux qui surlignent ses lignes du fil : le nom surligné le plus fréquent (au moins 3 fois), qu'il
     tue ou meure. Un nom d'un autre joueur surligné par erreur reste rare face au sien."""
@@ -254,9 +266,15 @@ def highlighted_player(rows: list[dict], cfg: FeedCfg) -> str | None:
         if row.get("paused"):
             continue
         for item in row.get("feed") or []:
-            name = norm(item[0])
-            if len(name) >= 2 and not name.isdigit() and len(item) > 3 and item[3] >= cfg.highlight.min:
-                votes[next((k for k in votes if same(k, name)), name)] += 1
+            if len(item) < 4 or item[3] < cfg.highlight.min:
+                continue
+            for part in re.split(r"\s*\+\s*", item[0]):      # « tueur + passeur » : deux noms
+                name = norm(part)
+                if len(name) >= 2 and not name.isdigit():
+                    # même joueur sous un préfixe d'équipe (« LEGEND | ScreaM ») : même vote
+                    key = next((k for k in votes if same(k, name) or (min(len(k), len(name)) >= 4 and (
+                        name.endswith(k) or k.endswith(name)))), name)
+                    votes[key] += 1
     best = votes.most_common(1)
     return best[0][0] if best and best[0][1] >= 3 else None
 
@@ -286,8 +304,26 @@ def kill_peaks(times: list[float], announced: list[tuple[float, int]] = (), gap:
     return peaks
 
 
+def spread_pause(rows: list[dict], game: GameCfg, before_s: float = 600.0) -> None:
+    """Pause vue par moments seulement (« Warmup » souvent caché par un bandeau) : toute la période est écartée, depuis
+    10 min avant (au plus jusqu'à la reprise précédente) jusqu'à la reprise suivante (« Match starting »)."""
+    if not game.resume:
+        return
+    resume = re.compile(game.resume, re.IGNORECASE)
+    starts = [r["t"] for r in rows if resume.search(" ".join([r.get("pause") or ""] + [i[0] for i in r.get("feed") or []]))]
+    seen = [r["t"] for r in rows if r.get("warmup")]
+    for t in seen:
+        prev = max([s for s in starts if s <= t], default=float("-inf"))
+        nxt = min([s for s in starts if s > t], default=t + 60)
+        lo = max(prev, t - before_s)
+        for r in rows:
+            if lo <= r["t"] < nxt:
+                r["paused"] = True
+
+
 def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
     """Joueur reconnu et pics de ses kills, à partir des lectures image par image."""
+    spread_pause(rows, game)
     steps = counter_steps(rows, game.counter) if game.counter else []
     feed = feed_kills(rows, game.feed) if game.feed else []
     logged = log_kills(rows, game.log) if game.log else []
@@ -490,8 +526,9 @@ def read_video(path: Path | str, game: GameCfg, start_s: float = 0.0, length_s: 
     """Lectures image par image des zones du jeu ; une zone qui n'a pas changé n'est pas relue."""
     zones = {"feed": game.feed.box if game.feed else None, "counter": game.counter.box if game.counter else None,
              "name": game.name_box, "log": game.log.box if game.log else None,
-             "pause": game.pause_box if game.pause else None}
+             "pause": game.pause_box if game.pause or game.warmup else None}
     pause = re.compile(game.pause, re.IGNORECASE) if game.pause else None
+    warmup = re.compile(game.warmup, re.IGNORECASE) if game.warmup else None
     prev: dict[str, tuple[np.ndarray, object]] = {}
     rows = []
     for t, frame in frames(path, start_s, length_s, game.height):
@@ -510,8 +547,11 @@ def read_video(path: Path | str, game: GameCfg, start_s: float = 0.0, length_s: 
                 else [" ".join(i[0] for i in line) for line in _lines(items)]
             prev[key] = (crop.copy(), value)
             row[key] = value
-        if pause and pause.search(row.get("pause") or ""):
-            row["paused"] = True                 # échauffement : kills et noms de cette image ignorés
+        texts = " ".join([row.get("pause") or ""] + [i[0] for i in row.get("feed") or []])
+        if pause and pause.search(texts):
+            row["paused"] = True                 # menu ouvert par-dessus le jeu : kills et noms de cette image ignorés
+        if warmup and warmup.search(texts):
+            row["paused"] = row["warmup"] = True     # échauffement : étendu à toute la période (spread_pause)
         rows.append(row)
         if on_progress and length_s:
             on_progress(min(100.0, 100 * t / length_s))

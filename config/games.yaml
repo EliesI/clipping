@@ -56,6 +56,7 @@ games:
       victim_min_x: 0.6
       solo: true
       highlight: {hue: [25, 45], s_min: 100, v_min: 150, pad_x: 70, pad_y: 22, min: 0.015}
+    pause: 'NAME\s*#\s*TAG'      # panneau social ouvert par-dessus le fil : il liste le joueur sous le nom « Me »
     series_gap_s: 20            # manches : un 4k se fait en une vingtaine de secondes
     series_names: {5: ace}
   cs2:
@@ -68,13 +69,15 @@ games:
     signature: '\$\s*\d{2,5}'
     # fil en haut à droite ; les lignes du joueur ont un fond rouge ; bots d'entraînement (« BOT Larry ») écartés
     feed:
-      box: [0.80, 0.06, 1.0, 0.36]
-      killer_max_x: 0.6
-      victim_min_x: 0.4
+      box: [0.60, 0.06, 1.0, 0.36]     # large : une ligne « tueur + passeur → victime » aux noms longs déborde à gauche
+      killer_max_x: 0.8
+      victim_min_x: 0.6
       solo: true
-      ignore_victim: '^\s*BOT'
+      ignore_victim: '^\s*[B8][O0]T(\s|[A-Z0-9]|$)'   # « BOT York », « BOTYork » ; pas « Bottle »
       highlight: {hue: [170, 8], s_min: 120, v_min: 60, v_max: 200, pad_x: 10, pad_y: 14, min: 0.15}
     pause_box: [0.38, 0.68, 0.62, 0.74]       # « Warmup 2:06 » au centre : échauffement, kills sans valeur
-    pause: 'warm\s*up'
+    pause: 'invite\s*from|deathmatch'   # menu de CS2 par-dessus le jeu (invitations, file de deathmatch)
+    warmup: 'warm\s*up'
+    resume: 'match\s*start|going\s*live|\blive\b'   # échauffement écarté jusqu'au début du vrai match
     series_gap_s: 20
     series_names: {5: ace}

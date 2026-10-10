@@ -171,3 +171,36 @@ def test_series_gap_is_set_per_game():
     from clipfactory.moments.kills import kill_peaks
     assert [p.detail for p in kill_peaks([0, 18])] == ["kill", "kill"]                     # 15 s par défaut
     assert [p.detail for p in kill_peaks([0, 18], gap=20)] == ["doublé"]                    # jeux en manches
+
+
+def test_valorant_social_panel_is_never_a_kill():
+    cfg = load_games(Path("config"))["valorant"]
+    panel = [("NAME#TAG", 0.2, 5, 0.0), ("Me", 0.3, 40, 0.03), ("Competitive 0-0", 0.3, 50, 0.0)]
+    rows = [{"t": 2.0 * i, "feed": _feed(("Me", "Jett", 0.022))} for i in range(3)] + \
+        [{"t": 30.0, "feed": panel, "paused": True}, {"t": 32.0, "feed": panel, "paused": True}]
+    player, peaks = events(rows, cfg)
+    assert player == "me" and [(p.t, p.detail) for p in peaks] == [(0.0, "kill")]
+
+
+def test_cs2_warmup_seen_once_covers_the_whole_warmup_and_split_bot_names_are_ignored():
+    cfg = load_games(Path("config"))["cs2"]
+    rows = [{"t": 10.0, "feed": _feed(("ScreaM", "pajeck1", 0.4))},                        # échauffement, bandeau
+            {"t": 60.0, "pause": "Warmup 1:30", "paused": True, "warmup": True, "feed": []},   # vu une fois
+            {"t": 90.0, "feed": _feed(("ScreaM", "beni", 0.4))},
+            {"t": 200.0, "feed": [("ScreaM", 0.2, 10, 0.4), ("BOT", 0.6, 10, 0.0), ("York", 0.7, 10, 0.0)]},
+            {"t": 300.0, "pause": "Match starting in 10...", "feed": []},
+            {"t": 400.0, "feed": _feed(("ScreaM", "kpx", 0.45))},
+            {"t": 402.0, "feed": _feed(("ScreaM", "kpx", 0.45))},
+            {"t": 404.0, "feed": _feed(("ScreaM", "kpx", 0.45))}]
+    player, peaks = events(rows, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(400.0, "kill")]
+
+
+def test_cs2_assists_are_not_kills_and_team_tags_do_not_hide_the_player():
+    cfg = load_games(Path("config"))["cs2"]
+    assist = [("aloezs + ScreaM", 0.2, 10, 0.4), ("bEssOnNN", 0.85, 10, 0.0)]          # aloezs tue, ScreaM aide
+    rows = [{"t": 2.0 * i, "feed": assist} for i in range(3)]
+    rows += [{"t": 50.0 + 2 * i, "feed": _feed(("kpx", "ScreaM", 0.4))} for i in range(3)]          # il meurt
+    rows += [{"t": 100.0 + 2 * i, "feed": _feed(("LEGEND | ScreaM", "SHOMACHA", 0.4))} for i in range(3)]
+    player, peaks = events(rows, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(100.0, "kill")]
