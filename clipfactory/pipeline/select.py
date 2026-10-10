@@ -282,7 +282,8 @@ def rescore(c: Candidate, kind: str | None, signals: list[dict] = ()) -> None:
     inside = [x for x in signals if c.start - 2 <= x["t"] <= c.end]
     rich = any(x.get("kind") in ("chat", "community_clip", "game") for x in signals)
     series = any(x.get("kind") == "game" and x.get("strength", 0) >= SERIES_STRENGTH for x in inside)
-    floor = scoring.floor_of(series, any(x.get("kind") == "voice" for x in inside))
+    floor = scoring.floor_of(series, any(x.get("kind") == "voice" for x in inside),
+                             kill=any(x.get("kind") == "game" for x in inside))
     value, badges = potential(kind, c.criteria, duration_s=c.end - c.start,
                               signals=max((x.get("strength", 0) for x in inside), default=0.0), chat=rich,
                               floor=floor or False)

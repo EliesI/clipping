@@ -12,7 +12,7 @@ kinds:
     brief: |
       Vidéo de type « stream gaming » (jeu + webcam du streamer). Le texte ne montre ni l'écran ni le ton : la
       RÉACTION du streamer fait le clip (action marquante, fail, rage, cri, fou rire, réplique culte), pas une chute
-      écrite. Les moments courts et intenses sont bons ; « valeur » compte peu ici. Un signal « doublé », « triplé »
+      écrite. Les moments courts et intenses sont bons ; « valeur » compte peu ici. Un signal « doublé », « triplé », « ace »
       ou « série de N kills » est une action de jeu lue à l'écran : propose ce moment même si personne ne parle
       (10 à 30 s autour des kills, note l'émotion et la chute comme pour un temps fort de jeu).
   discussion:
@@ -39,6 +39,8 @@ kinds:
 signal_floor: 75
 # série de kills du joueur (doublé et plus) lue à l'écran : un clip à coup sûr, toujours pré-coché (seuil 8,5)
 series_floor: 85
+# kill du joueur lu à l'écran : toujours proposé (jamais sous ce potentiel), sans être pré-coché
+kill_floor: 65
 # moment trouvé par les seuls signaux (sans le cerveau) : potentiel = ce plafond × force des signaux
 signal_only_max: 60
 # étalement du potentiel affiché : affiché = a × brut + b (borné à 0–100). Réglé le 2026-10-06 sur LOCKIN #17 (Jiraya,

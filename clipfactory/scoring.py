@@ -54,6 +54,7 @@ class ScoringCfg(BaseModel):
     kinds: dict[str, KindCfg]
     signal_floor: float = 75
     series_floor: float = 85
+    kill_floor: float = 65
     signal_only_max: float = 60
     calibration: dict[str, float] = {"a": 1.0, "b": 0.0}
 
@@ -113,10 +114,11 @@ def calibrate(raw: float, cfg: ScoringCfg | None = None, kind: KindCfg | None = 
     return min(100.0, max(0.0, cal.get("a", 1.0) * raw + cal.get("b", 0.0)))
 
 
-def floor_of(series: bool, requested: bool, config_dir: Path | None = None) -> float | None:
-    """Plancher d'un moment : série de kills du joueur (doublé et plus), sinon clip demandé ou de spectateurs."""
+def floor_of(series: bool, requested: bool, kill: bool = False, config_dir: Path | None = None) -> float | None:
+    """Plancher d'un moment : série de kills du joueur (doublé et plus), sinon clip demandé ou de spectateurs, sinon
+    kill du joueur (proposé, pas pré-coché)."""
     cfg = config(config_dir)
-    return cfg.series_floor if series else cfg.signal_floor if requested else None
+    return cfg.series_floor if series else cfg.signal_floor if requested else cfg.kill_floor if kill else None
 
 
 def signal_only(strength: float, floor: bool | float = False, config_dir: Path | None = None) -> float:

@@ -2,6 +2,20 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.11"
+    date: 2026-10-10
+    fr:
+      title: "Valorant et CS2"
+      items:
+        - "Valorant et Counter-Strike 2 rejoignent les jeux pris en charge : tes kills, doublés, triplés et aces sont repérés à l'écran."
+        - "CS2 : les kills sur des bots, pendant l'échauffement ou sur un serveur de deathmatch sont ignorés ; seuls ceux du vrai match comptent."
+        - "Streams gaming : chacun de tes kills est maintenant proposé comme moment, et chaque doublé ou plus est pré-coché."
+    en:
+      title: "Valorant and CS2"
+      items:
+        - "Valorant and Counter-Strike 2 join the supported games: your kills, doubles, triples and aces are spotted on screen."
+        - "CS2: kills on bots, during warmup or on a deathmatch server are ignored; only real match kills count."
+        - "Gaming streams: every kill is now suggested as a moment, and every double or more is pre-selected."
   - version: "0.1.10"
     date: 2026-10-09
     fr:

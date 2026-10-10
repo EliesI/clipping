@@ -108,7 +108,17 @@ def _floor(peaks, community: bool = False) -> float | None:
     """Plancher du moment : série de kills du joueur (doublé et plus, toujours pré-cochée), sinon clip demandé
     (« clippez ») ou clippé par des spectateurs ; None sans plancher."""
     series = any(p.kind == GAME and p.strength >= 0.7 for p in peaks)
-    return scoring.floor_of(series, community or any(p.kind == VOICE for p in peaks))
+    return scoring.floor_of(series, community or any(p.kind == VOICE for p in peaks),
+                            kill=any(p.kind == GAME for p in peaks))
+
+
+def _inside(t: float, start: float, end: float) -> bool:
+    return start - 2 <= t <= end + 2
+
+
+def _uncovered_kill(p: "Proposal", kept: list["Proposal"]) -> bool:
+    """Kill du joueur qu'aucun moment gardé ne contient : le moment qui le porte est gardé, même s'il chevauche."""
+    return any(m[1] == GAME and not any(_inside(m[0], k.start, k.end) for k in kept) for m in p.marks)
 
 
 def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeCfg,
@@ -126,10 +136,12 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         if "sponsor" in mo.flags:
             continue
         near = [i for i, c in enumerate(candidates) if _overlaps(mo.start, mo.end, c)]
-        used.update(near)
+        # un kill juste avant ou après le moment n'est pas dedans : il ne compte pas pour lui, et son candidat reste
+        # proposé à part (sinon ce kill ne serait proposé nulle part)
+        used.update(i for i in near if all(_inside(p.t, mo.start, mo.end) for p in candidates[i].peaks if p.kind == GAME))
         signal = float(max((candidates[i].score for i in near), default=0.0))   # numpy → float (résultat en JSON)
-        reasons = [r for i in near for r in candidates[i].reasons()]
-        peaks = [p for i in near for p in candidates[i].peaks]
+        peaks = [p for i in near for p in candidates[i].peaks if p.kind != GAME or _inside(p.t, mo.start, mo.end)]
+        reasons = [p.detail for p in peaks if p.detail]
         community = any(p.kind == COMMUNITY for p in peaks)
         grid = None
         if mo.criteria is not None:
@@ -141,7 +153,8 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         out.append(Proposal(mo.start, mo.end, score, mo.title_idea, mo.reason, reasons, opus=True,
                             community=community, marks=_marks(peaks), flags=list(mo.flags), grid=grid))
     for i, c in enumerate(candidates):
-        if i in used or c.score < cfg.min_signal:
+        # un kill du joueur est toujours proposé, même sans moment d'Opus et sous le seuil des autres signaux
+        if i in used or (c.score < cfg.min_signal and not any(p.kind == GAME for p in c.peaks)):
             continue
         mid = (c.start + c.end) / 2
         community = any(p.kind == COMMUNITY for p in c.peaks)
@@ -159,7 +172,7 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
     out.sort(key=lambda p: -p.score)
     kept: list[Proposal] = []                # fenêtres d'Opus qui se recouvrent : un moment proposé une seule fois
     for p in out:
-        if all(overlap_ratio(p.start, p.end, k.start, k.end) <= MAX_OVERLAP for k in kept):
+        if all(overlap_ratio(p.start, p.end, k.start, k.end) <= MAX_OVERLAP for k in kept) or _uncovered_kill(p, kept):
             kept.append(p)
     out = kept
     hours = max(duration_s / 3600, 1.0)
