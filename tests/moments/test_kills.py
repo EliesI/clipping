@@ -259,3 +259,10 @@ def test_victim_misread_a_few_seconds_later_is_the_same_kill():
     assert kills.same_victim("rogerxz666", "rogertzgcs")
     assert not kills.same_victim("adh4rt", "ufakukam") and not kills.same_victim("hideko", "aloezs")
     assert not kills.same_victim("stlki1010", "ufelukem") and not kills.same_victim("m4rko", "toutmahh")
+
+
+def test_known_victim_seen_again_after_a_reading_gap_is_not_a_new_kill():
+    cfg = load_games(Path("config"))["cs2"]
+    kill = [("ScreaM", 0.5, 30, 0.45), ("hideko", 0.85, 30, 0.0)]
+    rows = [{"t": 0.0, "feed": kill}, {"t": 2.0, "feed": []}, {"t": 4.0, "feed": []}, {"t": 6.0, "feed": kill}]
+    assert kills.solo_kills(rows, cfg.feed, "scream") == [0.0]

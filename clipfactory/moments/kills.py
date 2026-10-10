@@ -221,20 +221,23 @@ def solo_kills(rows: list[dict], cfg: FeedCfg, player: str, log: list | None = N
     for i, found in enumerate(lines):
         t = rows[i]["t"]
         recent = [(t2, v) for t2, v in recent if t - t2 <= DEDUP_S]
-        fresh = 0
+        fresh = unread = 0
         for line in found:
             victim = norm(line[-1][0]) if len(line) > 1 and line[-1][1] >= cfg.victim_min_x else ""
             if len(victim) < 2:
+                unread += 1
                 continue
             if not any(same_victim(victim, v) for _, v in recent):
                 fresh += 1
                 if log is not None:              # trace pour la vérification : texte lu de chaque ligne comptée
                     log.append([round(t, 1), " | ".join(item[0] for item in line)])
             recent.append((t, victim))
-        extra = level[i] - (level[i - 1] if i else 0) - fresh
+        # hausse du nombre de lignes : seules celles dont la victime est illisible peuvent compter en plus (une ligne
+        # à victime connue déjà vue, réapparue après un creux de lecture, n'est pas un nouveau kill)
+        extra = min(unread, level[i] - (level[i - 1] if i else 0) - fresh)
         if log is not None and extra > 0:
             log.append([round(t, 1), f"+{extra} (lignes) " + " / ".join(" | ".join(it[0] for it in ln) for ln in found)])
-        out += [t] * max(fresh, level[i] - (level[i - 1] if i else 0))
+        out += [t] * (fresh + max(0, extra))
     return out
 
 
