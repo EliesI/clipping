@@ -63,6 +63,7 @@ class FeedCfg(BaseModel):
     solo: bool = False          # victime souvent illisible (Delta Force) : une ligne au nom du joueur suffit
     highlight: HighlightCfg | None = None   # lignes du joueur surlignées : le joueur est le nom qui y revient le plus
     ignore_victim: str = ""     # victimes jamais comptées (bots d'entraînement de CS2 : « BOT Larry »)
+    names_only: bool = False    # textes sans lettre écartés (argent, points de vie d'un bandeau voisin : « $4450 »)
 
 
 class CounterCfg(BaseModel):
@@ -184,7 +185,7 @@ def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
         long = len(player) >= 4
         return line[0][1] <= cfg.killer_max_x and (same(k, player) or (long and same(k[:len(player)], player))
                                                    or (long and same(k[-len(player):], player)))
-    lines = [[] if row.get("paused") else [line for line in _lines(row.get("feed") or []) if mine(line)] for row in rows]
+    lines = [[] if row.get("paused") else [line for line in _lines(feed_items(row, cfg)) if mine(line)] for row in rows]
     counts = [len(found) for found in lines]
     # creux d'une seule image (ligne mal lue) comblé par ses voisines
     level = [max(n, min(counts[i - 1], counts[i + 1])) if 0 < i < len(counts) - 1 else n for i, n in enumerate(counts)]
@@ -253,6 +254,13 @@ def counter_kills(steps: list[tuple[float, int]], max_jump: int = 5) -> list[flo
     return out
 
 
+def feed_items(row: dict, cfg: FeedCfg) -> list[Item]:
+    """Textes du fil d'une image ; sans les textes sans lettre si le jeu l'exige (ils se rangeraient dans les lignes
+    et prendraient la place du tueur)."""
+    items = row.get("feed") or []
+    return [i for i in items if re.search(r"[^\W\d_]", i[0])] if cfg.names_only else items
+
+
 def killer_of(text: str) -> str:
     """Tueur d'un texte « tueur + passeur » (CS2 écrit l'aide au kill ainsi) : la partie avant le « + »."""
     return re.split(r"\s*\+\s*", text, maxsplit=1)[0]
@@ -265,7 +273,7 @@ def highlighted_player(rows: list[dict], cfg: FeedCfg) -> str | None:
     for row in rows:
         if row.get("paused"):
             continue
-        for item in row.get("feed") or []:
+        for item in feed_items(row, cfg):
             if len(item) < 4 or item[3] < cfg.highlight.min:
                 continue
             for part in re.split(r"\s*\+\s*", item[0]):      # « tueur + passeur » : deux noms

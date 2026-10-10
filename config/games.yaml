@@ -69,9 +69,11 @@ games:
     signature: '\$\s*\d{2,5}'
     # fil en haut à droite ; les lignes du joueur ont un fond rouge ; bots d'entraînement (« BOT Larry ») écartés
     feed:
-      box: [0.60, 0.06, 1.0, 0.36]     # large : une ligne « tueur + passeur → victime » aux noms longs déborde à gauche
-      killer_max_x: 0.8
-      victim_min_x: 0.6
+      # juste à droite du bandeau des équipes (argent, points de vie) ; assez large pour « tueur + passeur → victime »
+      box: [0.765, 0.06, 1.0, 0.36]
+      killer_max_x: 0.6
+      victim_min_x: 0.4
+      names_only: true
       solo: true
       ignore_victim: '^\s*[B8][O0]T(\s|[A-Z0-9]|$)'   # « BOT York », « BOTYork » ; pas « Bottle »
       highlight: {hue: [170, 8], s_min: 120, v_min: 60, v_max: 200, pad_x: 10, pad_y: 14, min: 0.15}

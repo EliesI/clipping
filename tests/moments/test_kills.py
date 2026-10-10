@@ -204,3 +204,11 @@ def test_cs2_assists_are_not_kills_and_team_tags_do_not_hide_the_player():
     rows += [{"t": 100.0 + 2 * i, "feed": _feed(("LEGEND | ScreaM", "SHOMACHA", 0.4))} for i in range(3)]
     player, peaks = events(rows, cfg)
     assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(100.0, "kill")]
+
+
+def test_cs2_team_bar_amounts_never_take_the_killer_place():
+    cfg = load_games(Path("config"))["cs2"]
+    bar = [("$4450", 0.02, 12, 0.0), ("$1550", 0.1, 13, 0.0), ("100", 0.05, 30, 0.0)]       # bandeau voisin
+    rows = [{"t": 2.0 * i, "feed": bar + _feed(("ScreaM", "Toutmahh", 0.45), y0=12)} for i in range(3)]
+    player, peaks = events(rows, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(0.0, "kill")]
