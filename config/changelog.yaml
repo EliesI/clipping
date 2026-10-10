@@ -2,6 +2,18 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.12"
+    date: 2026-10-10
+    fr:
+      title: "Kills plus justes"
+      items:
+        - "CS2 : un kill où tu n'as fait qu'aveugler l'adversaire n'est plus compté comme le tien, et un même kill n'est plus compté deux fois (doublés et triplés justes)."
+        - "Streams gaming : un moment qui contient un kill commence toujours un peu avant lui, pour que le clip le montre en entier."
+    en:
+      title: "More accurate kills"
+      items:
+        - "CS2: a kill where you only flashed the enemy no longer counts as yours, and the same kill is no longer counted twice (accurate doubles and triples)."
+        - "Gaming streams: a moment containing a kill always starts a little before it, so the clip shows it in full."
   - version: "0.1.11"
     date: 2026-10-10
     fr:

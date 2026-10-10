@@ -116,6 +116,9 @@ def _inside(t: float, start: float, end: float) -> bool:
     return start - 2 <= t <= end + 2
 
 
+KILL_LEAD_S, KILL_TAIL_S = 3.0, 2.0      # le kill se voit : un peu avant lui, un peu après le dernier
+
+
 def _uncovered_kill(p: "Proposal", kept: list["Proposal"]) -> bool:
     """Kill du joueur qu'aucun moment gardé ne contient : le moment qui le porte est gardé, même s'il chevauche."""
     return any(m[1] == GAME and not any(_inside(m[0], k.start, k.end) for k in kept) for m in p.marks)
@@ -141,16 +144,20 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         used.update(i for i in near if all(_inside(p.t, mo.start, mo.end) for p in candidates[i].peaks if p.kind == GAME))
         signal = float(max((candidates[i].score for i in near), default=0.0))   # numpy → float (résultat en JSON)
         peaks = [p for i in near for p in candidates[i].peaks if p.kind != GAME or _inside(p.t, mo.start, mo.end)]
+        # moment de l'IA qui commence juste après son kill (ou finit juste avant) : bornes élargies pour le montrer
+        kills = [p for p in peaks if p.kind == GAME]
+        start = max(0.0, min(mo.start, min(float(p.t) for p in kills) - KILL_LEAD_S)) if kills else mo.start
+        end = min(duration_s, max(mo.end, max(float(p.t + p.span) for p in kills) + KILL_TAIL_S)) if kills else mo.end
         reasons = [p.detail for p in peaks if p.detail]
         community = any(p.kind == COMMUNITY for p in peaks)
         grid = None
         if mo.criteria is not None:
-            value, badges = scoring.potential(kind, mo.criteria, duration_s=mo.end - mo.start, signals=signal,
+            value, badges = scoring.potential(kind, mo.criteria, duration_s=end - start, signals=signal,
                                               chat=chat, floor=_floor(peaks, community) or False)
             score, grid = value / 10, scoring.grid(kind, mo.criteria, badges)
         else:
             score = 10 * (w * (mo.score or 0.0) / 10 + (1 - w) * signal)
-        out.append(Proposal(mo.start, mo.end, score, mo.title_idea, mo.reason, reasons, opus=True,
+        out.append(Proposal(start, end, score, mo.title_idea, mo.reason, reasons, opus=True,
                             community=community, marks=_marks(peaks), flags=list(mo.flags), grid=grid))
     for i, c in enumerate(candidates):
         # un kill du joueur est toujours proposé, même sans moment d'Opus et sous le seuil des autres signaux
