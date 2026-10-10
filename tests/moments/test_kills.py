@@ -134,3 +134,102 @@ def test_ocr_threads_never_follow_the_physical_machine(monkeypatch):
     monkeypatch.setattr(kills, "THREADS", -1)
     monkeypatch.setattr(kills, "cpus", lambda: 64)
     assert kills.ocr_threads() == 8                            # plafonné
+
+
+def _feed(*lines, y0=10):
+    """Lignes du fil : (tueur, victime, surlignage), une ligne tous les 20 px."""
+    items = []
+    for n, (killer, victim, mark) in enumerate(lines):
+        items += [(killer, 0.3, y0 + 20 * n, mark), (victim, 0.75, y0 + 20 * n, 0.0)]
+    return items
+
+
+def test_valorant_player_is_the_highlighted_name_and_each_new_victim_counts():
+    cfg = load_games(Path("config"))["valorant"]
+    rows = [{"t": 0.0, "feed": _feed(("Theyq", "snowy", 0.009), ("Me", "Jett", 0.022))},
+            {"t": 2.0, "feed": _feed(("Theyq", "Brimstone", 0.009), ("Me", "ZTN|alets", 0.022),   # Jett parti, alets
+                                     ("Cypher", "Me", 0.0))},
+            {"t": 4.0, "feed": _feed(("Me", "ZTN|alets", 0.023))},
+            {"t": 30.0, "feed": _feed(("Me", "Sova", 0.02))}]
+    player, peaks = events(rows, cfg)
+    assert player == "me"
+    assert [(p.t, p.detail) for p in peaks] == [(0.0, "doublé"), (30.0, "kill")]   # Jett puis alets : un doublé
+
+
+def test_cs2_ignores_bots_and_warmup_and_names_an_ace():
+    cfg = load_games(Path("config"))["cs2"]
+    bots = [{"t": 2.0 * i, "feed": _feed(("ScreaM", f"BOT Larry{i}", 0.3))} for i in range(4)]   # entraînement
+    warmup = [{"t": 100.0, "paused": True, "feed": _feed(("ScreaM", "kpx", 0.4))}]
+    victims = ["kpx", "Toutmahh", "bEssOnNN", "hideko", "m4Rk0"]
+    match = [{"t": 200.0 + 4 * i, "feed": _feed(("ScreaM", v, 0.45), ("Syrop_", "aloezs", 0.0))}
+             for i, v in enumerate(victims)]
+    player, peaks = events(bots + warmup + match, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(200.0, "ace")]
+
+
+def test_series_gap_is_set_per_game():
+    from clipfactory.moments.kills import kill_peaks
+    assert [p.detail for p in kill_peaks([0, 18])] == ["kill", "kill"]                     # 15 s par défaut
+    assert [p.detail for p in kill_peaks([0, 18], gap=20)] == ["doublé"]                    # jeux en manches
+
+
+def test_valorant_social_panel_is_never_a_kill():
+    cfg = load_games(Path("config"))["valorant"]
+    panel = [("NAME#TAG", 0.2, 5, 0.0), ("Me", 0.3, 40, 0.03), ("Competitive 0-0", 0.3, 50, 0.0)]
+    rows = [{"t": 2.0 * i, "feed": _feed(("Me", "Jett", 0.022))} for i in range(3)] + \
+        [{"t": 30.0, "feed": panel, "paused": True}, {"t": 32.0, "feed": panel, "paused": True}]
+    player, peaks = events(rows, cfg)
+    assert player == "me" and [(p.t, p.detail) for p in peaks] == [(0.0, "kill")]
+
+
+def test_cs2_warmup_seen_once_covers_the_whole_warmup_and_split_bot_names_are_ignored():
+    cfg = load_games(Path("config"))["cs2"]
+    rows = [{"t": 10.0, "feed": _feed(("ScreaM", "pajeck1", 0.4))},                        # échauffement, bandeau
+            {"t": 30.0, "pause": "Warmup 1:30", "paused": True, "warmup": True, "feed": []},
+            {"t": 60.0, "pause": "Warmup 1:00", "paused": True, "warmup": True, "feed": []},
+            {"t": 90.0, "feed": _feed(("ScreaM", "beni", 0.4))},
+            {"t": 200.0, "feed": [("ScreaM", 0.2, 10, 0.4), ("BOT", 0.6, 10, 0.0), ("York", 0.7, 10, 0.0)]},
+            {"t": 300.0, "pause": "Match starting in 10...", "feed": []},
+            {"t": 400.0, "feed": _feed(("ScreaM", "kpx", 0.45))},
+            {"t": 402.0, "feed": _feed(("ScreaM", "kpx", 0.45))},
+            {"t": 404.0, "feed": _feed(("ScreaM", "kpx", 0.45))}]
+    player, peaks = events(rows, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(400.0, "kill")]
+
+
+def test_cs2_assists_are_not_kills_and_team_tags_do_not_hide_the_player():
+    cfg = load_games(Path("config"))["cs2"]
+    assist = [("aloezs + ScreaM", 0.2, 10, 0.4), ("bEssOnNN", 0.85, 10, 0.0)]          # aloezs tue, ScreaM aide
+    rows = [{"t": 2.0 * i, "feed": assist} for i in range(3)]
+    rows += [{"t": 50.0 + 2 * i, "feed": _feed(("kpx", "ScreaM", 0.4))} for i in range(3)]          # il meurt
+    rows += [{"t": 100.0 + 2 * i, "feed": _feed(("LEGEND | ScreaM", "SHOMACHA", 0.4))} for i in range(3)]
+    player, peaks = events(rows, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(100.0, "kill")]
+
+
+def test_cs2_team_bar_amounts_never_take_the_killer_place():
+    cfg = load_games(Path("config"))["cs2"]
+    bar = [("$4450", 0.02, 12, 0.0), ("$1550", 0.1, 13, 0.0), ("100", 0.05, 30, 0.0)]       # bandeau voisin
+    rows = [{"t": 2.0 * i, "feed": bar + _feed(("ScreaM", "Toutmahh", 0.45), y0=12)} for i in range(3)]
+    player, peaks = events(rows, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(0.0, "kill")]
+
+
+def test_cs2_a_lone_warmup_misread_or_a_later_warmup_never_erases_match_kills():
+    cfg = load_games(Path("config"))["cs2"]
+    rows = [{"t": 100.0 + 2 * i, "feed": _feed(("ScreaM", "kpx", 0.45))} for i in range(3)]                # match
+    rows += [{"t": 300.0, "pause": "Warm up", "paused": True, "warmup": True, "feed": []}]                  # isolée
+    rows += [{"t": 400.0 + 2 * i, "feed": _feed(("ScreaM", "hideko", 0.45))} for i in range(3)]           # match
+    rows += [{"t": 900.0 + 10 * i, "pause": "Warmup 1:00", "paused": True, "warmup": True, "feed": []}
+             for i in range(3)]                                                                               # match suivant
+    player, peaks = events(rows, cfg)
+    assert [p.t for p in peaks] == [100.0, 400.0]
+
+
+def test_cs2_deathmatch_timer_means_training():
+    cfg = load_games(Path("config"))["cs2"]
+    rows = [{"t": 2.0 * i, "timer": "29:50", "paused": True, "feed": _feed(("LEGEND | ScreaM", f"x{i}a", 0.4))}
+            for i in range(4)]                                                         # serveur de deathmatch
+    rows += [{"t": 100.0 + 2 * i, "timer": "1:16", "feed": _feed(("ScreaM", "kpx", 0.45))} for i in range(3)]
+    player, peaks = events(rows, cfg)
+    assert [p.t for p in peaks] == [100.0]

@@ -216,6 +216,7 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
         found = _cached(cache / f"kills{sfx}.json", lambda: _kills(source, cache, window, title, duration))
         peaks += [Peak(**p) for p in found["peaks"]]
         kills = {k: found.get(k) for k in ("game", "player", "status", "category")}
+        kills["found"] = [[round(p["t"], 1), p["detail"]] for p in found["peaks"]]   # tous les kills lus, temps de la plage
         if found.get("missing"):
             missing.append(found["missing"])
 
