@@ -113,12 +113,13 @@ def _kills(source: Source, cache: Path, window: tuple[float, float] | None, titl
             path = kill_sig.twitch_stream(source.url, games[game].height)
         rows = kill_sig.read_video_parallel(path, games[game], start, length,
                                    on_progress=lambda pct: progress.report("kills", pct))
-        player, peaks = kill_sig.events(rows, games[game])
+        lines: list = []
+        player, peaks = kill_sig.events(rows, games[game], lines)
         if player is None:
             return {"game": game, "status": "no_player", "category": category, "peaks": [],
                     "missing": f"kills : joueur non reconnu ({games[game].name})"}
         return {"game": game, "player": player, "status": "ok", "category": category,
-                "peaks": [asdict(p) for p in peaks]}
+                "peaks": [asdict(p) for p in peaks], "lines": lines}
     except Exception as e:   # noqa: BLE001 — un signal en panne ne bloque pas la recherche
         return {"peaks": [], "status": "error", "category": category,
                 "missing": f"kills indisponibles : {type(e).__name__}"}
@@ -217,6 +218,7 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
         peaks += [Peak(**p) for p in found["peaks"]]
         kills = {k: found.get(k) for k in ("game", "player", "status", "category")}
         kills["found"] = [[round(p["t"], 1), p["detail"]] for p in found["peaks"]]   # tous les kills lus, temps de la plage
+        kills["lines"] = found.get("lines") or []                                      # texte lu de chaque kill compté
         if found.get("missing"):
             missing.append(found["missing"])
 

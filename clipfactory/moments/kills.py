@@ -52,6 +52,10 @@ class HighlightCfg(BaseModel):
     pad_x: int = 10              # marge autour du texte, en pixels de la zone lue (portrait compris : 70)
     pad_y: int = 14
     min: float = 0.1             # au-delà, le nom est surligné
+    # CS2 : écart (px en 1080p) entre le bord gauche du cadre de la ligne surlignée et le début du nom ; au-delà de
+    # lead_max, un tueur et un « + » précèdent le nom : le joueur n'a fait que l'aide (même si l'OCR a raté
+    # « aloezs + »). None : pas de contrôle (Valorant : le portrait précède toujours le nom).
+    lead_max: int | None = None
 
 
 class FeedCfg(BaseModel):
@@ -121,6 +125,19 @@ def same(a: str, b: str) -> bool:
     return bool(a) and bool(b) and SequenceMatcher(None, a, b).ratio() >= SAME
 
 
+_FOLD = str.maketrans("l1i0e", "iiioa")         # confusions de l'OCR sur le petit texte du fil
+
+
+def same_victim(a: str, b: str) -> bool:
+    """Même victime relue quelques secondes plus tard : plus tolérant que same (« hideko »/« hldoko »,
+    « ufelukem »/« Ufakukam », « roGerxz666 »/« roGertzGcs ») ; deux victimes proches dans le temps ont des pseudos
+    bien distincts."""
+    if not a or not b:
+        return False
+    fa, fb = a.translate(_FOLD), b.translate(_FOLD)
+    return SequenceMatcher(None, fa, fb).ratio() >= 0.55 or (min(len(fa), len(fb)) >= 4 and fa[:4] == fb[:4])
+
+
 # ---- lecture : ce que l'OCR voit, ramené à des événements (fonctions pures, testées sans OCR) ----
 
 def _lines(items: list[Item], tol: float = 7.0) -> list[list[Item]]:
@@ -171,7 +188,7 @@ def log_kills(rows: list[dict], cfg: LogCfg) -> list[tuple[float, str, int]]:
     return out
 
 
-def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
+def solo_kills(rows: list[dict], cfg: FeedCfg, player: str, log: list | None = None) -> list[float]:
     """Kills du joueur sans lire la victime : chaque ligne du fil à son nom qui apparaît (le nombre de lignes à son nom
     affichées augmente d'une image à la suivante) est un kill. Une ligne manquée sur une seule image (lecture ratée)
     ne compte pas deux fois."""
@@ -185,8 +202,14 @@ def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
         # préfixe (texte collé lu d'un bloc) ou suffixe (pseudo précédé d'une équipe : « LEGEND | ScreaM ») seulement
         # pour un pseudo assez long : « Me » ne vaut pas « Metro »
         long = len(player) >= 4
+        if cfg.highlight and cfg.highlight.lead_max and len(line[0]) > 4 and line[0][4] > cfg.highlight.lead_max:
+            return False                         # la ligne continue à gauche du nom : il n'a fait que l'aide
+        raw = killer_of(line[0][0])
+        # suffixe : seulement derrière un séparateur ou un tag d'équipe en capitales (« LEGEND | ScreaM »), pas
+        # derrière un autre pseudo lu d'un bloc avec l'icône d'aide (« aloezs ✈ScreaM » : aloezs tue, ScreaM aveugle)
+        team = "|" in raw or bool(re.match(r"\s*[A-Z0-9]{2,}[^a-z]", raw))
         return line[0][1] <= cfg.killer_max_x and (same(k, player) or (long and same(k[:len(player)], player))
-                                                   or (long and same(k[-len(player):], player)))
+                                                   or (long and team and same(k[-len(player):], player)))
     lines = [[] if row.get("paused") else [line for line in _lines(feed_items(row, cfg)) if mine(line)] for row in rows]
     counts = [len(found) for found in lines]
     # creux d'une seule image (ligne mal lue) comblé par ses voisines
@@ -198,15 +221,23 @@ def solo_kills(rows: list[dict], cfg: FeedCfg, player: str) -> list[float]:
     for i, found in enumerate(lines):
         t = rows[i]["t"]
         recent = [(t2, v) for t2, v in recent if t - t2 <= DEDUP_S]
-        fresh = 0
+        fresh = unread = 0
         for line in found:
             victim = norm(line[-1][0]) if len(line) > 1 and line[-1][1] >= cfg.victim_min_x else ""
             if len(victim) < 2:
+                unread += 1
                 continue
-            if not any(same(victim, v) for _, v in recent):
+            if not any(same_victim(victim, v) for _, v in recent):
                 fresh += 1
+                if log is not None:              # trace pour la vérification : texte lu de chaque ligne comptée
+                    log.append([round(t, 1), " | ".join(item[0] for item in line)])
             recent.append((t, victim))
-        out += [t] * max(fresh, level[i] - (level[i - 1] if i else 0))
+        # hausse du nombre de lignes : seules celles dont la victime est illisible peuvent compter en plus (une ligne
+        # à victime connue déjà vue, réapparue après un creux de lecture, n'est pas un nouveau kill)
+        extra = min(unread, level[i] - (level[i - 1] if i else 0) - fresh)
+        if log is not None and extra > 0:
+            log.append([round(t, 1), f"+{extra} (lignes) " + " / ".join(" | ".join(it[0] for it in ln) for ln in found)])
+        out += [t] * (fresh + max(0, extra))
     return out
 
 
@@ -337,7 +368,7 @@ def spread_pause(rows: list[dict], game: GameCfg, before_s: float = 30.0) -> Non
                 r["paused"] = True
 
 
-def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
+def events(rows: list[dict], game: GameCfg, log: list | None = None) -> tuple[str | None, list[Peak]]:
     """Joueur reconnu et pics de ses kills, à partir des lectures image par image."""
     spread_pause(rows, game)
     steps = counter_steps(rows, game.counter) if game.counter else []
@@ -354,7 +385,7 @@ def events(rows: list[dict], game: GameCfg) -> tuple[str | None, list[Peak]]:
     if player is None and not own:
         return None, []
     # compteur propre au joueur : il fait foi (le journal du jeu n'écrit pas tous les kills) ; sinon kills à son nom
-    solo = solo_kills(rows, game.feed, player) if game.feed and game.feed.solo and player else []
+    solo = solo_kills(rows, game.feed, player, log) if game.feed and game.feed.solo and player else []
     mine = own or solo or sorted({t for t, k in kills if same(k, player)})
     announced = [(t, n) for t, k, n in logged if n >= 2 and player and same(k, player)]
     return player or "", kill_peaks(mine, announced, game.series_gap_s, game.series_names)
@@ -437,7 +468,39 @@ def read_box(frame: np.ndarray, box: Box, side: int = 480, highlight: HighlightC
     result, _ = _engine(side)(crop)
     width, scale = crop.shape[1], HEIGHT / frame.shape[0]       # hauteur ramenée au 720p (regroupement en lignes)
     mark = (lambda q: _highlight(crop, q, highlight)) if highlight else (lambda q: _mark(crop, q))
+    if highlight and highlight.lead_max:         # 5e valeur : écart entre le bord du cadre et le texte (HighlightCfg)
+        k = frame.shape[0] / 1080
+        return [(r[1], r[0][0][0] / width, r[0][0][1] * scale, mark(r[0]), _lead(crop, r[0], highlight, k))
+                for r in (result or [])]
     return [(r[1], r[0][0][0] / width, r[0][0][1] * scale, mark(r[0])) for r in (result or [])]
+
+
+def _lead(crop: np.ndarray, quad, cfg: HighlightCfg, k: float = 1.0) -> float:
+    """Écart (px en 1080p) entre le début du texte et le bord gauche du cadre surligné au-dessus de lui : le premier
+    trait rouge rencontré en remontant depuis le haut du texte (celui de sa ligne, pas celui de la ligne d'au-dessus),
+    suivi vers la gauche à travers les petits trous. 0 si le texte n'est pas sous un cadre."""
+    import cv2
+    xs, ys = [p[0] for p in quad], [p[1] for p in quad]
+    x0, top = int(min(xs)), int(min(ys))
+    band = crop[max(0, top - int(18 * k)):max(0, top), :]
+    if band.size == 0 or x0 >= crop.shape[1]:
+        return 0.0
+    hsv = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)
+    h, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    lo, hi = cfg.hue
+    red = (((h >= lo) & (h <= hi)) if lo <= hi else ((h >= lo) | (h <= hi))) & (sat >= cfg.s_min) & (val >= cfg.v_min)
+    gaps, hole = [], int(4 * k) + 1
+    for row in red[::-1]:                        # du plus proche du texte au plus haut
+        if not row[x0:x0 + int(8 * k) + 1].any():
+            if gaps:
+                break                            # fin du trait de sa ligne
+            continue
+        x, miss = x0, 0
+        while x > 0 and miss <= hole:
+            x -= 1
+            miss = 0 if row[x] else miss + 1
+        gaps.append((x0 - (x + miss)) / k)
+    return max(gaps) if gaps else 0.0            # rangées du même trait : la plus continue
 
 
 def _highlight(crop: np.ndarray, quad, cfg: HighlightCfg) -> float:

@@ -233,3 +233,36 @@ def test_cs2_deathmatch_timer_means_training():
     rows += [{"t": 100.0 + 2 * i, "timer": "1:16", "feed": _feed(("ScreaM", "kpx", 0.45))} for i in range(3)]
     player, peaks = events(rows, cfg)
     assert [p.t for p in peaks] == [100.0]
+
+
+def test_cs2_flash_assist_is_not_a_kill_even_when_the_killer_name_is_missed():
+    cfg = load_games(Path("config"))["cs2"]
+    # l'OCR a raté « aloezs + » : ScreaM paraît en tête, mais le fond rouge de la ligne continue à gauche (140 px)
+    assist = [("ScreaM", 0.4, 10, 0.45, 140.0), ("bEssOnNN_-", 0.85, 10, 0.0, 0.0)]
+    kill = [("ScreaM", 0.5, 30, 0.45, 14.0), ("hideko", 0.85, 30, 0.0, 0.0)]
+    rows = [{"t": 2.0 * i, "feed": assist} for i in range(3)] + [{"t": 20.0 + 2 * i, "feed": kill} for i in range(3)]
+    player, peaks = events(rows, cfg)
+    assert player == "scream" and [(p.t, p.detail) for p in peaks] == [(20.0, "kill")]
+
+
+def test_cs2_assist_read_as_one_block_is_not_a_kill():
+    cfg = load_games(Path("config"))["cs2"]
+    assist = [("aloezs ✈ScreaM", 0.3, 10, 0.45), ("bEssOnNN_-", 0.85, 10, 0.0)]
+    team = [("LEGEND | ScreaM", 0.3, 30, 0.45), ("hideko", 0.85, 30, 0.0)]
+    rows = [{"t": 2.0 * i, "feed": assist} for i in range(3)] + [{"t": 20.0 + 2 * i, "feed": assist + team}
+                                                                  for i in range(3)]
+    assert [round(t) for t in kills.solo_kills(rows, cfg.feed, "scream")] == [20]
+
+
+def test_victim_misread_a_few_seconds_later_is_the_same_kill():
+    assert kills.same_victim("hideko", "hldoko") and kills.same_victim("ufelukem", "ufakukam")
+    assert kills.same_victim("rogerxz666", "rogertzgcs")
+    assert not kills.same_victim("adh4rt", "ufakukam") and not kills.same_victim("hideko", "aloezs")
+    assert not kills.same_victim("stlki1010", "ufelukem") and not kills.same_victim("m4rko", "toutmahh")
+
+
+def test_known_victim_seen_again_after_a_reading_gap_is_not_a_new_kill():
+    cfg = load_games(Path("config"))["cs2"]
+    kill = [("ScreaM", 0.5, 30, 0.45), ("hideko", 0.85, 30, 0.0)]
+    rows = [{"t": 0.0, "feed": kill}, {"t": 2.0, "feed": []}, {"t": 4.0, "feed": []}, {"t": 6.0, "feed": kill}]
+    assert kills.solo_kills(rows, cfg.feed, "scream") == [0.0]
