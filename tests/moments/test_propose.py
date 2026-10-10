@@ -124,3 +124,11 @@ def test_a_kill_just_after_an_ai_moment_still_gets_its_own_proposal():
     kill = [p for p in out if any(m[1] == "game" for m in p.marks)]
     assert len(kill) == 1 and kill[0].start == 440 and kill[0].prechecked              # doublé proposé et pré-coché
     assert all(not any(m[1] == "game" for m in p.marks) for p in out if p.start == 400)   # pas compté pour l'autre
+
+
+def test_an_ai_moment_starting_just_after_its_kill_is_widened_to_show_it():
+    cfg = ProposeCfg(min_score=5, precheck_min=8.5)
+    cands = [Candidate(3440, 3480, 0.9, [Peak(3458, 0.9, "game", "doublé", span=24)])]
+    out = combine([graded(3459.4, 3480, hook=8, emotion=8)], cands, cfg, duration_s=7200, chat=True, kind="gaming")
+    p = next(p for p in out if p.opus)
+    assert (p.start, p.end) == (3455.0, 3484.0) and p.prechecked       # le doublé entier se voit
