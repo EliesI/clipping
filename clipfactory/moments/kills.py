@@ -312,14 +312,19 @@ def kill_peaks(times: list[float], announced: list[tuple[float, int]] = (), gap:
     return peaks
 
 
-def spread_pause(rows: list[dict], game: GameCfg, before_s: float = 600.0) -> None:
-    """Pause vue par moments seulement (« Warmup » souvent caché par un bandeau) : toute la période est écartée, depuis
-    10 min avant (au plus jusqu'à la reprise précédente) jusqu'à la reprise suivante (« Match starting »)."""
+def spread_pause(rows: list[dict], game: GameCfg, before_s: float = 120.0) -> None:
+    """Échauffement vu par moments seulement (« Warmup » souvent caché par un bandeau) : la période autour est écartée,
+    depuis 2 min avant (au plus jusqu'à la reprise précédente) jusqu'à la reprise suivante (« Match starting »).
+    Une lecture isolée (sans autre à moins d'une minute) est une erreur de lecture : ignorée."""
     if not game.resume:
         return
     resume = re.compile(game.resume, re.IGNORECASE)
     starts = [r["t"] for r in rows if resume.search(" ".join([r.get("pause") or ""] + [i[0] for i in r.get("feed") or []]))]
-    seen = [r["t"] for r in rows if r.get("warmup")]
+    marks = [r["t"] for r in rows if r.get("warmup")]
+    seen = [t for t in marks if any(0 < abs(t - u) <= 60 for u in marks)]
+    for r in rows:                               # lecture isolée : l'image elle-même n'est pas une pause
+        if r.get("warmup") and r["t"] not in seen:
+            r["paused"] = False
     for t in seen:
         prev = max([s for s in starts if s <= t], default=float("-inf"))
         nxt = min([s for s in starts if s > t], default=t + 60)
