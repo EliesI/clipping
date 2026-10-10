@@ -108,7 +108,8 @@ def _floor(peaks, community: bool = False) -> float | None:
     """Plancher du moment : série de kills du joueur (doublé et plus, toujours pré-cochée), sinon clip demandé
     (« clippez ») ou clippé par des spectateurs ; None sans plancher."""
     series = any(p.kind == GAME and p.strength >= 0.7 for p in peaks)
-    return scoring.floor_of(series, community or any(p.kind == VOICE for p in peaks))
+    return scoring.floor_of(series, community or any(p.kind == VOICE for p in peaks),
+                            kill=any(p.kind == GAME for p in peaks))
 
 
 def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeCfg,
@@ -141,7 +142,8 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
         out.append(Proposal(mo.start, mo.end, score, mo.title_idea, mo.reason, reasons, opus=True,
                             community=community, marks=_marks(peaks), flags=list(mo.flags), grid=grid))
     for i, c in enumerate(candidates):
-        if i in used or c.score < cfg.min_signal:
+        # un kill du joueur est toujours proposé, même sans moment d'Opus et sous le seuil des autres signaux
+        if i in used or (c.score < cfg.min_signal and not any(p.kind == GAME for p in c.peaks)):
             continue
         mid = (c.start + c.end) / 2
         community = any(p.kind == COMMUNITY for p in c.peaks)

@@ -105,3 +105,13 @@ def test_a_double_kill_is_always_prechecked_even_if_rated_low():
     scores = {round(p.start): (round(p.score, 1), p.prechecked) for p in out}
     assert scores[95] == (8.5, True)                         # doublé : plancher des séries, pré-coché
     assert not scores.get(295, (0, False))[1]                # kill simple : pas de plancher (ni pré-coché)
+
+
+def test_every_player_kill_is_proposed_and_a_double_is_prechecked():
+    cfg = ProposeCfg(min_score=5, precheck_min=8.5)
+    cands = [Candidate(300, 330, 0.4, [Peak(315, 0.4, "game", "kill")]),                    # kill seul, sans Opus
+             Candidate(600, 640, 0.9, [Peak(610, 0.9, "game", "doublé", span=5)])]
+    out = combine([graded(0, 30)], cands, cfg, duration_s=3600, chat=True, kind="gaming")
+    by_start = {round(p.start): (round(p.score, 1), p.prechecked) for p in out}
+    assert by_start[300] == (6.5, False)                    # proposé, pas pré-coché
+    assert by_start[600] == (8.5, True)                     # doublé : bon score, pré-coché
