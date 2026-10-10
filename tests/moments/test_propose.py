@@ -115,3 +115,12 @@ def test_every_player_kill_is_proposed_and_a_double_is_prechecked():
     by_start = {round(p.start): (round(p.score, 1), p.prechecked) for p in out}
     assert by_start[300] == (6.5, False)                    # proposé, pas pré-coché
     assert by_start[600] == (8.5, True)                     # doublé : bon score, pré-coché
+
+
+def test_a_kill_just_after_an_ai_moment_still_gets_its_own_proposal():
+    cfg = ProposeCfg(min_score=5, precheck_min=8.5)
+    cands = [Candidate(440, 470, 0.9, [Peak(455, 0.9, "game", "doublé", span=4)])]          # 5 s après le moment
+    out = combine([graded(400, 450, hook=8, emotion=8)], cands, cfg, duration_s=3600, chat=True, kind="gaming")
+    kill = [p for p in out if any(m[1] == "game" for m in p.marks)]
+    assert len(kill) == 1 and kill[0].start == 440 and kill[0].prechecked              # doublé proposé et pré-coché
+    assert all(not any(m[1] == "game" for m in p.marks) for p in out if p.start == 400)   # pas compté pour l'autre

@@ -94,6 +94,8 @@ class GameCfg(BaseModel):
                                    # dans `pause_box` et dans le fil
     warmup: str = ""               # échauffement (« Warmup ») : vu par moments, toute la période est écartée…
     resume: str = ""               # …jusqu'au début du vrai match (« Match starting »)
+    timer_box: Box | None = None   # minuteur de manche…
+    timer_max_s: int = 0           # …au-delà, ce n'est pas une manche (deathmatch : 10:00 à 30:00) : image ignorée
     series_gap_s: float = 15.0     # deux kills plus proches forment une série (jeux en manches : plus long)
     series_names: dict[int, str] = {}   # noms propres au jeu (5 kills : « ace »)
 
@@ -312,9 +314,10 @@ def kill_peaks(times: list[float], announced: list[tuple[float, int]] = (), gap:
     return peaks
 
 
-def spread_pause(rows: list[dict], game: GameCfg, before_s: float = 120.0) -> None:
+def spread_pause(rows: list[dict], game: GameCfg, before_s: float = 30.0) -> None:
     """Échauffement vu par moments seulement (« Warmup » souvent caché par un bandeau) : la période autour est écartée,
-    depuis 2 min avant (au plus jusqu'à la reprise précédente) jusqu'à la reprise suivante (« Match starting »).
+    depuis 30 s avant (au plus jusqu'à la reprise précédente ; le motif revient toutes les quelques secondes, et le
+    round au couteau qui précède le choix des côtés compte) jusqu'à la reprise suivante (« Match starting »).
     Une lecture isolée (sans autre à moins d'une minute) est une erreur de lecture : ignorée."""
     if not game.resume:
         return
@@ -539,7 +542,8 @@ def read_video(path: Path | str, game: GameCfg, start_s: float = 0.0, length_s: 
     """Lectures image par image des zones du jeu ; une zone qui n'a pas changé n'est pas relue."""
     zones = {"feed": game.feed.box if game.feed else None, "counter": game.counter.box if game.counter else None,
              "name": game.name_box, "log": game.log.box if game.log else None,
-             "pause": game.pause_box if game.pause or game.warmup else None}
+             "pause": game.pause_box if game.pause or game.warmup else None,
+             "timer": game.timer_box if game.timer_max_s else None}
     pause = re.compile(game.pause, re.IGNORECASE) if game.pause else None
     warmup = re.compile(game.warmup, re.IGNORECASE) if game.warmup else None
     prev: dict[str, tuple[np.ndarray, object]] = {}
@@ -556,13 +560,16 @@ def read_video(path: Path | str, game: GameCfg, start_s: float = 0.0, length_s: 
                 row[key] = old[1]
                 continue
             items = read_box(frame, box, game.ocr_side, game.feed.highlight if key == "feed" and game.feed else None)
-            value = items if key == "feed" else " ".join(i[0] for i in items) if key in ("counter", "name", "pause") \
+            value = items if key == "feed" else " ".join(i[0] for i in items) if key in ("counter", "name", "pause", "timer") \
                 else [" ".join(i[0] for i in line) for line in _lines(items)]
             prev[key] = (crop.copy(), value)
             row[key] = value
         texts = " ".join([row.get("pause") or ""] + [i[0] for i in row.get("feed") or []])
         if pause and pause.search(texts):
             row["paused"] = True                 # menu ouvert par-dessus le jeu : kills et noms de cette image ignorés
+        clock = re.search(r"(\d{1,2})\s*[:.]\s*(\d{2})", row.get("timer") or "")
+        if clock and int(clock.group(1)) * 60 + int(clock.group(2)) > game.timer_max_s:
+            row["paused"] = True                 # minuteur trop long pour une manche : deathmatch d'entraînement
         if warmup and warmup.search(texts):
             row["paused"] = row["warmup"] = True     # échauffement : étendu à toute la période (spread_pause)
         rows.append(row)

@@ -185,8 +185,8 @@ def test_valorant_social_panel_is_never_a_kill():
 def test_cs2_warmup_seen_once_covers_the_whole_warmup_and_split_bot_names_are_ignored():
     cfg = load_games(Path("config"))["cs2"]
     rows = [{"t": 10.0, "feed": _feed(("ScreaM", "pajeck1", 0.4))},                        # échauffement, bandeau
-            {"t": 60.0, "pause": "Warmup 1:30", "paused": True, "warmup": True, "feed": []},
-            {"t": 80.0, "pause": "Warmup 1:10", "paused": True, "warmup": True, "feed": []},
+            {"t": 30.0, "pause": "Warmup 1:30", "paused": True, "warmup": True, "feed": []},
+            {"t": 60.0, "pause": "Warmup 1:00", "paused": True, "warmup": True, "feed": []},
             {"t": 90.0, "feed": _feed(("ScreaM", "beni", 0.4))},
             {"t": 200.0, "feed": [("ScreaM", 0.2, 10, 0.4), ("BOT", 0.6, 10, 0.0), ("York", 0.7, 10, 0.0)]},
             {"t": 300.0, "pause": "Match starting in 10...", "feed": []},
@@ -224,3 +224,12 @@ def test_cs2_a_lone_warmup_misread_or_a_later_warmup_never_erases_match_kills():
              for i in range(3)]                                                                               # match suivant
     player, peaks = events(rows, cfg)
     assert [p.t for p in peaks] == [100.0, 400.0]
+
+
+def test_cs2_deathmatch_timer_means_training():
+    cfg = load_games(Path("config"))["cs2"]
+    rows = [{"t": 2.0 * i, "timer": "29:50", "paused": True, "feed": _feed(("LEGEND | ScreaM", f"x{i}a", 0.4))}
+            for i in range(4)]                                                         # serveur de deathmatch
+    rows += [{"t": 100.0 + 2 * i, "timer": "1:16", "feed": _feed(("ScreaM", "kpx", 0.45))} for i in range(3)]
+    player, peaks = events(rows, cfg)
+    assert [p.t for p in peaks] == [100.0]

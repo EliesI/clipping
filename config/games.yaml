@@ -81,5 +81,7 @@ games:
     pause: 'invite\s*from|deathmatch'   # menu de CS2 par-dessus le jeu (invitations, file de deathmatch)
     warmup: 'warm\s*up'
     resume: 'match\s*start|going\s*live|\blive\b'   # échauffement écarté jusqu'au début du vrai match
+    timer_box: [0.46, 0.0, 0.54, 0.045]       # minuteur en haut au centre : une manche dure 1:55 au plus
+    timer_max_s: 130                          # deathmatch (30:00…) : entraînement, kills écartés
     series_gap_s: 20
     series_names: {5: ace}
