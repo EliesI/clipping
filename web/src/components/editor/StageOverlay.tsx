@@ -71,6 +71,7 @@ export default function StageOverlay(p: Props) {
   const byId = (id: ElementId | null) => elements.find((e) => e.id === id) ?? null;
   // un élément qui disparaît (bandeau supprimé, fin de son temps) n'est plus montré comme sélectionné
   const sel = byId(selected);
+  const editingEl = byId(editing);
   const k = width ? width / OUT_W : 1;
   const toOut = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = ref.current!.getBoundingClientRect();
@@ -86,11 +87,12 @@ export default function StageOverlay(p: Props) {
   const isFullBand = (id: ElementId) => bandIndex(id) >= 0 && !!m.bands[bandIndex(id)]?.full_width;
 
   function onPointerDown(e: React.PointerEvent) {
-    if (readOnly || e.button !== 0 || editing) return;
+    if (editing && !editingEl) setEditing(null);   // élément édité disparu (fin de son temps) : édition abandonnée
+    if (readOnly || e.button !== 0 || editingEl) return;
     const pt = toOut(e);
-    pointers.current.set(e.pointerId, pt);
     ref.current?.focus({ preventScroll: true });
-    if (pointers.current.size === 2 && drag && (drag.mode === "pan" || drag.mode === "move")) {
+    if (pointers.current.size === 1 && drag && (drag.mode === "pan" || drag.mode === "move")) {
+      pointers.current.set(e.pointerId, pt);
       const [a, b] = [...pointers.current.values()];
       onLive(null);
       setDrag({ mode: "pinch", el: drag.el, from: pt, base: drag.mode === "pan" ? drag.base : m,
@@ -111,6 +113,8 @@ export default function StageOverlay(p: Props) {
       else if (el.kind === "image") setDrag({ mode: "pan", el, from: pt, base: m, moved: false });
       else return;
     }
+    // seuls les pointeurs capturés sont suivis (un doigt relâché ailleurs ne bloque pas le pincement suivant)
+    pointers.current.set(e.pointerId, pt);
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
   }
 
@@ -218,7 +222,7 @@ export default function StageOverlay(p: Props) {
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (editing) return;
+    if (editingEl) return;
     if (!sel) {
       // au clavier : Entrée ou une flèche sélectionne le premier élément ; Tab passe ensuite d'un élément à l'autre
       const first = elements.find((el) => el.kind === "text") ?? elements[0];
@@ -240,7 +244,7 @@ export default function StageOverlay(p: Props) {
       const a = textEdit(data, m, boxes, sel.id, r.dx, r.dy);
       if (a) edit(`stage:nudge:${sel.id}`, a);
     } else if (e.key === "Delete" || e.key === "Backspace") remove(sel.id);
-    else if (e.key === "Enter") setEditing(sel.id);
+    else if (e.key === "Enter") { p.onPause(); setEditing(sel.id); }
     else return;
     e.preventDefault();
     e.stopPropagation();   // les raccourcis de l'éditeur (suppression dans la timeline…) ne voient pas la touche
@@ -251,7 +255,7 @@ export default function StageOverlay(p: Props) {
     const el = hit(elements, ...pt);
     if (!el || readOnly) return;
     e.stopPropagation();
-    if (el.kind === "text") { setSelected(el.id); setEditing(el.id); }
+    if (el.kind === "text") { p.onPause(); setSelected(el.id); setEditing(el.id); }
     else if (el.kind === "image") p.onReframe();
     else p.onCam();
   }
@@ -262,15 +266,16 @@ export default function StageOverlay(p: Props) {
   const textOf = (id: ElementId) => id === "title" ? (m.title.text ?? data.clip.title)
     : id === "subs" ? (phrase ? phrase.words.map((i) => wordText(data, m, i)).filter(Boolean).join(" ") : "")
     : m.bands[bandIndex(id)]?.text ?? "";
-  function commitText(id: ElementId, value: string) {
+  // `shown` : la phrase affichée à l'ouverture de l'édition (la lecture a pu avancer depuis)
+  function commitText(id: ElementId, value: string, initial: string, shown: typeof phrase) {
     setEditing(null);
+    ref.current?.focus({ preventScroll: true });
     const v = value.trim();
-    if (v === textOf(id).trim()) return;
+    if (v === initial.trim()) return;
     if (id === "title") dispatch({ type: "setTitle", patch: { text: v || null, ...(v ? {} : { enabled: false }) } });
-    else if (id === "subs" && phrase) dispatch({ type: "setWords", words: rewritePhrase(data, m, phrase, v) });
+    else if (id === "subs" && shown) dispatch({ type: "setWords", words: rewritePhrase(data, m, shown, v) });
     else if (bandIndex(id) >= 0) dispatch(v ? { type: "updateItem", key: "bands", index: bandIndex(id), patch: { text: v.slice(0, 200) } }
       : { type: "removeItem", key: "bands", index: bandIndex(id) });
-    ref.current?.focus({ preventScroll: true });
   }
 
   const px = (r: Rect) => ({ left: r[0] * k, top: r[1] * k, width: (r[2] - r[0]) * k, height: (r[3] - r[1]) * k });
@@ -287,6 +292,7 @@ export default function StageOverlay(p: Props) {
     <div ref={ref} className="stage" tabIndex={readOnly ? -1 : 0} aria-label={t("label")} role="application"
          style={{ cursor }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
          onPointerCancel={onPointerUp} onPointerLeave={() => !drag && setHover(null)}
+         onLostPointerCapture={(e) => pointers.current.delete(e.pointerId)}
          onDoubleClick={onDoubleClick} onKeyDown={onKeyDown}>
       {guide && <div className="stage-guide" style={{ left: (OUT_W / 2) * k }} aria-hidden="true" />}
       {camH !== null && !readOnly && (
@@ -306,10 +312,15 @@ export default function StageOverlay(p: Props) {
           ))}
         </div>
       )}
-      {editing && byId(editing) && (
-        <InlineText rect={px(byId(editing)!.rect)} initial={textOf(editing)} multiline={editing !== "subs"}
-                    label={t("editText")} onDone={(v) => (v === null ? setEditing(null) : commitText(editing, v))} />
+      {editing && editingEl && (
+        <InlineText key={editing} rect={px(editingEl.rect)} initial={textOf(editing)} phrase={phrase} multiline={editing !== "subs"}
+                    label={t("editText")}
+                    onDone={(v, initial, shown) => {
+                      if (v === null) { setEditing(null); ref.current?.focus({ preventScroll: true }); }
+                      else commitText(editing, v, initial, shown);
+                    }} />
       )}
+      <p className="sr-only" aria-live="polite">{sel ? t(`announce.${sel.kind === "text" ? sel.id.replace(/\d+$/, "") : sel.kind}` as "announce.title") : ""}</p>
     </div>
   );
 }
@@ -446,13 +457,14 @@ function ToolButtons(p: ToolsProps & { kind: StageElement["kind"]; onRemove: () 
   </>);
 }
 
-function InlineText({ rect, initial, multiline, label, onDone }: {
-  rect: { left: number; top: number; width: number; height: number }; initial: string; multiline: boolean; label: string;
-  onDone: (value: string | null) => void }) {
+function InlineText<P>({ rect, initial, phrase, multiline, label, onDone }: {
+  rect: { left: number; top: number; width: number; height: number }; initial: string; phrase: P; multiline: boolean;
+  label: string; onDone: (value: string | null, initial: string, phrase: P) => void }) {
   const [value, setValue] = useState(initial);
+  const [opened] = useState(() => ({ initial, phrase }));   // figés à l'ouverture
   const area = useRef<HTMLTextAreaElement>(null);
   const done = useRef(false);   // Échap ou Entrée font perdre le focus : le blur qui suit ne valide pas une 2e fois
-  const finish = (v: string | null) => { if (!done.current) { done.current = true; onDone(v); } };
+  const finish = (v: string | null) => { if (!done.current) { done.current = true; onDone(v, opened.initial, opened.phrase); } };
   useEffect(() => { area.current?.focus(); area.current?.select(); }, []);
   const width = Math.max(rect.width, 180);
   return (

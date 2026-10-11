@@ -104,11 +104,18 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const subs = usePreviewAss(clipId, shown, hoverTemplate ? 80 : 150);
   // élément texte glissé sur l'aperçu : ASS décalé localement jusqu'à ce que le serveur renvoie le nouveau
   // (valable pour l'ASS sur lequel il a été calculé : un nouvel ASS du serveur l'annule)
-  const [liveRaw, setLiveRaw] = useState<(Live & { ass: string }) | null>(null);
-  const live = liveRaw && subs && liveRaw.ass === subs.ass ? liveRaw : null;
-  const setLive = useCallback((l: Live | null) => setLiveRaw(l && subs ? { ...l, ass: subs.ass } : null), [subs]);
+  // (valable pour la réponse du serveur sur laquelle il a été calculé : toute nouvelle réponse l'annule, même
+  // identique — annuler un glisser renvoie l'ASS d'avant)
+  const [liveRaw, setLiveRaw] = useState<(Live & { subs: object }) | null>(null);
+  const live = liveRaw && subs && liveRaw.subs === subs ? liveRaw : null;
+  const setLive = useCallback((l: Live | null) => setLiveRaw(l && subs ? { ...l, subs } : null), [subs]);
   // élément sélectionné sur l'aperçu (sa barre contextuelle est au-dessus de l'image) et texte édité sur place
-  const [stageSel, setStageSel] = useState<ElementId | null>(null);
+  // (un bandeau ajouté ou retiré ailleurs décale les numéros : la sélection d'un bandeau tombe alors)
+  const [stageSelRaw, setStageSelRaw] = useState<{ id: ElementId; bands: number } | null>(null);
+  const stageSel = stageSelRaw && (!stageSelRaw.id.startsWith("band") || stageSelRaw.bands === montage.bands.length)
+    ? stageSelRaw.id : null;
+  const setStageSel = useCallback((id: ElementId | null) => setStageSelRaw(id ? { id, bands: montage.bands.length } : null),
+    [montage.bands.length]);
   const [stageEditing, setStageEditing] = useState<ElementId | null>(null);
   const shownAss = useMemo(() => (subs && live ? shiftAss(subs.ass, live.name, live.dx, live.dy, live.scale) : subs?.ass ?? null),
     [subs, live]);
@@ -360,7 +367,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
         <div className="ed-context-bar">
           {stageSel ? (
             <StageTools data={data} montage={montage} boxes={subs?.boxes ?? null} dispatch={dispatch} id={stageSel}
-                        onEdit={() => setStageEditing(stageSel)} onDone={() => setStageSel(null)}
+                        onEdit={() => { setPlaying(false); setStageEditing(stageSel); }} onDone={() => setStageSel(null)}
                         onReframe={() => openReframe()} onCam={() => setCamOpen(true)}
                         layoutMenu={canFrame ? (
                           <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}

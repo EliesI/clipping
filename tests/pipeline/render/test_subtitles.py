@@ -249,7 +249,7 @@ def test_elements_are_named_and_moved_by_x():
     assert (t[0] + t[2]) / 2 == pytest.approx(700, abs=1) and t[1] == 400 - tpl.title_bar.box_padding
     assert boxes["title"]["band"] == 0
     sub = boxes["subs"][0]
-    assert (sub["start"], sub["end"], sub["y"]) == (0.0, 0.7, 1380) and sub["w"] > 0 and sub["h"] == 80 + 2 * 7
+    assert (sub["start"], sub["end"], sub["x"], sub["y"]) == (0.0, 0.7, 300, 1380) and sub["w"] > 0 and sub["h"] == 80 + 2 * 7
 
 
 def test_default_positions_are_unchanged():

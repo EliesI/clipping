@@ -167,3 +167,15 @@ it("au clavier : Entrée sélectionne le premier élément, Tab passe au suivant
   fireEvent.keyDown(p.stage, { key: "Escape" });
   expect(screen.queryByRole("toolbar")).toBeNull();
 });
+
+it("édition : Échap rend la main à l'aperçu, rien n'est modifié", () => {
+  const p = setup();
+  fireEvent.doubleClick(p.stage, at(540, 250));
+  expect(p.onPause).toHaveBeenCalled();
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "autre" } });
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(document.activeElement).toBe(p.stage);
+  expect(p.dispatch).not.toHaveBeenCalled();
+});

@@ -83,3 +83,12 @@ def test_band_x_and_boxes():
     assert (small["start"], small["end"]) == (0.0, 1.0) and small["box"][1] == 300 - 18
     assert (small["box"][0] + small["box"][2]) / 2 == pytest.approx(250, abs=1)
     assert wide["box"] == [0, 1500, 1080, 1500 + 64 + 36]
+
+
+def test_band_keeps_typed_line_breaks():
+    boxes: dict = {}
+    ass = build_ass([], 0.0, 1.0, None, TemplateConfig(), [], boxes=boxes,
+                    bands=[Band(text="UN\nDEUX MOTS", start=0.0, end=1.0, y=300, full_width=False, size=64, padding=18)])
+    assert "}UN\\NDEUX MOTS" in ass
+    box = boxes["bands"][0]["box"]
+    assert box[3] - box[1] == 2 * 64 + 36                       # deux lignes

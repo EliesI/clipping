@@ -127,11 +127,10 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
     if tpl.layout == "camsplit" and cam_box:
         cs = tpl.camsplit
         cam = CamLayout(tuple(cam_box), cs.cam_h, cs.sharpen)
-        # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé), sauf hauteur choisie
-        # à la main dans l'éditeur
-        placed = "margin_v" in ((montage.style.overrides.get("title_bar") or {}) if montage is not None else {})
+        # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé) ; l'éditeur le déplace
+        # verticalement par camsplit.title_gap
         tpl = tpl.model_copy(update={"title_bar": tpl.title_bar.model_copy(
-            update={"avoid_faces": False, **({} if placed else {"margin_v": cs.cam_h + cs.title_gap})})})
+            update={"margin_v": cs.cam_h + cs.title_gap, "avoid_faces": False})})
     elif tpl.layout == "camsplit":
         # pas de webcam trouvée : jeu sur fond flou, centré, sauf là où le montage a choisi un cadrage
         plan = game_everywhere(plan, montage.framing if montage else [])

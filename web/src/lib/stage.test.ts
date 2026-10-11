@@ -98,3 +98,26 @@ describe("retouches du montage", () => {
     expect(zoomed[0].zoom).toBe(540);
   });
 });
+
+describe("correctifs de la relecture", () => {
+  it("webcam + jeu : le titre se règle par l'écart au haut de la zone jeu", () => {
+    const m = base({ style: { template: "gaming", overrides: {} } });
+    const d = { ...data, templates: { ...data.templates, gaming: { layout: "camsplit", camsplit: { cam_h: 608, title_gap: 52 } } } } as EditorData;
+    const box = { ...boxes, title: { box: [300, 644, 780, 748], band: 0 } };
+    const moved = reduce(m, textEdit(d, m, box, "title", 0, 200)!);
+    expect(moved.style.overrides.camsplit).toEqual({ title_gap: 252 });
+    expect(moved.style.overrides.title_bar).toBeUndefined();
+  });
+  it("déplacements successifs : ils s'additionnent même avec des contours pas encore recalculés", () => {
+    let m = base({ bands: [band] });
+    for (let i = 0; i < 3; i++) m = reduce(m, textEdit(data, m, boxes, "title", 20, 10)!);
+    expect(m.style.overrides.title_bar).toEqual({ x: 600, margin_v: 250 });
+    for (let i = 0; i < 2; i++) m = reduce(m, textEdit(data, m, boxes, "band0", -30, 0)!);
+    expect(m.bands[0].x).toBe(480);
+  });
+  it("mise à l'échelle locale : aussi après le mot mis en valeur", () => {
+    const line = "Dialogue: 1,0:00:00.00,0:00:01.00,Sub,sub,0,0,0,,{\\pos(540,1380)}{\\c&H0000D4FF&\\fscx108\\fscy108}A{\\r} B";
+    expect(shiftAss(line, "sub", 0, 0, 2)).toBe(
+      "Dialogue: 1,0:00:00.00,0:00:01.00,Sub,sub,0,0,0,,{\\pos(540,1380)\\fscx200\\fscy200}{\\c&H0000D4FF&\\fscx108\\fscy108}A{\\r\\fscx200\\fscy200} B");
+  });
+});

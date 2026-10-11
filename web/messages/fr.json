@@ -959,7 +959,14 @@
         "image": "Outils de l'image",
         "cam": "Outils de la webcam"
       },
-      "subsGhost": "Sous-titres"
+      "subsGhost": "Sous-titres",
+      "announce": {
+        "title": "Titre sélectionné",
+        "subs": "Sous-titres sélectionnés",
+        "band": "Texte sélectionné",
+        "image": "Image sélectionnée",
+        "cam": "Webcam sélectionnée"
+      }
     }
   },
   "settings": {

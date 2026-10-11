@@ -170,15 +170,17 @@ def _band_lines(band, i: int, t0: float, out_w: int, boxes: dict | None = None) 
     texte ; sinon boîte ajustée au texte (BorderStyle 3), centrée sur `band.x` (absent : au milieu)."""
     query = f"{band.font}:bold" if band.bold else band.font
     text = clean_title(band.text, False)
-    lines, cur = [], ""
-    for word in text.split():
-        trial = f"{cur} {word}".strip()
-        if cur and text_width(trial, query, band.size) > out_w - 120:
-            lines.append(cur)
-            cur = word
-        else:
-            cur = trial
-    lines.append(cur)
+    lines = []
+    for para in text.split("\\N"):   # sauts de ligne tapés gardés, puis coupe à la largeur de l'image
+        cur = ""
+        for word in para.split():
+            trial = f"{cur} {word}".strip()
+            if cur and text_width(trial, query, band.size) > out_w - 120:
+                lines.append(cur)
+                cur = word
+            else:
+                cur = trial
+        lines.append(cur)
     fg, bg = ass_color(band.color), ass_color(band.background)
     border = 1 if band.full_width else 3
     style = (f"Style: Band{i},{band.font},{band.size},{fg},{fg},{bg},{bg},{-1 if band.bold else 0},0,0,0,"
@@ -249,7 +251,7 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
             label = " ".join(x["t"] for x in g)
             width = text_width(label, tpl.font_query, size) + tpl.spacing * max(0, len(label) - 1) + 2 * tpl.outline
             boxes.setdefault("subs", []).append({
-                "start": round(g[0]["s"] - t0, 3), "end": round(g_end - t0, 3), "w": round(width),
+                "start": round(g[0]["s"] - t0, 3), "end": round(g_end - t0, 3), "w": round(width), "x": tpl.x,
                 "h": size + 2 * tpl.outline, "y": y, "words": [x.get("i") for x in g]})
     if title_layout:
         text, size, _ = title_layout

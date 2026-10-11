@@ -97,7 +97,7 @@ class CamSplit(BaseModel):
     """Mise en page « webcam en haut, jeu en bas » (streams de jeu)."""
     cam_h: int = Field(608, ge=200, le=1200)   # hauteur de la zone webcam en sortie ; le jeu occupe le reste
     sharpen: float = Field(0.8, ge=0, le=3)    # netteté de la webcam agrandie (masque flou, 0 : aucune)
-    title_gap: int = 52                        # du haut de la zone jeu au haut du texte du titre
+    title_gap: int = Field(52, ge=-1200, le=1900)   # du haut de la zone jeu au haut du texte du titre (négatif : au-dessus)
 
 
 class TemplateConfig(BaseModel):

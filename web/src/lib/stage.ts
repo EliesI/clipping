@@ -4,13 +4,14 @@ import type { Composed } from "./compose";
 import { OUT_H, OUT_W } from "./compose";
 import type { Action } from "./montage";
 import { styleValue, titleBar } from "./panels";
+import { effectiveLayout, templateConfig } from "./layout";
 import { fieldsFromRects, updateTargets, type Target } from "./reframe";
 import type { EditorData, Montage } from "./types";
 
 /** Contours renvoyés par l'aperçu du serveur (`build_ass`), temps du clip rendu (passages coupés retirés). */
 export interface Boxes {
   title?: { box: number[]; band: number };
-  subs?: { start: number; end: number; w: number; h: number; y: number; words: (number | null)[] }[];
+  subs?: { start: number; end: number; w: number; h: number; x?: number; y: number; words: (number | null)[] }[];
   bands?: { box: number[]; start: number; end: number }[];
 }
 
@@ -62,7 +63,8 @@ export function elementsAt(data: EditorData, m: Montage, boxes: Boxes | null, t:
     if (boxes.title) out.push({ id: "title", rect: boxes.title.box as Rect, kind: "text" });
     const g = subAt(boxes, t);
     if (g) {
-      const x = num(styleValue(data, m, "x"), DEFAULTS.x);
+      // centre du rendu (celui de l'ASS affiché), sinon celui du montage
+      const x = g.x ?? num(styleValue(data, m, "x"), DEFAULTS.x);
       out.push({ id: "subs", rect: [x - g.w / 2, g.y - g.h / 2, x + g.w / 2, g.y + g.h / 2], kind: "text",
                  ghost: !(g.start <= t && t < g.end) });
     }
@@ -118,7 +120,11 @@ export function shiftAss(ass: string, name: string, dx: number, dy: number, scal
     const ddx = drawing ? 0 : dx;
     let out = line.replace(/\\pos\((-?[\d.]+),(-?[\d.]+)\)/g,
       (_s, x: string, y: string) => `\\pos(${Math.round(Number(x) + ddx)},${Math.round(Number(y) + dy)})`);
-    if (pct !== 100 && !drawing) out = out.replace(/\\pos\(([^)]*)\)/, (s) => `${s}\\fscx${pct}\\fscy${pct}`);
+    if (pct !== 100 && !drawing) {
+      const s = `\\fscx${pct}\\fscy${pct}`;
+      // après \pos, et après chaque \r (le mot mis en valeur remet le style à 100 %)
+      out = out.replace(/\\pos\(([^)]*)\)/, (p) => `${p}${s}`).replace(/\\r(?=[\\}])/g, `\\r${s}`);
+    }
     return out;
   }).join("\n");
 }
@@ -135,19 +141,31 @@ export function textEdit(data: EditorData, m: Montage, boxes: Boxes, id: Element
                          scale = 1): Action | null {
   const actions: Action[] = [];
   if (id === "title" && boxes.title) {
-    const tb = titleBar(data, m);
+    const tb = titleBar(data, m), own = titleOverride(m);
     const pad = num(tb.box_padding, DEFAULTS.boxPadding);
     const [x0, y0, x1] = boxes.title.box;
     const patch: Record<string, unknown> = {};
-    if (dx || dy) {
-      const cx = Math.round((x0 + x1) / 2 + dx);
+    // positions de départ : celles du montage quand il les fixe (des retouches successives s'additionnent même
+    // avant que le serveur ait renvoyé les nouveaux contours), sinon celles du rendu
+    if (dx) {
+      const cx = Math.round((typeof own.x === "number" ? own.x : (x0 + x1) / 2) + dx);
       patch.x = cx === CENTER ? undefined : cx;
+    }
+    const lay = effectiveLayout(data, m);
+    if (dy && lay.kind === "camsplit") {
+      // webcam + jeu : le titre est rangé sous la webcam ; sa hauteur se règle par l'écart au haut de la zone jeu
+      const cs = (templateConfig(data, m).camsplit ?? {}) as { title_gap?: number };
+      const cur = (m.style.overrides.camsplit ?? {}) as Record<string, unknown>;
+      const gap = typeof cur.title_gap === "number" ? cur.title_gap : num(cs.title_gap, y0 + pad - lay.camH);
+      actions.push({ type: "setStyle", field: "camsplit", value: { ...cur, title_gap: Math.round(clamp(gap + dy, -lay.camH, OUT_H)) } });
+    } else if (dy) {
       // un titre glissé verticalement quitte la bande floue : il est posé sur l'image, à sa nouvelle hauteur
-      if (dy) { patch.margin_v = Math.max(0, Math.round(y0 + pad + dy)); if (boxes.title.band) patch.avoid_faces = false; }
+      const top = typeof own.margin_v === "number" && !boxes.title.band ? own.margin_v : y0 + pad;
+      patch.margin_v = Math.max(0, Math.round(top + dy));
+      if (boxes.title.band) patch.avoid_faces = false;
     }
     if (scale !== 1) patch.size = Math.round(clamp(num(tb.size, DEFAULTS.titleSize) * scale, ...SIZE_LIMITS.title));
-    if (!Object.keys(patch).length) return null;
-    actions.push(setTitleBar(m, patch));
+    if (Object.keys(patch).length) actions.push(setTitleBar(m, patch));
   } else if (id === "subs") {
     if (dx) {
       const x = Math.round(num(styleValue(data, m, "x"), DEFAULTS.x) + dx);
@@ -163,7 +181,7 @@ export function textEdit(data: EditorData, m: Montage, boxes: Boxes, id: Element
     if (dy) patch.y = Math.round(clamp(b.y + dy, 0, OUT_H));
     if (dx && !b.full_width) {
       const box = boxes.bands?.[i]?.box;
-      const cx = Math.round((box ? (box[0] + box[2]) / 2 : CENTER) + dx);
+      const cx = Math.round((b.x ?? (box ? (box[0] + box[2]) / 2 : CENTER)) + dx);
       patch.x = cx === CENTER ? undefined : cx;
     }
     if (scale !== 1) patch.size = Math.round(clamp(b.size * scale, ...SIZE_LIMITS.band));

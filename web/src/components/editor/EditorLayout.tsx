@@ -31,7 +31,7 @@ export interface PanelDef { id: PanelId; label: string; content: ReactNode; icon
 
 const WIDE = "(min-width: 768px)";
 /** Largeur de l'éditeur (px) à partir de laquelle transcription, aperçu et panneau tiennent côte à côte. */
-export const WIDE_PX = 720;
+export const WIDE_PX = 760;
 
 function subscribe(onChange: () => void) {
   const mq = window.matchMedia(WIDE);

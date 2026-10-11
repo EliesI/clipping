@@ -116,12 +116,7 @@ def test_stage_editing():
             page.wait_for_timeout(1500)
             band = previews[-1]["boxes"]["bands"][0]["box"]
             bx, by = _center(band)
-            stage.shot("04a-texte-avant-edition")
-            print("bande", previews[-1]["boxes"].get("bands"), "titre", previews[-1]["boxes"].get("title"))
             stage.dblclick(bx, by)
-            page.wait_for_timeout(300)
-            stage.shot("04b-apres-double-clic")
-            print("textareas", page.locator("textarea").count(), page.evaluate("() => document.activeElement && document.activeElement.className"))
             box = page.get_by_role("textbox", name="Modifier le texte (double-clic)")
             expect(box).to_be_visible()
             box.fill("ÇA COMMENCE ICI")
@@ -147,14 +142,6 @@ def test_stage_editing():
                 assert after["y"] == sy - 200, (sy, after)
                 stage.shot("05-sous-titres")
             page.wait_for_timeout(2500)   # dernier enregistrement automatique avant de fermer
-
-            # webcam + jeu : la limite glissée agrandit la webcam
-            data = api("GET", f"/clips/{CLIP}/editor")
-            if (data["templates"].get(data["clip"]["template"]) or {}).get("layout") == "camsplit":
-                cam_h = 608
-                stage.drag(540, cam_h, 540, cam_h + 150)
-                page.wait_for_timeout(1500)
-                stage.shot("06-webcam-agrandie")
 
             assert not errors, errors
             browser.close()
@@ -192,9 +179,6 @@ def test_stage_camsplit():
             stage.drag(900, 608, 900, 758)
             page.wait_for_timeout(3000)   # enregistrement automatique : 2 s après la dernière retouche
             saved = api("GET", f"/clips/{CLIP}/editor")["montage"]
-            if "camsplit" not in saved["style"]["overrides"]:
-                stage.shot("11x-echec")
-                print("ÉCHEC", saved, page.locator(".save-state").text_content(), [b.text_content() for b in page.locator(".ed-banner").all()])
             assert saved["style"]["overrides"]["camsplit"]["cam_h"] == 758, saved["style"]
             assert previews[-1]["boxes"]["title"]["box"][1] == 758 + 52 - 16   # le titre suit la zone jeu
             stage.shot("11-webcam-agrandie")

@@ -959,7 +959,14 @@
         "image": "Image tools",
         "cam": "Webcam tools"
       },
-      "subsGhost": "Subtitles"
+      "subsGhost": "Subtitles",
+      "announce": {
+        "title": "Title selected",
+        "subs": "Subtitles selected",
+        "band": "Text selected",
+        "image": "Image selected",
+        "cam": "Webcam selected"
+      }
     }
   },
   "settings": {
