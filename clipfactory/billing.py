@@ -175,11 +175,15 @@ class StripeApi:
         return (found[0].get("invoice") or None) if found else None
 
     def create_account(self, email: str, metadata: dict) -> str:
-        """Compte connecté « complet » (tableau de bord Stripe de l'affilié, risque géré par Stripe)."""
+        """Compte connecté Express qui reçoit seulement des virements (modèle « Marketplace » du compte Stripe)."""
         return self._call(stripe.Account.create, country="FR", email=email, metadata=metadata,
-                          controller={"stripe_dashboard": {"type": "full"}, "losses": {"payments": "stripe"},
-                                      "fees": {"payer": "account"}, "requirement_collection": "stripe"},
-                          capabilities={"transfers": {"requested": True}, "card_payments": {"requested": True}})["id"]
+                          controller={"stripe_dashboard": {"type": "express"}, "losses": {"payments": "application"},
+                                      "fees": {"payer": "application"}, "requirement_collection": "stripe"},
+                          capabilities={"transfers": {"requested": True}})["id"]
+
+    def login_link(self, account: str) -> str:
+        """Lien vers le tableau de bord Express de l'affilié (virements reçus, IBAN)."""
+        return self._call(stripe.Account.create_login_link, account)["url"]
 
     def account_link(self, account: str, refresh_url: str, return_url: str) -> str:
         return self._call(stripe.AccountLink.create, account=account, refresh_url=refresh_url,

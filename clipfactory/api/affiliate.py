@@ -81,6 +81,18 @@ def connect(request: Request, s: SessionDep) -> dict:
         raise _unavailable(e)
 
 
+@router.post("/dashboard")
+def dashboard(request: Request, s: SessionDep) -> dict:
+    """Lien vers l'espace Stripe de l'affilié (virements reçus, coordonnées bancaires)."""
+    aff = _mine(request, s)
+    try:
+        return {"url": affiliates.dashboard_link(aff)}
+    except affiliates.AffiliateError:
+        raise HTTPException(409, {"code": "no_stripe_account"})
+    except (billing.BillingUnavailable, billing.BillingError) as e:
+        raise _unavailable(e)
+
+
 class ClickIn(BaseModel):
     slug: str = Field(min_length=1, max_length=40)
 

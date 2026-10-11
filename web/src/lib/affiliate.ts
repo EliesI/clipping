@@ -15,12 +15,16 @@ export interface AffiliateInfo {
   commissions: AffiliateCommission[]; payouts: AffiliatePayout[];
 }
 
-/** Lien d'inscription Stripe (compte qui reçoit les virements automatiques). */
-export async function startConnect(): Promise<string> {
-  const r = await apiFetch(`${BACKEND}/affiliate/connect`, { method: "POST" });
+async function postUrl(path: string): Promise<string> {
+  const r = await apiFetch(`${BACKEND}${path}`, { method: "POST" });
   if (!r.ok) throw new BillingError(r.status === 503 ? "billing_unavailable" : "generic");
   return (await r.json()).url as string;
 }
+
+/** Lien d'inscription Stripe (compte qui reçoit les virements automatiques). */
+export const startConnect = () => postUrl("/affiliate/connect");
+/** Espace Stripe Express de l'affilié (virements reçus, IBAN) ; compte prêt seulement. */
+export const openDashboard = () => postUrl("/affiliate/dashboard");
 
 /** Montant en euros (centimes → « 7,25 € » ou « €7.25 »). */
 export function euros(cents: number, locale: string): string {

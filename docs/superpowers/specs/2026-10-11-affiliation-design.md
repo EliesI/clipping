@@ -28,10 +28,10 @@ payées automatiquement (virement Stripe Connect) ou à la main (virement de l'a
 
 ## Stripe Connect
 
-Compte connecté « complet » (tableau de bord Stripe de l'affilié, risque géré par Stripe : `controller` avec
-`stripe_dashboard.type=full`, `losses.payments=stripe`, `fees.payer=account`, capacités `card_payments` et
-`transfers`), ouvert par un lien d'inscription Stripe (`AccountLink`) depuis la page « Affiliation ». Les comptes
-Express exigeraient que la plateforme porte le risque de pertes (réglage du tableau de bord Stripe) : non retenu.
+Compte connecté Express (capacité `transfers` seule, risque et frais portés par la plateforme : modèle
+« Marketplace » choisi dans le tableau de bord Stripe), ouvert par un lien d'inscription Stripe (`AccountLink`) depuis
+la page « Affiliation » ; « Mon espace Stripe » ouvre son tableau de bord Express (`login_link`). L'accord
+« recipient » n'existe pas entre la France et la France : le compte Express standard est utilisé.
 Virement : `Transfer` en EUR depuis le solde de Clipy, idempotent (clé tirée des commissions versées). Échec (solde
 insuffisant, compte restreint) : versement annulé, commissions restent payables, alerte à l'administrateur.
 

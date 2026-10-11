@@ -75,6 +75,7 @@ def test_affiliate_page_connect_and_manual_payout(client, sf, admin_token, toto,
     assert client.get("/affiliate").json()["detail"] == {"code": "not_affiliate"}
     client.cookies.clear()
     login(client, "toto@ex.fr")
+    assert client.post("/affiliate/dashboard").json()["detail"] == {"code": "no_stripe_account"}
     page = client.get("/affiliate").json()
     assert page["link"].endswith("/?ref=toto") and page["code"] == "TOTO" and page["connect"] == "none"
     assert page["stats"]["signups"] == 0 and page["commissions"] == [] and page["hold_days"] == 30
@@ -82,6 +83,7 @@ def test_affiliate_page_connect_and_manual_payout(client, sf, admin_token, toto,
     assert r.json() == {"url": "https://connect.stripe.test/acct_1"}
     assert fake_stripe.calls[-1][3].endswith("/fr/app/affiliation?stripe=retour")
     assert client.get("/affiliate").json()["connect"] == "pending"
+    assert client.post("/affiliate/dashboard").json() == {"url": "https://connect.stripe.test/express/acct_1"}
     client.post("/affiliate/connect")
     assert [c for c in fake_stripe.calls if c[0] == "create_account"] == [("create_account", "toto@ex.fr")]
     # client rattaché, paiement, versement manuel (rien de payable pendant la garantie)

@@ -387,6 +387,12 @@ def connect_link(s: Session, aff: Affiliate, return_url: str, refresh_url: str) 
     return billing.api.account_link(aff.stripe_account_id, refresh_url, return_url)
 
 
+def dashboard_link(aff: Affiliate) -> str:
+    if not aff.stripe_account_id:
+        raise AffiliateError("pas de compte Stripe")
+    return billing.api.login_link(aff.stripe_account_id)
+
+
 # --- vues --------------------------------------------------------------------------------------------------------
 
 def stats(s: Session, aff: Affiliate, now: datetime | None = None) -> dict:

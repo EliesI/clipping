@@ -53,6 +53,7 @@ it("compte prêt ou versement manuel : pas de bouton", () => {
   view({ connect: "active" });
   expect(screen.getByText("Virement automatique actif")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Activer|Reprendre/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Mon espace Stripe" })).toBeTruthy();
   cleanup();
   view({ payout_mode: "manual", commissions: [], payouts: [{ id: 1, date: "2026-10-05T10:00:00+00:00", mode: "manual", amount_cents: 1450, reference: null }] });
   expect(screen.getByText("Tes commissions te sont versées par virement par l'équipe Clipy.")).toBeTruthy();

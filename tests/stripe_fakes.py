@@ -118,6 +118,9 @@ class FakeStripe:
         self.calls.append(("account_link", account, refresh_url, return_url))
         return f"https://connect.stripe.test/{account}"
 
+    def login_link(self, account):
+        return f"https://connect.stripe.test/express/{account}"
+
     def retrieve_account(self, account):
         return self.accounts[account]
 

@@ -1550,6 +1550,7 @@
     "pendingConnect": "Your Stripe sign-up isn't finished: resume it to turn on payouts.",
     "startConnect": "Turn on automatic payouts",
     "resumeConnect": "Resume my Stripe sign-up",
+    "dashboard": "My Stripe account",
     "manualHint": "Your commissions are paid by bank transfer by the Clipy team.",
     "commissions": "Commissions",
     "noCommission": "No commission yet: share your link to get started.",

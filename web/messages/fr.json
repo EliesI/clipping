@@ -1550,6 +1550,7 @@
     "pendingConnect": "Ton inscription Stripe n'est pas terminée : reprends-la pour activer les virements.",
     "startConnect": "Activer le virement automatique",
     "resumeConnect": "Reprendre mon inscription Stripe",
+    "dashboard": "Mon espace Stripe",
     "manualHint": "Tes commissions te sont versées par virement par l'équipe Clipy.",
     "commissions": "Commissions",
     "noCommission": "Pas encore de commission : partage ton lien pour commencer.",

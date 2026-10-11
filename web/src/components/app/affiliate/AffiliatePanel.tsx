@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import CopyButton from "@/components/app/CopyButton";
 import { navigation } from "@/lib/api";
-import { type AffiliateInfo, euros, startConnect } from "@/lib/affiliate";
+import { type AffiliateInfo, euros, openDashboard, startConnect } from "@/lib/affiliate";
 import { BillingError } from "@/lib/billing";
 
 /** Page Affiliation : lien et code à partager, chiffres, commissions, versements, compte Stripe des virements. */
@@ -20,10 +20,10 @@ export default function AffiliatePanel({ info }: { info: AffiliateInfo }) {
   const copy = { copy: t("copy"), copied: t("copied"), failed: t("copyFailed") };
   const s = info.stats;
 
-  async function connect() {
+  async function connect(action: () => Promise<string> = startConnect) {
     setBusy(true);
     try {
-      navigation.go(await startConnect());
+      navigation.go(await action());
     } catch (e) {
       toast.error(t(e instanceof BillingError && e.code === "billing_unavailable" ? "errors.unavailable" : "errors.generic"));
       setBusy(false);
@@ -103,8 +103,13 @@ export default function AffiliatePanel({ info }: { info: AffiliateInfo }) {
                 : info.connect === "pending" ? t("pendingConnect") : t("noConnect", { min: eur(info.auto_min_cents) })}
             </p>
             {info.connect !== "active" && info.connect !== "unknown" && (
-              <Button disabled={busy} aria-busy={busy || undefined} onClick={connect}>
+              <Button disabled={busy} aria-busy={busy || undefined} onClick={() => connect()}>
                 {info.connect === "pending" ? t("resumeConnect") : t("startConnect")}
+              </Button>
+            )}
+            {info.connect === "active" && (
+              <Button variant="outline" disabled={busy} aria-busy={busy || undefined} onClick={() => connect(openDashboard)}>
+                {t("dashboard")}
               </Button>
             )}
             {info.connect === "unknown" && <p className="text-sm text-warning-ink">{t("errors.unavailable")}</p>}
