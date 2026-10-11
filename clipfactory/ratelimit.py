@@ -45,6 +45,7 @@ LIMITS: dict[str, Limit] = {
     "upload_user": Limit(30, _H),                 # début d'un envoi de fichier (POST /me/uploads)
     "password_change_user": Limit(5, 15 * _M),    # échecs seulement (record à chaque mauvais mot de passe)
     "account_delete_user": Limit(5, 15 * _M),     # idem
+    "affiliate_click_ip": Limit(30, _H),          # clics comptés sur les liens d'affiliation (au-delà : ignorés)
 }
 
 

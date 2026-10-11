@@ -459,3 +459,46 @@ def test_bench_prints_the_report_when_the_choice_is_refused(monkeypatch, tmp_pat
     src.write_bytes(b"x")
     out = runner.invoke(cli.app, ["bench", str(src), "--intervalle", "0"])
     assert out.exit_code == 1 and "0.2000 €/h de source" in out.output
+
+
+AFF = {"slug": "toto", "email": "toto@ex.fr", "code": "TOTO", "rate": 25, "months": 12, "discount_percent": 20,
+       "discount_months": 1, "payout_mode": "auto", "status": "active", "stripe_account_id": None, "note": None,
+       "clicks": 12, "clicks_30d": 12, "signups": 3, "paying": 1, "pending_cents": 725, "due_cents": 1450,
+       "paid_cents": 0}
+
+
+@pytest.fixture
+def affilie_api(monkeypatch):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path, json.loads(request.content or b"null")))
+        path = request.url.path
+        if path == "/admin/affiliates" and request.method == "POST":
+            return httpx.Response(201, json=AFF)
+        if path == "/admin/affiliates":
+            return httpx.Response(200, json=[AFF])
+        if path == "/admin/affiliates/toto/pay":
+            return httpx.Response(200, json={"payout": {"id": 1, "date": "2026-10-11T10:00:00+00:00",
+                                                        "mode": "manual", "amount_cents": 1450, "reference": "VIR"},
+                                             **AFF})
+        if path == "/admin/affiliates/payouts/auto":
+            return httpx.Response(200, json={"payouts": [], "errors": ["toto : solde insuffisant"]})
+        return httpx.Response(404, json={"detail": "?"})
+
+    monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
+                                                            base_url="http://api"))
+    return calls
+
+
+def test_affilie_create_list_and_pay(affilie_api):
+    r = runner.invoke(cli.app, ["affilie", "creer", "toto@ex.fr", "toto", "--mois", "0", "--manuel"])
+    assert r.exit_code == 0 and "TOTO" in r.output
+    assert affilie_api[0][2] == {"email": "toto@ex.fr", "slug": "toto", "code": None, "rate": 25, "months": None,
+                                      "discount_percent": 20, "discount_months": 1, "payout_mode": "manual",
+                                      "note": None}
+    assert "dû 14,50 €" in runner.invoke(cli.app, ["affilie", "liste"]).output
+    r = runner.invoke(cli.app, ["affilie", "payer", "toto", "--reference", "VIR"])
+    assert "14,50 € marqués versés" in r.output and affilie_api[-1][2] == {"reference": "VIR"}
+    r = runner.invoke(cli.app, ["affilie", "payer", "--auto"])
+    assert r.exit_code == 1 and "solde insuffisant" in r.output

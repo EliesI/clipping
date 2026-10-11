@@ -5,19 +5,22 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import object_session
 
 from clipfactory import billing, blobstore, ratelimit
 from clipfactory.account_deletion import busy, delete_account
 from clipfactory.accounts import COOKIE, close_other_sessions, hash_password, verify_password
 from clipfactory.api.deps import SessionDep, current_user
-from clipfactory.db.models import AppUser, Feedback
+from clipfactory.db.models import Affiliate, AppUser, Feedback
 from clipfactory.usernames import clean_display_name, normalize_username, username_problem
 
 router = APIRouter()
 
 
 def _me(u: AppUser) -> dict:
-    return {"id": u.id, "email": u.email, "locale": u.locale, "username": u.username, "display_name": u.display_name,
+    s = object_session(u)
+    return {"affiliate": s is not None and s.scalar(select(Affiliate.id).where(Affiliate.user_id == u.id)) is not None,
+            "id": u.id, "email": u.email, "locale": u.locale, "username": u.username, "display_name": u.display_name,
             "email_verified": u.email_verified_at is not None, "notify_clips_ready": u.notify_clips_ready,
             "has_password": u.password_hash is not None, "terms_accepted": u.terms_accepted_at is not None}
 

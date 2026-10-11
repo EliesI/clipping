@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import proxy, { legacyRedirect, preferredLocale } from "./proxy";
+import proxy, { legacyRedirect, preferredLocale, refOf } from "./proxy";
 
 const req = (url: string, headers: Record<string, string> = {}) =>
   new NextRequest(new URL(url, "http://localhost:3000"), { headers });
@@ -80,4 +80,34 @@ it("cookie de langue conservé un an (pas un cookie de session)", () => {
 it("un x-pathname envoyé par le client est remplacé par le chemin réel", () => {
   const r = proxy(req("/fr/app/clips", { "x-pathname": "//evil.com" }));
   expect(r.headers.get("x-middleware-request-x-pathname")).toBe("/fr/app/clips");
+});
+
+describe("lien d'affiliation", () => {
+  it("pose le cookie, compte le clic et retire ref de l'adresse", async () => {
+    const waited: Promise<unknown>[] = [];
+    const calls: [string, RequestInit][] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init: RequestInit) => { calls.push([url, init]); return new Response(null, { status: 204 }); }) as typeof fetch;
+    try {
+      const res = proxy(req("/fr?ref=Toto&x=1", { "x-forwarded-for": "203.0.113.9" }),
+        { waitUntil: (p: Promise<unknown>) => waited.push(p) } as never);
+      await Promise.all(waited);
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe("http://localhost:3000/fr?x=1");
+      const cookie = res.headers.get("set-cookie") ?? "";
+      expect(cookie).toContain("clipy_ref=toto");
+      expect(cookie.toLowerCase()).toContain("max-age=5184000");
+      expect(calls[0][0]).toMatch(/\/affiliate\/click$/);
+      expect(JSON.parse(calls[0][1].body as string)).toEqual({ slug: "toto" });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("ref invalide : adresse nettoyée, ni cookie ni clic", () => {
+    const res = proxy(req("/fr?ref=%3Cscript%3E"), { waitUntil: () => { throw new Error("pas de clic"); } } as never);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(refOf(new URLSearchParams("ref=a"))).toBeNull();
+  });
 });

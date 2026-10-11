@@ -14,7 +14,8 @@ export interface User { id: number; email: string; locale: Locale; username: str
   email_verified: boolean; notify_clips_ready: boolean;
   /** faux : compte créé par Google, sans mot de passe */ has_password: boolean;
   /** faux : CGU/CGV pas encore acceptées (compte créé par Google) → écran des CGU avant le backoffice */
-  terms_accepted: boolean; }
+  terms_accepted: boolean;
+  /** vrai : le compte est affilié (entrée « Affiliation » du menu) */ affiliate: boolean; }
 /** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API). */
 export interface Landing {
   plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number; popular?: boolean;
