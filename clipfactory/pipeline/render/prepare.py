@@ -139,16 +139,17 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
     skip = removed_frames(plan, montage.cuts) if montage is not None else []
     plan = cut_plan(plan, skip)
     words = remap_words(words, plan.start, plan.fps, skip)
-    bands = []
-    for b in montage.bands if montage else ():
+    bands, band_ids = [], []
+    for i, b in enumerate(montage.bands if montage else ()):
         span = remap_span(b.start, b.end, plan.start, plan.fps, skip)
         if span is not None:
             bands.append(b.model_copy(update={"start": span[0], "end": span[1]}))
+            band_ids.append(i)
     band = title_band(plan, title, tpl, face_frac)
     first_cut = plan.shots[1].a / plan.fps if len(plan.shots) > 1 else None
     boxes: dict = {}
     ass = build_ass(words, plan.start, plan.end - plan.start, title, tpl, plan.seams(), band=band,
-                    hook_keyword=keyword, first_cut=first_cut, bands=bands, boxes=boxes)
+                    hook_keyword=keyword, first_cut=first_cut, bands=bands, boxes=boxes, band_ids=band_ids)
     hook = plan_hook(words, plan.start, tpl, keyword, first_cut)
     return RenderInputs(plan, words, tpl, ctx.template_name, title, keyword, band, first_cut, ass, hook, montage,
                         face_frac, cam, GameLayout(tpl.game_band.frac, tpl.game_band.offset_y), skip, src_frames,

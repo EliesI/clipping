@@ -216,7 +216,8 @@ def place_bands(bands: list, out_w: int, out_h: int) -> list:
     return out
 
 
-def _band_lines(band, i: int, t0: float, out_w: int, boxes: dict | None = None) -> tuple[str, list[str]]:
+def _band_lines(band, i: int, t0: float, out_w: int, boxes: dict | None = None,
+                req_y: int | None = None) -> tuple[str, list[str]]:
     """Style et événements ASS d'une bande (nommés `band<i>`). Pleine largeur : rectangle dessiné (\\p1) sous le
     texte ; sinon boîte ajustée au texte (BorderStyle 3), centrée sur `band.x` (absent : au milieu)."""
     query = f"{band.font}:bold" if band.bold else band.font
@@ -241,15 +242,17 @@ def _band_lines(band, i: int, t0: float, out_w: int, boxes: dict | None = None) 
                band.y + text_h + band.padding]
     events.append(f"Dialogue: 4,{start},{end},Band{i},band{i},0,0,0,,{{\\an8\\pos({cx},{top})}}" + "\\N".join(lines))
     if boxes is not None:
-        boxes.setdefault("bands", []).append({"box": box, "start": round(band.start - t0, 3),
-                                              "end": round(band.end - t0, 3)})
+        # y : hauteur affichée (une bande écartée d'une autre est plus bas) ; req_y : celle du montage
+        boxes.setdefault("bands", []).append({"i": i, "box": box, "start": round(band.start - t0, 3),
+                                              "end": round(band.end - t0, 3), "y": band.y,
+                                              "req_y": band.y if req_y is None else req_y})
     return style, events
 
 
 def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: TemplateConfig,
               seams: list[tuple[float, float]], out_w: int = 1080, out_h: int = 1920, band: int = 0,
               hook_keyword: str | None = None, first_cut: float | None = None, bands: list = (),
-              boxes: dict | None = None) -> str:
+              boxes: dict | None = None, band_ids: list[int] | None = None) -> str:
     """`hook_keyword` : mot-clé de l'accroche (cerveau) ; `first_cut` : première coupe de plan (s, relatif au clip).
     Chaque élément est placé par \\pos et nommé (champ Name : title, sub, hook, band<i>) pour l'éditeur ; `boxes`,
     s'il est donné, reçoit leurs contours en pixels de sortie (titre, groupes de sous-titres, bandes)."""
@@ -307,8 +310,10 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
             boxes["title"] = {"box": [round(cx - w / 2 - p), top - p, round(cx + w / 2 + p), top + n_lines * size + p],
                               "band": band}
     band_styles = []
-    for i, b in enumerate(place_bands(list(bands), out_w, out_h)):
-        style, evs = _band_lines(b, i, t0, out_w, boxes)
+    # band_ids : indice de chaque bande dans le montage (des bandes entièrement coupées ne sont pas rendues)
+    ids = band_ids if band_ids is not None else list(range(len(bands)))
+    for i, b, req in zip(ids, place_bands(list(bands), out_w, out_h), bands):
+        style, evs = _band_lines(b, i, t0, out_w, boxes, req.y)
         band_styles.append(style)
         events.extend(evs)
     return "\n".join([

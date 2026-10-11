@@ -115,9 +115,24 @@ describe("correctifs de la relecture", () => {
     for (let i = 0; i < 2; i++) m = reduce(m, textEdit(data, m, boxes, "band0", -30, 0)!);
     expect(m.bands[0].x).toBe(480);
   });
+  it("bandeau écarté d'un autre : le glisser part de la hauteur affichée", () => {
+    const m = base({ bands: [band] });
+    const pushed = { ...boxes, bands: [{ box: [400, 1582, 680, 1682], start: 0, end: 2, y: 1600, req_y: 1500 }] };
+    expect(reduce(m, textEdit(data, m, pushed, "band0", 0, 50)!).bands[0].y).toBe(1650);
+    const stale = { ...boxes, bands: [{ box: [400, 1582, 680, 1682], start: 0, end: 2, y: 1600, req_y: 1400 }] };
+    expect(reduce(m, textEdit(data, m, stale, "band0", 0, 50)!).bands[0].y).toBe(1550);   // contours périmés : le montage
+  });
   it("mise à l'échelle locale : aussi après le mot mis en valeur", () => {
     const line = "Dialogue: 1,0:00:00.00,0:00:01.00,Sub,sub,0,0,0,,{\\pos(540,1380)}{\\c&H0000D4FF&\\fscx108\\fscy108}A{\\r} B";
     expect(shiftAss(line, "sub", 0, 0, 2)).toBe(
       "Dialogue: 1,0:00:00.00,0:00:01.00,Sub,sub,0,0,0,,{\\pos(540,1380)\\fscx200\\fscy200}{\\c&H0000D4FF&\\fscx108\\fscy108}A{\\r\\fscx200\\fscy200} B");
   });
+});
+
+it("bandes : l'indice du montage est gardé quand une bande coupée n'a pas de contour", () => {
+  const m = base({ bands: [band, { ...band, start: 104, end: 106 }] });
+  const only2 = { bands: [{ i: 1, box: [400, 1482, 680, 1582], start: 0, end: 2 }] };
+  const els = elementsAt(data, m, only2, 0.5, null);
+  expect(els.map((e) => e.id)).toEqual(["band1"]);
+  expect(reduce(m, textEdit(data, m, only2, "band1", 0, 10)!).bands[1].y).toBe(1510);
 });

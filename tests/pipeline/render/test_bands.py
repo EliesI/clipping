@@ -102,4 +102,12 @@ def test_bands_shown_together_do_not_overlap():
     build_ass([], 0.0, 3.0, None, TemplateConfig(), [], bands=[a, b, later], boxes=boxes)
     first, second, third = (x["box"] for x in boxes["bands"])
     assert second[1] == first[3]                         # descendue juste sous la première
+    assert boxes["bands"][1]["req_y"] == 920 and boxes["bands"][1]["y"] == second[1] + 18
     assert third[1] == 900 - 18                          # seule à son moment : à sa place
+
+
+def test_band_names_keep_their_montage_index():
+    b = Band(text="TROISIÈME", start=0.0, end=1.0, y=300, full_width=False)
+    boxes: dict = {}
+    ass = build_ass([], 0.0, 1.0, None, TemplateConfig(), [], bands=[b], boxes=boxes, band_ids=[2])
+    assert "Band2,band2," in ass and boxes["bands"][0]["i"] == 2

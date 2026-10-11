@@ -12,7 +12,8 @@ import type { EditorData, Montage } from "./types";
 export interface Boxes {
   title?: { box: number[]; band: number };
   subs?: { start: number; end: number; w: number; h: number; x?: number; y: number; words: (number | null)[] }[];
-  bands?: { box: number[]; start: number; end: number }[];
+  /** `y` : hauteur affichée (écartée d'une autre bande au même moment) ; `req_y` : celle du montage. */
+  bands?: { i?: number; box: number[]; start: number; end: number; y?: number; req_y?: number }[];
 }
 
 export type ElementId = "title" | "subs" | `band${number}` | "cam" | `image${number}`;
@@ -57,8 +58,9 @@ export function elementsAt(data: EditorData, m: Montage, boxes: Boxes | null, t:
                            composed: Composed | null): StageElement[] {
   const out: StageElement[] = [];
   if (boxes) {
-    (boxes.bands ?? []).forEach((b, i) => {
-      if (b.start <= t && t < b.end) out.push({ id: `band${i}`, rect: b.box as Rect, kind: "text" });
+    // `i` : indice de la bande dans le montage (une bande entièrement coupée n'a pas de contour)
+    (boxes.bands ?? []).forEach((b, k) => {
+      if (b.start <= t && t < b.end) out.push({ id: `band${b.i ?? k}`, rect: b.box as Rect, kind: "text" });
     });
     if (boxes.title) out.push({ id: "title", rect: boxes.title.box as Rect, kind: "text" });
     const g = subAt(boxes, t);
@@ -136,6 +138,9 @@ const setTitleBar = (m: Montage, patch: Record<string, unknown>): Action => {
   return Object.keys(next).length ? { type: "setStyle", field: "title_bar", value: next } : { type: "resetStyle", field: "title_bar" };
 };
 
+/** Contour de la bande d'indice `i` du montage. */
+const bandBox = (boxes: Boxes, i: number) => (boxes.bands ?? []).find((b, k) => (b.i ?? k) === i);
+
 /** Retouche du montage pour un élément texte déplacé de (dx, dy) et mis à l'échelle `scale`. */
 export function textEdit(data: EditorData, m: Montage, boxes: Boxes, id: ElementId, dx: number, dy: number,
                          scale = 1): Action | null {
@@ -178,9 +183,13 @@ export function textEdit(data: EditorData, m: Montage, boxes: Boxes, id: Element
     const i = bandIndex(id), b = m.bands[i];
     if (!b) return null;
     const patch: Partial<Montage["bands"][number]> = {};
-    if (dy) patch.y = Math.round(clamp(b.y + dy, 0, OUT_H));
+    // départ : la hauteur affichée si la bande a été écartée d'une autre (contours à jour pour ce montage),
+    // sinon celle du montage
+    const shown = bandBox(boxes, i);
+    const baseY = shown?.y != null && shown.req_y === b.y ? shown.y : b.y;
+    if (dy) patch.y = Math.round(clamp(baseY + dy, 0, OUT_H));
     if (dx && !b.full_width) {
-      const box = boxes.bands?.[i]?.box;
+      const box = bandBox(boxes, i)?.box;
       const cx = Math.round((b.x ?? (box ? (box[0] + box[2]) / 2 : CENTER)) + dx);
       patch.x = cx === CENTER ? undefined : cx;
     }
