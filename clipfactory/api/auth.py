@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from clipfactory import mailer, notifications, ratelimit, site_links
+from clipfactory import affiliates, mailer, notifications, ratelimit, site_links
 from clipfactory.accounts import (
     COOKIE, SESSION_DAYS, TokenError, clear_failures, close_other_sessions, close_session, consume_token,
     hash_password, issue_token, normalize_email, open_session, record_failure, too_many_attempts, valid_email,
@@ -125,6 +125,7 @@ def signup(body: SignupIn, request: Request, s: SessionDep, response: Response) 
         s.rollback()
         taken = s.scalar(select(AppUser.id).where(AppUser.email == body.email)) is not None
         raise HTTPException(409, {"code": "email_taken" if taken else "username_taken"})
+    affiliates.attach_from_cookie(s, user, request.cookies.get(affiliates.COOKIE))
     _send_verification(s, user)
     set_session_cookie(response, open_session(s, user))
     s.commit()

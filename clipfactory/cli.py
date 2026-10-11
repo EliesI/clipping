@@ -794,3 +794,127 @@ def stats_exclude(email: str) -> None:
 def stats_include(email: str) -> None:
     """Remet un compte dans les indicateurs."""
     _set_excluded(email, False)
+
+
+affilie_app = typer.Typer(help="Affiliation : affiliés, clients rattachés, commissions et versements", no_args_is_help=True)
+app.add_typer(affilie_app, name="affilie")
+
+
+def _eur(cents: int) -> str:
+    return f"{cents / 100:.2f} €".replace(".", ",")
+
+
+def _affilie_ligne(a: dict) -> str:
+    duree = "à vie" if a["months"] is None else f"{a['months']} mois"
+    code = f"code {a['code']} (-{a['discount_percent']} %)" if a["code"] else "sans code"
+    return (f"{a['slug']:<16} {a['email']:<30} {a['rate']} % {duree:<8} {code:<22} {a['payout_mode']:<6} "
+            f"{a['status']:<6} clics {a['clicks']}  inscrits {a['signups']}  payants {a['paying']}  "
+            f"garantie {_eur(a['pending_cents'])}  dû {_eur(a['due_cents'])}  versé {_eur(a['paid_cents'])}")
+
+
+@affilie_app.command("creer")
+def affilie_creer(email: str = typer.Argument(..., help="compte Clipy de l'affilié"),
+                  slug: str = typer.Argument(..., help="identifiant du lien : clipy.fr/?ref=<slug>"),
+                  code: str | None = typer.Option(None, "--code", help="code promo (défaut : le slug en majuscules)"),
+                  taux: int = typer.Option(25, "--taux", help="commission, en % de chaque paiement"),
+                  mois: int = typer.Option(12, "--mois", help="durée de la commission par client (0 : à vie)"),
+                  reduction: int = typer.Option(20, "--reduction", help="réduction du client, en % (0 : pas de code)"),
+                  reduction_mois: int = typer.Option(1, "--reduction-mois", help="durée de la réduction"),
+                  manuel: bool = typer.Option(False, "--manuel", help="versements à la main (sinon Stripe Connect)"),
+                  note: str | None = typer.Option(None, "--note")) -> None:
+    """Crée un affilié (et son code promo chez Stripe)."""
+    a = _call("POST", "/admin/affiliates", json={
+        "email": email, "slug": slug, "code": code, "rate": taux, "months": mois or None,
+        "discount_percent": reduction, "discount_months": reduction_mois,
+        "payout_mode": "manual" if manuel else "auto", "note": note})
+    typer.echo(_affilie_ligne(a))
+
+
+@affilie_app.command("liste")
+def affilie_liste() -> None:
+    """Tous les affiliés, leurs chiffres et ce qui leur est dû."""
+    rows = _call("GET", "/admin/affiliates")
+    for a in rows:
+        typer.echo(_affilie_ligne(a))
+    if not rows:
+        typer.echo("aucun affilié")
+
+
+@affilie_app.command("voir")
+def affilie_voir(slug: str) -> None:
+    """Détail d'un affilié : clients rattachés, commissions, versements."""
+    a = _call("GET", f"/admin/affiliates/{quote(slug)}")
+    typer.echo(_affilie_ligne(a))
+    if a["stripe_account_id"]:
+        typer.echo(f"compte Stripe Connect : {a['stripe_account_id']}")
+    if a["note"]:
+        typer.echo(f"note : {a['note']}")
+    typer.echo(f"\nclients rattachés ({len(a['referrals'])})")
+    for r in a["referrals"]:
+        paye = f"1er paiement {r['first_paid_at'][:10]}" if r["first_paid_at"] else "pas encore payé"
+        typer.echo(f"  {r['date'][:10]}  {r['email']:<30} {r['source']:<7} {paye}")
+    typer.echo(f"\ncommissions ({len(a['commissions'])})")
+    for c in a["commissions"]:
+        etat = "versée" if c["paid"] else f"payable le {c['available_at'][:10]}"
+        typer.echo(f"  {c['date'][:10]}  {c['kind']:<7} sur {_eur(c['base_cents']):>10}  {_eur(c['amount_cents']):>9}  "
+                   f"{etat}")
+    typer.echo(f"\nversements ({len(a['payouts'])})")
+    for p in a["payouts"]:
+        typer.echo(f"  {p['date'][:10]}  {p['mode']:<6} {_eur(p['amount_cents']):>10}  {p['reference'] or ''}")
+
+
+@affilie_app.command("modifier")
+def affilie_modifier(slug: str,
+                     taux: int | None = typer.Option(None, "--taux"),
+                     mois: int | None = typer.Option(None, "--mois", help="0 : à vie"),
+                     mode: str | None = typer.Option(None, "--mode", help="auto ou manual"),
+                     statut: str | None = typer.Option(None, "--statut", help="active ou paused"),
+                     note: str | None = typer.Option(None, "--note")) -> None:
+    """Change le taux, la durée, le mode de versement, le statut ou la note (s'applique aux paiements à venir)."""
+    body = {"rate": taux, "payout_mode": mode, "status": statut, "note": note}
+    if mois == 0:
+        body["lifetime"] = True
+    elif mois is not None:
+        body["months"] = mois
+    typer.echo(_affilie_ligne(_call("PATCH", f"/admin/affiliates/{quote(slug)}", json=body)))
+
+
+@affilie_app.command("rattacher")
+def affilie_rattacher(email: str = typer.Argument(..., help="compte du client"),
+                      slug: str = typer.Argument(..., help="affilié")) -> None:
+    """Rattache un client à un affilié (écrase un rattachement existant ; commissions sur ses paiements à venir)."""
+    res = _call("POST", "/admin/affiliates/attach", json={"email": email, "slug": slug})
+    typer.echo(f"{res['email']} rattaché à {res['slug']}")
+
+
+@affilie_app.command("detacher")
+def affilie_detacher(email: str) -> None:
+    """Retire le rattachement d'un client (les commissions déjà enregistrées restent)."""
+    res = _call("POST", "/admin/affiliates/attach", json={"email": email, "slug": None})
+    typer.echo(f"{res['email']} : {'détaché' if res['detached'] else 'rattaché à personne'}")
+
+
+@affilie_app.command("payer")
+def affilie_payer(slug: str | None = typer.Argument(None, help="affilié payé à la main (absent avec --auto)"),
+                  reference: str | None = typer.Option(None, "--reference", help="référence du virement"),
+                  auto: bool = typer.Option(False, "--auto", help="lance les virements Stripe Connect maintenant")) -> None:
+    """Versement manuel (tu as viré le dû : il est marqué versé) ou virements automatiques immédiats."""
+    if auto:
+        res = _call("POST", "/admin/affiliates/payouts/auto")
+        for p in res["payouts"]:
+            typer.echo(f"versé {_eur(p['amount_cents'])} (versement {p['id']})")
+        for e in res["errors"]:
+            typer.echo(f"échec : {e}", err=True)
+        if not res["payouts"] and not res["errors"]:
+            typer.echo("rien à verser automatiquement")
+        if res["errors"]:
+            raise typer.Exit(1)
+        return
+    if not slug:
+        typer.echo("donner l'affilié, ou --auto", err=True)
+        raise typer.Exit(2)
+    res = _call("POST", f"/admin/affiliates/{quote(slug)}/pay", json={"reference": reference})
+    if res["payout"] is None:
+        typer.echo(f"rien de payable pour {slug} (garantie {_eur(res['pending_cents'])})")
+        return
+    typer.echo(f"{slug} : {_eur(res['payout']['amount_cents'])} marqués versés")

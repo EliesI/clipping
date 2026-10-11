@@ -151,6 +151,47 @@ class StripeApi:
     def update_portal_configuration(self, configuration_id: str, params: dict) -> dict:
         return self._call(stripe.billing_portal.Configuration.modify, configuration_id, **params)
 
+    # --- affiliation (clipfactory/affiliates.py) ---
+
+    def create_promotion_code(self, code: str, percent: int, months: int, metadata: dict) -> tuple[str, str]:
+        """Coupon de `percent` % pendant `months` mois et son code promo (premier achat seulement)."""
+        duration = {"duration": "once"} if months <= 1 else {"duration": "repeating", "duration_in_months": months}
+        coupon = self._call(stripe.Coupon.create, percent_off=percent, name=f"Affilié {code}", metadata=metadata,
+                            **duration)
+        promo = self._call(stripe.PromotionCode.create, code=code, metadata=metadata,
+                           promotion={"type": "coupon", "coupon": coupon["id"]},
+                           restrictions={"first_time_transaction": True})
+        return coupon["id"], promo["id"]
+
+    def set_promotion_code_active(self, promotion_code_id: str, active: bool) -> None:
+        self._call(stripe.PromotionCode.modify, promotion_code_id, active=active)
+
+    def retrieve_invoice(self, invoice_id: str) -> dict:
+        return self._call(stripe.Invoice.retrieve, invoice_id)
+
+    def invoice_of_payment_intent(self, payment_intent: str) -> str | None:
+        found = self._call(stripe.InvoicePayment.list, limit=1,
+                           payment={"type": "payment_intent", "payment_intent": payment_intent})["data"]
+        return (found[0].get("invoice") or None) if found else None
+
+    def create_account(self, email: str, metadata: dict) -> str:
+        """Compte connecté « complet » (tableau de bord Stripe de l'affilié, risque géré par Stripe)."""
+        return self._call(stripe.Account.create, country="FR", email=email, metadata=metadata,
+                          controller={"stripe_dashboard": {"type": "full"}, "losses": {"payments": "stripe"},
+                                      "fees": {"payer": "account"}, "requirement_collection": "stripe"},
+                          capabilities={"transfers": {"requested": True}, "card_payments": {"requested": True}})["id"]
+
+    def account_link(self, account: str, refresh_url: str, return_url: str) -> str:
+        return self._call(stripe.AccountLink.create, account=account, refresh_url=refresh_url,
+                          return_url=return_url, type="account_onboarding")["url"]
+
+    def retrieve_account(self, account: str) -> dict:
+        return self._call(stripe.Account.retrieve, account)
+
+    def create_transfer(self, amount_cents: int, destination: str, key: str, metadata: dict) -> str:
+        return self._call(stripe.Transfer.create, amount=amount_cents, currency="eur", destination=destination,
+                          metadata=metadata, idempotency_key=key)["id"]
+
 
 api = StripeApi()
 
@@ -263,6 +304,12 @@ def checkout_url(s: Session, user: AppUser, *, plan: str | None = None, pack: st
         "consent_collection": {"terms_of_service": "required"},
         "custom_text": {"terms_of_service_acceptance": {"message": checkout_terms(loc)}},
     }
+    from clipfactory import affiliates
+    promo = affiliates.checkout_discount(s, user.id) if plan is not None else None
+    if promo:   # client venu par le lien d'un affilié : sa réduction d'office (Stripe interdit alors la saisie)
+        params["discounts"] = [{"promotion_code": promo}]
+    else:
+        params["allow_promotion_codes"] = True
     if plan is not None:
         params["subscription_data"] = {"metadata": {"user_id": str(user.id)}}
     else:
@@ -451,11 +498,26 @@ def _on_payment_failed(s: Session, event: dict) -> None:
     row.stripe_subscription_id, row.status = sub_id, "past_due"
 
 
+def _affiliation(fn):
+    """Le même événement nourrit aussi l'affiliation (attribution par code, commissions, remboursements)."""
+    def both(s: Session, event: dict) -> None:
+        from clipfactory import affiliates
+        if fn is not None:
+            fn(s, event)
+        getattr(affiliates, AFFILIATION[event["type"]])(s, event["data"]["object"])
+    return both
+
+
+AFFILIATION = {"checkout.session.completed": "on_checkout_completed",
+               "checkout.session.async_payment_succeeded": "on_checkout_completed",
+               "invoice.paid": "on_invoice_paid", "charge.refunded": "on_charge_refunded"}
+
 HANDLERS = {
-    "checkout.session.completed": _on_checkout_completed,
+    "checkout.session.completed": _affiliation(_on_checkout_completed),
     # moyen de paiement différé (prélèvement SEPA…) : la session finit « unpaid », le pack est crédité à l'encaissement
-    "checkout.session.async_payment_succeeded": _on_checkout_completed,
-    "invoice.paid": _on_invoice_paid,
+    "checkout.session.async_payment_succeeded": _affiliation(_on_checkout_completed),
+    "invoice.paid": _affiliation(_on_invoice_paid),
+    "charge.refunded": _affiliation(None),
     "customer.subscription.updated": _on_subscription_updated,
     "customer.subscription.deleted": _on_subscription_deleted,
     "invoice.payment_failed": _on_payment_failed,

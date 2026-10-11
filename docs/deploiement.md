@@ -49,7 +49,7 @@ Sur le VPS, dans `/srv/clipy` : `compose.prod.yaml`, `Caddyfile`, `restore.sh`, 
 | `CF_S3_ACCESS_KEY_ID`, `CF_S3_SECRET_ACCESS_KEY`, `CF_S3_ENDPOINT` | Cloudflare R2, jeton « Object Read & Write » limité au bucket `clipy-prod` | `https://<compte>.eu.r2.cloudflarestorage.com` |
 | `CF_BACKUP_ACCESS_KEY_ID`, `CF_BACKUP_SECRET_ACCESS_KEY` | R2, second jeton limité à `clipy-backups` | idem |
 | `CF_STRIPE_SECRET_KEY` | Stripe, Developers, clés API | `sk_test_…` puis `sk_live_…` |
-| `CF_STRIPE_WEBHOOK_SECRET` | Stripe, Webhooks, point d'accès `https://www.clipy.fr/backend/billing/webhook` avec `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted` | `whsec_…` |
+| `CF_STRIPE_WEBHOOK_SECRET` | Stripe, Webhooks, point d'accès `https://www.clipy.fr/backend/billing/webhook` avec `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded` (affiliation) | `whsec_…` |
 | `CF_BREVO_API_KEY` | Brevo, SMTP et API, clé « clipy-prod » | `xkeysib-…` |
 | `ANTHROPIC_API_KEY` | console Anthropic, avec limite de dépense | `sk-ant-…` |
 | `CF_RUNPOD_API_KEY`, `CF_RUNPOD_ENDPOINT_ID` | RunPod, Settings, API Keys (clé limitée au point d'accès) ; identifiant du point d'accès `clipy-gpu` | clé `rpa_…`, identifiant court |

@@ -67,6 +67,10 @@ Les clips sont dans le stockage objet (clés `videos/<vidéo>/clips/<clip>/rende
 - Résiliation : les crédits du mois expirent, les packs sont gardés.
 - Administration : `clip credits <email> [--ajuster N --note "…"]`, `clip credits check`, `clip unlimited <email>
   [--off]`, `clip usage <email> [--depuis AAAA-MM-JJ]`, `clip usage --tous` ; tarifs du cerveau dans `config/costs.yaml`.
+- Affiliation (spec `docs/superpowers/specs/2026-10-11-affiliation-design.md`) : `clip affilie creer <email> <slug>
+  [--taux 25 --mois 12 --reduction 20 --manuel]`, `clip affilie liste|voir|modifier`, `clip affilie rattacher <client>
+  <slug>`, `clip affilie payer <slug> --reference "…"` (virement fait à la main) ou `clip affilie payer --auto`
+  (virements Stripe Connect, sinon chaque nuit). Lien `clipy.fr/?ref=<slug>`, cookie de 60 jours.
 - Tests : Stripe toujours simulé (`tests/stripe_fakes.py`) ; parcours réel facultatif :
   `E2E_STRIPE=1 E2E_PYTEST_ARGS='test_checkout.py' docker compose --profile tools run --rm e2e`.
 
