@@ -906,6 +906,11 @@
         "redo": "Rétablir"
       },
       "tip": {
+        "stageSelect": "Aperçu : clic sur le titre, les sous-titres, un texte, la webcam ou l'image pour le sélectionner ; ses réglages s'affichent juste au-dessus.",
+        "stageMove": "Glisser un texte pour le déplacer (aimanté au centre) ; les poignées d'angle changent sa taille ; deux doigts sur mobile.",
+        "stageText": "Double-clic sur un texte de l'aperçu pour le réécrire sur place ; Entrée valide, Échap annule.",
+        "stageImage": "Glisser l'image pour la recadrer, molette ou deux doigts pour zoomer, double-clic : fenêtre de recadrage ; la limite webcam / jeu se glisse.",
+        "stageKeys": "Aperçu au clavier : Entrée sélectionne, Tab passe à l'élément suivant, flèches (Maj : ×10) déplacent, Suppr retire, Échap désélectionne.",
         "click": "Clic sur la règle ou un mot du texte : la lecture y va.",
         "lasso": "Glisser dans une zone vide de la timeline : sélection au lasso (blocs entièrement dedans).",
         "multi": "Maj + clic : plage ; Ctrl + clic : ajouter ou retirer un bloc de la sélection.",
@@ -915,6 +920,52 @@
         "drop": "Glisser un fichier de Médias sur la timeline pour le placer.",
         "transcript": "Texte : glisser sur des mots pour les sélectionner ; double-clic ou taper pour les corriger ; pastilles de pause : un clic les coupe.",
         "resize": "Glisser les traits entre les zones pour les agrandir ; double-clic : taille par défaut."
+      }
+    },
+    "stage": {
+      "label": "Aperçu modifiable : clique un élément pour le sélectionner, glisse-le pour le déplacer",
+      "editText": "Modifier le texte (double-clic)",
+      "smaller": "Texte plus petit",
+      "bigger": "Texte plus grand",
+      "center": "Centrer horizontalement",
+      "font": "Police",
+      "textColor": "Couleur du texte",
+      "boxColor": "Couleur du cadre",
+      "background": "Couleur du fond",
+      "bandOn": "Remettre la bande floue",
+      "bandOff": "Retirer la bande floue (titre posé sur l'image)",
+      "hideTitle": "Masquer le titre",
+      "hideSubs": "Masquer les sous-titres",
+      "highlightOn": "Mettre en valeur le mot prononcé",
+      "highlightOff": "Ne plus mettre en valeur le mot prononcé",
+      "highlightColor": "Couleur du mot prononcé",
+      "fullWidth": "Pleine largeur",
+      "deleteBand": "Supprimer ce texte",
+      "reframe": "Recadrer (double-clic)",
+      "panHint": "Glisse pour déplacer l'image, molette pour zoomer",
+      "changeCam": "Changer la webcam",
+      "camHint": "Glisse la limite pour agrandir la webcam ou le jeu",
+      "addTitle": "Titre",
+      "addTitleHint": "Remettre le titre",
+      "addSubs": "Sous-titres",
+      "addText": "Texte",
+      "addTextHint": "Ajouter un texte à la tête de lecture",
+      "idle": "Clique un élément de l'aperçu pour le modifier (double-clic : son texte)",
+      "deselect": "Fermer (Échap)",
+      "toolbar": {
+        "title": "Outils du titre",
+        "subs": "Outils des sous-titres",
+        "band": "Outils du texte",
+        "image": "Outils de l'image",
+        "cam": "Outils de la webcam"
+      },
+      "subsGhost": "Sous-titres",
+      "announce": {
+        "title": "Titre sélectionné",
+        "subs": "Sous-titres sélectionnés",
+        "band": "Texte sélectionné",
+        "image": "Image sélectionnée",
+        "cam": "Webcam sélectionnée"
       }
     }
   },

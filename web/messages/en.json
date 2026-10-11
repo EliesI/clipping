@@ -906,6 +906,11 @@
         "redo": "Redo"
       },
       "tip": {
+        "stageSelect": "Preview: click the title, subtitles, a text, the webcam or the image to select it; its settings show right above.",
+        "stageMove": "Drag a text to move it (snaps to the center); corner handles resize it; two fingers on mobile.",
+        "stageText": "Double-click a text on the preview to rewrite it in place; Enter confirms, Esc cancels.",
+        "stageImage": "Drag the image to reframe it, scroll or two fingers to zoom, double-click: reframe window; drag the webcam / game edge.",
+        "stageKeys": "Preview with the keyboard: Enter selects, Tab goes to the next element, arrows (Shift: ×10) move, Delete removes, Esc deselects.",
         "click": "Click the ruler or a word of the text to jump there.",
         "lasso": "Drag in an empty area of the timeline: lasso selection (blocks fully inside).",
         "multi": "Shift + click: range; Ctrl + click: add or remove a block from the selection.",
@@ -915,6 +920,52 @@
         "drop": "Drag a file from Media onto the timeline to place it.",
         "transcript": "Text: drag over words to select them; double-click or type to fix them; pause chips: one click cuts them.",
         "resize": "Drag the lines between areas to resize them; double-click: default size."
+      }
+    },
+    "stage": {
+      "label": "Editable preview: click an element to select it, drag it to move it",
+      "editText": "Edit text (double-click)",
+      "smaller": "Smaller text",
+      "bigger": "Bigger text",
+      "center": "Center horizontally",
+      "font": "Font",
+      "textColor": "Text color",
+      "boxColor": "Box color",
+      "background": "Background color",
+      "bandOn": "Bring back the blurred band",
+      "bandOff": "Remove the blurred band (title over the image)",
+      "hideTitle": "Hide the title",
+      "hideSubs": "Hide subtitles",
+      "highlightOn": "Highlight the spoken word",
+      "highlightOff": "Stop highlighting the spoken word",
+      "highlightColor": "Spoken word color",
+      "fullWidth": "Full width",
+      "deleteBand": "Delete this text",
+      "reframe": "Reframe (double-click)",
+      "panHint": "Drag to move the image, scroll to zoom",
+      "changeCam": "Change webcam",
+      "camHint": "Drag the edge to enlarge the webcam or the game",
+      "addTitle": "Title",
+      "addTitleHint": "Bring back the title",
+      "addSubs": "Subtitles",
+      "addText": "Text",
+      "addTextHint": "Add a text at the playhead",
+      "idle": "Click an element of the preview to edit it (double-click: its text)",
+      "deselect": "Close (Esc)",
+      "toolbar": {
+        "title": "Title tools",
+        "subs": "Subtitle tools",
+        "band": "Text tools",
+        "image": "Image tools",
+        "cam": "Webcam tools"
+      },
+      "subsGhost": "Subtitles",
+      "announce": {
+        "title": "Title selected",
+        "subs": "Subtitles selected",
+        "band": "Text selected",
+        "image": "Image selected",
+        "cam": "Webcam selected"
       }
     }
   },

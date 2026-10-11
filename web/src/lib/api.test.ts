@@ -37,10 +37,10 @@ describe("api", () => {
   it("renvoie l'ASS, la hauteur du bandeau titre et les phrases", async () => {
     const phrases = [{ kind: "subtitle", words: [3, 4], start: 1, end: 2 }];
     const spy = reply(200, { ass: "[Script Info]", band: 236, phrases });
-    await expect(previewAss(7, {} as never)).resolves.toEqual({ ass: "[Script Info]", band: 236, phrases });
+    await expect(previewAss(7, {} as never)).resolves.toEqual({ ass: "[Script Info]", band: 236, phrases, boxes: {} });
     expect(String(spy.mock.calls[0][0])).toMatch(/\/clips\/7\/montage\/preview$/);
     reply(200, { ass: "[Script Info]" });
-    await expect(previewAss(7, {} as never)).resolves.toEqual({ ass: "[Script Info]", band: 0, phrases: [] });
+    await expect(previewAss(7, {} as never)).resolves.toEqual({ ass: "[Script Info]", band: 0, phrases: [], boxes: {} });
   });
   it("refuse avant l'envoi un fichier trop gros (le relais de Next couperait le corps)", async () => {
     const spy = reply(200, { name: "x", kind: "audio", duration: 1 });

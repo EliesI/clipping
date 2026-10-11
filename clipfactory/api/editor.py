@@ -155,7 +155,7 @@ def make_router(get_session) -> APIRouter:
             inp = prepare(s, clip, None, montage)
         except NeedsAnalysis as e:
             raise HTTPException(409, "l'aperçu sera disponible après l'analyse des nouvelles bornes") from e
-        return {"ass": inp.ass, "band": inp.band,
+        return {"ass": inp.ass, "band": inp.band, "boxes": inp.boxes or {},
                 "phrases": phrases(inp.words, inp.plan.start, inp.tpl, inp.keyword, inp.first_cut)}
 
     @router.put("/clips/{clip_id}/assets/{name}")

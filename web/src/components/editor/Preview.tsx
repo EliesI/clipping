@@ -1,7 +1,7 @@
 "use client";
 // Aperçu fidèle du clip : l'image source recadrée avec les formules du moteur, dessinée sur un canvas
 // 1080×1920, et les sous-titres ASS du rendu affichés par JASSUB (libass) sur un second canvas.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import JASSUB from "jassub";
 import { useTranslations } from "next-intl";
 import { BACKEND, EMPTY_ASS } from "@/lib/api";
@@ -17,7 +17,9 @@ interface Props { data: EditorData; montage: Montage; ass: string | null; band: 
   /** Volume d'écoute de l'aperçu (0–1), sans effet sur le rendu. */
   listen?: number;
   /** Vitesse de lecture de l'aperçu (touche L). */
-  rate?: number; }
+  rate?: number;
+  /** Calque posé sur l'image (édition directe). */
+  children?: ReactNode; }
 
 /** Pas minimal (s) entre deux remontées de la position pendant la lecture : évite de re-rendre l'éditeur à chaque image. */
 const TIME_STEP = 0.1;
@@ -33,7 +35,7 @@ function follow(el: HTMLMediaElement, t: number, start: number, offset: number, 
   if (!playing && !el.paused) el.pause();
 }
 
-export default function Preview({ data, montage, ass, band, playing, time, onTime, onEnded, listen = 1, rate = 1 }: Props) {
+export default function Preview({ data, montage, ass, band, playing, time, onTime, onEnded, listen = 1, rate = 1, children }: Props) {
   const t = useTranslations("editor.preview");
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -171,6 +173,7 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
         crossOrigin="anonymous" />
       <canvas ref={canvasRef} width={OUT_W} height={OUT_H} className="preview-frame" role="img" aria-label={t("label")} />
       <div ref={subsBox} className="preview-subs-box" />
+      {children}
     </div>
   );
 }

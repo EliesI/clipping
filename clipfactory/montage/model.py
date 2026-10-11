@@ -76,6 +76,7 @@ class TitleEdit(BaseModel):
 class Band(_Span):
     text: str = Field(min_length=1, max_length=200)
     y: int = Field(ge=0, le=1920)
+    x: int | None = Field(None, ge=0, le=1080)   # centre horizontal (bandeau ajusté au texte) ; absent : centré
     font: FontName = "Montserrat ExtraBold"
     bold: bool = False
     size: int = Field(64, ge=12, le=300)
