@@ -1,5 +1,7 @@
 import re
 
+import pytest
+
 from clipfactory.config import TemplateConfig, TitleBar
 from clipfactory.pipeline.render.fonts import text_width
 from clipfactory.pipeline.render.subtitles import (
@@ -81,7 +83,7 @@ def test_times_are_relative_to_clip_start():
 
 
 def test_no_ass_override_injection_from_words_or_title():
-    generated = {"\\pos(540,1380)", "\\c&H0000D4FF&\\fscx108\\fscy108", "\\r"}
+    generated = {"\\pos(540,1380)", "\\c&H0000D4FF&\\fscx108\\fscy108", "\\r", "\\an8\\pos(540,220)"}
     for tpl in (TPL, TemplateConfig(uppercase=False)):
         ass = build_ass([w(" {\\fs999}hack", 0, 1)], 0.0, 1.0, "{\\p1}x\\N", tpl, [])
         for line in dialogues(ass) + dialogues(ass, "Title"):
@@ -96,7 +98,7 @@ def title_lines(title, tpl=TPL):
 
 def test_title_keeps_punctuation():
     assert clean_title('"Sober" but 20 beers.', True) == '"SOBER" BUT 20 BEERS.'
-    assert title_lines('"Sober" but 20 beers.')[0].endswith(',,"SOBER" BUT 20 BEERS.')
+    assert title_lines('"Sober" but 20 beers.')[0].endswith('}"SOBER" BUT 20 BEERS.')
 
 
 def test_title_newline_becomes_ass_break_on_one_line():
@@ -105,8 +107,8 @@ def test_title_newline_becomes_ass_break_on_one_line():
     assert clean_title("a\r\nb", False) == "a\\Nb"
 
 
-def test_title_has_no_override_tag_and_blank_title_emits_nothing():
-    assert "{\\" not in title_lines("{\\p1}x")[0]
+def test_title_has_only_its_placement_tag_and_blank_title_emits_nothing():
+    assert title_lines("{\\p1}x")[0].endswith(",,{\\an8\\pos(540,220)}(P1)X")
     assert title_lines("   ") == []
 
 
@@ -205,8 +207,8 @@ def test_title_drops_characters_missing_from_the_title_font():
     assert title_text("😤 Le\nretour 🔥 du roi", tpl) == "Le\\Nretour du roi"
     assert title_text("Déjà « vu » — 100 % !", tpl) == "Déjà « vu » — 100 % !"      # couvert : inchangé
     ass = build_ass([w(" salut", 0, 0.5)], 0, 1, "Pari gagné 😤", TPL, [])
-    title = next(line for line in ass.splitlines() if ",Title,," in line)
-    assert title.endswith(",PARI GAGNÉ") and "😤" not in ass
+    title = next(line for line in ass.splitlines() if ",Title,title," in line)
+    assert title.endswith("}PARI GAGNÉ") and "😤" not in ass
 
 
 def test_title_made_only_of_emoji_is_not_drawn():
@@ -233,3 +235,23 @@ def test_phrases_follow_the_subtitle_groups_with_transcript_indices():
     assert [(p["kind"], p["words"]) for p in out] == [("subtitle", [40, 41, 42]), ("subtitle", [43]), ("subtitle", [45])]
     assert out[0]["start"] == 0.0 and round(out[0]["end"], 3) == 0.6
     assert phrases(words, 0.0, tpl.model_copy(update={"subtitles": False}), None, None) == []
+
+
+# --- éditeur : éléments placés et nommés, contours ---
+
+def test_elements_are_named_and_moved_by_x():
+    tpl = TemplateConfig(x=300, title_bar=TitleBar(x=700, margin_v=400))
+    boxes: dict = {}
+    ass = build_ass([w(" salut", 0, 0.5)], 0.0, 1.0, "Titre", tpl, [], boxes=boxes)
+    assert "Sub,sub,0,0,0,,{\\pos(300,1380)}" in ass
+    assert "Title,title,0,0,0,,{\\an8\\pos(700,400)}TITRE" in ass
+    t = boxes["title"]["box"]
+    assert (t[0] + t[2]) / 2 == pytest.approx(700, abs=1) and t[1] == 400 - tpl.title_bar.box_padding
+    assert boxes["title"]["band"] == 0
+    sub = boxes["subs"][0]
+    assert (sub["start"], sub["end"], sub["x"], sub["y"]) == (0.0, 0.7, 300, 1380) and sub["w"] > 0 and sub["h"] == 80 + 2 * 7
+
+
+def test_default_positions_are_unchanged():
+    ass = build_ass([w(" salut", 0, 0.5)], 0.0, 1.0, "Titre", TPL, [])
+    assert "{\\pos(540,1380)}" in ass and "{\\an8\\pos(540,220)}TITRE" in ass

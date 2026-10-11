@@ -53,6 +53,8 @@ class RenderInputs:
     # `plan` ne contient que les images gardées, sous-titres et bandes sont recalés sur le clip coupé
     skip: Frames | None = None
     src_frames: int = 0
+    # contours des éléments de l'ASS en pixels de sortie (titre, sous-titres, bandes), pour l'éditeur
+    boxes: dict | None = None
 
     def out_span(self, s: float, e: float) -> tuple[float, float] | None:
         """Intervalle source → secondes depuis le début du clip coupé ; None s'il est entièrement coupé."""
@@ -125,7 +127,8 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
     if tpl.layout == "camsplit" and cam_box:
         cs = tpl.camsplit
         cam = CamLayout(tuple(cam_box), cs.cam_h, cs.sharpen)
-        # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé)
+        # titre posé en haut de la zone jeu, par-dessus l'image (jamais de bandeau réservé) ; l'éditeur le déplace
+        # verticalement par camsplit.title_gap
         tpl = tpl.model_copy(update={"title_bar": tpl.title_bar.model_copy(
             update={"margin_v": cs.cam_h + cs.title_gap, "avoid_faces": False})})
     elif tpl.layout == "camsplit":
@@ -136,18 +139,21 @@ def prepare_from(ctx: PrepareContext) -> RenderInputs:
     skip = removed_frames(plan, montage.cuts) if montage is not None else []
     plan = cut_plan(plan, skip)
     words = remap_words(words, plan.start, plan.fps, skip)
-    bands = []
-    for b in montage.bands if montage else ():
+    bands, band_ids = [], []
+    for i, b in enumerate(montage.bands if montage else ()):
         span = remap_span(b.start, b.end, plan.start, plan.fps, skip)
         if span is not None:
             bands.append(b.model_copy(update={"start": span[0], "end": span[1]}))
+            band_ids.append(i)
     band = title_band(plan, title, tpl, face_frac)
     first_cut = plan.shots[1].a / plan.fps if len(plan.shots) > 1 else None
+    boxes: dict = {}
     ass = build_ass(words, plan.start, plan.end - plan.start, title, tpl, plan.seams(), band=band,
-                    hook_keyword=keyword, first_cut=first_cut, bands=bands)
+                    hook_keyword=keyword, first_cut=first_cut, bands=bands, boxes=boxes, band_ids=band_ids)
     hook = plan_hook(words, plan.start, tpl, keyword, first_cut)
     return RenderInputs(plan, words, tpl, ctx.template_name, title, keyword, band, first_cut, ass, hook, montage,
-                        face_frac, cam, GameLayout(tpl.game_band.frac, tpl.game_band.offset_y), skip, src_frames)
+                        face_frac, cam, GameLayout(tpl.game_band.frac, tpl.game_band.offset_y), skip, src_frames,
+                        boxes)
 
 
 def check_analysed(clip: Clip, montage: Montage | None) -> None:

@@ -24,18 +24,18 @@ describe("usePreviewAss", () => {
     replies.push(new Response(JSON.stringify({ ass: "[Script Info]\nA", band: 200, phrases: [] }), { status: 200 }));
     const { result, rerender } = renderHook(({ m }) => usePreviewAss(1, m), { initialProps: { m: base } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-    expect(result.current).toEqual({ ass: "[Script Info]\nA", band: 200, phrases: [], notice: null });
+    expect(result.current).toEqual({ ass: "[Script Info]\nA", band: 200, phrases: [], boxes: {}, notice: null });
 
     replies.push(json(409, "l'aperçu sera disponible après l'analyse des nouvelles bornes"));
     rerender({ m: { ...base, trim: { start: 0, end: 40 } } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, phrases: [],
+    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, phrases: [], boxes: {},
       notice: { key: "editor.preview.pending" } });
 
     replies.push(json(422, [{ msg: "durée invalide" }]));
     rerender({ m: { ...base, trim: { start: 0, end: 2 } } });
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, phrases: [], notice: { key: "editor.preview.invalid", values: { detail: "durée invalide" } } });
+    expect(result.current).toEqual({ ass: EMPTY_ASS, band: 0, phrases: [], boxes: {}, notice: { key: "editor.preview.invalid", values: { detail: "durée invalide" } } });
 
     replies.push(new Response("boum", { status: 500 }));
     rerender({ m: { ...base, trim: { start: 0, end: 3 } } });
