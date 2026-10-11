@@ -9,7 +9,7 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const storage = process.env.CF_S3_PUBLIC_ENDPOINT ?? "http://localhost:9000 http://127.0.0.1:9000";
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com",   // unsafe-eval : React en développement
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://js.stripe.com",   // unsafe-eval : React en développement ; wasm : sous-titres de l'aperçu (JASSUB)
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${storage}`,
   `media-src 'self' blob: ${storage}`,
