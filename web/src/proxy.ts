@@ -1,5 +1,5 @@
 import createMiddleware from "next-intl/middleware";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { routing, type Locale } from "./i18n/routing";
 
 const intl = createMiddleware(routing);
@@ -37,7 +37,40 @@ export function preferredLocale(req: NextRequest): Locale {
   return (found?.lang as Locale | undefined) ?? "fr";
 }
 
-export default function proxy(req: NextRequest) {
+/** Lien d'affiliation (`?ref=<slug>`) : cookie de 60 jours lu à l'inscription par l'API (dernier lien cliqué). */
+export const REF_COOKIE = "clipy_ref";
+const REF_MAX_AGE = 60 * 24 * 3600;
+const API = process.env.API_URL ?? "http://localhost:8000";
+
+/** Slug d'affiliation valide de l'adresse, sinon null. */
+export function refOf(search: URLSearchParams): string | null {
+  const ref = search.get("ref")?.trim().toLowerCase() ?? "";
+  return /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/.test(ref) ? ref : null;
+}
+
+/** Même adresse sans `ref` (le clic n'est compté qu'une fois, l'adresse partagée reste propre). */
+export function withoutRef(url: URL): URL {
+  const clean = new URL(url);
+  clean.searchParams.delete("ref");
+  return clean;
+}
+
+export default function proxy(req: NextRequest, event?: NextFetchEvent) {
+  const ref = refOf(req.nextUrl.searchParams);
+  if (req.nextUrl.searchParams.has("ref")) {
+    const res = NextResponse.redirect(withoutRef(req.nextUrl), 307);
+    if (ref) {
+      res.cookies.set({ name: REF_COOKIE, value: ref, path: "/", maxAge: REF_MAX_AGE, sameSite: "lax", httpOnly: true,
+                        secure: process.env.CF_ENV === "prod" });
+      // clic compté par l'API, sans retarder la redirection ; l'adresse du visiteur sert seulement au plafond anti-abus
+      const ip = req.headers.get("x-forwarded-for") ?? "";
+      event?.waitUntil(fetch(`${API}/affiliate/click`, {
+        method: "POST", headers: { "Content-Type": "application/json", ...(ip ? { "X-Forwarded-For": ip } : {}) },
+        body: JSON.stringify({ slug: ref }),
+      }).catch(() => undefined));
+    }
+    return res;
+  }
   const { pathname, search } = req.nextUrl;
   const legacy = legacyRedirect(pathname, search, preferredLocale(req));
   if (legacy) return NextResponse.redirect(new URL(legacy, req.url), 307);

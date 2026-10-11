@@ -86,7 +86,7 @@ export default function AppSidebar({ user, balance = null }: { user: Identity; b
             <SidebarGroup key={g}>
               <SidebarGroupLabel>{t(`groups.${g}`)}</SidebarGroupLabel>
               <SidebarMenu>
-                {NAV_ITEMS.filter((i) => i.group === g).map((i) => {
+                {NAV_ITEMS.filter((i) => i.group === g && (!i.affiliateOnly || user.affiliate)).map((i) => {
                   // clés vérifiées par navigation.test.ts (nav.<key> dans les deux langues)
                   const label = t(i.key as "dashboard");
                   return i.href === null
