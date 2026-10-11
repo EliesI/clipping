@@ -43,7 +43,7 @@ export async function fetchAvailability(username: string, signal?: AbortSignal):
   }
 }
 
-export interface Identity { email: string; username: string; display_name: string | null }
+export interface Identity { email: string; username: string; display_name: string | null; affiliate?: boolean }
 
 /** Nom montré à l'utilisateur : nom affiché, sinon @pseudo. */
 export const shownName = (u: Pick<Identity, "username" | "display_name">) => u.display_name || `@${u.username}`;

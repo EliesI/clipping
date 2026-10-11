@@ -2,6 +2,18 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.13"
+    date: 2026-10-11
+    fr:
+      title: "Affiliation et codes promo"
+      items:
+        - "Programme d'affiliation : les créateurs partenaires ont une page « Affiliation » avec leur lien, leur code promo, leurs résultats et leurs commissions, et peuvent recevoir leurs virements automatiquement."
+        - "Paiement : tu peux saisir un code promo, et la réduction d'un créateur partenaire s'applique d'office quand tu arrives par son lien."
+    en:
+      title: "Affiliate program and promo codes"
+      items:
+        - "Affiliate program: partner creators get an “Affiliate” page with their link, promo code, results and commissions, and can receive their payouts automatically."
+        - "Checkout: you can enter a promo code, and a partner creator's discount applies automatically when you come through their link."
   - version: "0.1.12"
     date: 2026-10-10
     fr:

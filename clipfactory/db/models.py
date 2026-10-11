@@ -488,3 +488,74 @@ class FeedbackEvent(Base):
     kind: Mapped[str] = mapped_column(String(30))
     data: Mapped[dict[str, Any]] = mapped_column(default=dict)
     algo: Mapped[str | None] = mapped_column(String(80))
+
+
+class Affiliate(Base):
+    """Affilié créé par l'administrateur : son lien `?ref=<slug>`, son code promo Stripe, sa commission."""
+    __tablename__ = "affiliate"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), unique=True)
+    slug: Mapped[str] = mapped_column(String(40), unique=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True)              # code promo saisi au paiement
+    stripe_coupon_id: Mapped[str | None] = mapped_column(String(255))
+    stripe_promotion_code_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    rate: Mapped[int] = mapped_column(default=25)                           # % de chaque paiement du client
+    months: Mapped[int | None] = mapped_column(default=12)                  # None : à vie
+    discount_percent: Mapped[int] = mapped_column(default=20)
+    discount_months: Mapped[int] = mapped_column(default=1)
+    payout_mode: Mapped[str] = mapped_column(String(10), default="auto")    # auto (Stripe Connect) | manual
+    stripe_account_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    status: Mapped[str] = mapped_column(String(10), default="active")       # active | paused
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col()
+    user: Mapped[AppUser] = relationship()
+
+
+class Referral(Base):
+    """Client rattaché à un affilié (au plus un) ; commissions jusqu'à `commission_until` (fixée au premier
+    paiement commissionné ; None ensuite : à vie)."""
+    __tablename__ = "referral"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), unique=True)
+    affiliate_id: Mapped[int] = mapped_column(ForeignKey("affiliate.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(10))                         # link | code | manual
+    first_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_col()
+
+
+class Commission(Base):
+    """Commission sur une facture payée (`sale`) ou reprise après remboursement d'une commission déjà versée
+    (`refund`, montant négatif). Payable à `available_at` ; versée quand `payout_id` est posé."""
+    __tablename__ = "commission"
+    __table_args__ = (UniqueConstraint("stripe_invoice_id", "kind", "seq", name="uq_commission_invoice"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    affiliate_id: Mapped[int] = mapped_column(ForeignKey("affiliate.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    stripe_invoice_id: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(10), default="sale")           # sale | refund
+    seq: Mapped[int] = mapped_column(default=0)                             # n-ième reprise d'une même facture
+    base_cents: Mapped[int]                                                 # montant encaissé (non remboursé)
+    amount_cents: Mapped[int]
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payout_id: Mapped[int | None] = mapped_column(ForeignKey("payout.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now_col()
+
+
+class Payout(Base):
+    """Versement à un affilié : virement Stripe Connect (`auto`) ou virement de l'administrateur (`manual`)."""
+    __tablename__ = "payout"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    affiliate_id: Mapped[int] = mapped_column(ForeignKey("affiliate.id", ondelete="CASCADE"), index=True)
+    mode: Mapped[str] = mapped_column(String(10))
+    amount_cents: Mapped[int]
+    stripe_transfer_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    reference: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col()
+
+
+class AffiliateClick(Base):
+    """Clics sur le lien d'un affilié, comptés par jour (aucune adresse IP gardée)."""
+    __tablename__ = "affiliate_click"
+    affiliate_id: Mapped[int] = mapped_column(ForeignKey("affiliate.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    count: Mapped[int] = mapped_column(default=0)

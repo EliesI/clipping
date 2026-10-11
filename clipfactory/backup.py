@@ -7,7 +7,8 @@ sauvegardes sont gardées 30 jours (règle de cycle de vie du bucket, préfixe d
     python -m clipfactory.backup list
     python -m clipfactory.backup restore <AAAA-MM-JJ|clé> --database <nom> [--production]
     python -m clipfactory.backup lifecycle [--days 30]
-    python -m clipfactory.backup loop                      service `backup` de compose.prod.yaml
+    python -m clipfactory.backup loop                      service `backup` de compose.prod.yaml (puis versements
+                                                          automatiques aux affiliés)
 """
 import argparse
 import logging
@@ -189,6 +190,8 @@ def loop() -> None:
         log.info("prochaine sauvegarde dans %.0f s", wait)
         time.sleep(max(1.0, wait))
         nightly()
+        from clipfactory import affiliates
+        affiliates.nightly_payouts()   # versements automatiques aux affiliés (Stripe Connect)
 
 
 def main(argv: list[str] | None = None) -> int:

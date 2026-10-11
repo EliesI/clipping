@@ -35,6 +35,13 @@ class FakeStripe:
         self.configurations: list[dict] = []
         self.customers = 0
         self.fail_cancel = False
+        # affiliation
+        self.promotion_codes: dict[str, dict] = {}
+        self.invoices: dict[str, dict] = {}
+        self.payment_invoices: dict[str, str] = {}      # payment_intent → facture
+        self.accounts: dict[str, dict] = {}
+        self.transfers: list[dict] = []
+        self.fail_transfer = False
 
     def list_prices(self, lookup_keys):
         self.calls.append(("list_prices",))
@@ -82,6 +89,52 @@ class FakeStripe:
         return conf
 
 
+    # --- affiliation ---
+
+    def create_promotion_code(self, code, percent, months, metadata):
+        pid = f"promo_{code}"
+        self.promotion_codes[pid] = {"id": pid, "code": code, "percent": percent, "months": months, "active": True,
+                                     "metadata": metadata}
+        self.calls.append(("create_promotion_code", code, percent, months))
+        return f"coupon_{code}", pid
+
+    def set_promotion_code_active(self, promotion_code_id, active):
+        self.promotion_codes[promotion_code_id]["active"] = active
+
+    def retrieve_invoice(self, invoice_id):
+        return self.invoices[invoice_id]
+
+    def invoice_of_payment_intent(self, payment_intent):
+        return self.payment_invoices.get(payment_intent)
+
+    def create_account(self, email, metadata):
+        aid = f"acct_{len(self.accounts) + 1}"
+        self.accounts[aid] = {"id": aid, "email": email, "capabilities": {"transfers": "inactive"},
+                              "payouts_enabled": False}
+        self.calls.append(("create_account", email))
+        return aid
+
+    def account_link(self, account, refresh_url, return_url):
+        self.calls.append(("account_link", account, refresh_url, return_url))
+        return f"https://connect.stripe.test/{account}"
+
+    def login_link(self, account):
+        return f"https://connect.stripe.test/express/{account}"
+
+    def retrieve_account(self, account):
+        return self.accounts[account]
+
+    def activate(self, account):
+        self.accounts[account].update(capabilities={"transfers": "active"}, payouts_enabled=True)
+
+    def create_transfer(self, amount_cents, destination, key, metadata):
+        if self.fail_transfer:
+            raise billing.BillingUnavailable("Stripe : solde insuffisant (simulé)")
+        tid = f"tr_{len(self.transfers) + 1}"
+        self.transfers.append({"id": tid, "amount": amount_cents, "destination": destination, "key": key})
+        return tid
+
+
 @pytest.fixture
 def fake_stripe(monkeypatch):
     fake = FakeStripe()
@@ -109,9 +162,13 @@ def subscription(sub_id="sub_1", customer="cus_1", plan="clippeur", status="acti
     return sub
 
 
-def invoice(invoice_id, reason, sub_id="sub_1", customer="cus_1") -> dict:
-    return {"id": invoice_id, "object": "invoice", "customer": customer, "billing_reason": reason,
-            "parent": {"type": "subscription_details", "subscription_details": {"subscription": sub_id}}}
+def invoice(invoice_id, reason, sub_id="sub_1", customer="cus_1", amount_paid=0, paid_at=None) -> dict:
+    inv = {"id": invoice_id, "object": "invoice", "customer": customer, "billing_reason": reason,
+           "amount_paid": amount_paid, "status": "paid",
+           "parent": {"type": "subscription_details", "subscription_details": {"subscription": sub_id}}}
+    if paid_at is not None:
+        inv["status_transitions"] = {"paid_at": paid_at}
+    return inv
 
 
 def checkout_session(session_id, user_id, lookup_key, mode="payment", paid=True, invoice_id=None) -> dict:
