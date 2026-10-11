@@ -2,6 +2,22 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.14"
+    date: 2026-10-11
+    fr:
+      title: "Tout se modifie dans l'aperçu"
+      items:
+        - "Éditeur : clique le titre, les sous-titres, un texte, la webcam ou l'image directement dans l'aperçu pour le sélectionner ; ses réglages (police, couleurs, taille…) s'affichent juste au-dessus."
+        - "Glisse un texte où tu veux (il s'aimante au centre), agrandis-le par ses coins, et double-clique pour réécrire son texte sur place."
+        - "Le titre et sa bande floue se retirent chacun séparément ; une puce les remet. Glisse la limite webcam / jeu, déplace l'image ou zoome à la molette (deux doigts sur mobile)."
+        - "L'éditeur s'adapte mieux aux écrans moyens : l'aperçu garde sa place."
+    en:
+      title: "Edit everything in the preview"
+      items:
+        - "Editor: click the title, subtitles, a text, the webcam or the image right in the preview to select it; its settings (font, colors, size…) show just above."
+        - "Drag a text anywhere (it snaps to the center), resize it by its corners, and double-click to rewrite it in place."
+        - "The title and its blurred band can each be removed; a chip brings them back. Drag the webcam / game edge, move the image or zoom with the wheel (two fingers on mobile)."
+        - "The editor fits medium screens better: the preview keeps its room."
   - version: "0.1.13"
     date: 2026-10-11
     fr:

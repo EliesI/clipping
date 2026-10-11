@@ -146,3 +146,24 @@ it("image : glisser recadre, double-clic ouvre le recadrage", () => {
   act(() => { fireEvent.doubleClick(p.stage, at(540, 900)); });
   expect(p.onReframe).toHaveBeenCalled();
 });
+
+it("deux doigts sur l'image : zoom, en un seul geste", () => {
+  const p = setup();
+  fireEvent.pointerDown(p.stage, { ...at(440, 900), pointerId: 1 });
+  fireEvent.pointerDown(p.stage, { ...at(640, 900), pointerId: 2 });
+  fireEvent.pointerMove(p.stage, { ...at(740, 900), pointerId: 2 });   // écart 200 → 300 : ×1,5
+  expect(p.edit).toHaveBeenLastCalledWith("stage:pan", { type: "setFraming",
+    framing: [expect.objectContaining({ start: 100, end: 110, zoom: 720 })] });
+  fireEvent.pointerUp(p.stage, { ...at(740, 900), pointerId: 2 });
+  expect(p.endEdit).toHaveBeenCalled();
+});
+
+it("au clavier : Entrée sélectionne le premier élément, Tab passe au suivant", () => {
+  const p = setup();
+  fireEvent.keyDown(p.stage, { key: "Enter" });
+  expect(screen.getByRole("toolbar", { name: "Outils du texte" })).toBeTruthy();   // bandeau, au-dessus
+  fireEvent.keyDown(p.stage, { key: "Tab" });
+  expect(screen.getByRole("toolbar", { name: "Outils du titre" })).toBeTruthy();
+  fireEvent.keyDown(p.stage, { key: "Escape" });
+  expect(screen.queryByRole("toolbar")).toBeNull();
+});

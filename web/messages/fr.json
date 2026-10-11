@@ -906,6 +906,11 @@
         "redo": "Rétablir"
       },
       "tip": {
+        "stageSelect": "Aperçu : clic sur le titre, les sous-titres, un texte, la webcam ou l'image pour le sélectionner ; ses réglages s'affichent juste au-dessus.",
+        "stageMove": "Glisser un texte pour le déplacer (aimanté au centre) ; les poignées d'angle changent sa taille ; deux doigts sur mobile.",
+        "stageText": "Double-clic sur un texte de l'aperçu pour le réécrire sur place ; Entrée valide, Échap annule.",
+        "stageImage": "Glisser l'image pour la recadrer, molette ou deux doigts pour zoomer, double-clic : fenêtre de recadrage ; la limite webcam / jeu se glisse.",
+        "stageKeys": "Aperçu au clavier : Entrée sélectionne, Tab passe à l'élément suivant, flèches (Maj : ×10) déplacent, Suppr retire, Échap désélectionne.",
         "click": "Clic sur la règle ou un mot du texte : la lecture y va.",
         "lasso": "Glisser dans une zone vide de la timeline : sélection au lasso (blocs entièrement dedans).",
         "multi": "Maj + clic : plage ; Ctrl + clic : ajouter ou retirer un bloc de la sélection.",

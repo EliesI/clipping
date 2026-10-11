@@ -906,6 +906,11 @@
         "redo": "Redo"
       },
       "tip": {
+        "stageSelect": "Preview: click the title, subtitles, a text, the webcam or the image to select it; its settings show right above.",
+        "stageMove": "Drag a text to move it (snaps to the center); corner handles resize it; two fingers on mobile.",
+        "stageText": "Double-click a text on the preview to rewrite it in place; Enter confirms, Esc cancels.",
+        "stageImage": "Drag the image to reframe it, scroll or two fingers to zoom, double-click: reframe window; drag the webcam / game edge.",
+        "stageKeys": "Preview with the keyboard: Enter selects, Tab goes to the next element, arrows (Shift: ×10) move, Delete removes, Esc deselects.",
         "click": "Click the ruler or a word of the text to jump there.",
         "lasso": "Drag in an empty area of the timeline: lasso selection (blocks fully inside).",
         "multi": "Shift + click: range; Ctrl + click: add or remove a block from the selection.",

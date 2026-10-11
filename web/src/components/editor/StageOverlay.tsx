@@ -38,7 +38,9 @@ interface Props {
 type Drag =
   | { mode: "move" | "resize"; el: StageElement; from: [number, number]; dx: number; dy: number; scale: number; moved: boolean }
   | { mode: "pan"; el: StageElement; from: [number, number]; base: Montage; moved: boolean }
-  | { mode: "boundary"; from: [number, number]; camH: number; base: Montage; moved: boolean };
+  | { mode: "boundary"; from: [number, number]; camH: number; base: Montage; moved: boolean }
+  // deux doigts : zoom de l'image, ou taille d'un texte
+  | { mode: "pinch"; el: StageElement; from: [number, number]; base: Montage; dist0: number; scale: number; moved: boolean };
 
 const HANDLES = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
 const BOUNDARY_PX = 14;   // tolérance (px de sortie) pour attraper la limite webcam / jeu
@@ -54,6 +56,7 @@ export default function StageOverlay(p: Props) {
   const [cursor, setCursor] = useState("default");
   const [guide, setGuide] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const pointers = useRef(new Map<number, [number, number]>());   // doigts posés (pincer)
   // largeur affichée de l'aperçu (px écran) : px de sortie → px écran
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -85,7 +88,16 @@ export default function StageOverlay(p: Props) {
   function onPointerDown(e: React.PointerEvent) {
     if (readOnly || e.button !== 0 || editing) return;
     const pt = toOut(e);
+    pointers.current.set(e.pointerId, pt);
     ref.current?.focus({ preventScroll: true });
+    if (pointers.current.size === 2 && drag && (drag.mode === "pan" || drag.mode === "move")) {
+      const [a, b] = [...pointers.current.values()];
+      onLive(null);
+      setDrag({ mode: "pinch", el: drag.el, from: pt, base: drag.mode === "pan" ? drag.base : m,
+                dist0: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), scale: 1, moved: false });
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+      return;
+    }
     if (handleAt(...pt)) {
       p.onPause();
       setDrag({ mode: "resize", el: sel!, from: pt, dx: 0, dy: 0, scale: 1, moved: false });
@@ -104,6 +116,7 @@ export default function StageOverlay(p: Props) {
 
   function onPointerMove(e: React.PointerEvent) {
     const pt = toOut(e);
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, pt);
     const d = drag;
     if (!d) {
       if (readOnly) return;
@@ -111,6 +124,20 @@ export default function StageOverlay(p: Props) {
       setHover(over?.id ?? null);
       setCursor(handleAt(...pt) ? "nwse-resize" : nearBoundary(pt[1]) ? "row-resize"
         : over?.kind === "text" ? "move" : over?.kind === "image" ? "grab" : "default");
+      return;
+    }
+    if (d.mode === "pinch") {
+      if (pointers.current.size < 2) return;
+      const [a, b] = [...pointers.current.values()];
+      const s = Math.min(5, Math.max(0.2, Math.hypot(a[0] - b[0], a[1] - b[1]) / d.dist0));
+      setDrag({ ...d, scale: s, moved: true });
+      if (d.el.kind === "text") onLive({ name: assName(d.el.id), dx: 0, dy: 0, scale: s });
+      else if (d.el.kind === "image") {
+        const target = segmentAt(data, d.base, time);
+        const framing = target && imageEdit(data, d.base, composeAt(data, d.base, time, band)!, target,
+          Number(d.el.id.slice(5)), 0, 0, s);
+        if (framing) edit("stage:pan", { type: "setFraming", framing });
+      }
       return;
     }
     const dx = pt[0] - d.from[0], dy = pt[1] - d.from[1];
@@ -140,11 +167,20 @@ export default function StageOverlay(p: Props) {
     }
   }
 
-  function onPointerUp() {
+  function onPointerUp(e: React.PointerEvent) {
+    pointers.current.delete(e.pointerId);
     const d = drag;
     setDrag(null);
     setGuide(false);
     if (!d) return;
+    if (d.mode === "pinch") {
+      pointers.current.clear();
+      if (d.el.kind === "text" && d.moved && d.scale !== 1 && boxes) {
+        const a = textEdit(data, d.base, boxes, d.el.id, 0, 0, d.scale);
+        if (a) dispatch(a); else onLive(null);
+      } else endEdit();
+      return;
+    }
     if ((d.mode === "move" || d.mode === "resize") && d.moved && boxes) {
       const a = textEdit(data, m, boxes, d.el.id, d.dx, d.dy, d.mode === "resize" ? d.scale : 1);
       if (a) dispatch(a); else onLive(null);
@@ -182,7 +218,18 @@ export default function StageOverlay(p: Props) {
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (editing || !sel) return;
+    if (editing) return;
+    if (!sel) {
+      // au clavier : Entrée ou une flèche sélectionne le premier élément ; Tab passe ensuite d'un élément à l'autre
+      const first = elements.find((el) => el.kind === "text") ?? elements[0];
+      if (first && (e.key === "Enter" || e.key.startsWith("Arrow"))) { setSelected(first.id); e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
+    if (e.key === "Tab") {
+      const i = elements.findIndex((el) => el.id === sel.id), next = elements[i + (e.shiftKey ? -1 : 1)];
+      if (next) { setSelected(next.id); e.preventDefault(); e.stopPropagation(); }
+      return;   // au bout de la liste : Tab quitte l'aperçu
+    }
     const step = e.shiftKey ? 20 : 2;
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (e.key === "Escape") { setSelected(null); e.stopPropagation(); return; }
@@ -231,6 +278,8 @@ export default function StageOverlay(p: Props) {
   const d = drag;
   const shownSel = !sel ? null
     : d && (d.mode === "move" || d.mode === "resize") && d.el.id === sel.id ? movedRect(sel.rect, d)
+    : d && d.mode === "pinch" && d.el.id === sel.id && sel.kind === "text"
+      ? movedRect(sel.rect, { mode: "move", el: sel, from: [0, 0], moved: true, dx: 0, dy: 0, scale: 1 }, d.scale)
     : p.live && p.live.name === assName(sel.id) ? movedRect(sel.rect, { mode: "move", el: sel, from: [0, 0], moved: true,
         dx: p.live.dx, dy: p.live.dy, scale: p.live.scale }, p.live.scale) : sel.rect;
 
