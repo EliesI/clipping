@@ -916,6 +916,35 @@
         "transcript": "Texte : glisser sur des mots pour les sélectionner ; double-clic ou taper pour les corriger ; pastilles de pause : un clic les coupe.",
         "resize": "Glisser les traits entre les zones pour les agrandir ; double-clic : taille par défaut."
       }
+    },
+    "stage": {
+      "label": "Aperçu modifiable : clique un élément pour le sélectionner, glisse-le pour le déplacer",
+      "editText": "Modifier le texte (double-clic)",
+      "smaller": "Texte plus petit",
+      "bigger": "Texte plus grand",
+      "center": "Centrer horizontalement",
+      "font": "Police",
+      "textColor": "Couleur du texte",
+      "boxColor": "Couleur du cadre",
+      "background": "Couleur du fond",
+      "bandOn": "Remettre la bande floue",
+      "bandOff": "Retirer la bande floue (titre posé sur l'image)",
+      "hideTitle": "Masquer le titre",
+      "hideSubs": "Masquer les sous-titres",
+      "highlightOn": "Mettre en valeur le mot prononcé",
+      "highlightOff": "Ne plus mettre en valeur le mot prononcé",
+      "highlightColor": "Couleur du mot prononcé",
+      "fullWidth": "Pleine largeur",
+      "deleteBand": "Supprimer ce texte",
+      "reframe": "Recadrer (double-clic)",
+      "panHint": "Glisse pour déplacer l'image, molette pour zoomer",
+      "changeCam": "Changer la webcam",
+      "camHint": "Glisse la limite pour agrandir la webcam ou le jeu",
+      "addTitle": "Titre",
+      "addTitleHint": "Remettre le titre",
+      "addSubs": "Sous-titres",
+      "addText": "Texte",
+      "addTextHint": "Ajouter un texte à la tête de lecture"
     }
   },
   "settings": {

@@ -21,6 +21,7 @@ export interface Phrase { kind: "hook" | "subtitle"; words: number[]; start: num
 export interface WordEdit { text?: string | null; start?: number | null; end?: number | null; hidden?: boolean;
   group?: number | null; }
 export interface Band { start: number; end: number; text: string; y: number; font: string; bold: boolean; size: number;
+  /** centre horizontal (bandeau ajusté au texte) ; absent : centré */ x?: number | null;
   color: string; background: string; padding: number; full_width: boolean; }
 export interface Broll { start: number; end: number; asset: string; fit: "cover" | "contain"; sound: boolean; offset: number; }
 export interface Music { start: number; end: number; asset: string; offset: number; volume: number; }

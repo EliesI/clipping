@@ -916,6 +916,35 @@
         "transcript": "Text: drag over words to select them; double-click or type to fix them; pause chips: one click cuts them.",
         "resize": "Drag the lines between areas to resize them; double-click: default size."
       }
+    },
+    "stage": {
+      "label": "Editable preview: click an element to select it, drag it to move it",
+      "editText": "Edit text (double-click)",
+      "smaller": "Smaller text",
+      "bigger": "Bigger text",
+      "center": "Center horizontally",
+      "font": "Font",
+      "textColor": "Text color",
+      "boxColor": "Box color",
+      "background": "Background color",
+      "bandOn": "Bring back the blurred band",
+      "bandOff": "Remove the blurred band (title over the image)",
+      "hideTitle": "Hide the title",
+      "hideSubs": "Hide subtitles",
+      "highlightOn": "Highlight the spoken word",
+      "highlightOff": "Stop highlighting the spoken word",
+      "highlightColor": "Spoken word color",
+      "fullWidth": "Full width",
+      "deleteBand": "Delete this text",
+      "reframe": "Reframe (double-click)",
+      "panHint": "Drag to move the image, scroll to zoom",
+      "changeCam": "Change webcam",
+      "camHint": "Drag the edge to enlarge the webcam or the game",
+      "addTitle": "Title",
+      "addTitleHint": "Bring back the title",
+      "addSubs": "Subtitles",
+      "addText": "Text",
+      "addTextHint": "Add a text at the playhead"
     }
   },
   "settings": {

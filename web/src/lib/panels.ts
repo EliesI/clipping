@@ -77,6 +77,8 @@ export function assetKind(name: string): "audio" | "visual" {
 
 /** Couleur proposée quand on active la mise en valeur du mot prononcé (couleur ASS du rendu, pas de l'interface). */
 export const DEFAULT_HIGHLIGHT = "#FFD400";
+/** Couleurs par défaut des textes du modèle (celles de clipfactory/config.py), quand le modèle ne les précise pas. */
+export const DEFAULT_COLORS = { titleText: "#000000", titleBox: "#FFFFFF", subtitles: "#FFFFFF" };
 
 /** État d'enregistrement à afficher (null : rien) ; `pending` : une retouche n'est pas encore enregistrée.
  * Les messages de validation de l'API (en français) sont repris tels quels : dette assumée (spec §4.5). */

@@ -1,5 +1,6 @@
 import type { Locale } from "@/i18n/routing";
 import { loginUrl } from "./nav";
+import type { Boxes } from "./stage";
 import type { EditorData, Montage, Phrase, RenderStatus } from "./types";
 
 export const BACKEND = "/backend";
@@ -86,7 +87,8 @@ export async function saveMontage(clipId: number, version: number, montage: Mont
 }
 
 /** Sous-titres de l'aperçu : ASS du rendu, hauteur du bandeau titre (0 : aucun) et découpage en phrases. */
-export interface PreviewSubs { ass: string; band: number; phrases: Phrase[]; }
+/** `boxes` : contours des éléments de l'ASS (titre, sous-titres, bandeaux), pour l'édition sur l'aperçu. */
+export interface PreviewSubs { ass: string; band: number; phrases: Phrase[]; boxes: Boxes; }
 
 /** Piste ASS vide : l'aperçu sans sous-titres plutôt que des sous-titres faux. */
 export const EMPTY_ASS = "[Script Info]\nScriptType: v4.00+\n";
@@ -99,7 +101,7 @@ export async function previewAss(clipId: number, montage: Montage, signal?: Abor
   });
   if (!r.ok) await fail(r);
   const body = await r.json() as Partial<PreviewSubs>;
-  return { ass: body.ass ?? EMPTY_ASS, band: Number(body.band) || 0, phrases: body.phrases ?? [] };
+  return { ass: body.ass ?? EMPTY_ASS, band: Number(body.band) || 0, phrases: body.phrases ?? [], boxes: body.boxes ?? {} };
 }
 
 /** Tailles maximales des fichiers importés (comme l'API) ; le relais de Next.js est réglé juste au-dessus. */
