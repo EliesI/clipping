@@ -237,7 +237,7 @@ def test_render_handler_camsplit_with_webcam(session, video, data_dir, store, tm
     assert probe(tmp_path / "gaming.mp4").height == 1920
     ass = store.get_bytes(subs_key(video.id, clip.id, "gaming")).decode()
     dialogues = [line for line in ass.splitlines() if line.startswith("Dialogue:")]
-    assert len(dialogues) == 1 and dialogues[0].endswith(",TITRE")       # le titre, aucun sous-titre
+    assert len(dialogues) == 1 and dialogues[0].endswith("\\pos(540,660)}TITRE")   # le titre en haut du jeu, aucun sous-titre
 
 
 def test_render_clip_skips_cut_frames_and_audio(tmp_path):

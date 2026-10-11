@@ -39,6 +39,7 @@ class TitleBar(BaseModel):
     max_lines: int = 2
     margin_v: int = 220      # sous la barre d'interface de TikTok / Reels en haut de l'écran
     margin_x: int = 80
+    x: int | None = Field(None, ge=0, le=1080)   # centre horizontal du titre (déplacé dans l'éditeur) ; absent : centré
     box_padding: int = 16    # épaisseur du bandeau blanc autour du texte
     avoid_faces: bool = True     # visage sous le titre → bandeau réservé en haut, image en dessous
     avoid_faces_s: float = 0.3   # tolérance (s cumulées) avant de passer en bandeau
@@ -115,6 +116,7 @@ class TemplateConfig(BaseModel):
         """Police à mesurer, telle que libass la choisira (famille + graisse)."""
         return f"{self.font}:bold" if self.bold else self.font
     y: int = 1380
+    x: int = Field(540, ge=0, le=1080)   # centre horizontal des sous-titres (déplacés dans l'éditeur)
     margin_x: int = 60
     words_per_group: int = 3
     max_chars: int = 18

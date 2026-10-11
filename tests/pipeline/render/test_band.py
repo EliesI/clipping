@@ -72,4 +72,4 @@ def test_compose_with_band_keeps_output_size():
 def test_title_centred_in_band():
     ass = build_ass([], 0.0, 1.0, "Le bouton sans nom qui coûte un procès", TPL, [], band=208)
     title = next(l for l in ass.splitlines() if ",Title," in l)
-    assert ",0,0,32,," in title  # (208 - 2 × 72) / 2
+    assert "\\an8\\pos(540,32)}" in title  # (208 - 2 × 72) / 2

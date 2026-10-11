@@ -93,9 +93,9 @@ def layout_title(text: str, tb: TitleBar, out_w: int = 1080) -> tuple[str, int, 
     return "\\N".join(line.strip() for line in lines), tb.min_size, False
 
 
-def _soft_shadow(start: float, end: float, place: str, tpl: TemplateConfig, text: str) -> str:
+def _soft_shadow(start: float, end: float, place: str, tpl: TemplateConfig, text: str, name: str = "sub") -> str:
     """Ombre douce : le même texte en noir translucide, flouté, juste en dessous (calque 0)."""
-    return (f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Sub,,0,0,0,,"
+    return (f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Sub,{name},0,0,0,,"
             f"{{{place}\\1c&H000000&\\1a&H60&\\bord0\\shad0\\blur{tpl.shadow_blur:g}}}{text}")
 
 
@@ -159,15 +159,15 @@ def _hook_events(hook: HookTiming, tpl: TemplateConfig, title_bottom: int, out_w
             slices = [(start, hook.end, "")]
         for a, b, font in slices:
             over = f"\\an7\\fs{size}{font}"
-            events.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Sub,,0,0,0,,{{\\pos({x},{y}){over}}}{t}")
+            events.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Sub,hook,0,0,0,,{{\\pos({x},{y}){over}}}{t}")
             if tpl.shadow_blur:
-                events.append(_soft_shadow(a, b, f"\\pos({x},{y + tpl.shadow}){over}", tpl, t))
+                events.append(_soft_shadow(a, b, f"\\pos({x},{y + tpl.shadow}){over}", tpl, t, "hook"))
     return events
 
 
-def _band_lines(band, i: int, t0: float, out_w: int) -> tuple[str, list[str]]:
-    """Style et événements ASS d'une bande. Pleine largeur : rectangle dessiné (\\p1) sous le texte ;
-    sinon boîte ajustée au texte (BorderStyle 3)."""
+def _band_lines(band, i: int, t0: float, out_w: int, boxes: dict | None = None) -> tuple[str, list[str]]:
+    """Style et événements ASS d'une bande (nommés `band<i>`). Pleine largeur : rectangle dessiné (\\p1) sous le
+    texte ; sinon boîte ajustée au texte (BorderStyle 3), centrée sur `band.x` (absent : au milieu)."""
     query = f"{band.font}:bold" if band.bold else band.font
     text = clean_title(band.text, False)
     lines, cur = [], ""
@@ -185,19 +185,32 @@ def _band_lines(band, i: int, t0: float, out_w: int) -> tuple[str, list[str]]:
              f"100,100,0,0,{border},{0 if band.full_width else band.padding},0,8,60,60,0,1")
     start, end = ass_time(band.start - t0), ass_time(band.end - t0)
     events = []
+    text_h = len(lines) * band.size
+    cx = out_w // 2 if band.full_width or band.x is None else band.x
     if band.full_width:
-        h = len(lines) * band.size + 2 * band.padding
-        events.append(f"Dialogue: 3,{start},{end},Band{i},,0,0,0,,"
+        h = text_h + 2 * band.padding
+        events.append(f"Dialogue: 3,{start},{end},Band{i},band{i},0,0,0,,"
                       f"{{\\an7\\pos(0,{band.y})\\p1\\bord0\\shad0\\1c{bg[:2]}{bg[4:]}&}}m 0 0 l {out_w} 0 {out_w} {h} 0 {h}")
-    events.append(f"Dialogue: 4,{start},{end},Band{i},,0,0,{band.y + (band.padding if band.full_width else 0)},,"
-                  + "\\N".join(lines))
+        top, box = band.y + band.padding, [0, band.y, out_w, band.y + h]
+    else:
+        top = band.y
+        w = max(text_width(line, query, band.size) for line in lines)
+        box = [round(cx - w / 2 - band.padding), band.y - band.padding, round(cx + w / 2 + band.padding),
+               band.y + text_h + band.padding]
+    events.append(f"Dialogue: 4,{start},{end},Band{i},band{i},0,0,0,,{{\\an8\\pos({cx},{top})}}" + "\\N".join(lines))
+    if boxes is not None:
+        boxes.setdefault("bands", []).append({"box": box, "start": round(band.start - t0, 3),
+                                              "end": round(band.end - t0, 3)})
     return style, events
 
 
 def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: TemplateConfig,
               seams: list[tuple[float, float]], out_w: int = 1080, out_h: int = 1920, band: int = 0,
-              hook_keyword: str | None = None, first_cut: float | None = None, bands: list = ()) -> str:
-    """`hook_keyword` : mot-clé de l'accroche (cerveau) ; `first_cut` : première coupe de plan (s, relatif au clip)."""
+              hook_keyword: str | None = None, first_cut: float | None = None, bands: list = (),
+              boxes: dict | None = None) -> str:
+    """`hook_keyword` : mot-clé de l'accroche (cerveau) ; `first_cut` : première coupe de plan (s, relatif au clip).
+    Chaque élément est placé par \\pos et nommé (champ Name : title, sub, hook, band<i>) pour l'éditeur ; `boxes`,
+    s'il est donné, reçoit leurs contours en pixels de sortie (titre, groupes de sous-titres, bandes)."""
     tb = tpl.title_bar
     text_of_title = title_text(title, tpl)
     title_layout = layout_title(text_of_title, tb, out_w) if tb.enabled and text_of_title else None
@@ -227,20 +240,33 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
             y = band + (out_h - band) // 2 if any(a <= s - t0 < b for a, b in seams) else tpl.y
             text = fs + " ".join((hl + x["t"] + "{\\r}" + fs) if j == i and hl else x["t"]
                                  for j, x in enumerate(g))
-            events.append(f"Dialogue: 1,{ass_time(s - t0)},{ass_time(e - t0)},Sub,,0,0,0,,"
-                          f"{{\\pos({out_w // 2},{y})}}{text}")
+            events.append(f"Dialogue: 1,{ass_time(s - t0)},{ass_time(e - t0)},Sub,sub,0,0,0,,"
+                          f"{{\\pos({tpl.x},{y})}}{text}")
             if tpl.shadow_blur:
-                events.append(_soft_shadow(s - t0, e - t0, f"\\pos({out_w // 2},{y + tpl.shadow})", tpl,
+                events.append(_soft_shadow(s - t0, e - t0, f"\\pos({tpl.x},{y + tpl.shadow})", tpl,
                                            fs + " ".join(x["t"] for x in g)))
+        if boxes is not None:
+            label = " ".join(x["t"] for x in g)
+            width = text_width(label, tpl.font_query, size) + tpl.spacing * max(0, len(label) - 1) + 2 * tpl.outline
+            boxes.setdefault("subs", []).append({
+                "start": round(g[0]["s"] - t0, 3), "end": round(g_end - t0, 3), "w": round(width),
+                "h": size + 2 * tpl.outline, "y": y, "words": [x.get("i") for x in g]})
     if title_layout:
         text, size, _ = title_layout
-        fs = "" if size == tb.size else "{\\fs%d}" % size
-        # en bandeau, le titre est centré verticalement dans le bandeau (MarginV de l'événement)
-        mv = (band - (text.count("\\N") + 1) * size) // 2 if band else 0
-        events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(dur)},Title,,0,0,{mv},,{fs}{text}")
+        fs = "" if size == tb.size else "\\fs%d" % size
+        n_lines = text.count("\\N") + 1
+        # en bandeau, le titre est centré verticalement dans le bandeau ; sinon le haut du texte est à margin_v
+        top = (band - n_lines * size) // 2 if band else tb.margin_v
+        cx = out_w // 2 if tb.x is None else tb.x
+        events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(dur)},Title,title,0,0,0,,{{\\an8\\pos({cx},{top}){fs}}}{text}")
+        if boxes is not None:
+            w = max(text_width(line, tb.font, size) for line in text.split("\\N"))
+            p = tb.box_padding
+            boxes["title"] = {"box": [round(cx - w / 2 - p), top - p, round(cx + w / 2 + p), top + n_lines * size + p],
+                              "band": band}
     band_styles = []
     for i, b in enumerate(bands):
-        style, evs = _band_lines(b, i, t0, out_w)
+        style, evs = _band_lines(b, i, t0, out_w, boxes)
         band_styles.append(style)
         events.extend(evs)
     return "\n".join([
