@@ -101,6 +101,15 @@ def test_stage_editing():
             page.wait_for_timeout(1500)
             assert previews[-1]["boxes"]["title"]["box"] == title
             stage.click(tx, ty)
+            # bande floue retirée par la barre contextuelle : le titre reste, posé sur l'image
+            if previews[-1]["band"]:
+                page.get_by_role("button", name="Retirer la bande floue (titre posé sur l'image)").click()
+                page.wait_for_timeout(1500)
+                assert previews[-1]["band"] == 0 and "title" in previews[-1]["boxes"]
+                stage.shot("03b-sans-bande-floue")
+                page.get_by_role("button", name="Remettre la bande floue").click()
+                page.wait_for_timeout(1500)
+                assert previews[-1]["band"] > 0
 
             # texte ajouté à la tête de lecture, modifié sur place, déplacé
             page.get_by_role("button", name="Texte", exact=True).click()
@@ -137,6 +146,7 @@ def test_stage_editing():
                 after = previews[-1]["boxes"]["subs"][0]
                 assert after["y"] == sy - 200, (sy, after)
                 stage.shot("05-sous-titres")
+            page.wait_for_timeout(2500)   # dernier enregistrement automatique avant de fermer
 
             # webcam + jeu : la limite glissée agrandit la webcam
             data = api("GET", f"/clips/{CLIP}/editor")
@@ -146,6 +156,60 @@ def test_stage_editing():
                 page.wait_for_timeout(1500)
                 stage.shot("06-webcam-agrandie")
 
+            assert not errors, errors
+            browser.close()
+    finally:
+        _clear_montage()
+
+
+@pytest.mark.video
+def test_stage_camsplit():
+    """Webcam en haut, jeu en bas : la limite glissée agrandit la webcam, l'image du jeu se décale, le titre glissé
+    garde la hauteur choisie (sinon il est posé en haut de la zone jeu)."""
+    _clear_montage()
+    data = api("GET", f"/clips/{CLIP}/editor")
+    c = data["clip"]
+    montage = {"trim": {"start": c["start"], "end": c["end"]}, "style": {"template": "gaming", "overrides": {"layout": "camsplit"}},
+               "cam_box": [40, 40, 480, 270]}
+    api("PUT", f"/clips/{CLIP}/montage", {"montage": montage, "version": data["version"]})
+    try:
+        with account_owning_clip() as email, sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            previews = []
+            page.on("response", lambda r: previews.append(json.loads(r.text()))
+                    if r.url.endswith("/montage/preview") and r.status == 200 else None)
+            log_in(page, email, f"/fr/app/clips/{CLIP}/edit")
+            expect(page.locator(".stage")).to_be_visible(timeout=20000)
+            page.wait_for_timeout(2500)
+            stage = Stage(page)
+            stage.shot("10-webcam-jeu")
+            title = previews[-1]["boxes"]["title"]["box"]
+            assert title[1] == 608 + 52 - 16, title          # en haut de la zone jeu
+            # limite webcam / jeu : 608 → 758
+            stage.drag(900, 608, 900, 758)
+            page.wait_for_timeout(3000)   # enregistrement automatique : 2 s après la dernière retouche
+            saved = api("GET", f"/clips/{CLIP}/editor")["montage"]
+            if "camsplit" not in saved["style"]["overrides"]:
+                stage.shot("11x-echec")
+                print("ÉCHEC", saved, page.locator(".save-state").text_content(), [b.text_content() for b in page.locator(".ed-banner").all()])
+            assert saved["style"]["overrides"]["camsplit"]["cam_h"] == 758, saved["style"]
+            assert previews[-1]["boxes"]["title"]["box"][1] == 758 + 52 - 16   # le titre suit la zone jeu
+            stage.shot("11-webcam-agrandie")
+            # image du jeu : glissée vers la gauche
+            stage.drag(540, 1500, 340, 1500)
+            page.wait_for_timeout(3000)
+            saved = api("GET", f"/clips/{CLIP}/editor")["montage"]
+            assert saved["framing"] and saved["framing"][0]["x"] > 0.5, saved["framing"]
+            stage.shot("12-jeu-decale")
+            # titre glissé plus bas : sa hauteur est gardée
+            tb = previews[-1]["boxes"]["title"]["box"]
+            stage.drag((tb[0] + tb[2]) / 2, (tb[1] + tb[3]) / 2, (tb[0] + tb[2]) / 2, (tb[1] + tb[3]) / 2 + 300)
+            page.wait_for_timeout(1500)
+            assert abs(previews[-1]["boxes"]["title"]["box"][1] - (tb[1] + 300)) <= 3
+            stage.shot("13-titre-place")
             assert not errors, errors
             browser.close()
     finally:

@@ -6,7 +6,7 @@
 // - < 768 px : aperçu en haut (≤ 55 dvh), icônes en rangée (la transcription en est une), panneau, timeline ;
 //   la page défile verticalement, la timeline horizontalement dans son cadre.
 // Un bloc choisi dans la timeline affiche ses réglages dans le panneau, avec un retour.
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Splitter from "./Splitter";
@@ -30,6 +30,8 @@ export type PanelId = "transcript" | "montage" | "framing" | "subtitles" | "styl
 export interface PanelDef { id: PanelId; label: string; content: ReactNode; icon?: ReactNode }
 
 const WIDE = "(min-width: 768px)";
+/** Largeur de l'éditeur (px) à partir de laquelle transcription, aperçu et panneau tiennent côte à côte. */
+export const WIDE_PX = 720;
 
 function subscribe(onChange: () => void) {
   const mq = window.matchMedia(WIDE);
@@ -63,8 +65,23 @@ interface Props {
 export default function EditorLayout({ header, transcript, preview, panels, timeline, tab, onTab, overlays, selection,
   transcriptLabel, transcriptIcon }: Props) {
   const t = useTranslations("editor");
-  const wide = useWide();
-  const [sizes, setSizes] = useSizes();
+  // agencement large selon la place réelle de l'éditeur (la barre latérale du backoffice en prend une partie) :
+  // en dessous de WIDE_PX, une colonne qui défile ; au premier rendu, la largeur de la fenêtre
+  const root = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const wideMedia = useWide();
+  const wide = width === null ? wideMedia : width >= WIDE_PX;
+  const [stored, setSizes] = useSizes();
+  // colonnes réduites quand la place manque, pour que l'aperçu garde au moins sa colonne minimale
+  const sizes = width === null ? stored : { ...stored, left: Math.min(stored.left, Math.max(200, Math.round(width * 0.3))),
+    side: Math.min(stored.side, Math.max(240, Math.round(width * 0.3))) };
   const vw = typeof window === "undefined" ? 1440 : window.innerWidth, vh = typeof window === "undefined" ? 900 : window.innerHeight;
   // sous 768 px, la transcription est un panneau comme les autres, et un panneau est toujours ouvert
   const all: PanelDef[] = wide ? panels : [{ id: "transcript", label: transcriptLabel, icon: transcriptIcon, content: transcript }, ...panels];
@@ -78,7 +95,7 @@ export default function EditorLayout({ header, transcript, preview, panels, time
   ) : active ? <div className="ed-panel" role="tabpanel" aria-label={active.label}>{active.content}</div> : null;
 
   const rail = (
-    <nav className="ed-rail" aria-label={t("panelsLabel")}>
+    <nav className="ed-rail" aria-label={t("panelsLabel")} data-scroll-x={wide ? undefined : ""}>
       {all.map((p) => (
         <button key={p.id} type="button" className="ed-rail-btn" aria-pressed={!selection && current === p.id}
                 onClick={() => onTab(wide && current === p.id && !selection ? null : p.id)}>
@@ -89,7 +106,7 @@ export default function EditorLayout({ header, transcript, preview, panels, time
   );
 
   return (
-    <div className="editor" data-layout={wide ? "wide" : "narrow"} data-panel={body ? "open" : "closed"}>
+    <div ref={root} className="editor" data-layout={wide ? "wide" : "narrow"} data-panel={body ? "open" : "closed"}>
       {header}
       {wide ? (
         <div className="ed-main" style={{ gridTemplateColumns:

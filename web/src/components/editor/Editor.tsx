@@ -311,34 +311,34 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const preview = (
     <>
       <div className="ed-stage-bar" role="toolbar" aria-label={t("stageBar")}>
-        <span className="ed-chip" aria-label={t("format")}><RectangleVertical aria-hidden="true" />9:16</span>
+        <span className="ed-chip" aria-label={t("format")}><RectangleVertical aria-hidden="true" /><span className="ed-chip-label">9:16</span></span>
         {canFrame && (
           <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
                       onReframe={() => openReframe()}
                       trigger={
                         <button type="button" className="ed-chip" title={t("reframe.menuHint")}>
                           <LayoutIcon layout={camsplit ? "CAM" : commonLayout(targets) ?? "auto"} className="ed-layout-icon" />
-                          {t("layoutChip", { layout: camsplit ? t("reframe.camsplit") : layoutLabel(targets) })}
+                          <span className="ed-chip-label">{t("layoutChip", { layout: camsplit ? t("reframe.camsplit") : layoutLabel(targets) })}</span>
                           <ChevronDown aria-hidden="true" />
                         </button>
                       } />
         )}
         <button type="button" className="ed-chip" disabled={!canFrame} title={t("reframe.dblClick")} onClick={() => openReframe()}>
-          <Crop aria-hidden="true" />{t("reframe.open")}
+          <Crop aria-hidden="true" /><span className="ed-chip-label">{t("reframe.open")}</span>
         </button>
         <button type="button" className="ed-chip" disabled={readOnly || !data.source_available} title={t("style.camZoneHelp")}
                 onClick={() => setCamOpen(true)}>
-          <Webcam aria-hidden="true" />{t("webcam")}
+          <Webcam aria-hidden="true" /><span className="ed-chip-label">{t("webcam")}</span>
         </button>
         {!readOnly && (titleHidden || subsHidden) && (<>
           {titleHidden && (
             <button type="button" className="ed-chip" title={t("stage.addTitleHint")} onClick={showTitle}>
-              <Heading aria-hidden="true" />{t("stage.addTitle")}
+              <Plus aria-hidden="true" /><Heading aria-hidden="true" /><span className="ed-chip-label">{t("stage.addTitle")}</span>
             </button>
           )}
           {subsHidden && (
             <button type="button" className="ed-chip" onClick={() => dispatch({ type: "setStyle", field: "subtitles", value: true })}>
-              <Captions aria-hidden="true" />{t("stage.addSubs")}
+              <Plus aria-hidden="true" /><Captions aria-hidden="true" /><span className="ed-chip-label">{t("stage.addSubs")}</span>
             </button>
           )}
         </>)}
@@ -347,7 +347,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                   onClick={() => dispatch({ type: "addItem", key: "bands",
                     item: { ...newBand(Math.max(montage.trim.start, Math.min(time, montage.trim.end - 1)), montage.trim, t("add.bandDefault")),
                             y: 900, full_width: false } })}>
-            <Plus aria-hidden="true" /><Type aria-hidden="true" />{t("stage.addText")}
+            <Plus aria-hidden="true" /><Type aria-hidden="true" /><span className="ed-chip-label">{t("stage.addText")}</span>
           </button>
         )}
         {needsAnalysis && (
