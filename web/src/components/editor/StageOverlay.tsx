@@ -4,14 +4,14 @@
 // `onLive`) ; le montage n'est modifié qu'au lâcher, en une seule annulation.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { AlignCenterHorizontal, Crop, Eye, EyeOff, Minus, PanelTop, Pencil, Plus, Trash2, Webcam } from "lucide-react";
+import { AlignCenterHorizontal, Crop, Eye, EyeOff, Minus, PanelTop, Pencil, Plus, Trash2, Webcam, X } from "lucide-react";
 import { composeAt, OUT_H, OUT_W } from "@/lib/compose";
 import type { Action, HistoryAction } from "@/lib/montage";
 import { DEFAULT_COLORS, DEFAULT_HIGHLIGHT, styleValue, titleBar } from "@/lib/panels";
 import { rewritePhrase, wordText } from "@/lib/phrases";
 import { segmentAt } from "@/lib/reframe";
-import { assName, bandIndex, bumpSize, camHeight, centerAction, elementsAt, hit, imageEdit, moveRect,
-  resizeScale, subAt, textEdit, titleField, type Boxes, type ElementId, type Rect, type StageElement } from "@/lib/stage";
+import { assName, bandIndex, bumpSize, camHeight, centerAction, elementKind, elementsAt, hit, imageEdit, moveRect,
+  removeElement, resizeScale, subAt, textEdit, titleField, type Boxes, type ElementId, type Rect, type StageElement } from "@/lib/stage";
 import type { EditorData, FontInfo, Montage } from "@/lib/types";
 
 export interface Live { name: string; dx: number; dy: number; scale: number }
@@ -27,8 +27,12 @@ interface Props {
   /** Décalage local en attente de l'ASS du serveur. */
   live: Live | null;
   onPause: () => void; onReframe: () => void; onCam: () => void;
-  /** Menu de mise en page de l'image (barre flottante de l'image). */
+  /** Menu de mise en page de l'image (barre contextuelle de l'image). */
   layoutMenu?: ReactNode;
+  /** Élément sélectionné et élément dont le texte est édité sur place (tenus par l'éditeur : la barre contextuelle,
+   *  au-dessus de l'aperçu, agit sur la même sélection). */
+  selected: ElementId | null; onSelect: (id: ElementId | null) => void;
+  editing: ElementId | null; onEditing: (id: ElementId | null) => void;
 }
 
 type Drag =
@@ -44,11 +48,11 @@ export default function StageOverlay(p: Props) {
   const { data, montage: m, boxes, band, time, outTime, readOnly, dispatch, edit, endEdit, onLive } = p;
   const t = useTranslations("editor.stage");
   const ref = useRef<HTMLDivElement>(null);
-  const [selected, setSelected] = useState<ElementId | null>(null);
+  const { selected, editing } = p;
+  const setSelected = p.onSelect, setEditing = p.onEditing;
   const [hover, setHover] = useState<ElementId | null>(null);
   const [cursor, setCursor] = useState("default");
   const [guide, setGuide] = useState(false);
-  const [editing, setEditing] = useState<ElementId | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   // largeur affichée de l'aperçu (px écran) : px de sortie → px écran
   const [width, setWidth] = useState(0);
@@ -172,9 +176,8 @@ export default function StageOverlay(p: Props) {
   }, []);
 
   function remove(id: ElementId) {
-    if (id === "title") dispatch({ type: "setTitle", patch: { enabled: false } });
-    else if (id === "subs") dispatch({ type: "setStyle", field: "subtitles", value: false });
-    else if (bandIndex(id) >= 0) dispatch({ type: "removeItem", key: "bands", index: bandIndex(id) });
+    const a = removeElement(id);
+    if (a) dispatch(a);
     setSelected(null);
   }
 
@@ -240,6 +243,10 @@ export default function StageOverlay(p: Props) {
       {camH !== null && !readOnly && (
         <div className="stage-boundary" style={{ top: camH * k }} aria-hidden="true" data-active={drag?.mode === "boundary" || undefined} />
       )}
+      {/* sous-titres absents à cet instant : leur place, en pointillé, pour les attraper quand même */}
+      {(() => { const g = byId("subs"); return g?.ghost && !readOnly && (
+        <div className="stage-ghost" style={px(widen(selected === "subs" && shownSel ? shownSel : g.rect, 320))} aria-hidden="true">{t("subsGhost")}</div>
+      ); })()}
       {hover && hover !== selected && byId(hover)?.kind === "text" && (
         <div className="stage-hover" style={px(byId(hover)!.rect)} aria-hidden="true" />
       )}
@@ -254,13 +261,16 @@ export default function StageOverlay(p: Props) {
         <InlineText rect={px(byId(editing)!.rect)} initial={textOf(editing)} multiline={editing !== "subs"}
                     label={t("editText")} onDone={(v) => (v === null ? setEditing(null) : commitText(editing, v))} />
       )}
-      {sel && !editing && !readOnly && !drag && (
-        <Toolbar el={sel} rect={px(sel.rect)} stageH={OUT_H * k}>
-          <Tools {...p} id={sel.id} kind={sel.kind} onEdit={() => setEditing(sel.id)} onRemove={() => remove(sel.id)} />
-        </Toolbar>
-      )}
     </div>
   );
+}
+
+/** Contour élargi à `min` px de sortie au moins, autour du même centre. */
+function widen(r: Rect, min: number): Rect {
+  const w = r[2] - r[0];
+  if (w >= min) return r;
+  const cx = (r[0] + r[2]) / 2;
+  return [cx - min / 2, r[1], cx + min / 2, r[3]];
 }
 
 function movedRect(r: Rect, d: Drag, liveScale = 1): Rect {
@@ -269,19 +279,6 @@ function movedRect(r: Rect, d: Drag, liveScale = 1): Rect {
   const cx = (r[0] + r[2]) / 2 + (d.mode === "move" ? d.dx : 0), cy = (r[1] + r[3]) / 2 + (d.mode === "move" ? d.dy : 0);
   const hw = (r[2] - r[0]) * s / 2, hh = (r[3] - r[1]) * s / 2;
   return [cx - hw, cy - hh, cx + hw, cy + hh];
-}
-
-function Toolbar({ el, rect, stageH, children }: { el: StageElement; rect: { left: number; top: number; width: number; height: number };
-  stageH: number; children: ReactNode }) {
-  // au-dessus de l'élément, sinon en dessous ; pour une zone (image, webcam), en haut à l'intérieur
-  const inside = el.kind !== "text";
-  const top = inside ? rect.top + 8 : rect.top - 52 >= 0 ? rect.top - 52 : Math.min(rect.top + rect.height + 8, stageH - 48);
-  return (
-    <div className="stage-toolbar" role="toolbar" style={{ top, left: rect.left + rect.width / 2 }}
-         onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      {children}
-    </div>
-  );
 }
 
 function Btn({ label, onClick, children, active }: { label: string; onClick: () => void; children: ReactNode; active?: boolean }) {
@@ -310,8 +307,26 @@ function ColorPick({ value, label, onPick }: { value: string; label: string; onP
   );
 }
 
-/** Outils de la barre flottante selon l'élément. */
-function Tools(p: Props & { id: ElementId; kind: StageElement["kind"]; onEdit: () => void; onRemove: () => void }) {
+interface ToolsProps {
+  data: EditorData; montage: Montage; boxes: Boxes | null; dispatch: Dispatch<HistoryAction>;
+  id: ElementId; onEdit: () => void; onDone: () => void; onReframe: () => void; onCam: () => void; layoutMenu?: ReactNode;
+}
+
+/** Barre contextuelle de l'élément sélectionné sur l'aperçu (posée au-dessus de l'aperçu, sur une ligne). */
+export function StageTools(p: ToolsProps) {
+  const t = useTranslations("editor.stage");
+  const { dispatch, id } = p;
+  const kind = elementKind(id);
+  const onRemove = () => { const a = removeElement(id); if (a) dispatch(a); p.onDone(); };
+  return (
+    <div className="stage-toolbar" role="toolbar" aria-label={t(`toolbar.${kind === "text" ? id.replace(/\d+$/, "") : kind}` as "toolbar.title")}>
+      <ToolButtons {...p} kind={kind} onRemove={onRemove} />
+      <Btn label={t("deselect")} onClick={p.onDone}><X /></Btn>
+    </div>
+  );
+}
+
+function ToolButtons(p: ToolsProps & { kind: StageElement["kind"]; onRemove: () => void }) {
   const t = useTranslations("editor.stage");
   const { data, montage: m, dispatch, boxes, id } = p;
   if (p.kind === "image") return (<>

@@ -27,7 +27,8 @@ describe("éléments sur l'aperçu", () => {
     const c = composeAt(data, m, 100, 0);
     const els = elementsAt(data, m, boxes, 0.5, c);
     expect(els.map((e) => e.id)).toEqual(["band0", "title", "subs", "image0"]);
-    expect(els.find((e) => e.id === "subs")!.rect).toEqual([340, 1333, 740, 1427]);
+    expect(els.find((e) => e.id === "subs")).toMatchObject({ rect: [340, 1333, 740, 1427], ghost: false });
+    expect(elementsAt(data, m, boxes, 2.5, c).find((e) => e.id === "subs")!.ghost).toBe(true);
     expect(elementsAt(data, m, boxes, 5, c).map((e) => e.id)).toEqual(["title", "subs", "image0"]);
     expect(subAt(boxes, 2.6)!.start).toBe(3);
     expect(hit(els, 540, 250)!.id).toBe("title");

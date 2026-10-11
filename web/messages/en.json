@@ -944,7 +944,17 @@
       "addTitleHint": "Bring back the title",
       "addSubs": "Subtitles",
       "addText": "Text",
-      "addTextHint": "Add a text at the playhead"
+      "addTextHint": "Add a text at the playhead",
+      "idle": "Click an element of the preview to edit it (double-click: its text)",
+      "deselect": "Close (Esc)",
+      "toolbar": {
+        "title": "Title tools",
+        "subs": "Subtitle tools",
+        "band": "Text tools",
+        "image": "Image tools",
+        "cam": "Webcam tools"
+      },
+      "subsGhost": "Subtitles"
     }
   },
   "settings": {

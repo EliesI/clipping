@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import fr from "../../../messages/fr.json";
 import type { Boxes } from "@/lib/stage";
 import type { EditorData, Montage, Plan } from "@/lib/types";
-import StageOverlay from "./StageOverlay";
+import StageOverlay, { StageTools } from "./StageOverlay";
+import type { ElementId } from "@/lib/stage";
 
 // aperçu affiché à 540 × 960 px : 1 px écran = 2 px de sortie
 beforeEach(() => {
@@ -34,10 +36,18 @@ const boxes: Boxes = { title: { box: [300, 204, 780, 308], band: 0 },
 function setup(m = montage()) {
   const props = { dispatch: vi.fn(), edit: vi.fn(), endEdit: vi.fn(), onLive: vi.fn(), onPause: vi.fn(), onReframe: vi.fn(),
     onCam: vi.fn() };
-  render(
-    <NextIntlClientProvider locale="fr" messages={fr} timeZone="Europe/Paris">
-      <StageOverlay data={data} montage={m} boxes={boxes} band={0} time={100.5} outTime={0.5} readOnly={false} live={null} {...props} />
-    </NextIntlClientProvider>);
+  // comme l'éditeur : la sélection est partagée par le calque et la barre contextuelle posée au-dessus
+  function Harness() {
+    const [selected, onSelect] = useState<ElementId | null>(null);
+    const [editing, onEditing] = useState<ElementId | null>(null);
+    return (<>
+      {selected && <StageTools data={data} montage={m} boxes={boxes} dispatch={props.dispatch} id={selected}
+                               onEdit={() => onEditing(selected)} onDone={() => onSelect(null)} onReframe={props.onReframe} onCam={props.onCam} />}
+      <StageOverlay data={data} montage={m} boxes={boxes} band={0} time={100.5} outTime={0.5} readOnly={false} live={null} {...props}
+                    selected={selected} onSelect={onSelect} editing={editing} onEditing={onEditing} />
+    </>);
+  }
+  render(<NextIntlClientProvider locale="fr" messages={fr} timeZone="Europe/Paris"><Harness /></NextIntlClientProvider>);
   return { ...props, stage: screen.getByRole("application") };
 }
 // point en px de sortie → événement en px écran
@@ -49,6 +59,19 @@ it("clic sur le titre : sélection et barre flottante ; masquer", () => {
   fireEvent.pointerUp(p.stage, at(540, 250));
   fireEvent.click(screen.getByRole("button", { name: "Masquer le titre" }));
   expect(p.dispatch).toHaveBeenCalledWith({ type: "setTitle", patch: { enabled: false } });
+});
+
+it("barre contextuelle : outils du bandeau, taille, pleine largeur, fermer", () => {
+  const p = setup();
+  fireEvent.pointerDown(p.stage, at(540, 1530));
+  fireEvent.pointerUp(p.stage, at(540, 1530));
+  expect(screen.getByRole("toolbar", { name: "Outils du texte" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Texte plus grand" }));
+  expect(p.dispatch).toHaveBeenLastCalledWith({ type: "updateItem", key: "bands", index: 0, patch: { size: 70 } });
+  fireEvent.click(screen.getByRole("button", { name: "Pleine largeur" }));
+  expect(p.dispatch).toHaveBeenLastCalledWith({ type: "updateItem", key: "bands", index: 0, patch: { full_width: true } });
+  fireEvent.click(screen.getByRole("button", { name: "Fermer (Échap)" }));
+  expect(screen.queryByRole("toolbar")).toBeNull();
 });
 
 it("glisser les sous-titres : mouvement immédiat, puis une seule retouche au lâcher", () => {

@@ -944,7 +944,17 @@
       "addTitleHint": "Remettre le titre",
       "addSubs": "Sous-titres",
       "addText": "Texte",
-      "addTextHint": "Ajouter un texte à la tête de lecture"
+      "addTextHint": "Ajouter un texte à la tête de lecture",
+      "idle": "Clique un élément de l'aperçu pour le modifier (double-clic : son texte)",
+      "deselect": "Fermer (Échap)",
+      "toolbar": {
+        "title": "Outils du titre",
+        "subs": "Outils des sous-titres",
+        "band": "Outils du texte",
+        "image": "Outils de l'image",
+        "cam": "Outils de la webcam"
+      },
+      "subsGhost": "Sous-titres"
     }
   },
   "settings": {

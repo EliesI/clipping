@@ -16,7 +16,8 @@ export interface Boxes {
 
 export type ElementId = "title" | "subs" | `band${number}` | "cam" | `image${number}`;
 export type Rect = [number, number, number, number];   // gauche, haut, droite, bas
-export interface StageElement { id: ElementId; rect: Rect; kind: "text" | "cam" | "image" }
+/** `ghost` : sous-titres qui ne s'affichent pas à cet instant (entre deux phrases), montrés en pointillé. */
+export interface StageElement { id: ElementId; rect: Rect; kind: "text" | "cam" | "image"; ghost?: boolean }
 
 export const SNAP = 16;              // aimantation au centre horizontal (px de sortie)
 export const CENTER = OUT_W / 2;
@@ -27,6 +28,16 @@ const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
 export const bandIndex = (id: ElementId) => (id.startsWith("band") ? Number(id.slice(4)) : -1);
+export const elementKind = (id: ElementId): StageElement["kind"] =>
+  id === "cam" ? "cam" : id.startsWith("image") ? "image" : "text";
+
+/** Retirer un élément : titre et sous-titres masqués (une puce les remet), bandeau supprimé. */
+export function removeElement(id: ElementId): Action | null {
+  if (id === "title") return { type: "setTitle", patch: { enabled: false } };
+  if (id === "subs") return { type: "setStyle", field: "subtitles", value: false };
+  const i = bandIndex(id);
+  return i >= 0 ? { type: "removeItem", key: "bands", index: i } : null;
+}
 /** Nom des lignes de l'ASS d'un élément texte (champ Name). */
 export const assName = (id: ElementId) => (id === "subs" ? "sub" : id);
 
@@ -52,7 +63,8 @@ export function elementsAt(data: EditorData, m: Montage, boxes: Boxes | null, t:
     const g = subAt(boxes, t);
     if (g) {
       const x = num(styleValue(data, m, "x"), DEFAULTS.x);
-      out.push({ id: "subs", rect: [x - g.w / 2, g.y - g.h / 2, x + g.w / 2, g.y + g.h / 2], kind: "text" });
+      out.push({ id: "subs", rect: [x - g.w / 2, g.y - g.h / 2, x + g.w / 2, g.y + g.h / 2], kind: "text",
+                 ghost: !(g.start <= t && t < g.end) });
     }
   }
   if (composed?.mode === "camsplit") {

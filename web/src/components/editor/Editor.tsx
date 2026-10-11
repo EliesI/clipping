@@ -11,7 +11,7 @@ import { fetchEditor, putVideoCam } from "@/lib/api";
 import { historyReducer, initialMontage, reduce, type Action, type HistoryAction } from "@/lib/montage";
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, newBand, renderBlocked, saveLabel, styleValue, titleBar } from "@/lib/panels";
-import { shiftAss } from "@/lib/stage";
+import { shiftAss, type ElementId } from "@/lib/stage";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
 import { buildItems, deleteSelection, editPoints, nextEditPoint, splitAt, toggleMarker } from "@/lib/timeline";
 import { cutFrame, keptDuration, outOffset } from "@/lib/cuts";
@@ -35,7 +35,7 @@ import LayoutMenu, { useLayoutLabel } from "./LayoutMenu";
 import PhrasesPanel from "./PhrasesPanel";
 import Preview from "./Preview";
 import ReframeDialog from "./ReframeDialog";
-import StageOverlay, { type Live } from "./StageOverlay";
+import StageOverlay, { StageTools, type Live } from "./StageOverlay";
 import TimelineMenu, { type MenuAt } from "./TimelineMenu";
 import CamPicker from "./CamPicker";
 import ExportButton from "./ExportButton";
@@ -107,6 +107,9 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const [liveRaw, setLiveRaw] = useState<(Live & { ass: string }) | null>(null);
   const live = liveRaw && subs && liveRaw.ass === subs.ass ? liveRaw : null;
   const setLive = useCallback((l: Live | null) => setLiveRaw(l && subs ? { ...l, ass: subs.ass } : null), [subs]);
+  // élément sélectionné sur l'aperçu (sa barre contextuelle est au-dessus de l'image) et texte édité sur place
+  const [stageSel, setStageSel] = useState<ElementId | null>(null);
+  const [stageEditing, setStageEditing] = useState<ElementId | null>(null);
   const shownAss = useMemo(() => (subs && live ? shiftAss(subs.ass, live.name, live.dx, live.dy, live.scale) : subs?.ass ?? null),
     [subs, live]);
   const save = useAutosave(clipId, montage, data.version);
@@ -353,6 +356,23 @@ function EditorBody({ clipId, data, onReload, onRestart }:
           </Button>
         )}
       </div>
+      {!readOnly && (
+        <div className="ed-context-bar">
+          {stageSel ? (
+            <StageTools data={data} montage={montage} boxes={subs?.boxes ?? null} dispatch={dispatch} id={stageSel}
+                        onEdit={() => setStageEditing(stageSel)} onDone={() => setStageSel(null)}
+                        onReframe={() => openReframe()} onCam={() => setCamOpen(true)}
+                        layoutMenu={canFrame ? (
+                          <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
+                                      onReframe={() => openReframe()}
+                                      trigger={<button type="button" className="stage-btn stage-btn-text" title={t("reframe.menuHint")}>
+                                        <LayoutIcon layout={camsplit ? "CAM" : commonLayout(targets) ?? "auto"} className="ed-layout-icon" />
+                                        {camsplit ? t("reframe.camsplit") : layoutLabel(targets)}
+                                        <ChevronDown aria-hidden="true" />
+                                      </button>} />) : undefined} />
+          ) : <p className="stage-idle">{t("stage.idle")}</p>}
+        </div>
+      )}
       <div className="ed-preview">
         <Preview data={data} montage={shown} ass={shownAss} band={subs?.band ?? 0} playing={playing}
                  time={time} onTime={onTime} onEnded={onEnded} listen={listen} rate={rate}>
@@ -360,13 +380,8 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                         time={time} outTime={data.plan ? outOffset(time, cutFrame(data.plan, montage)) : time - montage.trim.start}
                         readOnly={readOnly} dispatch={dispatch} edit={edit} endEdit={endEdit} live={live} onLive={setLive}
                         onPause={() => setPlaying(false)} onReframe={() => openReframe()} onCam={() => setCamOpen(true)}
-                        layoutMenu={canFrame ? (
-                          <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
-                                      onReframe={() => openReframe()}
-                                      trigger={<button type="button" className="stage-btn stage-btn-text" title={t("reframe.menuHint")}>
-                                        <LayoutIcon layout={camsplit ? "CAM" : commonLayout(targets) ?? "auto"} className="ed-layout-icon" />
-                                        <ChevronDown aria-hidden="true" />
-                                      </button>} />) : undefined} />
+                        selected={stageSel} onSelect={setStageSel} editing={stageEditing} onEditing={setStageEditing}
+                        />
         </Preview>
       </div>
       {subs?.notice && <p className="preview-notice" role="status">{tm(subs.notice)}</p>}
