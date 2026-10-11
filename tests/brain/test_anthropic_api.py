@@ -51,6 +51,14 @@ def test_structured_output_without_forced_tool():
     assert s["$defs"]["M"]["additionalProperties"] is False and s["$defs"]["M"]["properties"]["t"] == {"type": "string"}
 
 
+
+def test_effort_sent_only_when_set():
+    client = SimpleNamespace(messages=FakeMessages())
+    AnthropicApiBrain("claude-opus-5-5", client=client).complete_json("p", {})
+    assert "effort" not in client.messages.kwargs["output_config"]          # défaut du modèle
+    AnthropicApiBrain("claude-opus-5-5", client=client, effort="low").complete_json("p", {})
+    assert client.messages.kwargs["output_config"]["effort"] == "low"
+
 def test_rate_limit_maps_to_quota():
     err = anthropic.RateLimitError(
         "rate", response=httpx.Response(429, request=httpx.Request("POST", "https://api.anthropic.com")), body=None)

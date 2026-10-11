@@ -1,5 +1,6 @@
 """Propositions : Opus relit la transcription annotée des signaux ; sa note et celle des signaux sont combinées ; les
 candidats forts qu'il n'a pas retenus restent proposés ; pré-cochage des meilleurs (et de tous les clips des spectateurs)."""
+import math
 import re
 from dataclasses import dataclass, field
 from string import Template
@@ -63,20 +64,22 @@ def hms(t: float) -> str:
     return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
 
 
-def annotate(segments: list[dict], candidates: list[Candidate]) -> str:
-    """Transcription au format de `select`, avec une ligne « >>> SIGNAL » avant le segment où tombe chaque candidat."""
+def annotate(segments: list[dict], candidates: list[Candidate], compact: bool = False) -> str:
+    """Transcription au format de `select`, avec une ligne « >>> SIGNAL » avant le segment où tombe chaque candidat ;
+    `compact` : horodatages à la seconde (le début arrondi en dessous, la fin au-dessus : la phrase reste dedans)."""
     pending = sorted(candidates, key=lambda c: (c.start + c.end) / 2)
     lines = []
     for seg in segments:
         while pending and (pending[0].start + pending[0].end) / 2 < seg["end"]:
             c = pending.pop(0)
             lines.append(f">>> SIGNAL vers {round((c.start + c.end) / 2)} s : {', '.join(c.reasons())}")
-        lines.append(f"[{seg['start']:.1f}-{seg['end']:.1f}] {seg['text']}")
+        lines.append(f"[{math.floor(seg['start'])}-{math.ceil(seg['end'])}] {seg['text']}" if compact
+                     else f"[{seg['start']:.1f}-{seg['end']:.1f}] {seg['text']}")
     return "\n".join(lines)
 
 
 def ask_opus(segments: list[dict], candidates: list[Candidate], brain: Brain, language: str,
-             cfg: ProposeCfg, kind: str | None = None) -> tuple[list[MomentOut], int, int]:
+             cfg: ProposeCfg, kind: str | None = None, compact: bool = False) -> tuple[list[MomentOut], int, int]:
     template, _ = load_prompt("propose")
     moments, tin, tout = [], 0, 0
     for chunk in chunk_segments(segments, max_s=cfg.chunk_s):
@@ -87,7 +90,7 @@ def ask_opus(segments: list[dict], candidates: list[Candidate], brain: Brain, la
         prompt = Template(template).safe_substitute(language=language, min_duration=cfg.min_duration_s,
                                                     max_duration=cfg.max_duration_s,
                                                     kind_brief=scoring.brief(kind),
-                                                    transcript=annotate(chunk, inside))
+                                                    transcript=annotate(chunk, inside, compact))
         res = brain.complete_json(prompt, SelectOut.model_json_schema())
         moments += parse_moments(RawSelectOut.model_validate(res.data).moments)
         tin, tout = tin + (res.input_tokens or 0), tout + (res.output_tokens or 0)

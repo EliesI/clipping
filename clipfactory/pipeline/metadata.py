@@ -103,7 +103,7 @@ def write_metadata(s: Session, task: Task, brain: Brain | None = None) -> None:
         limits=json.dumps({p: limits[p].model_dump() for p in profile.platforms}, ensure_ascii=False),
         clips=json.dumps(items, ensure_ascii=False, indent=1))
     try:
-        out = ask_validated(s, task, brain or get_brain(settings), stage="metadata", prompt=prompt,
+        out = ask_validated(s, task, brain or get_brain(settings, "metadata"), stage="metadata", prompt=prompt,
                             prompt_version=version, model=MetadataOut,
                             limit_per_hour=settings.brain_max_calls_per_hour)
     except InvalidBrainResponse as e:  # spec §6 : repli déterministe plutôt que d'échouer la vidéo

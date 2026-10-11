@@ -107,8 +107,8 @@ def test_full_pipeline_with_a_remote_gpu_worker(sf, data_dir, store, monkeypatch
     monkeypatch.setenv("CF_ELEVENLABS_KEY", "")                         # Whisper : pas d'appel Scribe
     get_settings.cache_clear()
     brain = TranscriptAwareBrain()
-    monkeypatch.setattr(select_mod, "get_brain", lambda settings: brain)
-    monkeypatch.setattr(metadata_mod, "get_brain", lambda settings: brain)
+    monkeypatch.setattr(select_mod, "get_brain", lambda settings, stage=None: brain)
+    monkeypatch.setattr(metadata_mod, "get_brain", lambda settings, stage=None: brain)
     if MODELS.is_dir():
         (data_dir / "models").symlink_to(MODELS)
     (data_dir / "inbox").mkdir(parents=True)

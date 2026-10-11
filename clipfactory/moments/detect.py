@@ -228,14 +228,17 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     if use_ai:
         progress.report("brain", 0)
         _, version = load_prompt("propose")
-        key = (("aveugle" if blind else "complet") if signals_to_opus else "texte") + (f"-{kind}" if kind else "")
+        key = (("aveugle" if blind else "complet") if signals_to_opus else "texte") + (f"-{kind}" if kind else "") \
+            + (f"-{settings.brain_effort_propose}" if settings.brain_effort_propose else "") \
+            + ("-compact" if settings.propose_compact_transcript else "")
         opus_path = cache / f"opus-{version.replace('/', '-')}-{key}{sfx}.json"
         if opus_path.exists():
             saved = json.loads(opus_path.read_text(encoding="utf-8"))
         else:
             from clipfactory.brain.factory import get_brain
-            found, tin, tout = ask_opus(transcript["segments"], candidates, brain or get_brain(settings),
-                                        transcript["language"], cfg.propose, kind=kind)
+            found, tin, tout = ask_opus(transcript["segments"], candidates, brain or get_brain(settings, "propose"),
+                                        transcript["language"], cfg.propose, kind=kind,
+                                        compact=settings.propose_compact_transcript)
             saved = {"moments": [mo.model_dump() for mo in found], "input_tokens": tin, "output_tokens": tout}
             opus_path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
         moments = [MomentOut.model_validate(mo) for mo in saved["moments"]]

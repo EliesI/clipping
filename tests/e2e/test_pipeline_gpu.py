@@ -67,8 +67,8 @@ def test_full_pipeline(sf, data_dir, store, monkeypatch, tmp_path):
     brain = None
     if os.environ.get("CF_E2E_REAL_BRAIN") != "1":
         brain = TranscriptAwareBrain()
-        monkeypatch.setattr(select_mod, "get_brain", lambda settings: brain)
-        monkeypatch.setattr(metadata_mod, "get_brain", lambda settings: brain)
+        monkeypatch.setattr(select_mod, "get_brain", lambda settings, stage=None: brain)
+        monkeypatch.setattr(metadata_mod, "get_brain", lambda settings, stage=None: brain)
     if MODELS.is_dir():  # modèles de détection déjà téléchargés : pas de réseau
         (data_dir / "models").symlink_to(MODELS)
     (data_dir / "inbox").mkdir(parents=True)

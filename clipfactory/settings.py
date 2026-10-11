@@ -97,6 +97,14 @@ class Settings(BaseSettings):
 
     brain_backend: Literal["claude_code", "anthropic_api"] = "claude_code"
     brain_model: str = "claude-opus-5-5"
+    # par étape (propose : recherche des moments, select : bornes d'un passage, metadata : titres) : modèle (vide :
+    # brain_model) et effort de réflexion de l'API (low, medium, high… ; vide : défaut du modèle, medium sur Opus 5.5)
+    brain_model_metadata: str = ""
+    brain_effort_propose: str = ""
+    brain_effort_select: str = ""
+    brain_effort_metadata: str = ""
+    # recherche des moments : horodatages arrondis à la seconde (≈ 12 % de jetons en moins)
+    propose_compact_transcript: bool = False
     brain_max_calls_per_hour: int = 30
     # titres, légendes et hashtags par plateforme écrits par le cerveau (étape metadata) : coupés pour l'instant
     metadata_enabled: bool = False
