@@ -92,3 +92,14 @@ def test_band_keeps_typed_line_breaks():
     assert "}UN\\NDEUX MOTS" in ass
     box = boxes["bands"][0]["box"]
     assert box[3] - box[1] == 2 * 64 + 36                       # deux lignes
+
+
+def test_bands_shown_together_do_not_overlap():
+    a = Band(text="PREMIER", start=0.0, end=2.0, y=900, full_width=False, size=64, padding=18)
+    b = Band(text="DEUXIÈME", start=1.0, end=3.0, y=920, full_width=False, size=64, padding=18)
+    later = Band(text="APRÈS", start=2.5, end=3.0, y=900, full_width=False, size=64, padding=18)   # pas en même temps
+    boxes: dict = {}
+    build_ass([], 0.0, 3.0, None, TemplateConfig(), [], bands=[a, b, later], boxes=boxes)
+    first, second, third = (x["box"] for x in boxes["bands"])
+    assert second[1] == first[3]                         # descendue juste sous la première
+    assert third[1] == 900 - 18                          # seule à son moment : à sa place

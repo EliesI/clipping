@@ -165,9 +165,8 @@ def _hook_events(hook: HookTiming, tpl: TemplateConfig, title_bottom: int, out_w
     return events
 
 
-def _band_lines(band, i: int, t0: float, out_w: int, boxes: dict | None = None) -> tuple[str, list[str]]:
-    """Style et événements ASS d'une bande (nommés `band<i>`). Pleine largeur : rectangle dessiné (\\p1) sous le
-    texte ; sinon boîte ajustée au texte (BorderStyle 3), centrée sur `band.x` (absent : au milieu)."""
+def _wrap_band(band, out_w: int) -> list[str]:
+    """Lignes d'une bande : sauts de ligne tapés gardés, puis coupe à la largeur de l'image."""
     query = f"{band.font}:bold" if band.bold else band.font
     text = clean_title(band.text, False)
     lines = []
@@ -181,6 +180,47 @@ def _band_lines(band, i: int, t0: float, out_w: int, boxes: dict | None = None) 
             else:
                 cur = trial
         lines.append(cur)
+    return lines
+
+
+def _band_rect(band, lines: list[str], out_w: int) -> tuple[float, float, float, float]:
+    """Contour [gauche, haut, droite, bas] d'une bande en pixels de sortie."""
+    query = f"{band.font}:bold" if band.bold else band.font
+    text_h = len(lines) * band.size
+    if band.full_width:
+        return 0, band.y, out_w, band.y + text_h + 2 * band.padding
+    cx = out_w // 2 if band.x is None else band.x
+    w = max(text_width(line, query, band.size) for line in lines)
+    return cx - w / 2 - band.padding, band.y - band.padding, cx + w / 2 + band.padding, band.y + text_h + band.padding
+
+
+def place_bands(bands: list, out_w: int, out_h: int) -> list:
+    """Comme libass entre deux textes à leur place naturelle : une bande affichée en même temps qu'une précédente
+    et qui la recouvrirait est descendue juste sous elle (sans sortir de l'image)."""
+    placed: list[tuple] = []
+    out = []
+    for b in bands:
+        lines = _wrap_band(b, out_w)
+        for _ in range(len(placed) + 1):
+            x0, y0, x1, y1 = _band_rect(b, lines, out_w)
+            hit = next((r for s, e, r in placed if b.start < e and s < b.end and x0 < r[2] and r[0] < x1
+                        and y0 < r[3] and r[1] < y1), None)
+            if hit is None:
+                break
+            below = round(hit[3]) + (0 if b.full_width else b.padding)
+            if below + (y1 - y0) > out_h:
+                break
+            b = b.model_copy(update={"y": below})
+        placed.append((b.start, b.end, _band_rect(b, lines, out_w)))
+        out.append(b)
+    return out
+
+
+def _band_lines(band, i: int, t0: float, out_w: int, boxes: dict | None = None) -> tuple[str, list[str]]:
+    """Style et événements ASS d'une bande (nommés `band<i>`). Pleine largeur : rectangle dessiné (\\p1) sous le
+    texte ; sinon boîte ajustée au texte (BorderStyle 3), centrée sur `band.x` (absent : au milieu)."""
+    query = f"{band.font}:bold" if band.bold else band.font
+    lines = _wrap_band(band, out_w)
     fg, bg = ass_color(band.color), ass_color(band.background)
     border = 1 if band.full_width else 3
     style = (f"Style: Band{i},{band.font},{band.size},{fg},{fg},{bg},{bg},{-1 if band.bold else 0},0,0,0,"
@@ -267,7 +307,7 @@ def build_ass(words: list[Word], t0: float, dur: float, title: str | None, tpl: 
             boxes["title"] = {"box": [round(cx - w / 2 - p), top - p, round(cx + w / 2 + p), top + n_lines * size + p],
                               "band": band}
     band_styles = []
-    for i, b in enumerate(bands):
+    for i, b in enumerate(place_bands(list(bands), out_w, out_h)):
         style, evs = _band_lines(b, i, t0, out_w, boxes)
         band_styles.append(style)
         events.extend(evs)
