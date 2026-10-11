@@ -12,7 +12,8 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 		# CSP en mode rapport (docs/deploiement.md : passage en mode bloquant) ; garder la même liste que web/next.config.ts
-		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$CSP_STORAGE}; media-src 'self' blob: {$CSP_STORAGE}; font-src 'self' data:; connect-src 'self' {$CSP_STORAGE} https://api.stripe.com; frame-src https://js.stripe.com https://checkout.stripe.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; report-uri /backend/csp-report"
+		# wasm-unsafe-eval : JASSUB (sous-titres de l'aperçu de l'éditeur) compile du WebAssembly
+		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: {$CSP_STORAGE}; media-src 'self' blob: {$CSP_STORAGE}; font-src 'self' data:; connect-src 'self' {$CSP_STORAGE} https://api.stripe.com; frame-src https://js.stripe.com https://checkout.stripe.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; report-uri /backend/csp-report"
 		-Server
 	}
 }
