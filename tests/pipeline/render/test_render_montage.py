@@ -73,3 +73,21 @@ def test_silent_video_broll_with_sound_renders(session, video, data_dir, store):
     render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
     store.get_file(render_key(video.id, clip.id, "classic"), data_dir / "out.mp4")
     assert abs(probe(data_dir / "out.mp4").duration - 2.0) < 0.1
+
+
+def test_render_paints_zones_black_background_and_timed_overlay(session, video, data_dir, store):
+    """Zones (spec 2026-10-12) : zone plein cadre réduite au quart haut-gauche sur fond noir ; incrustation de la
+    source collée en bas à droite, seulement de 1,0 à 1,5 s."""
+    clip = setup_clip(session, video, data_dir)
+    save(session, clip, framing=[{"start": 0.5, "end": 2.5, "background": "black",
+                                  "zones": [{"role": "main", "dst": [0, 0, 540, 960]}]}],
+         overlays=[{"start": 1.0, "end": 1.5, "src": [0, 0, 0.5, 0.5], "dst": [600, 1500, 400, 225]}])
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+    out = data_dir / "out.mp4"
+    store.get_file(render_key(video.id, clip.id, "classic"), out)
+    frames = list(iter_frames(out, None, None, 108, 192))
+    before, during = frames[6], frames[18]                      # 0,25 s et 0,75 s du clip (0,75 s et 1,25 s source)
+    assert before[30:90, 5:50].mean() > 30                      # la zone : l'image de la source
+    assert before[150:190, 60:105].mean() < 8                   # hors des zones (sous les sous-titres) : fond noir
+    assert during[155:168, 65:95].mean() > 30                   # l'incrustation, pendant sa plage seulement
+    assert before[155:168, 65:95].mean() < 8

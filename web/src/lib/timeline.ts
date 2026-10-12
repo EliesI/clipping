@@ -2,7 +2,7 @@ import type { Action } from "./montage";
 import { keptDuration, mergeCuts } from "./cuts";
 import type { EditorData, FramingSegment, Montage, Plan } from "./types";
 
-export type Track = "clip" | "cuts" | "framing" | "words" | "bands" | "broll" | "music";
+export type Track = "clip" | "cuts" | "framing" | "words" | "bands" | "overlays" | "broll" | "music";
 /** `label` : texte du montage (mot, bande, fichier) affiché tel quel ; `labelKey` : libellé de l'interface à traduire
  * (bornes du clip, type de cadrage). */
 export interface TrackItem { track: Track; id: string; start: number; end: number; label: string;
@@ -17,7 +17,7 @@ export function clipPieces(m: Pick<Montage, "trim" | "splits">): [number, number
   return bounds.slice(1).map((e, k) => [bounds[k], e]);
 }
 /** Pistes dans l'ordre d'affichage (libellés : `editor.tracks.<piste>`). */
-export const TRACKS: Track[] = ["clip", "cuts", "framing", "words", "bands", "broll", "music"];
+export const TRACKS: Track[] = ["clip", "cuts", "framing", "words", "bands", "overlays", "broll", "music"];
 const LAYOUTS = new Set(["S0", "S1", "DUO", "STACK", "FIT", "GAME"]);
 const layoutKey = (layout: string | null | undefined) =>
   `editor.layouts.${!layout ? "auto" : LAYOUTS.has(layout) ? layout : "mixed"}`;
@@ -57,6 +57,8 @@ export function buildItems(data: EditorData, m: Montage): TrackItem[] {
   for (const key of ["bands", "broll", "music"] as const)
     m[key].forEach((it, i) => items.push({ track: key, id: String(i), start: it.start, end: it.end,
       label: "text" in it ? it.text : it.asset, resizable: true }));
+  (m.overlays ?? []).forEach((o, i) => items.push({ track: "overlays", id: String(i), start: o.start, end: o.end, label: "",
+    labelKey: "editor.timeline.overlayItem", resizable: true }));
   return items;
 }
 
@@ -215,7 +217,8 @@ export function mergeSelection(sel: Selection, items: TrackItem[], m: Montage,
     const autoLayout = chosen[0].labelKey?.split(".").pop();
     const merged: FramingSegment = { start: lo, end: hi,
       ...(src ? { ...(src.layout ? { layout: src.layout } : {}), ...(src.x != null ? { x: src.x } : {}),
-                  ...(src.zoom != null ? { zoom: src.zoom } : {}) }
+                  ...(src.zoom != null ? { zoom: src.zoom } : {}),
+                  ...(src.zones != null ? { zones: src.zones, background: src.background ?? null } : {}) }
               : !ctx.autoGame && LAYOUTS.has(autoLayout ?? "") ? { layout: autoLayout as FramingSegment["layout"] } : {}) };
     // écran partagé seulement là où deux personnes sont détectées (même règle que check_montage)
     if (merged.layout === "STACK" && !ctx.stackSpans.some(([a, b]) => a - 1e-6 <= lo && hi <= b + 1e-6)) return null;
@@ -266,18 +269,18 @@ export function deleteSelection(sel: Selection, items: TrackItem[], m: Montage):
     for (const k of sel.ids) words[k] = { ...(words[k] ?? {}), hidden: true };
     return { type: "setWords", words };
   }
-  if (sel.track === "bands" || sel.track === "broll" || sel.track === "music" || sel.track === "cuts") {
+  if (sel.track === "bands" || sel.track === "broll" || sel.track === "music" || sel.track === "cuts" || sel.track === "overlays") {
     const idx = new Set(sel.ids.map(Number));
-    return { type: "setList", key: sel.track, items: m[sel.track].filter((_, i) => !idx.has(i)) } as Action;
+    return { type: "setList", key: sel.track, items: (m[sel.track] ?? []).filter((_, i) => !idx.has(i)) } as Action;
   }
   return null;
 }
 
-const SPLITTABLE: Track[] = ["clip", "framing", "bands", "broll", "music"];
+const SPLITTABLE: Track[] = ["clip", "framing", "bands", "overlays", "broll", "music"];
 const MIN_PART = 0.05;
 
 /** Couper à l'instant `t` (touche C) : les éléments sélectionnés qui le contiennent ; sans sélection, toutes les
- *  pistes (cadrage, bandeaux, B-roll, musique). Une bande ou un fichier coupé donne deux éléments identiques, la
+ *  pistes (cadrage, bandeaux, incrustations, B-roll, musique). Une bande ou un fichier coupé donne deux éléments identiques, la
  *  seconde moitié reprenant le fichier là où la première s'arrête. Une seule annulation. */
 export function splitAt(plan: Plan | null, m: Montage, sel: Selection, t: number): Action | null {
   const tracks = sel ? SPLITTABLE.filter((tr) => idsOf(sel, tr).length) : SPLITTABLE;
@@ -305,8 +308,8 @@ export function splitAt(plan: Plan | null, m: Montage, sel: Selection, t: number
       actions.push({ type: "split", at: t, plan });
       continue;
     }
-    const key = tr as "bands" | "broll" | "music";
-    const list = m[key] as { start: number; end: number; offset?: number }[];
+    const key = tr as "bands" | "broll" | "music" | "overlays";
+    const list = (m[key] ?? []) as { start: number; end: number; offset?: number }[];
     let changed = false;
     const next = list.flatMap((it, i) => {
       if ((ids && !ids.has(String(i))) || !inside(it)) return [it];

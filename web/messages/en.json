@@ -589,7 +589,8 @@
       "magnet": "Snapping",
       "magnetHint": "Snapping: edges stick to other blocks, cuts, markers and the playhead (hold Alt while dragging to suspend)",
       "fit": "Fit to clip",
-      "marker": "Marker: click to jump, double-click to remove (M adds or removes a marker at the playhead)"
+      "marker": "Marker: click to jump, double-click to remove (M adds or removes a marker at the playhead)",
+      "overlayItem": "overlay"
     },
     "tracks": {
       "clip": "Clip",
@@ -598,7 +599,8 @@
       "bands": "Text banners",
       "broll": "B-roll",
       "music": "Music",
-      "cuts": "Cuts"
+      "cuts": "Cuts",
+      "overlays": "Overlays"
     },
     "trackHints": {
       "clip": "In / Out points: drag to move, pull an edge to trim",
@@ -607,7 +609,8 @@
       "bands": "Text banners",
       "broll": "Cutaways (B-roll)",
       "music": "Music",
-      "cuts": "Cuts: right-click the timeline to add one, pull the edges to adjust, Delete to remove"
+      "cuts": "Cuts: right-click the timeline to add one, pull the edges to adjust, Delete to remove",
+      "overlays": "Overlays: parts of the video placed on the picture"
     },
     "layouts": {
       "S0": "full frame",
@@ -672,7 +675,9 @@
       "fileOffset": "Start in the file (s)",
       "music": "Music",
       "volume": "Volume",
-      "voiceVolume": "Voice volume"
+      "voiceVolume": "Voice volume",
+      "overlay": "Overlay",
+      "overlayHelp": "On the preview: drag it to move it, pull its corners to resize, double-click to recrop it."
     },
     "style": {
       "template": "Starting template",
@@ -918,10 +923,10 @@
         "redo": "Redo"
       },
       "tip": {
-        "stageSelect": "Preview: click the title, subtitles, a text, the webcam or the image to select it; its settings show right above.",
+        "stageSelect": "Preview: click the title, subtitles, a text, an area or an overlay to select it; its settings show right above.",
         "stageMove": "Drag a text to move it (snaps to the center); corner handles resize it; two fingers on mobile.",
         "stageText": "Double-click a text on the preview to rewrite it in place; Enter confirms, Esc cancels.",
-        "stageImage": "Drag the image to reframe it, scroll or two fingers to zoom, double-click: reframe window; drag the webcam / game edge.",
+        "stageImage": "Dragging a full-width area reframes the picture inside, scroll or two fingers to zoom; drag the line between two stacked areas.",
         "stageKeys": "Preview with the keyboard: Enter selects, Tab goes to the next element, arrows (Shift: ×10) move, Delete removes, Esc deselects.",
         "click": "Click the ruler or a word of the text to jump there.",
         "lasso": "Drag in an empty area of the timeline: lasso selection (blocks fully inside).",
@@ -931,7 +936,8 @@
         "zoom": "Ctrl + wheel on the timeline: zoom around the pointer; ⤢: whole clip.",
         "drop": "Drag a file from Media onto the timeline to place it.",
         "transcript": "Text: drag over words to select them; double-click or type to fix them; pause chips: one click cuts them.",
-        "resize": "Drag the lines between areas to resize them; double-click: default size."
+        "resize": "Drag the lines between areas to resize them; double-click: default size.",
+        "stageZones": "Areas: drag an area or an overlay to move it, pull its corners to resize (Shift: free), double-click to recrop the source; “+ Area” overlays a part of the video."
       }
     },
     "stage": {
@@ -953,10 +959,7 @@
       "highlightColor": "Spoken word color",
       "fullWidth": "Full width",
       "deleteBand": "Delete this text",
-      "reframe": "Reframe (double-click)",
-      "panHint": "Drag to move the image, scroll to zoom",
       "changeCam": "Change webcam",
-      "camHint": "Drag the edge to enlarge the webcam or the game",
       "addTitle": "Title",
       "addTitleHint": "Bring back the title",
       "addSubs": "Subtitles",
@@ -968,17 +971,46 @@
         "title": "Title tools",
         "subs": "Subtitle tools",
         "band": "Text tools",
-        "image": "Image tools",
-        "cam": "Webcam tools"
+        "zone": "Area tools",
+        "overlay": "Overlay tools"
       },
       "subsGhost": "Subtitles",
       "announce": {
         "title": "Title selected",
         "subs": "Subtitles selected",
         "band": "Text selected",
-        "image": "Image selected",
-        "cam": "Webcam selected"
+        "zone": "Area selected: {role}",
+        "overlay": "Overlay selected"
+      },
+      "recrop": "Recrop the source (double-click)",
+      "autoSource": "Auto tracking",
+      "front": "Bring forward",
+      "back": "Send backward",
+      "bgBlur": "Blurred background",
+      "bgBlack": "Black background",
+      "resetLayout": "Original layout",
+      "deleteZone": "Delete this area",
+      "deleteOverlay": "Delete the overlay",
+      "zoneHint": "Drag to move, corners to resize (Shift: free)",
+      "addZone": "Area",
+      "addZoneHint": "Cut a part of the video and place it on the picture",
+      "roles": {
+        "main": "picture",
+        "p0": "top of the split screen",
+        "p1": "bottom of the split screen",
+        "image": "whole picture",
+        "game": "game",
+        "cam": "webcam"
       }
+    },
+    "source": {
+      "title": "Area source",
+      "titleNew": "New area",
+      "help": "Move and resize the frame: it keeps the area's shape.",
+      "helpFree": "Frame the part of the video to overlay: move the frame, pull its corner to resize it.",
+      "apply": "Apply",
+      "cancel": "Cancel",
+      "result": "Rendered area"
     }
   },
   "settings": {

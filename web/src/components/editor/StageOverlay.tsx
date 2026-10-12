@@ -1,18 +1,23 @@
 "use client";
 // Calque d'édition posé sur l'aperçu : cliquer un élément le sélectionne (cadre, poignées, barre flottante), on le
 // glisse, le redimensionne, on édite son texte sur place. Les textes bougent tout de suite (ASS décalé localement,
-// `onLive`) ; le montage n'est modifié qu'au lâcher, en une seule annulation.
+// `onLive`) ; le montage n'est modifié qu'au lâcher, en une seule annulation. Les zones de la mise en page et les
+// incrustations se déplacent et se redimensionnent en direct (un geste = une annulation).
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { AlignCenterHorizontal, Crop, Eye, EyeOff, Minus, PanelTop, Pencil, Plus, Trash2, Webcam, X } from "lucide-react";
-import { composeAt, OUT_H, OUT_W } from "@/lib/compose";
+import { AlignCenterHorizontal, BringToFront, Crop, Droplet, Eye, EyeOff, LayoutTemplate, LocateFixed, Minus, PanelTop,
+  Pencil, Plus, SendToBack, Square, Trash2, Webcam, X } from "lucide-react";
+import { composeAt, OUT_H, OUT_W, type Composed } from "@/lib/compose";
 import type { Action, HistoryAction } from "@/lib/montage";
 import { DEFAULT_COLORS, DEFAULT_HIGHLIGHT, styleValue, titleBar } from "@/lib/panels";
 import { rewritePhrase, wordText } from "@/lib/phrases";
 import { segmentAt } from "@/lib/reframe";
 import { assName, bandIndex, bumpSize, camHeight, centerAction, elementKind, elementsAt, hit, imageEdit, moveRect,
-  removeElement, resizeScale, subAt, textEdit, titleField, type Boxes, type ElementId, type Rect, type StageElement } from "@/lib/stage";
+  removeElement, resizeScale, subAt, textEdit, titleField, CENTER, type Boxes, type ElementId, type Rect,
+  type StageElement } from "@/lib/stage";
 import type { EditorData, FontInfo, Montage } from "@/lib/types";
+import { boundaryAction, moveDst, overlayIndex, overlayOrder, overlayZoom, resizeDst, stackedPairs, zoneBackground,
+  zoneDst, zoneIndex, zoneOrder, zonePan, zoneRemove, zoneReset, zoneSource, type Guides } from "@/lib/zones";
 
 export interface Live { name: string; dx: number; dy: number; scale: number }
 
@@ -27,6 +32,8 @@ interface Props {
   /** Décalage local en attente de l'ASS du serveur. */
   live: Live | null;
   onPause: () => void; onReframe: () => void; onCam: () => void;
+  /** Sélecteur de la source d'une zone ou d'une incrustation (double-clic, Entrée). */
+  onSource?: (id: ElementId) => void;
   /** Menu de mise en page de l'image (barre contextuelle de l'image). */
   layoutMenu?: ReactNode;
   /** Élément sélectionné et élément dont le texte est édité sur place (tenus par l'éditeur : la barre contextuelle,
@@ -35,16 +42,22 @@ interface Props {
   editing: ElementId | null; onEditing: (id: ElementId | null) => void;
 }
 
+type Pt = [number, number];
 type Drag =
-  | { mode: "move" | "resize"; el: StageElement; from: [number, number]; dx: number; dy: number; scale: number; moved: boolean }
-  | { mode: "pan"; el: StageElement; from: [number, number]; base: Montage; moved: boolean }
-  | { mode: "boundary"; from: [number, number]; camH: number; base: Montage; moved: boolean }
+  | { mode: "move" | "resize"; el: StageElement; from: Pt; dx: number; dy: number; scale: number; moved: boolean }
+  | { mode: "pan"; el: StageElement; from: Pt; base: Montage; moved: boolean }
+  | { mode: "boundary"; from: Pt; camH: number; base: Montage; moved: boolean }
+  // zones et incrustations : composition et autres zones (aimantation) figées au début du geste
+  | { mode: "zmove" | "zresize"; el: StageElement; corner: readonly [number, number]; from: Pt; base: Montage; c: Composed;
+      others: number[][]; moved: boolean }
+  | { mode: "zbound"; top: number; bottom: number; y0: number; from: Pt; base: Montage; c: Composed; moved: boolean }
   // deux doigts : zoom de l'image, ou taille d'un texte
-  | { mode: "pinch"; el: StageElement; from: [number, number]; base: Montage; dist0: number; scale: number; moved: boolean };
+  | { mode: "pinch"; el: StageElement; from: Pt; base: Montage; dist0: number; scale: number; moved: boolean };
 
 const HANDLES = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
-const BOUNDARY_PX = 14;   // tolérance (px de sortie) pour attraper la limite webcam / jeu
+const BOUNDARY_PX = 14;   // tolérance (px de sortie) pour attraper une limite entre deux zones
 const ZOOM_STEP = 1.1;
+const dstOf = (r: Rect) => [Math.round(r[0]), Math.round(r[1]), Math.round(r[2] - r[0]), Math.round(r[3] - r[1])];
 
 export default function StageOverlay(p: Props) {
   const { data, montage: m, boxes, band, time, outTime, readOnly, dispatch, edit, endEdit, onLive } = p;
@@ -54,7 +67,7 @@ export default function StageOverlay(p: Props) {
   const setSelected = p.onSelect, setEditing = p.onEditing;
   const [hover, setHover] = useState<ElementId | null>(null);
   const [cursor, setCursor] = useState("default");
-  const [guide, setGuide] = useState(false);
+  const [guides, setGuides] = useState<Guides | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const pointers = useRef(new Map<number, [number, number]>());   // doigts posés (pincer)
   // largeur affichée de l'aperçu (px écran) : px de sortie → px écran
@@ -73,44 +86,78 @@ export default function StageOverlay(p: Props) {
   const sel = byId(selected);
   const editingEl = byId(editing);
   const k = width ? width / OUT_W : 1;
-  const toOut = (e: { clientX: number; clientY: number }): [number, number] => {
+  const toOut = (e: { clientX: number; clientY: number }): Pt => {
     const r = ref.current!.getBoundingClientRect();
     return [(e.clientX - r.left) * OUT_W / r.width, (e.clientY - r.top) * OUT_H / r.height];
   };
-  const camH = composed?.mode === "camsplit" ? composed.cam!.camH : null;
-  const nearBoundary = (y: number) => camH !== null && Math.abs(y - camH) <= BOUNDARY_PX;
+  // limites glissables : webcam / jeu (cam_h) tant que la mise en page n'est pas figée, sinon entre zones empilées
+  const camH = composed?.mode === "camsplit" && !composed.zoned ? composed.cam!.camH : null;
+  const pairs = useMemo(() => (composed && camH === null ? stackedPairs(composed.scene.placements.map((pl) => pl.dst)) : []),
+    [composed, camH]);
+  const boundaryAt = (y: number) => camH !== null ? (Math.abs(y - camH) <= BOUNDARY_PX ? { top: -1, bottom: -1, y: camH } : null)
+    : pairs.map(([top, bottom, by]) => ({ top, bottom, y: by })).find((b) => Math.abs(y - b.y) <= BOUNDARY_PX) ?? null;
   const handleAt = (x: number, y: number) => {
-    if (!sel || sel.kind !== "text") return false;
+    if (!sel || readOnly) return -1;
     const r = 18 / k;   // poignée de 18 px écran, en px de sortie
-    return HANDLES.some(([hx, hy]) => Math.abs(x - sel.rect[hx * 2]) <= r && Math.abs(y - sel.rect[1 + hy * 2]) <= r);
+    return HANDLES.findIndex(([hx, hy]) => Math.abs(x - sel.rect[hx * 2]) <= r && Math.abs(y - sel.rect[1 + hy * 2]) <= r);
   };
   const isFullBand = (id: ElementId) => bandIndex(id) >= 0 && !!m.bands[bandIndex(id)]?.full_width;
+  // zone sur toute la largeur : glisser recadre l'image dedans (elle ne peut pas bouger de côté) ; sinon on la déplace
+  const pans = (el: StageElement) => el.kind === "zone" && !!composed && el.rect[0] <= 0 && el.rect[2] >= OUT_W
+    && (composed.zoned || (el.role !== "cam" && composed.mode !== "fit"));
+  const othersOf = (id: ElementId) => elements.filter((e) => e.kind !== "text" && e.id !== id).map((e) => dstOf(e.rect));
+
+  /** Image d'une zone recadrée (dx, dy) ou zoomée : réglages du segment tant que la mise en page est automatique. */
+  function panAction(base: Montage, i: number, dx: number, dy: number, zoom = 1): Action | null {
+    const c = composeAt(data, base, time, band);
+    if (!c) return null;
+    if (c.zoned) return zonePan(data, base, c, i, dx, dy, zoom);
+    const role = c.scene.placements[i]?.role;
+    const target = segmentAt(data, base, time);
+    if (!role || role === "cam" || !target) return null;
+    const framing = imageEdit(data, base, c, target, role === "p1" ? 1 : 0, dx, dy, zoom);
+    return framing ? { type: "setFraming", framing } : null;
+  }
+  /** Destination d'une zone ou d'une incrustation (montage de départ du geste). */
+  function dstAction(el: StageElement, base: Montage, c: Composed, dst: number[]): Action | null {
+    if (el.kind === "overlay") return { type: "updateItem", key: "overlays", index: overlayIndex(el.id), patch: { dst } };
+    return zoneDst(data, base, c, zoneIndex(el.id), dst);
+  }
+  const zoomAction = (el: StageElement, base: Montage, s: number) =>
+    el.kind === "overlay" ? overlayZoom(data, base, overlayIndex(el.id), s) : panAction(base, zoneIndex(el.id), 0, 0, s);
 
   function onPointerDown(e: React.PointerEvent) {
     if (editing && !editingEl) setEditing(null);   // élément édité disparu (fin de son temps) : édition abandonnée
     if (readOnly || e.button !== 0 || editingEl) return;
     const pt = toOut(e);
     ref.current?.focus({ preventScroll: true });
-    if (pointers.current.size === 1 && drag && (drag.mode === "pan" || drag.mode === "move")) {
+    if (pointers.current.size === 1 && drag && (drag.mode === "pan" || drag.mode === "move" || drag.mode === "zmove")) {
       pointers.current.set(e.pointerId, pt);
       const [a, b] = [...pointers.current.values()];
       onLive(null);
-      setDrag({ mode: "pinch", el: drag.el, from: pt, base: drag.mode === "pan" ? drag.base : m,
+      setDrag({ mode: "pinch", el: drag.el, from: pt, base: "base" in drag ? drag.base : m,
                 dist0: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), scale: 1, moved: false });
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       return;
     }
-    if (handleAt(...pt)) {
+    const handle = handleAt(...pt);
+    const el = hit(elements, ...pt);
+    const bound = el?.kind === "overlay" ? null : boundaryAt(pt[1]);
+    if (handle >= 0 && sel!.kind === "text") {
       p.onPause();
       setDrag({ mode: "resize", el: sel!, from: pt, dx: 0, dy: 0, scale: 1, moved: false });
-    } else if (nearBoundary(pt[1])) {
+    } else if (handle >= 0 && composed) {
+      setDrag({ mode: "zresize", el: sel!, corner: HANDLES[handle], from: pt, base: m, c: composed, others: othersOf(sel!.id), moved: false });
+    } else if (bound && bound.top < 0) {
       setDrag({ mode: "boundary", from: pt, camH: camH!, base: m, moved: false });
+    } else if (bound && composed) {
+      setDrag({ mode: "zbound", top: bound.top, bottom: bound.bottom, y0: bound.y, from: pt, base: m, c: composed, moved: false });
     } else {
-      const el = hit(elements, ...pt);
       setSelected(el?.id ?? null);
       if (!el) return;
       if (el.kind === "text") { p.onPause(); setDrag({ mode: "move", el, from: pt, dx: 0, dy: 0, scale: 1, moved: false }); }
-      else if (el.kind === "image") setDrag({ mode: "pan", el, from: pt, base: m, moved: false });
+      else if (pans(el)) setDrag({ mode: "pan", el, from: pt, base: m, moved: false });
+      else if (composed) setDrag({ mode: "zmove", el, corner: [0, 0], from: pt, base: m, c: composed, others: othersOf(el.id), moved: false });
       else return;
     }
     // seuls les pointeurs capturés sont suivis (un doigt relâché ailleurs ne bloque pas le pincement suivant)
@@ -126,8 +173,10 @@ export default function StageOverlay(p: Props) {
       if (readOnly) return;
       const over = hit(elements, ...pt);
       setHover(over?.id ?? null);
-      setCursor(handleAt(...pt) ? "nwse-resize" : nearBoundary(pt[1]) ? "row-resize"
-        : over?.kind === "text" ? "move" : over?.kind === "image" ? "grab" : "default");
+      const h = handleAt(...pt);
+      setCursor(h >= 0 ? (h === 0 || h === 3 ? "nwse-resize" : "nesw-resize")
+        : over?.kind !== "overlay" && boundaryAt(pt[1]) ? "row-resize"
+        : !over ? "default" : over.kind === "text" ? "move" : pans(over) ? "grab" : "move");
       return;
     }
     if (d.mode === "pinch") {
@@ -136,11 +185,9 @@ export default function StageOverlay(p: Props) {
       const s = Math.min(5, Math.max(0.2, Math.hypot(a[0] - b[0], a[1] - b[1]) / d.dist0));
       setDrag({ ...d, scale: s, moved: true });
       if (d.el.kind === "text") onLive({ name: assName(d.el.id), dx: 0, dy: 0, scale: s });
-      else if (d.el.kind === "image") {
-        const target = segmentAt(data, d.base, time);
-        const framing = target && imageEdit(data, d.base, composeAt(data, d.base, time, band)!, target,
-          Number(d.el.id.slice(5)), 0, 0, s);
-        if (framing) edit("stage:pan", { type: "setFraming", framing });
+      else {
+        const a2 = zoomAction(d.el, d.base, s);
+        if (a2) edit("stage:pan", a2);
       }
       return;
     }
@@ -149,7 +196,7 @@ export default function StageOverlay(p: Props) {
     if (d.mode === "move") {
       const r = moveRect(d.el.rect, dx, dy, isFullBand(d.el.id));
       setDrag({ ...d, dx: r.dx, dy: r.dy, moved: true });
-      setGuide(r.snapped && !isFullBand(d.el.id));
+      setGuides(r.snapped && !isFullBand(d.el.id) ? { x: CENTER, y: null } : null);
       onLive({ name: assName(d.el.id), dx: r.dx, dy: r.dy, scale: 1 });
       return;
     }
@@ -160,11 +207,18 @@ export default function StageOverlay(p: Props) {
       return;
     }
     if (!d.moved) setDrag({ ...d, moved: true });
-    if (d.mode === "pan" && composed) {
-      const target = segmentAt(data, d.base, time);
-      const framing = target && imageEdit(data, d.base, composeAt(data, d.base, time, band)!, target,
-        Number(d.el.id.slice(5)), dx, dy);
-      if (framing) edit("stage:pan", { type: "setFraming", framing });
+    if (d.mode === "zmove" || d.mode === "zresize") {
+      const dst0 = dstOf(d.el.rect);
+      const r = d.mode === "zmove" ? moveDst(dst0, dx, dy, d.others) : resizeDst(dst0, d.corner, pt, e.shiftKey, d.others);
+      const a = dstAction(d.el, d.base, d.c, r.dst);
+      if (a) edit("stage:zone", a);
+      setGuides(r.guides.x !== null || r.guides.y !== null ? r.guides : null);
+    } else if (d.mode === "zbound") {
+      const a = boundaryAction(data, d.base, d.c, d.top, d.bottom, d.y0 + dy);
+      if (a) edit("stage:zone", a);
+    } else if (d.mode === "pan" && composed) {
+      const a = panAction(d.base, zoneIndex(d.el.id), dx, dy);
+      if (a) edit("stage:pan", a);
       setCursor("grabbing");
     } else if (d.mode === "boundary") {
       edit("stage:cam", camHeight(d.base, d.camH + dy));
@@ -175,7 +229,7 @@ export default function StageOverlay(p: Props) {
     pointers.current.delete(e.pointerId);
     const d = drag;
     setDrag(null);
-    setGuide(false);
+    setGuides(null);
     if (!d) return;
     if (d.mode === "pinch") {
       pointers.current.clear();
@@ -188,22 +242,20 @@ export default function StageOverlay(p: Props) {
     if ((d.mode === "move" || d.mode === "resize") && d.moved && boxes) {
       const a = textEdit(data, m, boxes, d.el.id, d.dx, d.dy, d.mode === "resize" ? d.scale : 1);
       if (a) dispatch(a); else onLive(null);
-    } else if (d.mode === "pan" || d.mode === "boundary") endEdit();
+    } else if (d.mode !== "move" && d.mode !== "resize") endEdit();
   }
 
-  // molette sur l'image : zoom (écouteur non passif, pour empêcher le défilement de la page)
+  // molette sur une zone ou une incrustation : zoom (écouteur non passif, pour empêcher le défilement de la page)
   const wheelEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onWheel = useEffectEvent((e: WheelEvent) => {
     if (readOnly || !composed || !ref.current) return;
     const pt = toOut(e);
     const el = hit(elements, ...pt);
-    if (el?.kind !== "image") return;
+    if (!el || el.kind === "text") return;
     e.preventDefault();
-    const target = segmentAt(data, m, time);
-    const framing = target && imageEdit(data, m, composed, target, Number(el.id.slice(5)), 0, 0,
-      e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
-    if (!framing) return;
-    edit("stage:zoom", { type: "setFraming", framing });
+    const a = zoomAction(el, m, e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
+    if (!a) return;
+    edit("stage:zoom", a);
     if (wheelEnd.current) clearTimeout(wheelEnd.current);
     wheelEnd.current = setTimeout(endEdit, 500);
   });
@@ -216,7 +268,7 @@ export default function StageOverlay(p: Props) {
   }, []);
 
   function remove(id: ElementId) {
-    const a = removeElement(id);
+    const a = elementKind(id) === "zone" ? composed && zoneRemove(data, m, composed, zoneIndex(id)) : removeElement(id);
     if (a) dispatch(a);
     setSelected(null);
   }
@@ -237,14 +289,21 @@ export default function StageOverlay(p: Props) {
     const step = e.shiftKey ? 20 : 2;
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (e.key === "Escape") { setSelected(null); e.stopPropagation(); return; }
-    if (sel.kind !== "text" || readOnly) return;
-    if (arrows[e.key] && boxes) {
+    if (readOnly) return;
+    if (arrows[e.key]) {
       const [dx, dy] = arrows[e.key];
-      const r = moveRect(sel.rect, dx, dy, isFullBand(sel.id));
-      const a = textEdit(data, m, boxes, sel.id, r.dx, r.dy);
-      if (a) edit(`stage:nudge:${sel.id}`, a);
+      if (sel.kind === "text") {
+        if (!boxes) return;
+        const r = moveRect(sel.rect, dx, dy, isFullBand(sel.id));
+        const a = textEdit(data, m, boxes, sel.id, r.dx, r.dy);
+        if (a) edit(`stage:nudge:${sel.id}`, a);
+      } else if (composed) {
+        const a = dstAction(sel, m, composed, moveDst(dstOf(sel.rect), dx, dy, null).dst);
+        if (a) edit(`stage:nudge:${sel.id}`, a);
+      }
     } else if (e.key === "Delete" || e.key === "Backspace") remove(sel.id);
-    else if (e.key === "Enter") { p.onPause(); setEditing(sel.id); }
+    else if (e.key === "Enter" && sel.kind === "text") { p.onPause(); setEditing(sel.id); }
+    else if (e.key === "Enter") p.onSource?.(sel.id);
     else return;
     e.preventDefault();
     e.stopPropagation();   // les raccourcis de l'éditeur (suppression dans la timeline…) ne voient pas la touche
@@ -256,8 +315,7 @@ export default function StageOverlay(p: Props) {
     if (!el || readOnly) return;
     e.stopPropagation();
     if (el.kind === "text") { p.onPause(); setSelected(el.id); setEditing(el.id); }
-    else if (el.kind === "image") p.onReframe();
-    else p.onCam();
+    else { setSelected(el.id); p.onSource?.(el.id); }
   }
 
   // texte édité sur place
@@ -287,6 +345,9 @@ export default function StageOverlay(p: Props) {
       ? movedRect(sel.rect, { mode: "move", el: sel, from: [0, 0], moved: true, dx: 0, dy: 0, scale: 1 }, d.scale)
     : p.live && p.live.name === assName(sel.id) ? movedRect(sel.rect, { mode: "move", el: sel, from: [0, 0], moved: true,
         dx: p.live.dx, dy: p.live.dy, scale: p.live.scale }, p.live.scale) : sel.rect;
+  const bounds = camH !== null ? [camH] : pairs.map(([, , y]) => y);
+  const announce = !sel ? "" : sel.kind === "zone" ? t("announce.zone", { role: t(`roles.${sel.role ?? "main"}`) })
+    : sel.kind === "overlay" ? t("announce.overlay") : t(`announce.${sel.id.replace(/\d+$/, "")}` as "announce.title");
 
   return (
     <div ref={ref} className="stage" tabIndex={readOnly ? -1 : 0} aria-label={t("label")} role="application"
@@ -294,20 +355,22 @@ export default function StageOverlay(p: Props) {
          onPointerCancel={onPointerUp} onPointerLeave={() => !drag && setHover(null)}
          onLostPointerCapture={(e) => pointers.current.delete(e.pointerId)}
          onDoubleClick={onDoubleClick} onKeyDown={onKeyDown}>
-      {guide && <div className="stage-guide" style={{ left: (OUT_W / 2) * k }} aria-hidden="true" />}
-      {camH !== null && !readOnly && (
-        <div className="stage-boundary" style={{ top: camH * k }} aria-hidden="true" data-active={drag?.mode === "boundary" || undefined} />
-      )}
+      {guides?.x != null && <div className="stage-guide" style={{ left: guides.x * k }} aria-hidden="true" />}
+      {guides?.y != null && <div className="stage-guide-h" style={{ top: guides.y * k }} aria-hidden="true" />}
+      {!readOnly && bounds.map((y) => (
+        <div key={y} className="stage-boundary" style={{ top: y * k }} aria-hidden="true"
+             data-active={drag?.mode === "boundary" || (drag?.mode === "zbound" && drag.y0 === y) || undefined} />
+      ))}
       {/* sous-titres absents à cet instant : leur place, en pointillé, pour les attraper quand même */}
       {(() => { const g = byId("subs"); return g?.ghost && !readOnly && (
         <div className="stage-ghost" style={px(widen(selected === "subs" && shownSel ? shownSel : g.rect, 320))} aria-hidden="true">{t("subsGhost")}</div>
       ); })()}
-      {hover && hover !== selected && byId(hover)?.kind === "text" && (
+      {hover && hover !== selected && byId(hover) && byId(hover)!.kind !== "zone" && (
         <div className="stage-hover" style={px(byId(hover)!.rect)} aria-hidden="true" />
       )}
       {sel && shownSel && (
         <div className="stage-sel" data-kind={sel.kind} style={px(shownSel)} aria-hidden="true">
-          {sel.kind === "text" && !readOnly && HANDLES.map(([hx, hy]) => (
+          {!readOnly && HANDLES.map(([hx, hy]) => (
             <span key={`${hx}${hy}`} className="stage-handle" style={{ left: `${hx * 100}%`, top: `${hy * 100}%` }} />
           ))}
         </div>
@@ -320,7 +383,7 @@ export default function StageOverlay(p: Props) {
                       else commitText(editing, v, initial, shown);
                     }} />
       )}
-      <p className="sr-only" aria-live="polite">{sel ? t(`announce.${sel.kind === "text" ? sel.id.replace(/\d+$/, "") : sel.kind}` as "announce.title") : ""}</p>
+      <p className="sr-only" aria-live="polite">{announce}</p>
     </div>
   );
 }
@@ -341,8 +404,10 @@ function movedRect(r: Rect, d: Drag, liveScale = 1): Rect {
   return [cx - hw, cy - hh, cx + hw, cy + hh];
 }
 
-function Btn({ label, onClick, children, active }: { label: string; onClick: () => void; children: ReactNode; active?: boolean }) {
-  return <button type="button" className="stage-btn" title={label} aria-label={label} aria-pressed={active} onClick={onClick}>{children}</button>;
+function Btn({ label, onClick, children, active, disabled }: { label: string; onClick: () => void; children: ReactNode;
+  active?: boolean; disabled?: boolean }) {
+  return <button type="button" className="stage-btn" title={label} aria-label={label} aria-pressed={active} disabled={disabled}
+                 onClick={onClick}>{children}</button>;
 }
 
 function FontPick({ fonts, font, bold, label, onPick }: { fonts: FontInfo[]; font: string; bold: boolean; label: string;
@@ -370,6 +435,9 @@ function ColorPick({ value, label, onPick }: { value: string; label: string; onP
 interface ToolsProps {
   data: EditorData; montage: Montage; boxes: Boxes | null; dispatch: Dispatch<HistoryAction>;
   id: ElementId; onEdit: () => void; onDone: () => void; onReframe: () => void; onCam: () => void; layoutMenu?: ReactNode;
+  /** Instant source et hauteur du bandeau titre : zones de l'image affichée. */
+  time?: number; band?: number;
+  onSource?: (id: ElementId) => void;
 }
 
 /** Barre contextuelle de l'élément sélectionné sur l'aperçu (posée au-dessus de l'aperçu, sur une ligne). */
@@ -380,24 +448,51 @@ export function StageTools(p: ToolsProps) {
   const onRemove = () => { const a = removeElement(id); if (a) dispatch(a); p.onDone(); };
   return (
     <div className="stage-toolbar" role="toolbar" aria-label={t(`toolbar.${kind === "text" ? id.replace(/\d+$/, "") : kind}` as "toolbar.title")}>
-      <ToolButtons {...p} kind={kind} onRemove={onRemove} />
+      {kind === "text" ? <ToolButtons {...p} onRemove={onRemove} /> : <ZoneButtons {...p} />}
       <Btn label={t("deselect")} onClick={p.onDone}><X /></Btn>
     </div>
   );
 }
 
-function ToolButtons(p: ToolsProps & { kind: StageElement["kind"]; onRemove: () => void }) {
+/** Outils d'une zone de la mise en page ou d'une incrustation. */
+function ZoneButtons(p: ToolsProps) {
+  const t = useTranslations("editor.stage");
+  const { data, montage: m, dispatch, id } = p;
+  const c = useMemo(() => composeAt(data, m, p.time ?? m.trim.start, p.band ?? 0), [data, m, p.time, p.band]);
+  const run = (a: Action | null | undefined, done = false) => { if (a) dispatch(a); if (done) p.onDone(); };
+  const recrop = <Btn label={t("recrop")} onClick={() => p.onSource?.(id)}><Crop /></Btn>;
+  if (id.startsWith("overlay")) {
+    const i = overlayIndex(id), n = m.overlays?.length ?? 0;
+    return (<>
+      {recrop}
+      <Btn label={t("front")} disabled={i >= n - 1} onClick={() => run(overlayOrder(m, i, 1))}><BringToFront /></Btn>
+      <Btn label={t("back")} disabled={i <= 0} onClick={() => run(overlayOrder(m, i, -1))}><SendToBack /></Btn>
+      <Btn label={t("deleteOverlay")} onClick={() => run(removeElement(id), true)}><Trash2 /></Btn>
+    </>);
+  }
+  const i = zoneIndex(id), zone = c?.scene.placements[i];
+  if (!c || !zone) return null;
+  const n = c.scene.placements.length;
+  const auto = !c.zoned || c.f.zones?.[i]?.src == null;
+  const black = c.zoned && c.f.bg === "black";
+  return (<>
+    {!c.zoned && p.layoutMenu}
+    {recrop}
+    {zone.role === "cam" && c.mode === "camsplit" && <Btn label={t("changeCam")} onClick={p.onCam}><Webcam /></Btn>}
+    <Btn label={t("autoSource")} active={auto} disabled={auto} onClick={() => run(zoneSource(data, m, c, i, null))}><LocateFixed /></Btn>
+    <Btn label={t("front")} disabled={i >= n - 1} onClick={() => run(zoneOrder(data, m, c, i, 1))}><BringToFront /></Btn>
+    <Btn label={t("back")} disabled={i <= 0} onClick={() => run(zoneOrder(data, m, c, i, -1))}><SendToBack /></Btn>
+    <Btn label={t("bgBlur")} active={!black} onClick={() => run(zoneBackground(data, m, c, "blur"))}><Droplet /></Btn>
+    <Btn label={t("bgBlack")} active={black} onClick={() => run(zoneBackground(data, m, c, "black"))}><Square /></Btn>
+    {c.zoned && <Btn label={t("resetLayout")} onClick={() => run(zoneReset(data, m, c))}><LayoutTemplate /></Btn>}
+    <Btn label={t("deleteZone")} onClick={() => run(zoneRemove(data, m, c, i), true)}><Trash2 /></Btn>
+    <span className="stage-hint">{t("zoneHint")}</span>
+  </>);
+}
+
+function ToolButtons(p: ToolsProps & { onRemove: () => void }) {
   const t = useTranslations("editor.stage");
   const { data, montage: m, dispatch, boxes, id } = p;
-  if (p.kind === "image") return (<>
-    {p.layoutMenu}
-    <Btn label={t("reframe")} onClick={p.onReframe}><Crop /></Btn>
-    <span className="stage-hint">{t("panHint")}</span>
-  </>);
-  if (p.kind === "cam") return (<>
-    <Btn label={t("changeCam")} onClick={p.onCam}><Webcam /></Btn>
-    <span className="stage-hint">{t("camHint")}</span>
-  </>);
   const size = (f: number) => { const a = bumpSize(data, m, id, f); if (a) dispatch(a); };
   const center = () => { const a = centerAction(m, id); if (a) dispatch(a); };
   const common = (<>

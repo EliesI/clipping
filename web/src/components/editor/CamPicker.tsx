@@ -1,18 +1,22 @@
 "use client";
-// Zone de la webcam dessinée à la main sur une image de la vidéo source (au temps courant) : cadre déplaçable,
-// redimensionnable par ses coins, au clavier avec les flèches (Maj : redimensionner). Coordonnées en pixels source.
+// Rectangle choisi à la main sur une image de la vidéo source (au temps courant) : zone de la webcam, source d'une zone
+// de la mise en page ou d'une incrustation. Cadre déplaçable, redimensionnable par son coin, au clavier avec les
+// flèches (Maj : redimensionner). Coordonnées en pixels source ; format verrouillé ou libre.
 // Zoom (boutons, Ctrl + molette) pour cadrer finement une petite webcam : l'image agrandie défile, centrée sur le cadre.
 // Le cadre garde le format de la zone webcam du rendu et montre exactement ce qui sera rendu (cam_rect en prend une
 // partie centrée à ce format, rentrée de 1 % : la zone enregistrée est élargie d'autant).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BACKEND } from "@/lib/api";
 import { camRect } from "@/lib/framing";
+import { toNorm } from "@/lib/zones";
 
 const MIN = 40;          // comme MIN_CAM_PX du moteur
+const MIN_SRC = 16;      // source d'une zone
 const VIEW_W = 640;      // largeur d'affichage de l'image source (sans zoom)
 const ZOOM_MIN = 1, ZOOM_MAX = 4, ZOOM_STEP = 0.5;
 const OUT_W = 1080, INSET = 0.01;   // comme cam_rect
@@ -54,35 +58,69 @@ export function storedBox(rect: number[], w: number, h: number, camH = 608): num
 }
 
 /** Cadre borné à l'image et à la taille minimale. */
-export function clampBox([x, y, bw, bh]: number[], w: number, h: number): number[] {
-  bw = Math.round(Math.min(Math.max(bw, MIN), w));
-  bh = Math.round(Math.min(Math.max(bh, MIN), h));
+export function clampBox([x, y, bw, bh]: number[], w: number, h: number, min = MIN): number[] {
+  bw = Math.round(Math.min(Math.max(bw, min), w));
+  bh = Math.round(Math.min(Math.max(bh, min), h));
   return [Math.round(Math.min(Math.max(x, 0), w - bw)), Math.round(Math.min(Math.max(y, 0), h - bh)), bw, bh];
 }
 
-export default function CamPicker({ open, videoId, time: atOpen, width, height, initial, camH = 608, onApply, onNone, onClose, onReset }: Props) {
+/** Cadre redimensionné par son coin bas droit, dans l'image : au format `aspect` (agrandi de `dx` en largeur), ou
+ *  libre (`aspect` null : `dx`, `dy` séparément). */
+export function resizeBox([x, y, bw, bh]: number[], dx: number, dy: number, aspect: number | null, w: number, h: number,
+                          min = MIN): number[] {
+  if (!aspect)
+    return [x, y, Math.round(Math.min(w - x, Math.max(min, bw + dx))), Math.round(Math.min(h - y, Math.max(min, bh + dy)))];
+  const nw = Math.min(w - x, (h - y) * aspect, Math.max(min * Math.max(1, aspect), bw + dx));
+  return [x, y, Math.round(nw), Math.round(nw / aspect)];
+}
+
+/** Cadre de départ d'une source libre : le tiers central de l'image. */
+export const centerBox = (w: number, h: number) => [Math.round(w / 3), Math.round(h / 3), Math.round(w / 3), Math.round(h / 3)];
+
+/** Cadre de départ au format `aspect` : `initial` (pixels source) recadré au centre, sinon le plus grand cadre centré. */
+export function aspectBox(initial: number[] | null, aspect: number, w: number, h: number): number[] {
+  const [x, y, bw, bh] = initial ?? [0, 0, w, h];
+  const cw = Math.min(bw, bh * aspect), ch = cw / aspect;
+  return clampBox([x + (bw - cw) / 2, y + (bh - ch) / 2, cw, ch], w, h, MIN_SRC);
+}
+
+interface PickerProps {
+  videoId: number; time: number; width: number; height: number;
+  /** Cadre de départ (pixels source, déjà au bon format). */
+  start: number[];
+  /** Format verrouillé (largeur / hauteur), ou null : libre. */
+  aspect: number | null; min: number;
+  title: string; help: string; resultLabel: string;
+  /** Rectangle source montré dans l'aperçu du résultat, pour le cadre affiché. */
+  result: (box: number[]) => number[];
+  /** Champs sous l'image et boutons du pied de la fenêtre, pour le cadre affiché. */
+  extra?: ReactNode; footer: (box: number[]) => ReactNode;
+  onClose: () => void;
+}
+
+/** Fenêtre de choix d'un rectangle sur l'image source, en grand (zoom, clavier). */
+function RectPicker({ videoId, time: atOpen, width, height, start, aspect, min, title, help, resultLabel, result, extra,
+  footer, onClose }: PickerProps) {
   // image figée à l'ouverture : la lecture qui continue derrière ne recharge pas la vidéo
   const [time] = useState(atOpen);
   const t = useTranslations("editor.cam");
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const aspect = OUT_W / camH;
-  // cadre affiché = zone rendue, au format de la zone webcam
-  const [box, setBox] = useState<number[]>(() => clampBox(initial && initial.length === 4
-    ? shownBox(initial, width, height, camH) : defaultBox(width, height, aspect), width, height));
-  const result = useRef<HTMLCanvasElement>(null);
-  const [all, setAll] = useState(true);
+  const [box, setBox] = useState<number[]>(start);
+  const resultRef = useRef<HTMLCanvasElement>(null);
   const [drag, setDrag] = useState<{ mode: "move" | "resize"; sx: number; sy: number; start: number[] } | null>(null);
   const [zoom, setZoomState] = useState(1);
   const viewport = useRef<HTMLDivElement>(null);
   const baseH = Math.round(height * VIEW_W / width);
   const scale = VIEW_W * zoom / width, viewW = Math.round(VIEW_W * zoom), viewH = Math.round(height * scale);
   const setZoom = (z: number) => setZoomState(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z / ZOOM_STEP) * ZOOM_STEP)));
+  // aperçu du résultat : 360 px sur le grand côté
+  const shape = aspect ?? box[2] / box[3];
+  const resW = shape >= 1 ? 360 : Math.round(360 * shape), resH = shape >= 1 ? Math.round(360 / shape) : 360;
 
   // image de la source au temps courant ; redessinée à chaque zoom, à la résolution affichée
   const video = useRef<HTMLVideoElement | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (!open) return;
     const v = document.createElement("video");
     v.src = `${BACKEND}/videos/${videoId}/source`;
     v.muted = true; v.preload = "auto"; v.crossOrigin = "anonymous";
@@ -90,17 +128,17 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
     v.addEventListener("seeked", () => setReady(true));
     video.current = v;
     return () => { video.current = null; v.removeAttribute("src"); v.load(); };
-  }, [open, videoId, time]);
+  }, [videoId, time]);
   useEffect(() => {
     if (ready && video.current) canvasRef.current?.getContext("2d")?.drawImage(video.current, 0, 0, viewW, viewH);
   }, [ready, viewW, viewH]);
-  // aperçu de la webcam telle qu'elle sera rendue
+  // aperçu du rectangle tel qu'il sera rendu
   useEffect(() => {
-    const v = video.current, c = result.current;
+    const v = video.current, c = resultRef.current;
     if (!ready || !v || !c) return;
-    const [rx, ry, rw, rh] = camRect(storedBox(box, width, height, camH), width, height, OUT_W, camH);
+    const [rx, ry, rw, rh] = result(box);
     c.getContext("2d")?.drawImage(v, rx, ry, rw, rh, 0, 0, c.width, c.height);
-  }, [ready, box, width, height, camH]);
+  }, [ready, box, result, resW, resH]);
 
   // zoom : la vue se recentre sur le cadre
   const boxRef = useRef(box);
@@ -125,11 +163,9 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
-  // redimensionné au format de la zone webcam, dans l'image
-  const resized = ([x, y, bw]: number[], dw: number) => {
-    const nw = Math.min(width - x, (height - y) * aspect, Math.max(MIN * Math.max(1, aspect), bw + dw));
-    return [x, y, Math.round(nw), Math.round(nw / aspect)];
-  };
+  // format verrouillé : un seul écart fait la taille (le plus grand en glissant)
+  const resized = (b: number[], dx: number, dy: number, key = false) =>
+    resizeBox(b, aspect ? (key ? dx || dy * aspect : Math.max(dx, dy * aspect)) : dx, dy, aspect, width, height, min);
 
   const begin = (mode: "move" | "resize") => (e: ReactPointerEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -141,7 +177,7 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
     if (!d) return;
     const dx = (e.clientX - d.sx) / scale, dy = (e.clientY - d.sy) / scale;
     const [x, y, bw, bh] = d.start;
-    setBox(d.mode === "move" ? clampBox([x + dx, y + dy, bw, bh], width, height) : resized(d.start, Math.max(dx, dy * aspect)));
+    setBox(d.mode === "move" ? clampBox([x + dx, y + dy, bw, bh], width, height, min) : resized(d.start, dx, dy));
   };
   const onKey = (e: React.KeyboardEvent) => {
     const step = Math.max(1, Math.round(8 / zoom)), [x, y, bw, bh] = box;   // plus fin quand on zoome
@@ -149,16 +185,16 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
     const d = dirs[e.key];
     if (!d) return;
     e.preventDefault();
-    setBox(e.shiftKey ? resized(box, d[0] || d[1] * aspect) : clampBox([x + d[0], y + d[1], bw, bh], width, height));
+    setBox(e.shiftKey ? resized(box, d[0], d[1], true) : clampBox([x + d[0], y + d[1], bw, bh], width, height, min));
   };
 
   const [x, y, bw, bh] = box;
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="ed-cam-dialog" closeLabel={t("cancel")}>
         <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("help")}</DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{help}</DialogDescription>
         </DialogHeader>
         <div className="ed-cam-zoom" role="group" aria-label={t("zoom")}>
           <Button type="button" variant="outline" size="icon" aria-label={t("zoomOut")} disabled={zoom <= ZOOM_MIN}
@@ -175,7 +211,7 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
         <div className="ed-cam-stage" style={{ width: viewW, height: viewH }} onPointerMove={move}
              onPointerUp={() => setDrag(null)}>
           <canvas ref={canvasRef} width={viewW} height={viewH} />
-          <div role="group" tabIndex={0} aria-label={`${t("title")} : ${x}, ${y}, ${bw}×${bh}`}
+          <div role="group" tabIndex={0} aria-label={`${title} : ${x}, ${y}, ${bw}×${bh}`}
                className="ed-cam-box" onKeyDown={onKey} onPointerDown={begin("move")}
                style={{ left: x * scale, top: y * scale, width: bw * scale, height: bh * scale }}>
             <span className="ed-cam-handle" onPointerDown={begin("resize")} />
@@ -183,20 +219,65 @@ export default function CamPicker({ open, videoId, time: atOpen, width, height, 
         </div>
         </div>
         <figure className="ed-reframe-result">
-          <canvas ref={result} className="ed-cam-result" width={360} height={Math.round(360 / aspect)} role="img" aria-label={t("result")} />
-          <figcaption>{t("result")}</figcaption>
+          <canvas ref={resultRef} className="ed-cam-result" width={resW} height={resH} role="img" aria-label={resultLabel}
+                  style={shape < 1 ? { width: Math.round(180 * shape) } : undefined} />
+          <figcaption>{resultLabel}</figcaption>
         </figure>
         </div>
-        <label className="ed-cam-all">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("allClips")}
-        </label>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
-          {onReset && <Button variant="outline" onClick={onReset}>{t("reset")}</Button>}
-          <Button variant="outline" onClick={() => onNone(all)}>{t("none")}</Button>
-          <Button onClick={() => onApply(storedBox(box, width, height, camH), all)}>{t("apply")}</Button>
-        </DialogFooter>
+        {extra}
+        <DialogFooter>{footer(box)}</DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export default function CamPicker({ open, videoId, time, width, height, initial, camH = 608, onApply, onNone, onClose, onReset }: Props) {
+  const t = useTranslations("editor.cam");
+  const aspect = OUT_W / camH;
+  const [all, setAll] = useState(true);
+  // cadre affiché = zone rendue, au format de la zone webcam
+  const [start] = useState(() => clampBox(initial && initial.length === 4
+    ? shownBox(initial, width, height, camH) : defaultBox(width, height, aspect), width, height));
+  const result = useCallback((box: number[]) => camRect(storedBox(box, width, height, camH), width, height, OUT_W, camH),
+    [width, height, camH]);
+  if (!open) return null;
+  return (
+    <RectPicker videoId={videoId} time={time} width={width} height={height} start={start} aspect={aspect} min={MIN}
+                title={t("title")} help={t("help")} resultLabel={t("result")} result={result} onClose={onClose}
+                extra={(
+                  <label className="ed-cam-all">
+                    <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t("allClips")}
+                  </label>
+                )}
+                footer={(box) => (<>
+                  <Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
+                  {onReset && <Button variant="outline" onClick={onReset}>{t("reset")}</Button>}
+                  <Button variant="outline" onClick={() => onNone(all)}>{t("none")}</Button>
+                  <Button onClick={() => onApply(storedBox(box, width, height, camH), all)}>{t("apply")}</Button>
+                </>)} />
+  );
+}
+
+const same = (b: number[]) => b;
+
+/** Source d'une zone (format de sa destination) ou d'une incrustation (libre), rendue normalisée. */
+export function SourcePicker({ videoId, time, width, height, initial, aspect, fresh, onApply, onClose }: {
+  videoId: number; time: number; width: number; height: number;
+  /** Source actuelle (pixels source) ; null : tiers central de l'image. */
+  initial: number[] | null; aspect: number | null;
+  /** Nouvelle incrustation (titre de la fenêtre). */
+  fresh?: boolean;
+  onApply: (src: number[]) => void; onClose: () => void }) {
+  const t = useTranslations("editor.source");
+  const [start] = useState(() => aspect ? aspectBox(initial, aspect, width, height)
+    : clampBox(initial ?? centerBox(width, height), width, height, MIN_SRC));
+  return (
+    <RectPicker videoId={videoId} time={time} width={width} height={height} start={start} aspect={aspect} min={MIN_SRC}
+                title={fresh ? t("titleNew") : t("title")} help={aspect ? t("help") : t("helpFree")} resultLabel={t("result")}
+                result={same} onClose={onClose}
+                footer={(box) => (<>
+                  <Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>
+                  <Button onClick={() => onApply(toNorm(box, width, height))}>{t("apply")}</Button>
+                </>)} />
   );
 }

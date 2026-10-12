@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from clipfactory.db.models import GPU_KINDS, Task, TaskKind
 from clipfactory.workspace import workspace
 
-STEPS_VERSION = 1
+STEPS_VERSION = 2
 
 # types qu'une machine RunPod peut calculer : le téléchargement YouTube reste sur le PC (IP de datacenter bloquées),
 # comme les pré-analyses marquées `pc_only` (filtrées par queue.claim)

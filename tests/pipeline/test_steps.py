@@ -13,7 +13,7 @@ def test_every_gpu_kind_has_its_three_parts():
         st = steps.step(kind)
         assert callable(st.build_inputs) and callable(st.compute) and callable(st.apply_result)
     assert steps.step("refine") is steps.step(TaskKind.REFINE)        # même cache, nom ou type
-    assert steps.STEPS_VERSION == 1
+    assert steps.STEPS_VERSION == 2                                   # 2 : zones et incrustations du rendu
 
 
 def test_roundtrip_is_a_json_copy():

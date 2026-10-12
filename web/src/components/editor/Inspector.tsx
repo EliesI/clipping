@@ -37,6 +37,7 @@ export default function Inspector(props: Props) {
     case "bands": return <BandPanel {...props} index={Number(selected.id)} />;
     case "broll": return <BrollPanel {...props} index={Number(selected.id)} />;
     case "music": return <MusicPanel {...props} index={Number(selected.id)} />;
+    case "overlays": return <OverlayPanel {...props} index={Number(selected.id)} />;
   }
 }
 
@@ -230,6 +231,21 @@ function MusicPanel({ montage: m, index, assets, dispatch, edit, onSelect }: Pro
       <Range label={t("voiceVolume")} min={0} max={1.5} step={0.01} value={m.voice_volume} format={pct}
              onChange={(v) => edit("voice", { type: "setVoiceVolume", value: v })} />
       <Remove onClick={() => { dispatch({ type: "removeItem", key: "music", index }); onSelect(null); }} />
+    </>
+  );
+}
+
+function OverlayPanel({ montage: m, index, dispatch, edit, onSelect }: Props & { index: number }) {
+  const { t } = useInspector();
+  const o = m.overlays?.[index];
+  if (!o) return <Gone />;
+  const set = (key: string, patch: Partial<typeof o>) => edit(`overlay${index}.${key}`, { type: "updateItem", key: "overlays", index, patch });
+  return (
+    <>
+      <h3>{t("overlay")}</h3>
+      <Span start={o.start} end={o.end} set={set} />
+      <p className="muted">{t("overlayHelp")}</p>
+      <Remove onClick={() => { dispatch({ type: "removeItem", key: "overlays", index }); onSelect(null); }} />
     </>
   );
 }
