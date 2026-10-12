@@ -336,7 +336,7 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     kind = video.kind
     cands: list[Candidate] = []
     for chunk in chunk_segments(transcript["segments"]):
-        brain = brain or get_brain(settings)
+        brain = brain or get_brain(settings, "select")
         brief = (f"Consignes de ce compte, prioritaires sur les critères ci-dessus :\n{rules.brief.strip()}\n"
                  if rules.brief.strip() else "") + (SHORT_SOURCE if short_source else "")
         prompt = Template(template).safe_substitute(

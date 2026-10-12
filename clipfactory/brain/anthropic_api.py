@@ -35,20 +35,22 @@ def strict_schema(node: Any) -> Any:
 class AnthropicApiBrain:
     backend = "anthropic_api"
 
-    def __init__(self, model: str, client: Any = None, max_tokens: int = 64000):
+    def __init__(self, model: str, client: Any = None, max_tokens: int = 64000, effort: str | None = None):
         if client is None:
             import anthropic
             client = anthropic.Anthropic()
-        self.model, self.client, self.max_tokens = model, client, max_tokens
+        self.model, self.client, self.max_tokens, self.effort = model, client, max_tokens, effort
 
     def complete_json(self, prompt: str, schema: dict[str, Any]) -> BrainResult:
         import anthropic
 
         t0 = time.monotonic()
+        output_config: dict[str, Any] = {"format": {"type": "json_schema", "schema": strict_schema(schema)}}
+        if self.effort:
+            output_config["effort"] = self.effort
         try:
             with self.client.messages.stream(
-                    model=self.model, max_tokens=self.max_tokens,
-                    output_config={"format": {"type": "json_schema", "schema": strict_schema(schema)}},
+                    model=self.model, max_tokens=self.max_tokens, output_config=output_config,
                     messages=[{"role": "user", "content": prompt}]) as stream:
                 msg = stream.get_final_message()
         except anthropic.RateLimitError as e:
