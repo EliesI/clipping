@@ -180,10 +180,12 @@ function CutMock({ clipId }: { clipId?: number }) {
             <span aria-hidden="true" className="size-1 animate-pulse rounded-full bg-night-ink" />{t("auto916")}
           </span>
           {/* cadre de suivi du visage, coins en équerre */}
-          <span aria-hidden="true" className="absolute inset-x-3 top-8 bottom-12 flex animate-pulse flex-col justify-between rounded-md border border-night-accent/80 p-1">
-            <span className="flex justify-between"><i className="-mt-1 -ml-1 size-2 border-t-2 border-l-2 border-night-accent" /><i className="-mt-1 -mr-1 size-2 border-t-2 border-r-2 border-night-accent" /></span>
-            <span className="flex justify-center"><b className="rounded bg-accent px-1.5 py-0.5 text-[7px] font-bold tracking-wider text-white uppercase">{t("aiTrack")}</b></span>
-            <span className="flex justify-between"><i className="-mb-1 -ml-1 size-2 border-b-2 border-l-2 border-night-accent" /><i className="-mr-1 -mb-1 size-2 border-r-2 border-b-2 border-night-accent" /></span>
+          {/* le cadre et ses coins clignotent, l'étiquette reste nette (contraste constant) */}
+          <span aria-hidden="true" className="absolute inset-x-3 top-8 bottom-12 flex flex-col justify-between rounded-md p-1">
+            <span className="absolute inset-0 animate-pulse rounded-md border border-night-accent/80" />
+            <span className="flex animate-pulse justify-between"><i className="-mt-1 -ml-1 size-2 border-t-2 border-l-2 border-night-accent" /><i className="-mt-1 -mr-1 size-2 border-t-2 border-r-2 border-night-accent" /></span>
+            <span className="relative flex justify-center"><b className="rounded bg-accent px-1.5 py-0.5 text-[7px] font-bold tracking-wider text-white uppercase">{t("aiTrack")}</b></span>
+            <span className="flex animate-pulse justify-between"><i className="-mb-1 -ml-1 size-2 border-b-2 border-l-2 border-night-accent" /><i className="-mr-1 -mb-1 size-2 border-r-2 border-b-2 border-night-accent" /></span>
           </span>
         </div>
         <span className="ml-2 hidden items-center gap-1 rounded-md bg-scrim px-2 py-1 text-[10px] font-medium text-white sm:flex">
