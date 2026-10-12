@@ -90,7 +90,8 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     plan, tpl, face_frac, band, hook = inp.plan, inp.tpl, inp.face_frac, inp.band, inp.hook
     key = render_key(ctx.video_id, ctx.clip_id, name)
     src = ws.fetch(source_key(ctx.video_id))
-    broll, layers = _montage_layers(montage, _fetch_assets(ws, montage, ctx.video_id, ctx.clip_id), inp.out_span,
+    assets = _fetch_assets(ws, montage, ctx.video_id, ctx.clip_id)
+    broll, layers = _montage_layers(montage, assets, inp.out_span,
                                     plan.fps_str)
     ass_path = ws.path(f"subs-{name}.ass")
     ass_path.write_text(inp.ass, encoding="utf-8")
