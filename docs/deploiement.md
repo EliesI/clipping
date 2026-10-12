@@ -206,9 +206,10 @@ est à régler avant l'ouverture large). Une relecture par un avocat est recomma
 
 ## 13. Stripe en mode réel
 
-1. Recréer les trois produits et six prix en mode réel (clés de recherche `plan_decouverte`, `plan_clippeur`,
-   `plan_pro`, `pack_100`, `pack_500`, `pack_1500`, métadonnée `credits` : 120, 600, 2000, 100, 500, 1500), pied de
-   facture « TVA non applicable, art. 293 B du CGI », nouveau webhook (mêmes adresse et événements).
+1. Prix : `docker compose exec api clip billing catalogue --appliquer` crée les produits et prix d'après
+   `config/landing.yaml` (clés `plan_decouverte`, `plan_clippeur`, `plan_pro`, `pack_clips_20`, `pack_hours_5`,
+   métadonnées `clips`, `minutes` et `plan`) et règle le portail ; pied de facture « TVA non applicable, art. 293 B du
+   CGI », nouveau webhook (mêmes adresse et événements).
 2. Remplacer `CF_STRIPE_SECRET_KEY` et `CF_STRIPE_WEBHOOK_SECRET` dans `/srv/clipy/.env.prod`, puis :
    `ssh clipy 'cd /srv/clipy && docker compose up -d --force-recreate api worker-io backup && docker compose run --rm
    api clip billing portal-setup'`.
