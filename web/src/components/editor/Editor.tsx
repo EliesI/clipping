@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, ArrowLeft, Captions, CircleHelp, ChevronDown, Crop, Heading, Loader2, Music, Palette, Pause, Play, Plus, RectangleVertical, Redo2, RotateCcw,
+import { AlertTriangle, ArrowLeft, Captions, CircleHelp, ChevronDown, Crop, Heading, Loader2, Music, Palette, Pause, PictureInPicture2, Play, Plus, RectangleVertical, Redo2, RotateCcw,
   ScissorsLineDashed, SkipBack, TextQuote, Type, Undo2, Volume2, VolumeX, Webcam } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
@@ -12,6 +12,9 @@ import { historyReducer, initialMontage, reduce, type Action, type HistoryAction
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, newBand, renderBlocked, saveLabel, styleValue, titleBar } from "@/lib/panels";
 import { shiftAss, type ElementId } from "@/lib/stage";
+import { composeAt } from "@/lib/compose";
+import { normRect } from "@/lib/framing";
+import { MAX_OVERLAYS, newOverlay, overlayIndex, overlaySource, zoneIndex, zoneSource } from "@/lib/zones";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
 import { buildItems, deleteSelection, editPoints, nextEditPoint, splitAt, toggleMarker } from "@/lib/timeline";
 import { cutFrame, keptDuration, outOffset } from "@/lib/cuts";
@@ -37,7 +40,7 @@ import Preview from "./Preview";
 import ReframeDialog from "./ReframeDialog";
 import StageOverlay, { StageTools, type Live } from "./StageOverlay";
 import TimelineMenu, { type MenuAt } from "./TimelineMenu";
-import CamPicker from "./CamPicker";
+import CamPicker, { SourcePicker } from "./CamPicker";
 import ExportButton from "./ExportButton";
 import Transcript from "./Transcript";
 import StylePanel from "./StylePanel";
@@ -111,11 +114,14 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const setLive = useCallback((l: Live | null) => setLiveRaw(l && subs ? { ...l, subs } : null), [subs]);
   // élément sélectionné sur l'aperçu (sa barre contextuelle est au-dessus de l'image) et texte édité sur place
   // (un bandeau ajouté ou retiré ailleurs décale les numéros : la sélection d'un bandeau tombe alors)
-  const [stageSelRaw, setStageSelRaw] = useState<{ id: ElementId; bands: number } | null>(null);
+  // (de même pour une incrustation)
+  const overlayCount = montage.overlays?.length ?? 0;
+  const [stageSelRaw, setStageSelRaw] = useState<{ id: ElementId; bands: number; overlays: number } | null>(null);
   const stageSel = stageSelRaw && (!stageSelRaw.id.startsWith("band") || stageSelRaw.bands === montage.bands.length)
-    ? stageSelRaw.id : null;
-  const setStageSel = useCallback((id: ElementId | null) => setStageSelRaw(id ? { id, bands: montage.bands.length } : null),
-    [montage.bands.length]);
+    && (!stageSelRaw.id.startsWith("overlay") || stageSelRaw.overlays === overlayCount) ? stageSelRaw.id : null;
+  const setStageSel = useCallback((id: ElementId | null, overlays?: number) =>
+    setStageSelRaw(id ? { id, bands: montage.bands.length, overlays: overlays ?? overlayCount } : null),
+  [montage.bands.length, overlayCount]);
   const [stageEditing, setStageEditing] = useState<ElementId | null>(null);
   const shownAss = useMemo(() => (subs && live ? shiftAss(subs.ass, live.name, live.dx, live.dy, live.scale) : subs?.ass ?? null),
     [subs, live]);
@@ -133,6 +139,8 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   // recadrage et mise en page depuis l'aperçu : segments sélectionnés dans la timeline, sinon celui sous la tête
   const [reframe, setReframe] = useState<Target | null>(null);
   const [camOpen, setCamOpen] = useState(false);
+  // source d'une zone ou d'une incrustation choisie sur l'image d'origine ; "new" : nouvelle incrustation (« + Zone »)
+  const [sourcePick, setSourcePick] = useState<{ id: ElementId | "new"; aspect: number | null; initial: number[] | null } | null>(null);
   const [menuAt, setMenuAt] = useState<MenuAt | null>(null);
   const targets = useMemo(() => targetsFor(data, montage, selected, time), [data, montage, selected, time]);
   const camsplit = effectiveLayout(data, montage).kind === "camsplit";
@@ -266,6 +274,34 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const shareCam = (box: number[] | null, all: boolean) => {
     if (all) putVideoCam(data.video.id, box).catch(() => toast.error(t("cam.failed")));
   };
+  const band = subs?.band ?? 0;
+  const openSource = (id: ElementId | "new") => {
+    if (readOnly || !data.source_available) return;
+    setPlaying(false);
+    if (id === "new") { setSourcePick({ id, aspect: null, initial: null }); return; }
+    const o = montage.overlays?.[overlayIndex(id)];
+    if (o) { setSourcePick({ id, aspect: null, initial: normRect(o.src, data.video.width, data.video.height) }); return; }
+    const c = composeAt(data, montage, time, band), z = c?.scene.placements[zoneIndex(id)];
+    if (!c || !z) return;
+    // webcam du format webcam + jeu, mise en page automatique : c'est la zone de webcam du clip qu'on choisit
+    if (z.role === "cam" && c.mode === "camsplit" && !c.zoned) { setCamOpen(true); return; }
+    setSourcePick({ id, aspect: z.dst[2] / z.dst[3], initial: z.src });
+  };
+  const applySource = (src: number[]) => {
+    const pick = sourcePick;
+    setSourcePick(null);
+    if (!pick) return;
+    const w = data.video.width, h = data.video.height;
+    if (pick.id === "new") {
+      dispatch({ type: "addItem", key: "overlays", item: newOverlay(src, w, h, time, montage.trim) });
+      setStageSel(`overlay${overlayCount}`, overlayCount + 1);
+      return;
+    }
+    const c = composeAt(data, montage, time, band);
+    const a = pick.id.startsWith("overlay") ? overlaySource(montage, overlayIndex(pick.id), src, w, h)
+      : c && zoneSource(data, montage, c, zoneIndex(pick.id), src);
+    if (a) dispatch(a);
+  };
   const needsAnalysis = subs?.notice?.key === "editor.preview.pending";
   const analyze = async () => {
     try { await render.start("analyze"); } catch (e) { toast.error(tm(apiErrorMsg(e))); }
@@ -357,6 +393,12 @@ function EditorBody({ clipId, data, onReload, onRestart }:
             <Plus aria-hidden="true" /><Type aria-hidden="true" /><span className="ed-chip-label">{t("stage.addText")}</span>
           </button>
         )}
+        {!readOnly && (
+          <button type="button" className="ed-chip" title={t("stage.addZoneHint")} disabled={!data.source_available || overlayCount >= MAX_OVERLAYS}
+                  onClick={() => openSource("new")}>
+            <Plus aria-hidden="true" /><PictureInPicture2 aria-hidden="true" /><span className="ed-chip-label">{t("stage.addZone")}</span>
+          </button>
+        )}
         {needsAnalysis && (
           <Button type="button" size="sm" disabled={!!blocked || busy} title={t("render.analyzeHint")} onClick={() => { void analyze(); }}>
             {t("render.analyze")}
@@ -369,6 +411,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
             <StageTools data={data} montage={montage} boxes={subs?.boxes ?? null} dispatch={dispatch} id={stageSel}
                         onEdit={() => { setPlaying(false); setStageEditing(stageSel); }} onDone={() => setStageSel(null)}
                         onReframe={() => openReframe()} onCam={() => setCamOpen(true)}
+                        time={time} band={band} onSource={openSource}
                         layoutMenu={canFrame ? (
                           <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
                                       onReframe={() => openReframe()}
@@ -387,7 +430,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                         time={time} outTime={data.plan ? outOffset(time, cutFrame(data.plan, montage)) : time - montage.trim.start}
                         readOnly={readOnly} dispatch={dispatch} edit={edit} endEdit={endEdit} live={live} onLive={setLive}
                         onPause={() => setPlaying(false)} onReframe={() => openReframe()} onCam={() => setCamOpen(true)}
-                        selected={stageSel} onSelect={setStageSel} editing={stageEditing} onEditing={setStageEditing}
+                        onSource={openSource} selected={stageSel} onSelect={setStageSel} editing={stageEditing} onEditing={setStageEditing}
                         />
         </Preview>
       </div>
@@ -475,6 +518,11 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                      onApply={(box, all) => { dispatch({ type: "setCamBox", box }); shareCam(box, all); setCamOpen(false); }}
                      onNone={(all) => { dispatch({ type: "setCamBox", box: [] }); shareCam([], all); setCamOpen(false); }}
                      onReset={montage.cam_box != null ? () => { dispatch({ type: "setCamBox", box: null }); setCamOpen(false); } : undefined} />
+        )}
+        {sourcePick && (
+          <SourcePicker videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
+                        initial={sourcePick.initial} aspect={sourcePick.aspect} fresh={sourcePick.id === "new"}
+                        onClose={() => setSourcePick(null)} onApply={applySource} />
         )}
         {menuAt && (
           <TimelineMenu at={menuAt} data={data} montage={montage} dispatch={dispatch} onSelect={onSelect}

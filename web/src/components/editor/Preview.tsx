@@ -5,8 +5,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import JASSUB from "jassub";
 import { useTranslations } from "next-intl";
 import { BACKEND, EMPTY_ASS } from "@/lib/api";
-import { composeAt, drawComposed, OUT_H, OUT_W } from "@/lib/compose";
-import { drawBroll, type Source } from "@/lib/draw";
+import { activeOverlays, composeAt, drawComposed, OUT_H, OUT_W } from "@/lib/compose";
+import { drawBroll, drawOverlays, type Source } from "@/lib/draw";
 import { cutEnd, cutFrame, outOffset } from "@/lib/cuts";
 import type { EditorData, Montage } from "@/lib/types";
 
@@ -150,6 +150,9 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
           if (!sw) return;
           drawBroll(ctx, el, sw, sh, b.fit, OUT_W, OUT_H);
         });
+        // incrustations : par-dessus l'image et le B-roll, sous les sous-titres
+        const ovs = activeOverlays(montage, t);
+        if (ovs.length) drawOverlays(ctx, v, data.video.width, data.video.height, ovs.map(({ o }) => o));
         montage.music.forEach((m, i) => {
           const el = media.current[trackKey("music", i, m.asset)] as HTMLAudioElement | undefined;
           if (!el) return;

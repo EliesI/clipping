@@ -198,3 +198,51 @@ def test_stage_camsplit():
             browser.close()
     finally:
         _clear_montage()
+
+
+@pytest.mark.video
+def test_stage_zones_and_overlay():
+    """Zones (spec 2026-10-12) : la zone plein cadre réduite par son coin fige la mise en page (fond flou visible) ;
+    « + Zone » incruste une partie de la source pour 10 s, avec son bloc dans la piste Incrustations."""
+    _clear_montage()
+    try:
+        with account_owning_clip() as email, sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            log_in(page, email, f"/fr/app/clips/{CLIP}/edit")
+            expect(page.locator(".stage")).to_be_visible(timeout=20000)
+            page.wait_for_function("() => document.querySelector('canvas.preview-frame')", timeout=20000)
+            page.wait_for_timeout(2500)
+            stage = Stage(page)
+            stage.shot("20-zones-initial")
+            # zone plein cadre : sélection puis coin bas-droit tiré vers le centre
+            stage.click(540, 600)                             # au-dessus des sous-titres
+            expect(page.get_by_role("toolbar", name="Outils de la zone")).to_be_visible()
+            stage.drag(1068, 1906, 760, 1500)                 # poignée du coin bas-droit
+            page.wait_for_timeout(3000)                       # enregistrement automatique
+            saved = api("GET", f"/clips/{CLIP}/editor")["montage"]
+            zones = [s["zones"] for s in saved["framing"] if s.get("zones")]
+            assert zones and zones[0][0]["dst"][2] < 1080, saved["framing"]
+            stage.shot("21-zone-reduite")
+            # fond noir puis mise en page d'origine
+            page.get_by_role("button", name="Fond noir").click()
+            page.wait_for_timeout(500)
+            stage.shot("22-fond-noir")
+            # nouvelle incrustation : rectangle libre dans la source
+            page.get_by_role("button", name="Zone", exact=True).click()
+            dialog = page.get_by_role("dialog")
+            expect(dialog).to_be_visible()
+            dialog.get_by_role("button", name="Valider").click()
+            page.wait_for_timeout(3000)
+            saved = api("GET", f"/clips/{CLIP}/editor")["montage"]
+            assert len(saved["overlays"]) == 1, saved
+            ov = saved["overlays"][0]
+            assert 9.5 <= ov["end"] - ov["start"] <= 10.5 and ov["dst"][2] == 540
+            expect(page.get_by_role("toolbar", name="Outils de l'incrustation")).to_be_visible()
+            stage.shot("23-incrustation")
+            assert not errors, errors
+            browser.close()
+    finally:
+        _clear_montage()

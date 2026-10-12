@@ -67,7 +67,7 @@ def test_claim_heartbeat_complete_cycle(client, sf, video, monkeypatch):
     r = client.post("/workers/claim", json={}, headers=auth())
     assert r.status_code == 200, r.text
     job = r.json()
-    assert (job["task_id"], job["attempts"], job["kind"], job["lease_s"], job["v"]) == (tid, 1, "transcribe", 120, 1)
+    assert (job["task_id"], job["attempts"], job["kind"], job["lease_s"], job["v"]) == (tid, 1, "transcribe", 120, 2)
     assert job["inputs"] == {"task": tid, "kind": "transcribe"}
     assert client.post("/workers/claim", json={}, headers=auth()).status_code == 204
     beat = client.post("/workers/heartbeat", json={"task_id": tid, "attempts": 1}, headers=auth())

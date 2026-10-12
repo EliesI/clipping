@@ -44,7 +44,8 @@ def slice_plan(plan: ClipPlan, start: float, end: float) -> ClipPlan:
             size=sh.size, box=sh.box, fallback=sh.fallback,
             tops=[v[i:j] for v in sh.tops] if sh.tops else None, gx=sh.gx[i:j] if sh.gx else None,
             y=sh.y[i:j] if sh.y else None, panels=sh.panels[i:j] if sh.panels else None,
-            fx=sh.fx[i:j] if sh.fx else None))
+            fx=sh.fx[i:j] if sh.fx else None, zones=sh.zones[i:j] if sh.zones else None,
+            bg=sh.bg[i:j] if sh.bg else None))
     return plan.model_copy(update={"start": plan.start + a0 / plan.fps, "end": plan.start + a1 / plan.fps,
                                    "frames": a1 - a0, "shots": shots})
 
@@ -84,6 +85,11 @@ def apply_framing(plan: ClipPlan, segments: list[FramingSegment]) -> ClipPlan:
                 if sh.panels is None:
                     sh.panels = [None] * n
                 sh.panels[k] = seg.panels
+            if seg.zones is not None:
+                if sh.zones is None:
+                    sh.zones, sh.bg = [None] * n, [None] * n
+                sh.zones[k] = [z.model_dump() for z in seg.zones]
+                sh.bg[k] = seg.background
     return out
 
 

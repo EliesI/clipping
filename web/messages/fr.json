@@ -589,7 +589,8 @@
       "magnet": "Magnétisme",
       "magnetHint": "Magnétisme : les bords s'aimantent aux autres blocs, cuts, repères et à la tête de lecture (Alt pendant le glisser pour le suspendre)",
       "fit": "Ajuster au clip",
-      "marker": "Repère : clic pour y aller, double-clic pour le retirer (M pose ou retire un repère à la tête de lecture)"
+      "marker": "Repère : clic pour y aller, double-clic pour le retirer (M pose ou retire un repère à la tête de lecture)",
+      "overlayItem": "incrustation"
     },
     "tracks": {
       "clip": "Clip",
@@ -598,7 +599,8 @@
       "bands": "Bandeaux",
       "broll": "B-roll",
       "music": "Musique",
-      "cuts": "Cuts"
+      "cuts": "Cuts",
+      "overlays": "Incrustations"
     },
     "trackHints": {
       "clip": "Points In / Out : glisser pour déplacer, tirer un bord pour trimmer",
@@ -607,7 +609,8 @@
       "bands": "Bandeaux de texte",
       "broll": "Plans de coupe (B-roll)",
       "music": "Musique",
-      "cuts": "Cuts : clic droit sur la timeline pour en ajouter, tirer les bords pour ajuster, Suppr pour les supprimer"
+      "cuts": "Cuts : clic droit sur la timeline pour en ajouter, tirer les bords pour ajuster, Suppr pour les supprimer",
+      "overlays": "Incrustations : parties de la vidéo posées sur l'image"
     },
     "layouts": {
       "S0": "plein cadre",
@@ -672,7 +675,9 @@
       "fileOffset": "Départ dans le fichier (s)",
       "music": "Musique",
       "volume": "Volume",
-      "voiceVolume": "Volume de la voix"
+      "voiceVolume": "Volume de la voix",
+      "overlay": "Incrustation",
+      "overlayHelp": "Sur l'aperçu : glisse-la pour la déplacer, tire ses coins pour la taille, double-clic pour la redécouper."
     },
     "style": {
       "template": "Modèle de départ",
@@ -918,10 +923,10 @@
         "redo": "Rétablir"
       },
       "tip": {
-        "stageSelect": "Aperçu : clic sur le titre, les sous-titres, un texte, la webcam ou l'image pour le sélectionner ; ses réglages s'affichent juste au-dessus.",
+        "stageSelect": "Aperçu : clic sur le titre, les sous-titres, un texte, une zone ou une incrustation pour le sélectionner ; ses réglages s'affichent juste au-dessus.",
         "stageMove": "Glisser un texte pour le déplacer (aimanté au centre) ; les poignées d'angle changent sa taille ; deux doigts sur mobile.",
         "stageText": "Double-clic sur un texte de l'aperçu pour le réécrire sur place ; Entrée valide, Échap annule.",
-        "stageImage": "Glisser l'image pour la recadrer, molette ou deux doigts pour zoomer, double-clic : fenêtre de recadrage ; la limite webcam / jeu se glisse.",
+        "stageImage": "Glisser une zone pleine largeur recadre l'image dedans, molette ou deux doigts pour zoomer ; la limite entre deux zones empilées se glisse.",
         "stageKeys": "Aperçu au clavier : Entrée sélectionne, Tab passe à l'élément suivant, flèches (Maj : ×10) déplacent, Suppr retire, Échap désélectionne.",
         "click": "Clic sur la règle ou un mot du texte : la lecture y va.",
         "lasso": "Glisser dans une zone vide de la timeline : sélection au lasso (blocs entièrement dedans).",
@@ -931,7 +936,8 @@
         "zoom": "Ctrl + molette sur la timeline : zoom autour du pointeur ; ⤢ : tout le clip.",
         "drop": "Glisser un fichier de Médias sur la timeline pour le placer.",
         "transcript": "Texte : glisser sur des mots pour les sélectionner ; double-clic ou taper pour les corriger ; pastilles de pause : un clic les coupe.",
-        "resize": "Glisser les traits entre les zones pour les agrandir ; double-clic : taille par défaut."
+        "resize": "Glisser les traits entre les zones pour les agrandir ; double-clic : taille par défaut.",
+        "stageZones": "Zones : glisse une zone ou une incrustation pour la déplacer, tire ses coins pour la taille (Maj : libre), double-clic pour redécouper la source ; « + Zone » incruste une partie de la vidéo."
       }
     },
     "stage": {
@@ -953,10 +959,7 @@
       "highlightColor": "Couleur du mot prononcé",
       "fullWidth": "Pleine largeur",
       "deleteBand": "Supprimer ce texte",
-      "reframe": "Recadrer (double-clic)",
-      "panHint": "Glisse pour déplacer l'image, molette pour zoomer",
       "changeCam": "Changer la webcam",
-      "camHint": "Glisse la limite pour agrandir la webcam ou le jeu",
       "addTitle": "Titre",
       "addTitleHint": "Remettre le titre",
       "addSubs": "Sous-titres",
@@ -968,17 +971,46 @@
         "title": "Outils du titre",
         "subs": "Outils des sous-titres",
         "band": "Outils du texte",
-        "image": "Outils de l'image",
-        "cam": "Outils de la webcam"
+        "zone": "Outils de la zone",
+        "overlay": "Outils de l'incrustation"
       },
       "subsGhost": "Sous-titres",
       "announce": {
         "title": "Titre sélectionné",
         "subs": "Sous-titres sélectionnés",
         "band": "Texte sélectionné",
-        "image": "Image sélectionnée",
-        "cam": "Webcam sélectionnée"
+        "zone": "Zone sélectionnée : {role}",
+        "overlay": "Incrustation sélectionnée"
+      },
+      "recrop": "Redécouper la source (double-clic)",
+      "autoSource": "Suivi automatique",
+      "front": "Mettre devant",
+      "back": "Mettre derrière",
+      "bgBlur": "Fond flou",
+      "bgBlack": "Fond noir",
+      "resetLayout": "Mise en page d'origine",
+      "deleteZone": "Supprimer cette zone",
+      "deleteOverlay": "Supprimer l'incrustation",
+      "zoneHint": "Glisse pour déplacer, coins pour la taille (Maj : libre)",
+      "addZone": "Zone",
+      "addZoneHint": "Découpe une partie de la vidéo et pose-la sur l'image",
+      "roles": {
+        "main": "image",
+        "p0": "haut de l'écran partagé",
+        "p1": "bas de l'écran partagé",
+        "image": "image entière",
+        "game": "jeu",
+        "cam": "webcam"
       }
+    },
+    "source": {
+      "title": "Source de la zone",
+      "titleNew": "Nouvelle zone",
+      "help": "Déplace et redimensionne le cadre : il garde le format de la zone.",
+      "helpFree": "Encadre la partie de la vidéo à incruster : déplace le cadre, tire son coin pour le redimensionner.",
+      "apply": "Valider",
+      "cancel": "Annuler",
+      "result": "Zone rendue"
     }
   },
   "settings": {

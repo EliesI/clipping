@@ -15,7 +15,17 @@ export interface FontInfo { label: string; ass: string; bold: boolean; scale: nu
 export interface FramingSegment { start: number; end: number; layout?: Layout | null; x?: number | null; zoom?: number | null;
   y?: number | null; panels?: number[][] | null;
   /** Personne à suivre : [instant source, x, y] normalisés, calculée à la prochaine analyse. */
-  follow?: number[] | null; }
+  follow?: number[] | null;
+  /** Mise en page réglée à la main (au plus 6 zones, la dernière devant) ; null : automatique. */
+  zones?: ZoneSlot[] | null;
+  /** Hors des zones : image floutée (défaut) ou noir. */
+  background?: "blur" | "black" | null; }
+export type ZoneRole = "main" | "p0" | "p1" | "image" | "game" | "cam";
+/** Zone d'une mise en page : destination [x, y, l, h] en px de sortie (entiers) ; source [x, y, l, h] normalisée,
+ * ou null (automatique : suit l'analyse, au format de la destination). */
+export interface ZoneSlot { role: ZoneRole; dst: number[]; src: number[] | null; }
+/** Incrustation : rectangle de la vidéo d'origine (normalisé) collé sur la sortie (px), pendant [start, end[ (temps source). */
+export interface Overlay { start: number; end: number; src: number[]; dst: number[]; }
 /** Phrase affichée par le rendu (accroche ou groupe de sous-titres) : indices des mots dans la transcription. */
 export interface Phrase { kind: "hook" | "subtitle"; words: number[]; start: number; end: number; }
 export interface WordEdit { text?: string | null; start?: number | null; end?: number | null; hidden?: boolean;
@@ -35,6 +45,7 @@ export interface Montage {
   title: { text?: string | null; enabled?: boolean | null };
   hook_keyword: string | null;
   bands: Band[]; broll: Broll[]; music: Music[];
+  overlays?: Overlay[];        // incrustations (au plus 20, la dernière devant)
   voice_volume: number;
   cam_box?: number[] | null;   // zone de webcam choisie ([] : pas de webcam ; absente : celle de la vidéo)
   cuts: Cut[];                 // passages retirés à l'intérieur du clip

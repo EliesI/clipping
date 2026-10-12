@@ -32,6 +32,53 @@ class Cut(_Span):
     """Passage retiré à l'intérieur du clip (temps source)."""
 
 
+OUT_W, OUT_H = 1080, 1920
+MIN_ZONE_PX = 16
+MAX_ZONES = 6
+MAX_OVERLAYS = 20
+ZoneRole = Literal["main", "p0", "p1", "image", "game", "cam"]
+
+
+def _dst_ok(d: list[int]) -> bool:
+    return (len(d) == 4 and d[2] >= MIN_ZONE_PX and d[3] >= MIN_ZONE_PX and d[0] >= 0 and d[1] >= 0
+            and d[0] + d[2] <= OUT_W and d[1] + d[3] <= OUT_H)
+
+
+def _src_ok(r: list[float]) -> bool:
+    return (len(r) == 4 and all(0 <= v <= 1 for v in r) and r[2] > 0 and r[3] > 0
+            and r[0] + r[2] <= 1 + 1e-6 and r[1] + r[3] <= 1 + 1e-6)
+
+
+class ZoneSlot(BaseModel):
+    """Zone de la mise en page d'un segment : destination en pixels de sortie ; source normalisée (fixe) ou absente
+    (automatique : suit l'analyse, recalculée au format de la destination)."""
+    role: ZoneRole
+    dst: list[int]
+    src: list[float] | None = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if not _dst_ok(self.dst):
+            raise ValueError(f"zone : destination [x, y, l, h] dans {OUT_W}×{OUT_H}, au moins {MIN_ZONE_PX} px")
+        if self.src is not None and not _src_ok(self.src):
+            raise ValueError("zone : source [x, y, l, h] normalisée attendue")
+        return self
+
+
+class Overlay(_Span):
+    """Incrustation : rectangle de la vidéo d'origine (normalisé) collé sur la sortie (pixels), le temps du span."""
+    src: list[float]
+    dst: list[int]
+
+    @model_validator(mode="after")
+    def _check(self):
+        if not _src_ok(self.src):
+            raise ValueError("incrustation : source [x, y, l, h] normalisée attendue")
+        if not _dst_ok(self.dst):
+            raise ValueError(f"incrustation : destination [x, y, l, h] dans {OUT_W}×{OUT_H}, au moins {MIN_ZONE_PX} px")
+        return self
+
+
 class FramingSegment(_Span):
     layout: Layout | None = None
     x: float | None = Field(None, ge=0, le=1)
@@ -41,6 +88,9 @@ class FramingSegment(_Span):
     panels: list[list[float]] | None = None
     # personne à suivre, cliquée dans l'éditeur : [instant source, x, y] (x, y normalisés) ; calculé à l'analyse
     follow: list[float] | None = None
+    # mise en page réglée à la main : zones (ordre = empilement, la dernière devant) et fond hors des zones
+    zones: list[ZoneSlot] | None = Field(None, max_length=MAX_ZONES)
+    background: Literal["blur", "black"] | None = None
 
     @model_validator(mode="after")
     def _panels(self):
@@ -109,6 +159,7 @@ class Montage(BaseModel):
     bands: list[Band] = []
     broll: list[Broll] = []
     music: list[Music] = []
+    overlays: list[Overlay] = Field([], max_length=MAX_OVERLAYS)
     voice_volume: float = Field(1.0, ge=0, le=1.5)
     cuts: list[Cut] = []
     # points de coupe du clip posés dans l'éditeur (touche C) : ils délimitent des morceaux à supprimer ; sans effet
@@ -164,7 +215,7 @@ def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_dura
     for s in segs:
         if s.layout == "STACK" and not s.panels and not any(lo - 1e-6 <= s.start and s.end <= hi + 1e-6 for lo, hi in stack_spans):
             errors.append(f"écran partagé impossible entre {s.start:.2f} et {s.end:.2f} s : une seule personne détectée")
-    for kind, items in (("bande", m.bands), ("B-roll", m.broll), ("musique", m.music)):
+    for kind, items in (("bande", m.bands), ("B-roll", m.broll), ("musique", m.music), ("incrustation", m.overlays)):
         for i, it in enumerate(items, 1):
             if it.start < t.start - 1e-6 or it.end > t.end + 1e-6:
                 errors.append(f"{kind} {i} : hors des bornes du clip")

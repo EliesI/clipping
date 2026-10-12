@@ -30,6 +30,10 @@ class ShotPlan(BaseModel):
     y: list[float | None] | None = None
     panels: list[list[list[float]] | None] | None = None
     fx: list[float | None] | None = None   # centre horizontal de la personne suivie (clic de l'éditeur), par image
+    # mise en page réglée à la main dans l'éditeur (jamais écrite par l'analyse), par image : zones (dicts ZoneSlot)
+    # et fond hors des zones ; None : mise en page automatique
+    zones: list[list[dict] | None] | None = None
+    bg: list[str | None] | None = None
 
 
 class ClipPlan(BaseModel):

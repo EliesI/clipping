@@ -250,3 +250,27 @@ describe("magnétisme, points de montage, repères", () => {
     expect(toggleMarker(m, 4.1)).toEqual([]);
   });
 });
+
+describe("piste des incrustations", () => {
+  const ov = { start: 101, end: 105, src: [0.1, 0.1, 0.2, 0.2], dst: [100, 100, 540, 304] };
+  const mo = { ...m, framing: [], overlays: [ov, { ...ov, start: 106, end: 108 }] } as unknown as Montage;
+  const items = buildItems(data, mo).filter((i) => i.track === "overlays");
+  it("un bloc par incrustation, libellé traduit", () => {
+    expect(items.map((i) => [i.id, i.start, i.end, i.labelKey, i.resizable]))
+      .toEqual([["0", 101, 105, "editor.timeline.overlayItem", true], ["1", 106, 108, "editor.timeline.overlayItem", true]]);
+    expect(buildItems(data, m).some((i) => i.track === "overlays")).toBe(false);   // montage d'avant les incrustations
+  });
+  it("déplacer et étirer : bornes de l'incrustation", () => {
+    const moved = dragResult(items[0], "move", 2, viewRange(data, mo));
+    expect(dragAction(items[0], mo, moved.start, moved.end)).toEqual({ type: "updateItem", key: "overlays", index: 0, patch: { start: 103, end: 107 } });
+    const end = dragResult(items[1], "end", 1, viewRange(data, mo));
+    expect(dragAction(items[1], mo, end.start, end.end)).toEqual({ type: "updateItem", key: "overlays", index: 1, patch: { start: 106, end: 109 } });
+  });
+  it("couper et supprimer (sélection multiple)", async () => {
+    const { splitAt } = await import("./timeline");
+    expect(splitAt(data.plan, mo, { track: "overlays", id: "0", ids: ["0"] }, 103)).toEqual({ type: "setList", key: "overlays",
+      items: [{ ...ov, end: 103 }, { ...ov, start: 103 }, mo.overlays![1]] });
+    expect(deleteSelection({ track: "overlays", id: "0", ids: ["0", "1"] }, items, mo)).toEqual({ type: "setList", key: "overlays", items: [] });
+    expect(selectTrack("overlays", buildItems(data, mo))).toEqual({ track: "overlays", id: "0", ids: ["0", "1"] });
+  });
+});
