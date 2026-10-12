@@ -234,7 +234,7 @@
         },
         "packs": {
           "q": "What if I need more?",
-          "a": "As a subscriber, you can add a pack of 20 clips or 5 h of VOD at any time. Packs are never lost: they stay after renewal."
+          "a": "As a subscriber, you can add a pack of 20 clips or 5 h of VOD at any time. Packs are never lost: they stay after renewal. And with no VOD hours left, you can still send videos of up to 10 minutes: they're built directly and only the clips you get are counted."
         },
         "sources": {
           "q": "Which videos can I import?",
@@ -1293,6 +1293,8 @@
       "rate_limited": "Too many attempts, try again in a few minutes.",
       "sub_only": "This VOD is for subscribers only: Clipy can't fetch it from Twitch. Upload the file instead."
     },
+    "directCost": "Clips reserved",
+    "directHint": "Not enough VOD hours left: this video (10 min max) is built directly, without the moment search. Up to {count, plural, one {# clip} other {# clips}}: only the clips you get are counted, the rest are given back.",
     "searchCost": "VOD analysis",
     "searchHint": "We analyse this part to find the best moments, then you pick the ones to turn into clips ({count, plural, one {# clip} other {# clips}} per moment).",
     "findMoments": "Find the moments",

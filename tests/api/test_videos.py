@@ -171,14 +171,27 @@ def test_range_bounds(client, sf, links):
 
 
 def test_insufficient_credits_is_402_without_video(client, sf, links):
-    links[0][YT] = INFO
+    links[0][YT] = {**INFO, "duration": 1200.0}
     u = account(sf, client, pack=50, minutes=9)
-    r = client.post("/me/videos", json={"url": YT})                   # 10 min à analyser : les clips n'y font rien
+    r = client.post("/me/videos", json={"url": YT, "start_s": 0, "end_s": 601})   # plus de 10 min : pas de montée directe
     assert r.status_code == 402
-    assert r.json()["detail"] == {"code": "insufficient_credits", "needed": 10, "available": 9, "unit": "minutes"}
+    assert r.json()["detail"] == {"code": "insufficient_credits", "needed": 11, "available": 9, "unit": "minutes"}
     with sf() as s:
         assert s.query(Video).count() == 0 and s.query(Task).count() == 0
         assert credits.balance(s, u.id, credits.MINUTES) == (0, 9) and credits.balance(s, u.id) == (0, 50)
+
+
+def test_without_minutes_a_ten_minute_video_is_built_directly(client, sf, links):
+    links[0][YT] = INFO
+    u = account(sf, client, pack=10, minutes=0)                        # plus d'heures de rediff
+    q = client.get("/me/preanalysis/quote", params={"seconds": 600}).json()
+    assert (q["direct"], q["direct_clips"]) == (True, 4)
+    r = client.post("/me/videos", json={"url": YT})                    # 10 min : montée directe, 4 clips réservés
+    assert r.status_code == 201 and r.json()["mode"] == "direct"
+    with sf() as s:
+        v = s.get(Video, r.json()["id"])
+        assert (v.state, v.credits_reserved, v.minutes_reserved) == ("queued", 4, 0)
+        assert credits.balance(s, u.id) == (0, 6) and credits.balance(s, u.id, credits.MINUTES) == (0, 0)
 
 
 def test_short_video_without_clips_is_402(client, sf, links):

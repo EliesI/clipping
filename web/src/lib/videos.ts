@@ -18,7 +18,12 @@ export interface Added {
 }
 /** Recherche des moments : minutes d'analyse débitées (minutes commencées de la plage), clips par moment choisi,
  *  minutes d'analyse disponibles (null : compte sans limite). */
-export interface Quote { minutes: number; clip_credits: number; left_minutes: number | null }
+/** Devis d'une vidéo longue : minutes d'analyse ; sans assez de minutes (`direct`), montée directe jusqu'à
+ *  `direct_max_s`, `direct_clips` clips réservés (ceux qui ne sortent pas sont rendus). */
+export interface Quote {
+  minutes: number; clip_credits: number; left_minutes: number | null;
+  direct?: boolean; direct_max_s?: number; direct_clips?: number;
+}
 export interface ProposedMoment {
   id: number; start_s: number; end_s: number; score: number; title: string; reason: string;
   sources: { detail: string }[]; prechecked: boolean;

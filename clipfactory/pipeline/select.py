@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from clipfactory import scoring
+from clipfactory import credits, scoring
 from clipfactory.brain.base import Brain
 from clipfactory.brain.factory import get_brain
 from clipfactory.brain.prompts import load_prompt
@@ -355,6 +355,10 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
             rescore(c, kind)
             cands.append(c)
     selected = retain(cands, rules, short_source)
+    # vidéo montée directement : au plus un clip par clip réservé (les meilleurs), les autres réservés sont rendus
+    direct = not video.passage and video.owner_id is not None and video.credits_reserved > 0
+    if direct and len(selected) > video.credits_reserved:
+        selected = sorted(selected, key=lambda c: -c.score)[:video.credits_reserved]
     if video.passage and video.focus_start_s is not None:
         base = video.range_start_s or 0.0
         siblings = [] if video.parent_id is None else [
@@ -384,4 +388,6 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
             s.add(Clip(video_id=video.id, moment=row, start_s=c.start, end_s=c.end, state=ClipState.ANALYZING))
     if not selected:
         video.state = VideoState.NO_CLIPS
+    if direct:
+        credits.release_unused(s, video, len(selected), "clips non obtenus rendus")
     s.flush()
