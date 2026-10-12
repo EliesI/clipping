@@ -346,14 +346,65 @@ def paint(frame: np.ndarray, sc: Scene, out_w: int, out_h: int, band: int = 0) -
     return out
 
 
+def overlay_alpha(ov: dict, t: float) -> float:
+    """Opacité d'une incrustation à l'instant source `t` : 0 hors de sa plage, fondu linéaire d'entrée et de sortie."""
+    start, end = ov["start"], ov["end"]
+    if not start - 1e-6 <= t < end - 1e-6:
+        return 0.0
+    fade = min(float(ov.get("fade") or 0.0), (end - start) / 2)
+    if fade <= 0:
+        return 1.0
+    return max(0.0, min(1.0, (t - start) / fade, (end - t) / fade))
+
+
+_IMAGES: dict[str, np.ndarray] = {}
+
+
+def overlay_image(path: str) -> np.ndarray:
+    """Image importée (BGR ou BGRA si transparente), lue une fois par rendu."""
+    if path not in _IMAGES:
+        img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+        if img is None:
+            raise ValueError(f"image illisible : {path}")
+        if img.ndim == 2:
+            img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        _IMAGES[path] = img
+    return _IMAGES[path]
+
+
+def blend(out: np.ndarray, img: np.ndarray, dst: Rect, alpha: float) -> None:
+    """Colle `img` (BGR ou BGRA, déjà à la taille de `dst`) sur `out` avec l'opacité `alpha` (× son canal alpha)."""
+    x, y, dw, dh = dst
+    H, W = out.shape[:2]
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + dw), min(H, y + dh)
+    if x1 <= x0 or y1 <= y0:
+        return
+    part = img[y0 - y:y1 - y, x0 - x:x1 - x]
+    if part.shape[2] == 4:
+        a = part[:, :, 3:4].astype(np.float32) / 255 * alpha
+        part = part[:, :, :3]
+    elif alpha >= 1:
+        out[y0:y1, x0:x1] = part
+        return
+    else:
+        a = np.float32(alpha)
+    base = out[y0:y1, x0:x1].astype(np.float32)
+    out[y0:y1, x0:x1] = (base + (part.astype(np.float32) - base) * a).astype(np.uint8)
+
+
 def paint_overlays(out: np.ndarray, frame: np.ndarray, overlays, t: float) -> None:
-    """Incrustations actives à l'instant source `t` : rectangle de la source (recadré au format de la destination)
-    collé sur la sortie, dans l'ordre (la dernière devant)."""
-    h, w = frame.shape[:2]
+    """Incrustations actives à l'instant source `t`, dans l'ordre (la dernière devant) : rectangle de la source, ou
+    d'une image importée (`path`), recadré au format de la destination, avec son fondu."""
     for ov in overlays:
-        if ov["start"] - 1e-6 <= t < ov["end"] - 1e-6:
-            x, y, dw, dh = ov["dst"]
-            paste(out, frame, cover_rect(norm_rect(ov["src"], w, h), dw / dh), (x, y, dw, dh))
+        alpha = overlay_alpha(ov, t)
+        if alpha <= 0:
+            continue
+        x, y, dw, dh = ov["dst"]
+        img = overlay_image(ov["path"]) if ov.get("path") else frame
+        h, w = img.shape[:2]
+        sx, sy, sw, sh = cover_rect(norm_rect(ov["src"], w, h), dw / dh)
+        part = cv2.resize(img[sy:sy + sh, sx:sx + sw], (dw, dh), interpolation=cv2.INTER_CUBIC)
+        blend(out, part, (x, y, dw, dh), alpha)
 
 
 def compose(frame: np.ndarray, shot: ShotPlan, k: int, face_frac: float, out_w: int = 1080,

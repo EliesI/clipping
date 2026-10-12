@@ -75,6 +75,9 @@ export function assetKind(name: string): "audio" | "visual" {
   return AUDIO.some((e) => n.endsWith(e)) ? "audio" : "visual";
 }
 
+/** Fichier importé utilisable comme image fixe (logo, incrustation d'image). */
+export const isImageAsset = (name: string) => /\.(png|jpe?g|webp)$/i.test(name);
+
 /** Couleur proposée quand on active la mise en valeur du mot prononcé (couleur ASS du rendu, pas de l'interface). */
 export const DEFAULT_HIGHLIGHT = "#FFD400";
 /** Couleurs par défaut des textes du modèle (celles de clipfactory/config.py), quand le modèle ne les précise pas. */

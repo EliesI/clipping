@@ -677,7 +677,11 @@
       "volume": "Volume",
       "voiceVolume": "Voice volume",
       "overlay": "Overlay",
-      "overlayHelp": "On the preview: drag it to move it, pull its corners to resize, double-click to recrop it."
+      "overlayHelp": "On the preview: drag it to move it, pull its corners to resize, double-click to recrop it.",
+      "overlayImage": "Image overlay",
+      "overlayFile": "Image: {name}",
+      "fade": "Fade (s)",
+      "overlayImageHelp": "On the preview: drag it to move it, pull its corners to resize, double-click to crop the image."
     },
     "style": {
       "template": "Starting template",
@@ -937,7 +941,7 @@
         "drop": "Drag a file from Media onto the timeline to place it.",
         "transcript": "Text: drag over words to select them; double-click or type to fix them; pause chips: one click cuts them.",
         "resize": "Drag the lines between areas to resize them; double-click: default size.",
-        "stageZones": "Areas: drag an area or an overlay to move it, pull its corners to resize (Shift: free), double-click to recrop the source; “+ Area” overlays a part of the video."
+        "stageZones": "Areas: drag an area or an overlay to move it, pull its corners to resize (Shift: free), double-click to recrop the source; “+ Area” overlays a part of the video, “+ Logo” an imported image (transparent PNG included, double-click to crop it); “Fade” makes it appear and disappear smoothly."
       }
     },
     "stage": {
@@ -980,7 +984,8 @@
         "subs": "Subtitles selected",
         "band": "Text selected",
         "zone": "Area selected: {role}",
-        "overlay": "Overlay selected"
+        "overlay": "Overlay selected",
+        "image": "Image selected"
       },
       "recrop": "Recrop the source (double-click)",
       "autoSource": "Auto tracking",
@@ -1001,7 +1006,9 @@
         "image": "whole picture",
         "game": "game",
         "cam": "webcam"
-      }
+      },
+      "fade": "Fade in and out (0.5 s)",
+      "changeImage": "Change image"
     },
     "source": {
       "title": "Area source",
@@ -1010,7 +1017,19 @@
       "helpFree": "Frame the part of the video to overlay: move the frame, pull its corner to resize it.",
       "apply": "Apply",
       "cancel": "Cancel",
-      "result": "Rendered area"
+      "result": "Rendered area",
+      "titleImage": "Crop the image",
+      "helpImage": "Frame the part of the image to keep: move the frame, drag its corner to resize it."
+    },
+    "logo": {
+      "add": "Logo",
+      "addHint": "Place an imported image (logo, transparent PNG) at the top right, for the whole clip",
+      "imported": "Imported images",
+      "none": "No image imported for this clip.",
+      "import": "Import an image…",
+      "importing": "Importing {name}…",
+      "notImage": "{name} is not an image: pick a PNG, JPEG or WebP",
+      "loadFailed": "Couldn't read the image {name}"
     }
   },
   "settings": {

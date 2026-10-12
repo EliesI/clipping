@@ -115,6 +115,27 @@ export function newOverlay(src: number[], sw: number, sh: number, t: number, tri
     dst: fitDst(540, (src[2] * sw) / (src[3] * sh)) };
 }
 
+export const LOGO_W = 240, LOGO_MARGIN = 40;
+const FULL = [0, 0, 1, 1];
+
+/** Logo : image importée `asset` (`iw` × `ih` px) posée en haut à droite (240 px de large, à son format, marge de
+ *  40 px), sur toute la durée du clip. */
+export function newLogo(asset: string, iw: number, ih: number, trim: Montage["trim"]): Overlay {
+  const dst = fitDst(LOGO_W, iw / ih);
+  dst[0] = OUT_W - LOGO_MARGIN - dst[2]; dst[1] = Math.min(LOGO_MARGIN, OUT_H - dst[3]);
+  return { start: trim.start, end: trim.end, src: [...FULL], dst, asset, fade: 0 };
+}
+
+/** Autre image pour l'incrustation `i` : image entière, même largeur et même coin haut gauche, au format de l'image. */
+export function overlayImage(m: Montage, i: number, asset: string, iw: number, ih: number): Action | null {
+  const a = overlaySource(m, i, [...FULL], iw, ih);
+  return a && a.type === "updateItem" ? { ...a, patch: { ...a.patch, asset } } : null;
+}
+
+/** Fondu d'une incrustation (s), borné à 0–3, au dixième. */
+export const overlayFade = (i: number, fade: number): Action =>
+  ({ type: "updateItem", key: "overlays", index: i, patch: { fade: Math.round(clamp(fade, 0, 3) * 10) / 10 } });
+
 // ---- gestes : destinations ----
 
 /** Lignes d'aimantation : bords et centre de la sortie, bords des autres zones. */
@@ -219,12 +240,12 @@ export function zonePan(data: EditorData, m: Montage, c: Composed, i: number, dx
   return zoneSource(data, m, c, i, shiftSrc(p.src, p.dst[2], dx, dy, zoom, data.video.width, data.video.height));
 }
 
-/** Incrustation zoomée dans son cadre. */
-export function overlayZoom(data: EditorData, m: Montage, i: number, zoom: number): Action | null {
+/** Incrustation zoomée dans son cadre ; incrustation d'image : `size` = taille de l'image (inconnue : rien). */
+export function overlayZoom(data: EditorData, m: Montage, i: number, zoom: number, size?: number[] | null): Action | null {
   const o = m.overlays?.[i];
-  if (!o) return null;
-  const sw = data.video.width, sh = data.video.height;
-  const [x, y, w, h] = o.src;
+  if (!o || (o.asset && !size)) return null;
+  const [sw, sh] = o.asset ? size! : [data.video.width, data.video.height];
+  const [x, y, w, h] = o.src ?? FULL;
   const src = shiftSrc([x * sw, y * sh, w * sw, h * sh], o.dst[2], 0, 0, zoom, sw, sh);
   return { type: "updateItem", key: "overlays", index: i, patch: { src } };
 }

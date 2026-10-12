@@ -130,3 +130,32 @@ def test_segment_zones_reach_only_its_frames():
     assert sh.bg[10] == "black"
     part = slice_plan(out, 100.5, 101.5)
     assert part.shots[0].zones[5] is not None and part.shots[0].zones[4] is None
+
+
+def test_overlay_fades_in_and_out():
+    from clipfactory.pipeline.render.frame import overlay_alpha
+    ov = {"start": 10.0, "end": 14.0, "fade": 1.0}
+    assert [overlay_alpha(ov, t) for t in (9.9, 10.0, 10.5, 12.0, 13.5, 14.0)] == [0.0, 0.0, 0.5, 1.0, 0.5, 0.0]
+    assert overlay_alpha({"start": 0.0, "end": 1.0, "fade": 3.0}, 0.5) == 1.0    # fondu borné à la moitié
+
+
+def test_logo_with_transparency_is_blended(tmp_path):
+    import cv2
+    logo = np.zeros((100, 100, 4), dtype=np.uint8)
+    logo[:, :50] = (0, 255, 0, 255)                         # moitié gauche verte opaque, moitié droite transparente
+    path = tmp_path / "logo.png"
+    cv2.imwrite(str(path), logo)
+    out = np.full((1920, 1080, 3), 100, dtype=np.uint8)
+    paint_overlays(out, frame(), [{"start": 0, "end": 5, "src": [0, 0, 1, 1], "dst": [0, 0, 200, 200],
+                                   "path": str(path), "fade": 0}], 1.0)
+    assert (out[100, 50] == (0, 255, 0)).all() and (out[100, 150] == 100).all()
+
+
+def test_overlay_of_an_imported_image_must_exist():
+    from clipfactory.montage.model import check_montage
+    m = Montage.model_validate({"trim": {"start": 0, "end": 30}, "style": {"template": "classic"},
+                                "overlays": [{"start": 2, "end": 12, "asset": "logo.png", "dst": [100, 100, 200, 200],
+                                              "fade": 0.5}]})
+    args = dict(clip_start=0, clip_end=30, source_duration=60, stack_spans=[], templates={"classic": {}})
+    assert check_montage(m, assets={"logo.png"}, **args) == []
+    assert any("logo.png" in e for e in check_montage(m, assets=set(), **args))

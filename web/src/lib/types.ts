@@ -24,8 +24,10 @@ export type ZoneRole = "main" | "p0" | "p1" | "image" | "game" | "cam";
 /** Zone d'une mise en page : destination [x, y, l, h] en px de sortie (entiers) ; source [x, y, l, h] normalisée,
  * ou null (automatique : suit l'analyse, au format de la destination). */
 export interface ZoneSlot { role: ZoneRole; dst: number[]; src: number[] | null; }
-/** Incrustation : rectangle de la vidéo d'origine (normalisé) collé sur la sortie (px), pendant [start, end[ (temps source). */
-export interface Overlay { start: number; end: number; src: number[]; dst: number[]; }
+/** Incrustation : rectangle (normalisé) de la vidéo d'origine, ou d'une image importée (`asset` : logo, PNG
+ * transparent compris ; `src` facultatif, image entière par défaut), collé sur la sortie (px) pendant [start, end[
+ * (temps source), avec un fondu d'entrée et de sortie de `fade` s (0 à 3). */
+export interface Overlay { start: number; end: number; src?: number[]; dst: number[]; asset?: string | null; fade?: number; }
 /** Phrase affichée par le rendu (accroche ou groupe de sous-titres) : indices des mots dans la transcription. */
 export interface Phrase { kind: "hook" | "subtitle"; words: number[]; start: number; end: number; }
 export interface WordEdit { text?: string | null; start?: number | null; end?: number | null; hidden?: boolean;
