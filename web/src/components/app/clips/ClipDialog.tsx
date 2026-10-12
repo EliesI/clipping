@@ -26,8 +26,9 @@ export default function ClipDialog({ clipId, onClose }: { clipId: number | null;
   return (
     <Dialog open={clipId !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent closeLabel={t("close")} className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle className="break-words pr-8">{current?.clip?.title ?? t("loading")}</DialogTitle>
+        <DialogHeader className="min-w-0">
+          {/* mot très long (titre sans espace) : coupé n'importe où plutôt que d'élargir la fenêtre */}
+          <DialogTitle className="pr-8 [overflow-wrap:anywhere]">{current?.clip?.title ?? t("loading")}</DialogTitle>
           <DialogDescription className="sr-only">{t("dialogHint")}</DialogDescription>
         </DialogHeader>
         {!current ? (

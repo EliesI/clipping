@@ -11,7 +11,8 @@ PAGES = [
     ("mes-clips", "/fr/app/clips", "/en/app/clips", "clip", None),
     ("mes-clips-a-revoir", "/fr/app/clips?etat=to_review", "/en/app/clips?etat=to_review", "clip", None),
     ("mes-clips-echec", "/fr/app/clips?etat=failed", "/en/app/clips?etat=failed", "clip", None),
-    ("detail", f"/fr/app/clips/{CLIP}", f"/en/app/clips/{CLIP}", "clip", None),
+    # fiche d'un clip : panneau de la liste (l'ancienne adresse /clips/<id> y redirige)
+    ("detail", f"/fr/app/clips?clip={CLIP}", f"/en/app/clips?clip={CLIP}", "clip", "[role=dialog]"),
     ("editeur", f"/fr/app/clips/{CLIP}/edit", f"/en/app/clips/{CLIP}/edit", "clip", "canvas.preview-frame"),
     ("parametres-profil", "/fr/app/settings?onglet=profile", "/en/app/settings?onglet=profile", "session", None),
     ("parametres-securite", "/fr/app/settings?onglet=security", "/en/app/settings?onglet=security", "session", None),

@@ -14,7 +14,7 @@ from psycopg.types.json import Jsonb
 import pytest
 from playwright.sync_api import sync_playwright
 
-from checks import assert_axe_clean, assert_no_overflow
+from checks import settle, assert_axe_clean, assert_no_overflow
 from helpers import BASE, CLIP, account_owning_clip, api, session_cookie
 from pages import PAGES
 
@@ -84,7 +84,14 @@ def pages(long_title):
         public = browser.new_context().new_page()
         logged = browser.new_context()
         logged.add_cookies([session_cookie(email)])
-        yield {"public": public, "session": logged.new_page()}
+        session = logged.new_page()
+        # notes de version d'une version sortie le jour même : marquées lues (fenêtre qui s'ouvrirait pendant les mesures)
+        session.goto(f"{BASE}/fr")
+        latest = session.request.get(f"{BASE}/backend/me/changelog").json()
+        if latest.get("unseen") and latest.get("releases"):
+            session.request.post(f"{BASE}/backend/me/changelog/seen", data={"version": latest["releases"][0]["version"]},
+                                 headers={"Origin": BASE})
+        yield {"public": public, "session": session}
         browser.close()
 
 
@@ -104,6 +111,7 @@ def test_page(pages, entry, locale, theme, width):
         page.wait_for_selector(ready, state="visible", timeout=30000)
     page.evaluate("document.fonts.ready.then(() => true)")
     assert page.evaluate("document.documentElement.classList.contains('dark')") == (theme == "dark")
+    settle(page)
     page.screenshot(path=ARTIFACTS / f"{name}-{locale}-{theme}-{width}.png", full_page=True)
     assert_no_overflow(page)
     assert_axe_clean(page)
