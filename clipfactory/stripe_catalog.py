@@ -70,7 +70,8 @@ def plan(client: Client) -> list[tuple[str, Target | str, Any]]:
         old = current.get(t.lookup_key)
         recurring_ok = old is not None and bool(old.get("recurring")) == t.recurring
         if old is not None and old.get("unit_amount") == t.amount_cents and recurring_ok:
-            if (old.get("metadata") or {}) != t.metadata:
+            meta = old.get("metadata") or {}
+            if any(meta.get(k) != v for k, v in t.metadata.items()):    # anciennes clés (credits) laissées
                 actions.append(("metadata", t, old))
             actions.append(("description", t, old))
         else:
