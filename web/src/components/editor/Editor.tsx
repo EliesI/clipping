@@ -1,20 +1,21 @@
 "use client";
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle, ArrowLeft, Captions, CircleHelp, ChevronDown, Crop, Heading, Loader2, Music, Palette, Pause, PictureInPicture2, Play, Plus, RectangleVertical, Redo2, RotateCcw,
+import { AlertTriangle, ArrowLeft, Captions, CircleHelp, ChevronDown, Crop, Heading, ImagePlus, Loader2, Music, Palette, Pause, PictureInPicture2, Play, Plus, RectangleVertical, Redo2, RotateCcw,
   ScissorsLineDashed, SkipBack, TextQuote, Type, Undo2, Volume2, VolumeX, Webcam } from "lucide-react";
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
-import { fetchEditor, putVideoCam } from "@/lib/api";
+import { assetUrl, fetchEditor, putVideoCam } from "@/lib/api";
+import { imageSize } from "@/lib/images";
 import { historyReducer, initialMontage, reduce, type Action, type HistoryAction } from "@/lib/montage";
 import type { Msg } from "@/lib/msg";
 import { apiErrorMsg, fmtTime, newBand, renderBlocked, saveLabel, styleValue, titleBar } from "@/lib/panels";
 import { shiftAss, type ElementId } from "@/lib/stage";
 import { composeAt } from "@/lib/compose";
 import { normRect } from "@/lib/framing";
-import { MAX_OVERLAYS, newOverlay, overlayIndex, overlaySource, zoneIndex, zoneSource } from "@/lib/zones";
+import { MAX_OVERLAYS, newLogo, newOverlay, overlayImage, overlayIndex, overlaySource, zoneIndex, zoneSource } from "@/lib/zones";
 import { isFieldTarget, isScrollRegionTarget, shortcutFor } from "@/lib/shortcuts";
 import { buildItems, deleteSelection, editPoints, nextEditPoint, splitAt, toggleMarker } from "@/lib/timeline";
 import { cutFrame, keptDuration, outOffset } from "@/lib/cuts";
@@ -35,6 +36,7 @@ import HelpPanel from "./HelpPanel";
 import Inspector from "./Inspector";
 import LayoutIcon from "./LayoutIcon";
 import LayoutMenu, { useLayoutLabel } from "./LayoutMenu";
+import LogoMenu from "./LogoMenu";
 import PhrasesPanel from "./PhrasesPanel";
 import Preview from "./Preview";
 import ReframeDialog from "./ReframeDialog";
@@ -139,8 +141,10 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   // recadrage et mise en page depuis l'aperçu : segments sélectionnés dans la timeline, sinon celui sous la tête
   const [reframe, setReframe] = useState<Target | null>(null);
   const [camOpen, setCamOpen] = useState(false);
-  // source d'une zone ou d'une incrustation choisie sur l'image d'origine ; "new" : nouvelle incrustation (« + Zone »)
-  const [sourcePick, setSourcePick] = useState<{ id: ElementId | "new"; aspect: number | null; initial: number[] | null } | null>(null);
+  // source d'une zone ou d'une incrustation choisie sur l'image d'origine ; "new" : nouvelle incrustation (« + Zone ») ;
+  // `image` : incrustation d'une image importée, rognée sur cette image
+  const [sourcePick, setSourcePick] = useState<{ id: ElementId | "new"; aspect: number | null; initial: number[] | null;
+    image?: { url: string; w: number; h: number } } | null>(null);
   const [menuAt, setMenuAt] = useState<MenuAt | null>(null);
   const targets = useMemo(() => targetsFor(data, montage, selected, time), [data, montage, selected, time]);
   const camsplit = effectiveLayout(data, montage).kind === "camsplit";
@@ -275,12 +279,41 @@ function EditorBody({ clipId, data, onReload, onRestart }:
     if (all) putVideoCam(data.video.id, box).catch(() => toast.error(t("cam.failed")));
   };
   const band = subs?.band ?? 0;
+  // taille des images des incrustations (zoom à la molette, rognage, logo au format de l'image)
+  const [imageSizes, setImageSizes] = useState<Record<string, number[]>>({});
+  const withImage = (asset: string, fn: (w: number, h: number) => void) => {
+    imageSize(assetUrl(clipId, asset)).then(([w, h]) => {
+      setImageSizes((s) => (s[asset] ? s : { ...s, [asset]: [w, h] }));
+      fn(w, h);
+    }).catch(() => toast.error(t("logo.loadFailed", { name: asset })));
+  };
+  const overlayAssets = useMemo(() => [...new Set((montage.overlays ?? []).flatMap((o) => (o.asset ? [o.asset] : [])))],
+    [montage.overlays]);
+  useEffect(() => {
+    for (const a of overlayAssets) imageSize(assetUrl(clipId, a))
+      .then((size) => setImageSizes((s) => (s[a] ? s : { ...s, [a]: size }))).catch(() => {});
+  }, [overlayAssets, clipId]);
+  const addLogo = (asset: string) => withImage(asset, (w, h) => {
+    const n = montage.overlays?.length ?? 0;
+    if (n >= MAX_OVERLAYS) return;
+    dispatch({ type: "addItem", key: "overlays", item: newLogo(asset, w, h, montage.trim) });
+    setStageSel(`overlay${n}`, n + 1);
+  });
+  const changeImage = (i: number, asset: string) => withImage(asset, (w, h) => {
+    const a = overlayImage(montage, i, asset, w, h);
+    if (a) dispatch(a);
+  });
   const openSource = (id: ElementId | "new") => {
     if (readOnly || !data.source_available) return;
     setPlaying(false);
     if (id === "new") { setSourcePick({ id, aspect: null, initial: null }); return; }
     const o = montage.overlays?.[overlayIndex(id)];
-    if (o) { setSourcePick({ id, aspect: null, initial: normRect(o.src, data.video.width, data.video.height) }); return; }
+    if (o?.asset) {
+      const url = assetUrl(clipId, o.asset);
+      withImage(o.asset, (w, h) => setSourcePick({ id, aspect: null, initial: normRect(o.src ?? [0, 0, 1, 1], w, h), image: { url, w, h } }));
+      return;
+    }
+    if (o) { setSourcePick({ id, aspect: null, initial: normRect(o.src ?? [0, 0, 1, 1], data.video.width, data.video.height) }); return; }
     const c = composeAt(data, montage, time, band), z = c?.scene.placements[zoneIndex(id)];
     if (!c || !z) return;
     // webcam du format webcam + jeu, mise en page automatique : c'est la zone de webcam du clip qu'on choisit
@@ -291,7 +324,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
     const pick = sourcePick;
     setSourcePick(null);
     if (!pick) return;
-    const w = data.video.width, h = data.video.height;
+    const w = pick.image?.w ?? data.video.width, h = pick.image?.h ?? data.video.height;
     if (pick.id === "new") {
       dispatch({ type: "addItem", key: "overlays", item: newOverlay(src, w, h, time, montage.trim) });
       setStageSel(`overlay${overlayCount}`, overlayCount + 1);
@@ -350,6 +383,16 @@ function EditorBody({ clipId, data, onReload, onRestart }:
     dispatch({ type: "batch", actions });
   };
 
+  // incrustation d'image sélectionnée : « Changer l'image » dans sa barre
+  const selImage = stageSel ? montage.overlays?.[overlayIndex(stageSel)]?.asset : null;
+  const imageMenu = selImage && stageSel ? (
+    <LogoMenu clipId={clipId} assets={assets} onAsset={onAsset} current={selImage}
+              onPick={(a) => changeImage(overlayIndex(stageSel), a)}
+              trigger={<button type="button" className="stage-btn stage-btn-text" title={t("stage.changeImage")}>
+                <ImagePlus aria-hidden="true" />{t("stage.changeImage")}
+              </button>} />
+  ) : undefined;
+
   // barre d'outils de l'aperçu (format, mise en page, zone webcam, recadrage) et l'aperçu lui-même
   const preview = (
     <>
@@ -399,6 +442,14 @@ function EditorBody({ clipId, data, onReload, onRestart }:
             <Plus aria-hidden="true" /><PictureInPicture2 aria-hidden="true" /><span className="ed-chip-label">{t("stage.addZone")}</span>
           </button>
         )}
+        {!readOnly && (
+          <LogoMenu clipId={clipId} assets={assets} onAsset={onAsset} onPick={addLogo}
+                    trigger={
+                      <button type="button" className="ed-chip" title={t("logo.addHint")} disabled={overlayCount >= MAX_OVERLAYS}>
+                        <Plus aria-hidden="true" /><ImagePlus aria-hidden="true" /><span className="ed-chip-label">{t("logo.add")}</span>
+                      </button>
+                    } />
+        )}
         {needsAnalysis && (
           <Button type="button" size="sm" disabled={!!blocked || busy} title={t("render.analyzeHint")} onClick={() => { void analyze(); }}>
             {t("render.analyze")}
@@ -412,6 +463,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                         onEdit={() => { setPlaying(false); setStageEditing(stageSel); }} onDone={() => setStageSel(null)}
                         onReframe={() => openReframe()} onCam={() => setCamOpen(true)}
                         time={time} band={band} onSource={openSource}
+                        imageMenu={imageMenu}
                         layoutMenu={canFrame ? (
                           <LayoutMenu targets={targets} camsplit={camsplit} onLayout={(l) => setLayouts(targets, l)}
                                       onReframe={() => openReframe()}
@@ -430,7 +482,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                         time={time} outTime={data.plan ? outOffset(time, cutFrame(data.plan, montage)) : time - montage.trim.start}
                         readOnly={readOnly} dispatch={dispatch} edit={edit} endEdit={endEdit} live={live} onLive={setLive}
                         onPause={() => setPlaying(false)} onReframe={() => openReframe()} onCam={() => setCamOpen(true)}
-                        onSource={openSource} selected={stageSel} onSelect={setStageSel} editing={stageEditing} onEditing={setStageEditing}
+                        onSource={openSource} imageSizes={imageSizes} selected={stageSel} onSelect={setStageSel} editing={stageEditing} onEditing={setStageEditing}
                         />
         </Preview>
       </div>
@@ -520,7 +572,8 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                      onReset={montage.cam_box != null ? () => { dispatch({ type: "setCamBox", box: null }); setCamOpen(false); } : undefined} />
         )}
         {sourcePick && (
-          <SourcePicker videoId={data.video.id} time={time} width={data.video.width} height={data.video.height}
+          <SourcePicker videoId={data.video.id} time={time} width={sourcePick.image?.w ?? data.video.width}
+                        height={sourcePick.image?.h ?? data.video.height} image={sourcePick.image?.url}
                         initial={sourcePick.initial} aspect={sourcePick.aspect} fresh={sourcePick.id === "new"}
                         onClose={() => setSourcePick(null)} onApply={applySource} />
         )}

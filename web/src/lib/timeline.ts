@@ -57,8 +57,9 @@ export function buildItems(data: EditorData, m: Montage): TrackItem[] {
   for (const key of ["bands", "broll", "music"] as const)
     m[key].forEach((it, i) => items.push({ track: key, id: String(i), start: it.start, end: it.end,
       label: "text" in it ? it.text : it.asset, resizable: true }));
-  (m.overlays ?? []).forEach((o, i) => items.push({ track: "overlays", id: String(i), start: o.start, end: o.end, label: "",
-    labelKey: "editor.timeline.overlayItem", resizable: true }));
+  // incrustation d'une image importée : le nom du fichier
+  (m.overlays ?? []).forEach((o, i) => items.push({ track: "overlays", id: String(i), start: o.start, end: o.end,
+    label: o.asset ?? "", labelKey: o.asset ? undefined : "editor.timeline.overlayItem", resizable: true }));
   return items;
 }
 

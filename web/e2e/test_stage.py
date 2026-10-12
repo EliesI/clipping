@@ -246,3 +246,42 @@ def test_stage_zones_and_overlay():
             browser.close()
     finally:
         _clear_montage()
+
+
+@pytest.mark.video
+def test_stage_logo_with_fade(tmp_path):
+    """« + Logo » : un PNG transparent importé est posé en haut à droite sur tout le clip ; « Fondu » règle 0,5 s."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    rows = b"".join(b"\x00" + (b"\x00\xff\x00\xff" * 32 + b"\x00\x00\x00\x00" * 32) for _ in range(64))
+    png = tmp_path / "logo.png"     # 64×64 px, moitié gauche verte opaque, moitié droite transparente
+    png.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 6, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    _clear_montage()
+    try:
+        with account_owning_clip() as email, sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            log_in(page, email, f"/fr/app/clips/{CLIP}/edit")
+            page.wait_for_function("() => document.querySelector('canvas.preview-frame')", timeout=20000)
+            page.wait_for_timeout(2500)
+            page.get_by_role("button", name="Logo", exact=True).click()
+            page.get_by_label("Importer une image…").set_input_files(str(png))
+            expect(page.get_by_role("toolbar", name="Outils de l'incrustation")).to_be_visible(timeout=20000)
+            page.get_by_role("button", name="Fondu d'entrée et de sortie (0,5 s)").click()
+            page.wait_for_timeout(3000)
+            saved = api("GET", f"/clips/{CLIP}/editor")["montage"]
+            [ov] = saved["overlays"]
+            assert ov["asset"] and ov["asset"].endswith(".png") and ov["fade"] == 0.5, ov
+            assert ov["dst"][0] + ov["dst"][2] == 1040 and ov["dst"][1] == 40 and ov["dst"][2] == 240, ov
+            assert ov["start"] <= saved["trim"]["start"] + 0.01 and ov["end"] >= saved["trim"]["end"] - 0.01
+            Stage(page).shot("30-logo")
+            assert not errors, errors
+            browser.close()
+    finally:
+        _clear_montage()

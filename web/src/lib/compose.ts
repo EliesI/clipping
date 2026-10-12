@@ -70,7 +70,8 @@ export function drawComposed(ctx: CanvasRenderingContext2D, v: Source, data: Edi
   const w = data.video.width, h = data.video.height;
   ctx.fillStyle = "black"; ctx.fillRect(0, 0, OUT_W, OUT_H);
   if (c.zoned) { drawScene(ctx, v, w, h, c.scene, c.comp.band); return; }
-  if (c.mode === "camsplit") { drawCamsplit(ctx, v, w, h, c.cam!.box, c.cam!.camH, c.f.gx, OUT_W, OUT_H); return; }
+  if (c.mode === "camsplit") { drawCamsplit(ctx, v, w, h, c.cam!.box, c.cam!.camH, c.f.gx, OUT_W, OUT_H,
+    c.scene.placements.find((p) => p.role === "cam")?.sharp ?? 0); return; }
   if (c.comp.band) drawBlurred(ctx, v, w, h, c.comp.band, 32, 0.6);   // band_background
   const area = c.comp.panels[0];
   if (c.mode === "game") drawGame(ctx, v, w, h, c.game!.frac, c.game!.x, c.game!.offsetY, area);

@@ -275,3 +275,41 @@ it("barre d'une incrustation : supprimer", () => {
   expect(p.dispatch).toHaveBeenCalledWith({ type: "removeItem", key: "overlays", index: 0 });
   expect(screen.queryByRole("toolbar")).toBeNull();
 });
+
+it("incrustation : bouton Fondu (0 ↔ 0,5 s) ; image : « Changer l'image » dans la barre", () => {
+  const dispatch = vi.fn();
+  const ov = { start: 100, end: 110, dst: [800, 40, 240, 120], asset: "logo.png" };
+  const tools = (o: object) => render(
+    <NextIntlClientProvider locale="fr" messages={fr} timeZone="Europe/Paris">
+      <StageTools data={data} montage={montage({ overlays: [o as never] })} boxes={boxes} dispatch={dispatch} id="overlay0"
+                  onEdit={vi.fn()} onDone={vi.fn()} onReframe={vi.fn()} onCam={vi.fn()} time={100.5}
+                  imageMenu={<button type="button">Changer l&apos;image</button>} />
+    </NextIntlClientProvider>);
+  tools(ov);
+  const fade = screen.getByRole("button", { name: "Fondu d'entrée et de sortie (0,5 s)" });
+  expect(fade.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(fade);
+  expect(dispatch).toHaveBeenLastCalledWith({ type: "updateItem", key: "overlays", index: 0, patch: { fade: 0.5 } });
+  expect(screen.getByRole("button", { name: "Changer l'image" })).toBeTruthy();
+  cleanup();
+  // incrustation de la vidéo avec un fondu : le bouton le retire, pas de « Changer l'image »
+  tools({ start: 100, end: 110, src: [0, 0, 0.5, 0.5], dst: [0, 0, 400, 300], fade: 1 });
+  const on = screen.getByRole("button", { name: "Fondu d'entrée et de sortie (0,5 s)" });
+  expect(on.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(on);
+  expect(dispatch).toHaveBeenLastCalledWith({ type: "updateItem", key: "overlays", index: 0, patch: { fade: 0 } });
+  expect(screen.queryByRole("button", { name: "Changer l'image" })).toBeNull();
+});
+
+it("molette sur une incrustation d'image : zoom dans l'image quand sa taille est connue", () => {
+  const ov = { start: 100, end: 110, dst: [100, 600, 400, 200], asset: "logo.png" };
+  const edit = vi.fn();
+  render(<NextIntlClientProvider locale="fr" messages={fr} timeZone="Europe/Paris">
+    <StageOverlay data={data} montage={montage({ overlays: [ov] })} boxes={boxes} band={0} time={100.5} outTime={0.5}
+                  readOnly={false} live={null} dispatch={vi.fn()} edit={edit} endEdit={vi.fn()} onLive={vi.fn()} onPause={vi.fn()}
+                  onReframe={vi.fn()} onCam={vi.fn()} imageSizes={{ "logo.png": [400, 200] }}
+                  selected={null} onSelect={vi.fn()} editing={null} onEditing={vi.fn()} />
+  </NextIntlClientProvider>);
+  fireEvent.wheel(screen.getByRole("application"), { ...at(300, 700), deltaY: -1 });
+  expect(edit).toHaveBeenCalledWith("stage:zoom", expect.objectContaining({ key: "overlays", index: 0 }));
+});

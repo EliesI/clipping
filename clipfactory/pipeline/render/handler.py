@@ -31,7 +31,7 @@ def _fetch_assets(ws: Workspace, montage: Montage | None, video_id: int, clip_id
     if montage is None:
         return {}
     out = {}
-    for name in sorted({it.asset for it in [*montage.broll, *montage.music]}):
+    for name in sorted({it.asset for it in [*montage.broll, *montage.music, *montage.overlays] if it.asset}):
         try:
             out[name] = ws.fetch(asset_key(video_id, clip_id, name))
         except blobstore.StorageNotFound as e:
@@ -106,7 +106,8 @@ def compute(inputs: dict, ws: Workspace) -> dict:
                 sfx_path=sfx_path, broll=broll, audio_layers=layers,
                 voice_volume=montage.voice_volume if montage else 1.0, cam=inp.cam, game=inp.game,
                 skip=inp.skip or (), src_frames=inp.src_frames,
-                overlays=[o.model_dump() for o in montage.overlays] if montage else ())
+                overlays=[{**o.model_dump(), "path": str(assets[o.asset]) if o.asset else None}
+                          for o in montage.overlays] if montage else ())
     duration, size = probe(dst).duration, dst.stat().st_size
     ws.publish(dst, key, "video/mp4")
     ws.publish(ass_path, subs_key(ctx.video_id, ctx.clip_id, name), "text/plain")

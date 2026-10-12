@@ -66,9 +66,12 @@ class ZoneSlot(BaseModel):
 
 
 class Overlay(_Span):
-    """Incrustation : rectangle de la vidéo d'origine (normalisé) collé sur la sortie (pixels), le temps du span."""
-    src: list[float]
+    """Incrustation : rectangle (normalisé) de la vidéo d'origine, ou d'une image importée (`asset` : logo, PNG
+    transparent compris), collé sur la sortie (pixels) le temps du span, avec un fondu d'entrée et de sortie."""
+    src: list[float] = [0.0, 0.0, 1.0, 1.0]
     dst: list[int]
+    asset: str | None = None
+    fade: float = Field(0.0, ge=0, le=3)
 
     @model_validator(mode="after")
     def _check(self):
@@ -219,7 +222,7 @@ def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_dura
         for i, it in enumerate(items, 1):
             if it.start < t.start - 1e-6 or it.end > t.end + 1e-6:
                 errors.append(f"{kind} {i} : hors des bornes du clip")
-    for it in [*m.broll, *m.music]:
+    for it in [*m.broll, *m.music, *(o for o in m.overlays if o.asset)]:
         if it.asset not in assets:
             errors.append(f"fichier importé introuvable : {it.asset}")
     if m.cam_box and source_size and (m.cam_box[0] + m.cam_box[2] > source_size[0]

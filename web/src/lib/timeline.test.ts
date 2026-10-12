@@ -274,3 +274,13 @@ describe("piste des incrustations", () => {
     expect(selectTrack("overlays", buildItems(data, mo))).toEqual({ track: "overlays", id: "0", ids: ["0", "1"] });
   });
 });
+
+describe("piste des incrustations : images", () => {
+  it("un bloc d'image affiche le nom du fichier", () => {
+    const mo = { ...m, framing: [], overlays: [{ start: 101, end: 105, dst: [800, 40, 240, 120], asset: "logo.png", fade: 0.5 },
+      { start: 101, end: 105, src: [0, 0, 1, 1], dst: [0, 0, 100, 100] }] } as unknown as Montage;
+    const items = buildItems(data, mo).filter((i) => i.track === "overlays");
+    expect(items.map((i) => [i.label, i.labelKey])).toEqual([["logo.png", undefined], ["", "editor.timeline.overlayItem"]]);
+    expect(items[0].resizable).toBe(true);
+  });
+});
