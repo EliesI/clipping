@@ -103,8 +103,9 @@ class Settings(BaseSettings):
     brain_effort_propose: str = ""
     brain_effort_select: str = ""
     brain_effort_metadata: str = ""
-    # recherche des moments : horodatages arrondis à la seconde (≈ 12 % de jetons en moins)
-    propose_compact_transcript: bool = False
+    # recherche des moments : horodatages arrondis à la seconde (≈ 10 % de jetons en moins ; même qualité mesurée le
+    # 2026-10-12 sur le banc Twitch et sur le GPU de staging)
+    propose_compact_transcript: bool = True
     brain_max_calls_per_hour: int = 30
     # titres, légendes et hashtags par plateforme écrits par le cerveau (étape metadata) : coupés pour l'instant
     metadata_enabled: bool = False
