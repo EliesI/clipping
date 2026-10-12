@@ -208,11 +208,164 @@ def compose_camsplit(frame: np.ndarray, cam: CamLayout, gx: float, out_w: int = 
     return np.vstack([top, bottom])
 
 
+# --- zones (spec 2026-10-12) : chaque mise en page = zones source → destination, réglables dans l'éditeur ---------
+
+@dataclass(frozen=True)
+class Placement:
+    role: str            # main, p0, p1, image, game, cam
+    src: Rect            # pixels source
+    dst: Rect            # pixels de sortie
+    sharp: float = 0.0   # netteté (webcam)
+
+
+@dataclass(frozen=True)
+class Scene:
+    placements: list[Placement]
+    blur: Rect | None = None     # zone de sortie couverte par le fond flou (image entière floutée), None : noir
+
+
+def cover_rect(r: Rect, aspect: float) -> Rect:
+    """Recadrage centré de `r` au format `aspect` (largeur / hauteur), sans étirement."""
+    x, y, w, h = r
+    if w / h > aspect:
+        cw = max(1, int(round(h * aspect)))
+        return x + (w - cw) // 2, y, cw, h
+    ch = max(1, int(round(w / aspect)))
+    return x, y + (h - ch) // 2, w, ch
+
+
+def norm_rect(r: list[float], w: int, h: int) -> Rect:
+    """Rectangle normalisé → pixels source, borné à l'image (au moins 2 px)."""
+    x, y = _clamp(r[0] * w, 0, w - 2), _clamp(r[1] * h, 0, h - 2)
+    return x, y, max(2, min(int(round(r[2] * w)), w - x)), max(2, min(int(round(r[3] * h)), h - y))
+
+
+def fit_rects(w: int, h: int, box: list[float] | None, out_w: int, out_h: int) -> tuple[Rect, Rect]:
+    """Image entière (capture) : (source, destination) comme `fit_box`."""
+    bx, by, bw, bh = box or [0.0, 0.0, 1.0, 1.0]
+    x0, y0, x1, y1 = int(bx * w), int(by * h), int((bx + bw) * w), int((by + bh) * h)
+    cw, ch = x1 - x0, y1 - y0
+    fs = min(out_w / cw, out_h * 0.6 / ch)
+    fw, fh = max(1, int(cw * fs)), max(1, int(ch * fs))
+    return (x0, y0, cw, ch), ((out_w - fw) // 2, max(0, (out_h - fh) // 2 - 80), fw, fh)
+
+
+def scene(w: int, h: int, shot: ShotPlan, k: int, face_frac: float, out_w: int = 1080, out_h: int = 1920,
+          band: int = 0, cam: CamLayout | None = None, game: GameLayout | None = None) -> Scene:
+    """Zones de la mise en page automatique de l'image k (rendu identique à l'ancienne composition)."""
+    if cam is not None:
+        gx = shot.gx[k] if shot.gx else 0.5
+        return Scene([Placement("cam", cam_rect(cam.box, w, h, out_w, cam.cam_h), (0, 0, out_w, cam.cam_h),
+                                cam.sharpen),
+                      Placement("game", game_rect(w, h, gx, out_w, out_h - cam.cam_h),
+                                (0, cam.cam_h, out_w, out_h - cam.cam_h))])
+    top, ch = band, out_h - band
+    layout = shot.layout[k]
+    if layout == "STACK":
+        panels = shot.panels[k] if shot.panels else None
+        rects = (panel_rects(w, h, panels, out_w, ch) if panels else
+                 stack_rects(w, h, [x[k] for x in shot.sx], [y[k] for y in shot.sy], shot.size, face_frac, out_w, ch))
+        ph = ch // 2
+        return Scene([Placement(f"p{i}", r, (0, top + i * ph, out_w, ph)) for i, r in enumerate(rects)])
+    if layout == "FIT":
+        src, (x, y, dw, dh) = fit_rects(w, h, shot.box, out_w, ch)
+        return Scene([Placement("image", src, (x, top + y, dw, dh))], blur=(0, top, out_w, ch))
+    if layout == "GAME":
+        g = game or GameLayout()
+        src, (x, y, dw, dh) = game_rects(w, h, g.frac, shot.x[k], out_w, ch, g.offset_y)
+        return Scene([Placement("game", src, (x, top + y, dw, dh))], blur=(0, top, out_w, ch))
+    return Scene([Placement("main", single_rect(w, h, shot.x[k], shot.zoom[k], out_w, ch,
+                                                shot.y[k] if shot.y else None), (0, top, out_w, ch))])
+
+
+def auto_src(role: str, w: int, h: int, shot: ShotPlan, k: int, face_frac: float, dw: int, dh: int,
+             base: Scene, cam: CamLayout | None) -> Rect:
+    """Source automatique d'une zone de rôle `role` au format de sa destination `dw` × `dh` (suit l'analyse)."""
+    single = single_rect(w, h, shot.x[k], shot.zoom[k], dw, dh, shot.y[k] if shot.y else None)
+    if role == "cam" and cam is not None:
+        return cam_rect(cam.box, w, h, dw, dh)
+    if role == "game" and cam is not None:
+        return game_rect(w, h, shot.gx[k] if shot.gx else 0.5, dw, dh)
+    if role in ("p0", "p1") and shot.layout[k] == "STACK":
+        i = int(role[1])
+        panels = shot.panels[k] if shot.panels else None
+        if panels or shot.sx:
+            rects = (panel_rects(w, h, panels, dw, 2 * dh) if panels else
+                     stack_rects(w, h, [x[k] for x in shot.sx], [y[k] for y in shot.sy], shot.size, face_frac,
+                                 dw, 2 * dh))
+            if i < len(rects):
+                return rects[i]
+    same = next((p for p in base.placements if p.role == role), None)
+    if same is not None and role in ("image", "game"):
+        return cover_rect(same.src, dw / dh)
+    return single
+
+
+def zone_scene(w: int, h: int, shot: ShotPlan, k: int, face_frac: float, out_w: int, out_h: int, band: int,
+               cam: CamLayout | None, game: GameLayout | None) -> Scene:
+    """Mise en page de l'image k : réglée à la main (zones du segment) ou automatique."""
+    base = scene(w, h, shot, k, face_frac, out_w, out_h, band, cam, game)
+    slots = shot.zones[k] if shot.zones else None
+    if slots is None:
+        return base
+    out = []
+    for z in slots:
+        x, y, dw, dh = z["dst"]
+        src = (cover_rect(norm_rect(z["src"], w, h), dw / dh) if z.get("src")
+               else auto_src(z["role"], w, h, shot, k, face_frac, dw, dh, base, cam))
+        out.append(Placement(z["role"], src, (x, y, dw, dh), cam.sharpen if (cam and z["role"] == "cam") else 0.0))
+    black = (shot.bg[k] if shot.bg else None) == "black"
+    return Scene(out, None if black else (0, 0, out_w, out_h))
+
+
+def paste(out: np.ndarray, frame: np.ndarray, src: Rect, dst: Rect, sharp: float = 0.0) -> None:
+    """Colle `frame[src]` redimensionné dans `out[dst]` (borné à la sortie)."""
+    sx, sy, sw, sh = src
+    x, y, dw, dh = dst
+    if dw <= 0 or dh <= 0 or sw <= 0 or sh <= 0:
+        return
+    img = cv2.resize(frame[sy:sy + sh, sx:sx + sw], (dw, dh),
+                     interpolation=cv2.INTER_LANCZOS4 if sharp else cv2.INTER_CUBIC)
+    if sharp:
+        img = sharpen(img, sharp)
+    H, W = out.shape[:2]
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + dw), min(H, y + dh)
+    if x1 > x0 and y1 > y0:
+        out[y0:y1, x0:x1] = img[y0 - y:y1 - y, x0 - x:x1 - x]
+
+
+def paint(frame: np.ndarray, sc: Scene, out_w: int, out_h: int, band: int = 0) -> np.ndarray:
+    out = np.zeros((out_h, out_w, 3), dtype=np.uint8)
+    if sc.blur is not None:
+        x, y, bw, bh = sc.blur
+        out[y:y + bh, x:x + bw] = blurred_cover(frame, bw, bh)
+    if band:
+        out[:band] = band_background(frame, out_w, band)
+    for p in sc.placements:
+        paste(out, frame, p.src, p.dst, p.sharp)
+    return out
+
+
+def paint_overlays(out: np.ndarray, frame: np.ndarray, overlays, t: float) -> None:
+    """Incrustations actives à l'instant source `t` : rectangle de la source (recadré au format de la destination)
+    collé sur la sortie, dans l'ordre (la dernière devant)."""
+    h, w = frame.shape[:2]
+    for ov in overlays:
+        if ov["start"] - 1e-6 <= t < ov["end"] - 1e-6:
+            x, y, dw, dh = ov["dst"]
+            paste(out, frame, cover_rect(norm_rect(ov["src"], w, h), dw / dh), (x, y, dw, dh))
+
+
 def compose(frame: np.ndarray, shot: ShotPlan, k: int, face_frac: float, out_w: int = 1080,
             out_h: int = 1920, band: int = 0, cam: CamLayout | None = None,
             game: GameLayout | None = None) -> np.ndarray:
     """`band` > 0 : bandeau de cette hauteur en haut pour le titre, l'image cadrée est placée en dessous.
-    `cam` : mise en page camsplit pour toute l'image (le cadrage du plan est ignoré, sauf le centre du jeu)."""
+    `cam` : mise en page camsplit pour toute l'image (le cadrage du plan est ignoré, sauf le centre du jeu).
+    Zones réglées dans l'éditeur (`shot.zones[k]`) : fond, puis zones dans l'ordre."""
+    if shot.zones and shot.zones[k] is not None:
+        h, w = frame.shape[:2]
+        return paint(frame, zone_scene(w, h, shot, k, face_frac, out_w, out_h, 0 if cam else band, cam, game),
+                     out_w, out_h, 0 if cam else band)
     if cam is not None:
         return compose_camsplit(frame, cam, shot.gx[k] if shot.gx else 0.5, out_w, out_h)
     if band:

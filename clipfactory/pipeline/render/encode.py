@@ -12,7 +12,7 @@ from clipfactory.pipeline.analyze.plan import ClipPlan
 from clipfactory.pipeline.render.audio import AudioLayer, audio_graph
 from clipfactory.pipeline.render.broll import BrollLayer
 from clipfactory.pipeline.render.debug import debug_frame, debug_size
-from clipfactory.pipeline.render.frame import CamLayout, GameLayout, compose
+from clipfactory.pipeline.render.frame import CamLayout, GameLayout, compose, paint_overlays
 
 ENCODERS = {
     "x264": ["-c:v", "libx264", "-preset", "slow", "-crf", "18"],
@@ -50,10 +50,12 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
                 sfx_path: Path | None = None, broll: Sequence[BrollLayer] = (),
                 audio_layers: Sequence[AudioLayer] = (), voice_volume: float = 1.0,
                 cam: CamLayout | None = None, game: GameLayout | None = None,
-                skip: Sequence[tuple[int, int]] = (), src_frames: int = 0) -> int:
+                skip: Sequence[tuple[int, int]] = (), src_frames: int = 0,
+                overlays: Sequence[dict] = ()) -> int:
     """Rendu du clip ; avec `debug_dst`, écrit aussi la vidéo de debug (source annotée + rendu, sans sous-titres).
     `skip` : images de la source à sauter (passages coupés, relatives à plan.start), sur `src_frames` images source ;
-    `plan` ne contient alors que les images gardées."""
+    `plan` ne contient alors que les images gardées. `overlays` : incrustations ({start, end, src, dst}, temps source),
+    collées par-dessus l'image (et le B-roll), dans l'ordre."""
     dur = plan.end - plan.start
     src_end = plan.start + (src_frames or plan.frames) / plan.fps if skip else plan.end
     keep = [(a / plan.fps, b / plan.fps) for a, b in kept_spans(src_frames, list(skip))] if skip else ()
@@ -95,7 +97,9 @@ def render_clip(src: Path, plan: ClipPlan, ass_path: Path, dst: Path, encoder: s
                 for layer in broll:
                     over = layer.frame_at(t)
                     if over is not None:
-                        out = over
+                        out = over.copy() if overlays else over     # image du B-roll gardée intacte
+                if overlays:
+                    paint_overlays(out, frame, overlays, plan.start + j / plan.fps)
                 enc.stdin.write(out.tobytes())
                 if dbg is not None:
                     dbg.stdin.write(debug_frame(frame, out, shot, k, i / plan.fps, face_frac, band,
