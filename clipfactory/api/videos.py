@@ -145,10 +145,13 @@ def _probe(user_id: int, url: str) -> dict:
     if not info.get("duration") or info.get("is_live"):
         raise _err(422, "no_duration")
     profile = guess_profile(url)
+    category = (info.get("categories") or [None])[0]
     out = {"url": url, "title": info.get("title"), "channel": info.get("channel") or info.get("uploader"),
            "duration_s": float(info["duration"]), "thumbnail": info.get("thumbnail"), "profile": profile,
            "kind": guess_kind(twitch=profile == "twitch", title=info.get("title"),
-                              category=(info.get("categories") or [None])[0], duration_s=float(info["duration"]))}
+                              category=category, duration_s=float(info["duration"])),
+           # jeu d'une rediff Twitch (sa catégorie) : vérifié dès l'ajout (alerte avant l'analyse)
+           "game_category": category if profile == "twitch" else None}
     _PROBES[(user_id, url)] = (time.monotonic(), out)
     return out
 
@@ -302,12 +305,12 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
     profile = s.scalar(select(Profile).where(Profile.name == body.profile))
     if profile is None:
         raise _err(422, "bad_profile")
-    url = None
+    url = game_category = None
     if body.url is not None:
         url = _http_url(body.url)
         info = _probe(user.id, url)    # yt-dlp (parfois lent) avant de prendre le verrou du solde
         source, duration, title, channel = {"url": url}, info["duration_s"], info["title"], info["channel"]
-        guessed = info.get("kind")
+        guessed, game_category = info.get("kind"), info.get("game_category")
     credits.lock_balance(s, user.id)   # verrou par compte : deux ajouts simultanés passent l'un après l'autre
     if body.upload_id is not None:
         key = _own_upload(user.id, body.upload_id)
@@ -351,6 +354,9 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
     except credits.InsufficientCredits as e:
         s.rollback()
         raise _err(402, "insufficient_credits", needed=e.needed, available=e.available, unit=e.unit) from None
+    if video.state == VideoState.PREANALYZING and video.kind == "gaming":
+        from clipfactory.pipeline.preanalyze import early_game_alert
+        early_game_alert(s, video, game_category)
     s.commit()
     return _out(video)
 

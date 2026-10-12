@@ -101,8 +101,10 @@ def apply_result(s: Session, task: Task, result: dict) -> None:
             blobstore.delete(upload)
             blobstore.delete(upload_meta_key(upload))
     if result.get("kills"):
-        video.game = result["kills"]
-        game_alert(s, video, result["kills"])
+        alerted = (video.game or {}).get("alerted")         # jeu inconnu déjà signalé à l'ajout
+        video.game = {**result["kills"], "alerted": True} if alerted else result["kills"]
+        if not (alerted and result["kills"].get("status") == "unknown_game"):
+            game_alert(s, video, result["kills"])
     if result["proposals"]:
         video.state = VideoState.CHOOSING
         from clipfactory.notifications import moments_ready
@@ -124,6 +126,21 @@ def game_alert(s: Session, video: Video, kills: dict) -> None:
     admin_alert(s, f"jeu à ajouter : {label}"[:80],
                 f"{what} : {label}.\nVidéo {video.id} « {video.title or ''} »\n{video.url or video.source_path or ''}\n\n"
                 "Ajouter le jeu dans config/games.yaml (zones du fil, compteur ou journal) avec une rediff de référence.")
+
+
+def early_game_alert(s: Session, video: Video, category: str | None) -> bool:
+    """Avant l'analyse : rediff Twitch d'un jeu (sa catégorie) sans modèle de lecture des kills → l'administrateur
+    est prévenu tout de suite, pas après la recherche des moments. Sans catégorie (fichier envoyé), le jeu n'est
+    connu qu'à l'analyse (alerte d'après l'analyse)."""
+    if not category or not category.strip():
+        return False
+    from clipfactory.moments.kills import load_games
+    games = load_games(get_settings().config_dir)
+    if any(category.strip().lower() == c.lower() for g in games.values() for c in g.twitch):
+        return False
+    video.game = {"status": "unknown_game", "category": category.strip(), "alerted": True}
+    game_alert(s, video, video.game)
+    return True
 
 
 def preanalyze(s: Session, task: Task) -> None:

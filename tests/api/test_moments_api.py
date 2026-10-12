@@ -221,3 +221,22 @@ def test_choice_screen_shows_whether_kills_were_read(sf, client, links):
         s.get(Video, out["id"]).game = {"game": "h1z1", "status": "ok", "category": "Z1: Battle Royale"}
         s.commit()
     assert client.get(f"/me/videos/{out['id']}/moments").json()["game"] == {"status": "ok", "name": "H1Z1"}
+
+
+def test_unknown_twitch_game_is_reported_before_the_analysis(sf, client, links, monkeypatch):
+    sent = []
+    monkeypatch.setattr("clipfactory.alerts.admin_alert", lambda s, kind, text: sent.append(kind) or True)
+    known, _ = links
+    known["https://www.twitch.tv/videos/7"] = {**INFO, "categories": ["Jeu Inconnu"]}
+    known["https://www.twitch.tv/videos/8"] = {**INFO, "categories": ["VALORANT"]}
+    account(sf, client, pack=10, minutes=60)
+    r = client.post("/me/videos", json={"url": "https://www.twitch.tv/videos/7", "kind": "gaming"})
+    assert r.status_code == 201, r.json()
+    unknown = r.json()
+    assert sent == ["jeu à ajouter : Jeu Inconnu"]                    # dès l'ajout, recherche pas encore lancée
+    client.post("/me/videos", json={"url": "https://www.twitch.tv/videos/8", "kind": "gaming"})
+    assert sent == ["jeu à ajouter : Jeu Inconnu"]                    # jeu connu (config/games.yaml) : rien
+    with sf() as s:
+        v = s.get(Video, unknown["id"])
+        assert v.state == VideoState.PREANALYZING and v.game == {"status": "unknown_game", "category": "Jeu Inconnu",
+                                                                  "alerted": True}
