@@ -400,7 +400,7 @@ def test_uploaded_range_is_cut_from_its_start(session, profile, data_dir, store,
 @pytest.mark.parametrize("source", ["upload", "url"])
 def test_source_longer_than_paid_is_permanent(monkeypatch, session, profile, data_dir, store, tmp_path, source):
     u = owner(session)
-    long = make_test_video(tmp_path / "long.mp4", seconds=160, size="96x64", fps=10)   # > 90 s payées + 60 s
+    long = make_test_video(tmp_path / "long.mp4", seconds=220, size="96x64", fps=10)   # > 150 s payées + 60 s
     if source == "upload":
         key = upload_key(u.id, "5" * 32 + ".mp4")
         store.put_file(key, long)
