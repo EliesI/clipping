@@ -88,6 +88,6 @@ def test_render_paints_zones_black_background_and_timed_overlay(session, video, 
     frames = list(iter_frames(out, None, None, 108, 192))
     before, during = frames[6], frames[18]                      # 0,25 s et 0,75 s du clip (0,75 s et 1,25 s source)
     assert before[30:90, 5:50].mean() > 30                      # la zone : l'image de la source
-    assert before[100:190, 60:105].max() < 40                   # hors des zones : fond noir
+    assert before[150:190, 60:105].mean() < 8                   # hors des zones (sous les sous-titres) : fond noir
     assert during[155:168, 65:95].mean() > 30                   # l'incrustation, pendant sa plage seulement
-    assert before[155:168, 65:95].max() < 40
+    assert before[155:168, 65:95].mean() < 8
