@@ -5,7 +5,7 @@
 // incrustations se déplacent et se redimensionnent en direct (un geste = une annulation).
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { AlignCenterHorizontal, BringToFront, Crop, Droplet, Eye, EyeOff, LayoutTemplate, LocateFixed, Minus, PanelTop,
+import { AlignCenterHorizontal, Blend, BringToFront, Crop, Droplet, Eye, EyeOff, LayoutTemplate, LocateFixed, Minus, PanelTop,
   Pencil, Plus, SendToBack, Square, Trash2, Webcam, X } from "lucide-react";
 import { composeAt, OUT_H, OUT_W, type Composed } from "@/lib/compose";
 import type { Action, HistoryAction } from "@/lib/montage";
@@ -16,7 +16,7 @@ import { assName, bandIndex, bumpSize, camHeight, centerAction, elementKind, ele
   removeElement, resizeScale, subAt, textEdit, titleField, CENTER, type Boxes, type ElementId, type Rect,
   type StageElement } from "@/lib/stage";
 import type { EditorData, FontInfo, Montage } from "@/lib/types";
-import { boundaryAction, moveDst, overlayIndex, overlayOrder, overlayZoom, resizeDst, stackedPairs, zoneBackground,
+import { boundaryAction, moveDst, overlayFade, overlayIndex, overlayOrder, overlayZoom, resizeDst, stackedPairs, zoneBackground,
   zoneDst, zoneIndex, zoneOrder, zonePan, zoneRemove, zoneReset, zoneSource, type Guides } from "@/lib/zones";
 
 export interface Live { name: string; dx: number; dy: number; scale: number }
@@ -34,6 +34,8 @@ interface Props {
   onPause: () => void; onReframe: () => void; onCam: () => void;
   /** Sélecteur de la source d'une zone ou d'une incrustation (double-clic, Entrée). */
   onSource?: (id: ElementId) => void;
+  /** Taille (px) des images importées des incrustations, quand elle est connue (zoom à la molette). */
+  imageSizes?: Record<string, number[]>;
   /** Menu de mise en page de l'image (barre contextuelle de l'image). */
   layoutMenu?: ReactNode;
   /** Élément sélectionné et élément dont le texte est édité sur place (tenus par l'éditeur : la barre contextuelle,
@@ -123,8 +125,11 @@ export default function StageOverlay(p: Props) {
     if (el.kind === "overlay") return { type: "updateItem", key: "overlays", index: overlayIndex(el.id), patch: { dst } };
     return zoneDst(data, base, c, zoneIndex(el.id), dst);
   }
-  const zoomAction = (el: StageElement, base: Montage, s: number) =>
-    el.kind === "overlay" ? overlayZoom(data, base, overlayIndex(el.id), s) : panAction(base, zoneIndex(el.id), 0, 0, s);
+  const zoomAction = (el: StageElement, base: Montage, s: number) => {
+    if (el.kind !== "overlay") return panAction(base, zoneIndex(el.id), 0, 0, s);
+    const i = overlayIndex(el.id), asset = base.overlays?.[i]?.asset;
+    return overlayZoom(data, base, i, s, asset ? p.imageSizes?.[asset] : null);
+  };
 
   function onPointerDown(e: React.PointerEvent) {
     if (editing && !editingEl) setEditing(null);   // élément édité disparu (fin de son temps) : édition abandonnée
@@ -347,7 +352,7 @@ export default function StageOverlay(p: Props) {
         dx: p.live.dx, dy: p.live.dy, scale: p.live.scale }, p.live.scale) : sel.rect;
   const bounds = camH !== null ? [camH] : pairs.map(([, , y]) => y);
   const announce = !sel ? "" : sel.kind === "zone" ? t("announce.zone", { role: t(`roles.${sel.role ?? "main"}`) })
-    : sel.kind === "overlay" ? t("announce.overlay") : t(`announce.${sel.id.replace(/\d+$/, "")}` as "announce.title");
+    : sel.kind === "overlay" ? t(m.overlays?.[overlayIndex(sel.id)]?.asset ? "announce.image" : "announce.overlay") : t(`announce.${sel.id.replace(/\d+$/, "")}` as "announce.title");
 
   return (
     <div ref={ref} className="stage" tabIndex={readOnly ? -1 : 0} aria-label={t("label")} role="application"
@@ -438,6 +443,8 @@ interface ToolsProps {
   /** Instant source et hauteur du bandeau titre : zones de l'image affichée. */
   time?: number; band?: number;
   onSource?: (id: ElementId) => void;
+  /** Menu « Changer l'image » d'une incrustation d'image. */
+  imageMenu?: ReactNode;
 }
 
 /** Barre contextuelle de l'élément sélectionné sur l'aperçu (posée au-dessus de l'aperçu, sur une ligne). */
@@ -462,9 +469,12 @@ function ZoneButtons(p: ToolsProps) {
   const run = (a: Action | null | undefined, done = false) => { if (a) dispatch(a); if (done) p.onDone(); };
   const recrop = <Btn label={t("recrop")} onClick={() => p.onSource?.(id)}><Crop /></Btn>;
   if (id.startsWith("overlay")) {
-    const i = overlayIndex(id), n = m.overlays?.length ?? 0;
+    const i = overlayIndex(id), n = m.overlays?.length ?? 0, o = m.overlays?.[i];
+    const fade = o?.fade ?? 0;
     return (<>
       {recrop}
+      {o?.asset && p.imageMenu}
+      <Btn label={t("fade")} active={fade > 0} onClick={() => run(overlayFade(i, fade > 0 ? 0 : 0.5))}><Blend /></Btn>
       <Btn label={t("front")} disabled={i >= n - 1} onClick={() => run(overlayOrder(m, i, 1))}><BringToFront /></Btn>
       <Btn label={t("back")} disabled={i <= 0} onClick={() => run(overlayOrder(m, i, -1))}><SendToBack /></Btn>
       <Btn label={t("deleteOverlay")} onClick={() => run(removeElement(id), true)}><Trash2 /></Btn>

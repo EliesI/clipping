@@ -8,6 +8,7 @@ import { frameAt } from "@/lib/framing";
 import type { HistoryAction } from "@/lib/montage";
 import { assetKind, canStack, fmtTime, freeSpan, insertedIndex } from "@/lib/panels";
 import type { EditorData, Layout, Montage } from "@/lib/types";
+import { overlayFade } from "@/lib/zones";
 import { Check, Choice, Color, Field, FontSelect, Num, Range, Text, type Edit } from "./fields";
 import type { Selection } from "./Timeline";
 
@@ -242,9 +243,12 @@ function OverlayPanel({ montage: m, index, dispatch, edit, onSelect }: Props & {
   const set = (key: string, patch: Partial<typeof o>) => edit(`overlay${index}.${key}`, { type: "updateItem", key: "overlays", index, patch });
   return (
     <>
-      <h3>{t("overlay")}</h3>
+      <h3>{o.asset ? t("overlayImage") : t("overlay")}</h3>
+      {o.asset && <p className="muted" title={o.asset}>{t("overlayFile", { name: o.asset })}</p>}
       <Span start={o.start} end={o.end} set={set} />
-      <p className="muted">{t("overlayHelp")}</p>
+      <Num label={t("fade")} value={o.fade ?? 0} min={0} max={3} step={0.1}
+           onChange={(v) => edit(`overlay${index}.fade`, overlayFade(index, v))} />
+      <p className="muted">{o.asset ? t("overlayImageHelp") : t("overlayHelp")}</p>
       <Remove onClick={() => { dispatch({ type: "removeItem", key: "overlays", index }); onSelect(null); }} />
     </>
   );

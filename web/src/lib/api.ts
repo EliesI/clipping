@@ -112,6 +112,9 @@ export async function previewAss(clipId: number, montage: Montage, signal?: Abor
 export const MAX_AUDIO = 50 * 1024 * 1024, MAX_VISUAL = 200 * 1024 * 1024;
 const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 
+/** Adresse d'un fichier importé du clip. */
+export const assetUrl = (clipId: number, asset: string) => `${BACKEND}/clips/${clipId}/assets/${encodeURIComponent(asset)}`;
+
 export async function uploadAsset(clipId: number, file: File): Promise<{ name: string; kind: string; duration: number | null }> {
   // refusé avant l'envoi : au-delà de la limite du relais, l'API ne recevrait qu'un corps tronqué
   const audio = AUDIO_EXT.test(file.name);

@@ -4,7 +4,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import JASSUB from "jassub";
 import { useTranslations } from "next-intl";
-import { BACKEND, EMPTY_ASS } from "@/lib/api";
+import { assetUrl, BACKEND, EMPTY_ASS } from "@/lib/api";
 import { activeOverlays, composeAt, drawComposed, OUT_H, OUT_W } from "@/lib/compose";
 import { drawBroll, drawOverlays, type Source } from "@/lib/draw";
 import { cutEnd, cutFrame, outOffset } from "@/lib/cuts";
@@ -24,8 +24,10 @@ interface Props { data: EditorData; montage: Montage; ass: string | null; band: 
 /** Pas minimal (s) entre deux remontées de la position pendant la lecture : évite de re-rendre l'éditeur à chaque image. */
 const TIME_STEP = 0.1;
 
-/** Clé stable d'une piste importée : deux pistes du même fichier ont chacune leur élément. */
+/** Clé stable d'une piste importée : deux pistes du même fichier ont chacune leur élément. Les images des
+ *  incrustations (fixes) ont un élément par fichier. */
 const trackKey = (kind: "broll" | "music", i: number, asset: string) => `${kind}:${i}:${asset}`;
+const imageKey = (asset: string) => `overlay:${asset}`;
 
 /** Cale un élément média sur l'instant source `t` d'une piste qui commence à `start` (décalage `offset`). */
 function follow(el: HTMLMediaElement, t: number, start: number, offset: number, playing: boolean) {
@@ -77,7 +79,8 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
   // fichiers importés : un élément par piste ; ceux qui ne correspondent plus à aucune piste sont arrêtés et libérés
   useEffect(() => {
     const wanted = [...montage.broll.map((b, i) => [trackKey("broll", i, b.asset), b.asset]),
-                    ...montage.music.map((m, i) => [trackKey("music", i, m.asset), m.asset])];
+                    ...montage.music.map((m, i) => [trackKey("music", i, m.asset), m.asset]),
+                    ...(montage.overlays ?? []).filter((o) => o.asset).map((o) => [imageKey(o.asset!), o.asset!])];
     const keep = new Set(wanted.map(([k]) => k));
     for (const [k, el] of Object.entries(media.current)) {
       if (keep.has(k)) continue;
@@ -86,7 +89,7 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
     }
     for (const [key, asset] of wanted) {
       if (media.current[key]) continue;
-      const url = `${BACKEND}/clips/${data.clip.id}/assets/${encodeURIComponent(asset)}`;
+      const url = assetUrl(data.clip.id, asset);
       const lower = asset.toLowerCase();
       const el: Media = /\.(png|jpe?g|webp)$/.test(lower) ? new Image()
         : /\.(mp4|mov|webm|mkv)$/.test(lower) ? Object.assign(document.createElement("video"), { playsInline: true })
@@ -98,7 +101,7 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
       el.src = url;
       media.current[key] = el;
     }
-  }, [montage.broll, montage.music, data.clip.id]);
+  }, [montage.broll, montage.music, montage.overlays, data.clip.id]);
   // à la sortie, plus aucun son ne doit continuer
   useEffect(() => () => {
     for (const el of Object.values(media.current)) if (!(el instanceof HTMLImageElement)) el.pause();
@@ -150,9 +153,10 @@ export default function Preview({ data, montage, ass, band, playing, time, onTim
           if (!sw) return;
           drawBroll(ctx, el, sw, sh, b.fit, OUT_W, OUT_H);
         });
-        // incrustations : par-dessus l'image et le B-roll, sous les sous-titres
+        // incrustations : par-dessus l'image et le B-roll, sous les sous-titres, avec leur fondu
         const ovs = activeOverlays(montage, t);
-        if (ovs.length) drawOverlays(ctx, v, data.video.width, data.video.height, ovs.map(({ o }) => o));
+        if (ovs.length) drawOverlays(ctx, v, data.video.width, data.video.height, ovs.map(({ o }) => o), t,
+          (asset) => media.current[imageKey(asset)] as HTMLImageElement | undefined);
         montage.music.forEach((m, i) => {
           const el = media.current[trackKey("music", i, m.asset)] as HTMLAudioElement | undefined;
           if (!el) return;

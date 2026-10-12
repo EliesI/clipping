@@ -86,6 +86,8 @@ export function aspectBox(initial: number[] | null, aspect: number, w: number, h
 
 interface PickerProps {
   videoId: number; time: number; width: number; height: number;
+  /** Image importée (adresse) à la place de l'image de la vidéo ; `width` × `height` : sa taille. */
+  image?: string;
   /** Cadre de départ (pixels source, déjà au bon format). */
   start: number[];
   /** Format verrouillé (largeur / hauteur), ou null : libre. */
@@ -99,7 +101,7 @@ interface PickerProps {
 }
 
 /** Fenêtre de choix d'un rectangle sur l'image source, en grand (zoom, clavier). */
-function RectPicker({ videoId, time: atOpen, width, height, start, aspect, min, title, help, resultLabel, result, extra,
+function RectPicker({ videoId, image, time: atOpen, width, height, start, aspect, min, title, help, resultLabel, result, extra,
   footer, onClose }: PickerProps) {
   // image figée à l'ouverture : la lecture qui continue derrière ne recharge pas la vidéo
   const [time] = useState(atOpen);
@@ -117,10 +119,18 @@ function RectPicker({ videoId, time: atOpen, width, height, start, aspect, min, 
   const shape = aspect ?? box[2] / box[3];
   const resW = shape >= 1 ? 360 : Math.round(360 * shape), resH = shape >= 1 ? Math.round(360 / shape) : 360;
 
-  // image de la source au temps courant ; redessinée à chaque zoom, à la résolution affichée
-  const video = useRef<HTMLVideoElement | null>(null);
+  // image de la source au temps courant (ou image importée) ; redessinée à chaque zoom, à la résolution affichée
+  const video = useRef<HTMLVideoElement | HTMLImageElement | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if (image) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => setReady(true);
+      img.src = image;
+      video.current = img;
+      return () => { video.current = null; img.onload = null; };
+    }
     const v = document.createElement("video");
     v.src = `${BACKEND}/videos/${videoId}/source`;
     v.muted = true; v.preload = "auto"; v.crossOrigin = "anonymous";
@@ -128,7 +138,7 @@ function RectPicker({ videoId, time: atOpen, width, height, start, aspect, min, 
     v.addEventListener("seeked", () => setReady(true));
     video.current = v;
     return () => { video.current = null; v.removeAttribute("src"); v.load(); };
-  }, [videoId, time]);
+  }, [videoId, time, image]);
   useEffect(() => {
     if (ready && video.current) canvasRef.current?.getContext("2d")?.drawImage(video.current, 0, 0, viewW, viewH);
   }, [ready, viewW, viewH]);
@@ -261,8 +271,10 @@ export default function CamPicker({ open, videoId, time, width, height, initial,
 const same = (b: number[]) => b;
 
 /** Source d'une zone (format de sa destination) ou d'une incrustation (libre), rendue normalisée. */
-export function SourcePicker({ videoId, time, width, height, initial, aspect, fresh, onApply, onClose }: {
+export function SourcePicker({ videoId, image, time, width, height, initial, aspect, fresh, onApply, onClose }: {
   videoId: number; time: number; width: number; height: number;
+  /** Incrustation d'une image importée : on rogne cette image (adresse ; `width` × `height` : sa taille). */
+  image?: string;
   /** Source actuelle (pixels source) ; null : tiers central de l'image. */
   initial: number[] | null; aspect: number | null;
   /** Nouvelle incrustation (titre de la fenêtre). */
@@ -272,8 +284,10 @@ export function SourcePicker({ videoId, time, width, height, initial, aspect, fr
   const [start] = useState(() => aspect ? aspectBox(initial, aspect, width, height)
     : clampBox(initial ?? centerBox(width, height), width, height, MIN_SRC));
   return (
-    <RectPicker videoId={videoId} time={time} width={width} height={height} start={start} aspect={aspect} min={MIN_SRC}
-                title={fresh ? t("titleNew") : t("title")} help={aspect ? t("help") : t("helpFree")} resultLabel={t("result")}
+    <RectPicker videoId={videoId} image={image} time={time} width={width} height={height} start={start} aspect={aspect}
+                min={Math.min(MIN_SRC, width, height)}
+                title={image ? t("titleImage") : fresh ? t("titleNew") : t("title")}
+                help={image ? t("helpImage") : aspect ? t("help") : t("helpFree")} resultLabel={t("result")}
                 result={same} onClose={onClose}
                 footer={(box) => (<>
                   <Button variant="ghost" onClick={onClose}>{t("cancel")}</Button>

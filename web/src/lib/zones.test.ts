@@ -145,3 +145,33 @@ describe("incrustations", () => {
     expect(overlayOrder(m, 1, 1)).toBeNull();
   });
 });
+
+describe("logo et fondu des incrustations", () => {
+  it("+ Logo : en haut à droite, 240 px de large au format de l'image, marge de 40 px, tout le clip", async () => {
+    const { newLogo } = await import("./zones");
+    expect(newLogo("logo.png", 400, 200, { start: 100, end: 110 })).toEqual({ start: 100, end: 110, src: [0, 0, 1, 1],
+      dst: [800, 40, 240, 120], asset: "logo.png", fade: 0 });
+    expect(newLogo("haut.png", 100, 300, { start: 100, end: 110 }).dst).toEqual([800, 40, 240, 720]);
+  });
+  it("changer l'image : image entière, même largeur et même coin, au format de la nouvelle image", async () => {
+    const { overlayImage } = await import("./zones");
+    const m = base({ overlays: [{ start: 100, end: 110, src: [0.1, 0.1, 0.5, 0.5], dst: [800, 40, 240, 120], asset: "a.png" }] });
+    expect(overlayImage(m, 0, "b.png", 300, 300)).toEqual({ type: "updateItem", key: "overlays", index: 0,
+      patch: { src: [0, 0, 1, 1], dst: [800, 40, 240, 240], asset: "b.png" } });
+    expect(overlayImage(m, 3, "b.png", 300, 300)).toBeNull();
+  });
+  it("fondu : borné à 0–3 s, au dixième", async () => {
+    const { overlayFade } = await import("./zones");
+    expect(overlayFade(2, 0.5)).toEqual({ type: "updateItem", key: "overlays", index: 2, patch: { fade: 0.5 } });
+    expect(overlayFade(0, 7)).toEqual({ type: "updateItem", key: "overlays", index: 0, patch: { fade: 3 } });
+    expect(overlayFade(0, -1)).toEqual({ type: "updateItem", key: "overlays", index: 0, patch: { fade: 0 } });
+    expect(overlayFade(0, 0.26)).toEqual({ type: "updateItem", key: "overlays", index: 0, patch: { fade: 0.3 } });
+  });
+  it("zoom d'une image : dans l'image (taille connue), rien sinon", async () => {
+    const { overlayZoom } = await import("./zones");
+    const m = base({ overlays: [{ start: 100, end: 110, dst: [800, 40, 240, 120], asset: "a.png" }] });
+    expect(overlayZoom(data, m, 0, 2)).toBeNull();
+    expect(overlayZoom(data, m, 0, 2, [400, 200])).toEqual({ type: "updateItem", key: "overlays", index: 0,
+      patch: { src: [0.25, 0.25, 0.5, 0.5] } });
+  });
+});

@@ -677,7 +677,11 @@
       "volume": "Volume",
       "voiceVolume": "Volume de la voix",
       "overlay": "Incrustation",
-      "overlayHelp": "Sur l'aperçu : glisse-la pour la déplacer, tire ses coins pour la taille, double-clic pour la redécouper."
+      "overlayHelp": "Sur l'aperçu : glisse-la pour la déplacer, tire ses coins pour la taille, double-clic pour la redécouper.",
+      "overlayImage": "Incrustation d'image",
+      "overlayFile": "Image : {name}",
+      "fade": "Fondu (s)",
+      "overlayImageHelp": "Sur l'aperçu : glisse-la pour la déplacer, tire ses coins pour la taille, double-clic pour rogner l'image."
     },
     "style": {
       "template": "Modèle de départ",
@@ -937,7 +941,7 @@
         "drop": "Glisser un fichier de Médias sur la timeline pour le placer.",
         "transcript": "Texte : glisser sur des mots pour les sélectionner ; double-clic ou taper pour les corriger ; pastilles de pause : un clic les coupe.",
         "resize": "Glisser les traits entre les zones pour les agrandir ; double-clic : taille par défaut.",
-        "stageZones": "Zones : glisse une zone ou une incrustation pour la déplacer, tire ses coins pour la taille (Maj : libre), double-clic pour redécouper la source ; « + Zone » incruste une partie de la vidéo."
+        "stageZones": "Zones : glisse une zone ou une incrustation pour la déplacer, tire ses coins pour la taille (Maj : libre), double-clic pour redécouper la source ; « + Zone » incruste une partie de la vidéo, « + Logo » une image importée (PNG transparent compris, double-clic pour la rogner) ; « Fondu » la fait apparaître et disparaître en douceur."
       }
     },
     "stage": {
@@ -980,7 +984,8 @@
         "subs": "Sous-titres sélectionnés",
         "band": "Texte sélectionné",
         "zone": "Zone sélectionnée : {role}",
-        "overlay": "Incrustation sélectionnée"
+        "overlay": "Incrustation sélectionnée",
+        "image": "Image sélectionnée"
       },
       "recrop": "Redécouper la source (double-clic)",
       "autoSource": "Suivi automatique",
@@ -1001,7 +1006,9 @@
         "image": "image entière",
         "game": "jeu",
         "cam": "webcam"
-      }
+      },
+      "fade": "Fondu d'entrée et de sortie (0,5 s)",
+      "changeImage": "Changer l'image"
     },
     "source": {
       "title": "Source de la zone",
@@ -1010,7 +1017,19 @@
       "helpFree": "Encadre la partie de la vidéo à incruster : déplace le cadre, tire son coin pour le redimensionner.",
       "apply": "Valider",
       "cancel": "Annuler",
-      "result": "Zone rendue"
+      "result": "Zone rendue",
+      "titleImage": "Rogner l'image",
+      "helpImage": "Encadre la partie de l'image à garder : déplace le cadre, tire son coin pour le redimensionner."
+    },
+    "logo": {
+      "add": "Logo",
+      "addHint": "Pose une image importée (logo, PNG transparent) en haut à droite, sur tout le clip",
+      "imported": "Images importées",
+      "none": "Aucune image importée pour ce clip.",
+      "import": "Importer une image…",
+      "importing": "Import de {name}…",
+      "notImage": "{name} n'est pas une image : choisis un PNG, un JPEG ou un WebP",
+      "loadFailed": "Impossible de lire l'image {name}"
     }
   },
   "settings": {
