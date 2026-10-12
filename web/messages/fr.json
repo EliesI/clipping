@@ -234,7 +234,7 @@
         },
         "packs": {
           "q": "Et si j'ai besoin de plus ?",
-          "a": "Abonné, tu peux ajouter à tout moment un pack de 20 clips ou de 5 h de rediff. Les packs ne sont jamais perdus : ils restent après le renouvellement."
+          "a": "Abonné, tu peux ajouter à tout moment un pack de 20 clips ou de 5 h de rediff. Les packs ne sont jamais perdus : ils restent après le renouvellement. Et sans heures de rediff, tu peux toujours envoyer des vidéos de 10 minutes au plus : elles sont montées directement et seuls les clips obtenus sont décomptés."
         },
         "sources": {
           "q": "Quelles vidéos puis-je importer ?",
@@ -1293,6 +1293,8 @@
       "rate_limited": "Trop de tentatives, réessaie dans quelques minutes.",
       "sub_only": "Cette rediff est réservée aux abonnés : Clipy ne peut pas la récupérer depuis Twitch. Envoie le fichier à la place."
     },
+    "directCost": "Clips réservés",
+    "directHint": "Plus assez d'heures de rediff : cette vidéo (10 min au plus) est montée directement, sans recherche des moments. Jusqu'à {count, plural, one {# clip} other {# clips}} : seuls les clips obtenus sont décomptés, les autres te sont rendus.",
     "searchCost": "Analyse de la rediff",
     "searchHint": "On analyse ce passage pour trouver les moments forts, puis tu choisis ceux à transformer en clips ({count, plural, one {# clip} other {# clips}} par moment).",
     "findMoments": "Trouver les moments",

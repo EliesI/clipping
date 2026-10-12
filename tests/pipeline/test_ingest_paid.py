@@ -1,5 +1,6 @@
 """Contrôle de durée de l'ingestion (spec 2026-10-12) : la durée payée vient de la plage demandée, sinon de la durée
-maximale d'un clip (vidéo courte, 1 clip) ; jamais de `credits_reserved` lu comme des minutes. Sans ffmpeg."""
+couverte par les clips réservés (vidéo montée directement : 2 min 30 par clip, au moins la durée d'un clip). Sans
+ffmpeg."""
 import pytest
 
 from clipfactory import credits
@@ -26,7 +27,7 @@ def info(duration):
 
 def test_paid_seconds_comes_from_the_range_or_the_clip_length(session, profile):
     _, short = owned(session, profile)
-    assert paid_seconds(session, short) == 90                         # vidéo courte : durée maximale d'un clip
+    assert paid_seconds(session, short) == 150                        # 1 clip réservé : 2 min 30
     short.range_start_s, short.range_end_s = 20.0, 95.0
     assert paid_seconds(session, short) == 75                         # plage demandée
     passage = Video(profile_id=profile.id, owner_id=short.owner_id, passage=True, credits_reserved=1,
@@ -36,13 +37,13 @@ def test_paid_seconds_comes_from_the_range_or_the_clip_length(session, profile):
     assert paid_seconds(session, admin) is None                       # ajout de l'administration : sans contrôle
 
 
-def test_credits_reserved_is_never_read_as_minutes(session, profile):
+def test_direct_video_pays_two_and_a_half_minutes_per_reserved_clip(session, profile):
     _, v = owned(session, profile)
-    v.credits_reserved = 30                                           # ancien modèle : aurait valu 30 minutes
-    assert paid_seconds(session, v) == 90
+    v.credits_reserved = 4                                            # vidéo de 10 min montée directement
+    assert paid_seconds(session, v) == 600
 
 
-@pytest.mark.parametrize("duration,ok", [(150, True), (151, False)])
+@pytest.mark.parametrize("duration,ok", [(210, True), (211, False)])
 def test_short_video_longer_than_a_clip_plus_a_minute_fails(session, profile, store, duration, ok):
     u, v = owned(session, profile)
     store.put_bytes(source_key(v.id), b"video")
@@ -50,7 +51,7 @@ def test_short_video_longer_than_a_clip_plus_a_minute_fails(session, profile, st
         assert finish_ingest(session, v, "a" * 64, info(duration)) is True
         assert (v.duration_s, v.sha256) == (duration, "a" * 64)
     else:
-        with pytest.raises(PermanentError, match="dépasse les 90 s payées"):
+        with pytest.raises(PermanentError, match="dépasse les 150 s payées"):
             finish_ingest(session, v, "a" * 64, info(duration))
         assert not store.exists(source_key(v.id))                    # source retirée
 

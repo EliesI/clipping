@@ -151,6 +151,35 @@ def refund(s: Session, video: Video, reason: str) -> int:
     return total
 
 
+def release_unused(s: Session, video: Video, used: int, reason: str) -> int:
+    """Vidéo envoyée directement (1 clip réservé par tranche de 2 min 30) : rend les clips réservés mais non obtenus,
+    aux packs d'abord puis au mois (ordre inverse de la réservation), une seule fois. Renvoie le nombre rendu."""
+    if video.owner_id is None:
+        return 0
+    bal = lock_balance(s, video.owner_id)
+    if s.scalar(select(CreditEntry.id).where(CreditEntry.video_id == video.id,
+                                             CreditEntry.kind == CreditKind.REFUND)) is not None:
+        return 0
+    reserves = s.scalars(select(CreditEntry).where(CreditEntry.video_id == video.id, CreditEntry.unit == CLIPS,
+                                                   CreditEntry.kind.in_((CreditKind.RESERVE,
+                                                                         CreditKind.USAGE_UNLIMITED)))).all()
+    unused = -sum(r.delta for r in reserves) - max(0, used)
+    if unused <= 0:
+        return 0
+    if any(r.kind == CreditKind.USAGE_UNLIMITED for r in reserves):     # compte sans limite : trace corrigée
+        _add(s, video.owner_id, unused, CreditPool.NONE, CreditKind.USAGE_UNLIMITED, unit=CLIPS, video_id=video.id,
+             note=reason)
+        return unused
+    left = unused
+    for pool in (CreditPool.PACK, CreditPool.MONTHLY):
+        give = min(left, -sum(r.delta for r in reserves if r.pool == pool))
+        if give > 0:
+            _add(s, video.owner_id, give, pool, CreditKind.REFUND, unit=CLIPS, video_id=video.id, note=reason)
+            _bump(bal, CLIPS, pool, give)
+            left -= give
+    return unused - left
+
+
 def renew(s: Session, user_id: int, quota: Quota, stripe_ref: str) -> bool:
     """Renouvellement (ou création) de l'abonnement : le reliquat du mois expire, le quota de la formule est accordé,
     pour chaque unité."""

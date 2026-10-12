@@ -174,7 +174,10 @@ def preanalysis_quote(seconds: float, request: Request, s: SessionDep) -> dict:
     user = current_user(request, s)
     monthly, pack = credits.balance(s, user.id, credits.MINUTES)
     return {"minutes": pricing.analysis_minutes(seconds), "clip_credits": pricing.CLIP_CREDITS,
-            "left_minutes": None if user.unlimited else monthly + pack}
+            "left_minutes": None if user.unlimited else monthly + pack,
+            # sans assez de minutes : montée directe possible jusqu'à direct_max_s, `direct_clips` clips réservés
+            "direct": direct_fallback(s, user, seconds), "direct_max_s": pricing.DIRECT_MAX_S,
+            "direct_clips": pricing.direct_clips(seconds)}
 
 
 @router.get("/me/profiles")
@@ -352,14 +355,22 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
     return _out(video)
 
 
+def direct_fallback(s: Session, user: AppUser, seconds: float) -> bool:
+    """Vidéo de 10 min au plus sans assez de minutes d'analyse : montée directement plutôt que refusée."""
+    if user.unlimited or seconds > pricing.DIRECT_MAX_S:
+        return False
+    return sum(credits.balance(s, user.id, credits.MINUTES)) < pricing.analysis_minutes(seconds)
+
+
 def create_video(s: Session, user: AppUser, profile: Profile, *, source: dict, title: str | None,
                  channel: str | None, duration: float, range_start: float | None = None,
                  range_end: float | None = None, url: str | None = None, kind: str | None = None) -> Video:
     """Vidéo, solde réservé (minutes d'analyse d'une vidéo longue, 1 clip d'une vidéo courte) et première tâche (site
     et banc d'essai) ; ne valide pas. Lève `credits.InsufficientCredits` (l'appelant annule la transaction)."""
     start, end = range_start or 0.0, duration if range_end is None else range_end
-    # plus long qu'un clip : recherche des moments puis écran de choix ; sinon un clip, traité directement
-    choose = end - start > profile_config(s, profile.id).rules.max_duration_s
+    # plus long qu'un clip : recherche des moments puis écran de choix ; sinon traité directement. Sans assez de
+    # minutes d'analyse, une vidéo de 10 min au plus est aussi montée directement (1 clip par clip obtenu)
+    choose = end - start > profile_config(s, profile.id).rules.max_duration_s and not direct_fallback(s, user, end - start)
     if choose:
         cost, unit = pricing.analysis_minutes(end - start), credits.MINUTES
         video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
@@ -367,7 +378,7 @@ def create_video(s: Session, user: AppUser, profile: Profile, *, source: dict, t
                       state=VideoState.PREANALYZING, preanalysis_s=int(round(end - start)),
                       duration_s=duration, kind=kind)   # durée d'origine : bornes des passages (jamais téléchargée en vidéo)
     else:
-        cost, unit = pricing.CLIP_CREDITS, credits.CLIPS
+        cost, unit = pricing.direct_clips(end - start), credits.CLIPS
         video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
                       range_start_s=range_start, range_end_s=range_end, credits_reserved=cost, kind=kind)
     s.add(video)

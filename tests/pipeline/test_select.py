@@ -313,3 +313,38 @@ def test_passage_clip_always_covers_the_kill_series(session, video, data_dir):
     assert clip.start_s <= 60 - 4 and clip.end_s >= 60 + 6 + 3     # toute la série, avec ses marges
     m = session.query(Moment).filter_by(video_id=video.id, selected=True).one()
     assert m.score >= 7.5                                            # série de kills : note plancher
+
+
+def owned_direct(session, video, reserved, pack=5):
+    """Vidéo montée directement : `reserved` clips réservés (1 par tranche de 2 min 30) sur un pack de `pack` clips."""
+    from clipfactory import credits
+    from clipfactory.db.models import AppUser
+    u = AppUser(email="direct@ex.fr", password_hash="x", username="direct")
+    session.add(u)
+    session.flush()
+    video.owner_id, video.credits_reserved = u.id, reserved
+    credits.grant_pack(session, u.id, credits.Quota(clips=pack), "cs_direct")
+    credits.reserve(session, u, video, reserved)
+    session.commit()
+    return u
+
+
+def test_direct_video_keeps_at_most_its_reserved_clips(session, video, data_dir):
+    from clipfactory import credits
+    write_transcript(video, make_words())
+    u = owned_direct(session, video, reserved=1)
+    run(session, video, FakeBrain([{"moments": [moment(10.1, 45.3, 8), moment(50.0, 80.4, 9)]}]))
+    clip = session.query(Clip).one()                                   # le meilleur des deux, un seul réservé
+    assert (clip.start_s, clip.end_s) == (50.0, 80.4)
+    assert credits.balance(session, u.id) == (0, 4)                    # rien à rendre
+
+
+def test_direct_video_gives_back_the_clips_it_did_not_get(session, video, data_dir):
+    from clipfactory import credits
+    write_transcript(video, make_words())
+    u = owned_direct(session, video, reserved=3)
+    run(session, video, FakeBrain([{"moments": [moment(10.1, 45.3, 9)]}]))
+    assert session.query(Clip).count() == 1
+    assert credits.balance(session, u.id) == (0, 4)                    # 3 réservés, 1 obtenu : 2 rendus
+    run(session, video, FakeBrain([{"moments": [moment(10.1, 45.3, 9)]}]))
+    assert credits.balance(session, u.id) == (0, 4)                    # relancée : rien n'est rendu deux fois
