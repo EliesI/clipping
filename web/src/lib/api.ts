@@ -35,6 +35,10 @@ export class ConflictError extends ApiError {
 export class ValidationError extends ApiError {
   constructor(messages: string[]) { super(422, messages); }
 }
+/** Rendu refusé : le clip a atteint sa limite de nouveaux rendus depuis l'éditeur (409 `render_limit`). */
+export class RenderLimitError extends ConflictError {
+  constructor() { super(["render_limit"]); }
+}
 /** Fichier refusé avant l'envoi : au-delà de la taille permise pour son genre. */
 export class TooBigError extends Error {
   constructor(public kind: "audio" | "visual") { super(`fichier trop gros (${kind})`); }
@@ -119,6 +123,10 @@ export async function uploadAsset(clipId: number, file: File): Promise<{ name: s
 
 export async function startRender(clipId: number): Promise<{ id: number }> {
   const r = await apiFetch(`${BACKEND}/clips/${clipId}/montage/render`, { method: "POST" });
+  if (r.status === 409) {
+    const code = await r.clone().json().then((b) => b?.detail?.code, () => undefined);
+    if (code === "render_limit") throw new RenderLimitError();
+  }
   if (!r.ok) await fail(r);
   return r.json();
 }

@@ -8,9 +8,9 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select
 
-from clipfactory import alerts, billing, credits, pricing
+from clipfactory import alerts, billing, credits
 from clipfactory.api.deps import SessionDep, current_user, verified_user
-from clipfactory.db.models import Video
+from clipfactory.db.models import AppUser, Video
 from clipfactory.landing import load_landing
 from clipfactory.notifications import monthly_quota
 from clipfactory.settings import get_settings
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/billing")
 
 class CheckoutIn(BaseModel):
     plan: Literal["decouverte", "clippeur", "pro"] | None = None
-    pack: Literal["100", "500", "1500"] | None = None
+    pack: Literal["clips_20", "hours_5"] | None = None
 
     @model_validator(mode="after")
     def _one(self) -> "CheckoutIn":
@@ -46,17 +46,29 @@ def _catalog() -> dict | None:
     popular = {f"plan_{p.key}" for p in cfg.plans if p.popular and p.key} | {f"pack_{p.key}" for p in cfg.packs if p.popular}
 
     def item(p: billing.Price) -> dict:
-        return {"key": p.key, "credits": p.credits, "amount_cents": p.amount_cents,
+        return {"key": p.key, "clips": p.clips, "minutes": p.minutes, "amount_cents": p.amount_cents,
                 "popular": p.lookup_key in popular}
     return {"plans": [item(cat[f"plan_{k}"]) for k in billing.PLANS],
             "packs": [item(cat[f"pack_{k}"]) for k in billing.PACKS]}
+
+
+def balances(s, user: AppUser) -> dict:
+    """Soldes du compte par unité ; `quota` : octrois du mois depuis la dernière remise à zéro (dénominateur des
+    barres), seulement pour un abonnement en cours."""
+    row = billing.subscription_of(s, user.id)
+    active = row is not None and row.status in ("active", "past_due")
+    out: dict = {"unlimited": user.unlimited}
+    for unit in credits.UNITS:
+        monthly, pack = credits.balance(s, user.id, unit)
+        quota = monthly_quota(s, user.id, unit) if active else 0
+        out[str(unit)] = {"monthly": monthly, "pack": pack, "total": monthly + pack, "quota": max(quota, monthly)}
+    return out
 
 
 @router.get("")
 def get_billing(request: Request, s: SessionDep, page: int = Query(1, ge=1, le=10_000)) -> dict:
     user = current_user(request, s)
     row = billing.subscription_of(s, user.id)
-    monthly, pack = credits.balance(s, user.id)
     rows, more = credits.history(s, user.id, page)
     ids = {r.video_id for r in rows if r.video_id is not None}
     titles = dict(s.execute(select(Video.id, Video.title).where(Video.id.in_(ids))).all()) if ids else {}
@@ -67,8 +79,8 @@ def get_billing(request: Request, s: SessionDep, page: int = Query(1, ge=1, le=1
         "pending_plan": row.pending_plan if row else None,
         "cancel_at_period_end": bool(row and row.cancel_at_period_end),
         "unlimited": user.unlimited,
-        "balance": {"monthly": monthly, "pack": pack, "total": monthly + pack},
-        "entries": [{"id": r.id, "delta": r.delta, "pool": r.pool, "kind": r.kind, "video_id": r.video_id,
+        "balance": balances(s, user),
+        "entries": [{"id": r.id, "delta": r.delta, "unit": r.unit, "pool": r.pool, "kind": r.kind, "video_id": r.video_id,
                      "video_title": titles.get(r.video_id), "note": r.note, "created_at": r.created_at.isoformat()}
                     for r in rows],
         "page": page,
@@ -79,14 +91,7 @@ def get_billing(request: Request, s: SessionDep, page: int = Query(1, ge=1, le=1
 
 @router.get("/balance")
 def get_balance(request: Request, s: SessionDep) -> dict:
-    user = current_user(request, s)
-    monthly, pack = credits.balance(s, user.id)
-    row = billing.subscription_of(s, user.id)
-    # quota du mois (octrois depuis la dernière remise à zéro) : dénominateur de la barre de la barre latérale
-    quota = monthly_quota(s, user.id) if row and row.status in ("active", "past_due") else 0
-    return {"monthly": monthly, "pack": pack, "total": monthly + pack, "unlimited": user.unlimited,
-            "quota": max(quota, monthly),
-            "preanalysis_left_s": None if user.unlimited else pricing.preanalysis_left_s(s, user)}
+    return balances(s, current_user(request, s))
 
 
 @router.post("/checkout")

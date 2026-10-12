@@ -2,7 +2,8 @@ import pytest
 import stripe
 
 from clipfactory import billing, credits
-from clipfactory.db.models import AppUser, StripeEvent, Subscription
+from clipfactory.credits import MINUTES, Quota
+from clipfactory.db.models import AppUser, CreditEntry, StripeEvent, Subscription
 from clipfactory.settings import get_settings
 from tests.stripe_fakes import (  # noqa: F401  (fake_stripe est une fixture)
     PRICE, WEBHOOK_SECRET, checkout_session, event, fake_stripe, invoice, signed, subscription,
@@ -27,6 +28,11 @@ def subscribe(s, fake, user, plan="clippeur", sub_id="sub_1"):
     return row
 
 
+def balances(s, user_id):
+    """(clips du mois, clips des packs), (minutes du mois, minutes des packs)."""
+    return credits.balance(s, user_id), credits.balance(s, user_id, MINUTES)
+
+
 def updated(s, fake, row, **sub):
     fake.subscriptions[row.stripe_subscription_id] = subscription(row.stripe_subscription_id, row.stripe_customer_id,
                                                                   **sub)
@@ -34,25 +40,34 @@ def updated(s, fake, row, **sub):
                                          fake.subscriptions[row.stripe_subscription_id]))
 
 
-def test_catalog_reads_credits_and_caches_ten_minutes(fake_stripe):
+def test_catalog_reads_clips_and_minutes_and_caches_ten_minutes(fake_stripe):
     cat = billing.catalog(now=1000.0)
-    assert {k: p.credits for k, p in cat.items()} == {"plan_decouverte": 120, "plan_clippeur": 600, "plan_pro": 2000,
-                                                      "pack_100": 100, "pack_500": 500, "pack_1500": 1500}
-    assert cat["pack_500"].amount_cents == 1899 and cat["plan_pro"].key == "pro" and cat["pack_100"].key == "100"
+    assert {k: (p.clips, p.minutes) for k, p in cat.items()} == {
+        "plan_decouverte": (30, 240), "plan_clippeur": (70, 600), "plan_pro": (145, 1200),
+        "pack_clips_20": (20, 0), "pack_hours_5": (0, 300)}
+    assert cat["plan_pro"].quota == Quota(145, 1200) and cat["pack_hours_5"].quota == Quota(0, 300)
+    assert cat["pack_clips_20"].amount_cents == 999 and cat["plan_decouverte"].amount_cents == 1000
+    assert cat["plan_pro"].key == "pro" and cat["pack_clips_20"].key == "clips_20"
     billing.catalog(now=1000.0 + 599)
     assert fake_stripe.calls.count(("list_prices",)) == 1
     billing.catalog(now=1000.0 + 601)
     assert fake_stripe.calls.count(("list_prices",)) == 2
+    assert billing.plan_quota("clippeur") == Quota(70, 600)
 
 
 def test_catalog_errors(fake_stripe):
-    fake_stripe.prices = [p for p in fake_stripe.prices if p["lookup_key"] != "pack_1500"]
-    with pytest.raises(billing.BillingError, match="pack_1500"):
+    fake_stripe.prices = [p for p in fake_stripe.prices if p["lookup_key"] != "pack_hours_5"]
+    with pytest.raises(billing.BillingError, match="pack_hours_5"):
         billing.catalog()
     fake_stripe.prices = [dict(p) for p in PRICE.values()]
-    fake_stripe.prices[0]["metadata"] = {}
-    with pytest.raises(billing.BillingError, match="credits"):
+    fake_stripe.prices[0]["metadata"] = {"credits": "120"}               # ancienne métadonnée seule : refusée
+    with pytest.raises(billing.BillingError, match="absentes"):
         billing.catalog()
+    fake_stripe.prices[0]["metadata"] = {"clips": "trente"}
+    with pytest.raises(billing.BillingError, match="invalides"):
+        billing.catalog()
+    fake_stripe.prices[0]["metadata"] = {"minutes": "240"}               # une seule des deux suffit (0 sinon)
+    assert billing.catalog()["plan_decouverte"].quota == Quota(0, 240)
 
 
 def test_without_secret_key_stripe_is_unavailable(monkeypatch):
@@ -82,18 +97,20 @@ def test_checkout_plan_creates_customer_once(session, fake_stripe):
 def test_plan_and_pack_rules(session, fake_stripe):
     u = make_user(session)
     with pytest.raises(billing.SubscriptionRequired):
-        billing.checkout_url(session, u, pack="100")
+        billing.checkout_url(session, u, pack="clips_20")
     row = subscribe(session, fake_stripe, u)
     with pytest.raises(billing.AlreadySubscribed):
         billing.checkout_url(session, u, plan="pro")
-    url = billing.checkout_url(session, u, pack="500")
+    url = billing.checkout_url(session, u, pack="hours_5")
     p = fake_stripe.sessions[url.rsplit("/", 1)[1]]
     assert p["mode"] == "payment" and p["customer"] == f"cus_{u.id}"
+    assert p["line_items"] == [{"price": "price_pack_hours_5", "quantity": 1}]
+    assert p["metadata"] == {"user_id": str(u.id), "lookup_key": "pack_hours_5"}
     assert p["invoice_creation"] == {"enabled": True, "invoice_data": {"footer": billing.FOOTER}}
     assert "payment_method_types" not in p      # refusé par Stripe : les moyens se règlent dans le tableau de bord
     row.status = "past_due"
     with pytest.raises(billing.SubscriptionRequired):
-        billing.checkout_url(session, u, pack="100")
+        billing.checkout_url(session, u, pack="clips_20")
     with pytest.raises(billing.AlreadySubscribed):
         billing.checkout_url(session, u, plan="decouverte")
 
@@ -149,23 +166,27 @@ def test_subscription_created_grants_monthly_once(session, fake_stripe):
     row = subscribe(session, fake_stripe, u)
     assert (row.plan, row.status, row.stripe_subscription_id) == ("clippeur", "active", "sub_1")
     assert row.current_period_end.year == 2026 and row.pending_plan is None
-    assert credits.balance(session, u.id) == (600, 0)
+    assert balances(session, u.id) == ((70, 0), (600, 0))
     replay = event("invoice.paid", invoice("in_sub_1_1", "subscription_create", "sub_1", row.stripe_customer_id),
                    event_id="evt_meme")
     assert billing.handle_event(session, replay) is True                # autre événement, même facture : ignorée
     assert billing.handle_event(session, replay) is False               # même événement : déjà traité
-    assert credits.balance(session, u.id) == (600, 0)
+    assert balances(session, u.id) == ((70, 0), (600, 0))
     assert session.query(StripeEvent).filter_by(id="evt_meme").count() == 1
 
 
 def test_renewal_resets_monthly_keeps_packs(session, fake_stripe):
     u = make_user(session)
     row = subscribe(session, fake_stripe, u)
-    credits.grant_pack(session, u.id, 100, "cs_x")
+    credits.grant_pack(session, u.id, Quota(20, 300), "cs_x")
     credits.adjust(session, u.id, -50, "monthly", "consommé")
+    credits.adjust(session, u.id, -400, "monthly", "analysé", unit=MINUTES)
+    assert balances(session, u.id) == ((20, 20), (200, 300))
     billing.handle_event(session, event("invoice.paid", invoice("in_2", "subscription_cycle", "sub_1",
                                                                 row.stripe_customer_id)))
-    assert credits.balance(session, u.id) == (600, 100)
+    assert balances(session, u.id) == ((70, 20), (600, 300))
+    refs = {e.stripe_ref for e in session.query(CreditEntry).filter(CreditEntry.stripe_ref.like("in_2%"))}
+    assert refs == {"in_2", "in_2:expire", "in_2:minutes", "in_2:minutes:expire"}
 
 
 def test_upgrade_invoice_first_grants_once(session, fake_stripe):
@@ -174,19 +195,19 @@ def test_upgrade_invoice_first_grants_once(session, fake_stripe):
     fake_stripe.subscriptions["sub_1"] = subscription("sub_1", row.stripe_customer_id, "pro")
     billing.handle_event(session, event("invoice.paid", invoice("in_up", "subscription_update", "sub_1",
                                                                 row.stripe_customer_id)))
-    assert credits.balance(session, u.id) == (2000, 0) and row.plan == "pro"
+    assert balances(session, u.id) == ((145, 0), (1200, 0)) and row.plan == "pro"
     updated(session, fake_stripe, row, plan="pro")
-    assert credits.balance(session, u.id) == (2000, 0)
+    assert balances(session, u.id) == ((145, 0), (1200, 0))
 
 
 def test_upgrade_subscription_first_grants_once(session, fake_stripe):
     u = make_user(session)
     row = subscribe(session, fake_stripe, u, plan="decouverte")
     updated(session, fake_stripe, row, plan="pro")
-    assert credits.balance(session, u.id) == (2000, 0)
+    assert balances(session, u.id) == ((145, 0), (1200, 0))
     billing.handle_event(session, event("invoice.paid", invoice("in_up", "subscription_update", "sub_1",
                                                                 row.stripe_customer_id)))
-    assert credits.balance(session, u.id) == (2000, 0)
+    assert balances(session, u.id) == ((145, 0), (1200, 0))
 
 
 END = 1_790_000_000
@@ -194,12 +215,12 @@ PERIOD = 2_592_000
 
 
 @pytest.mark.parametrize("via", ["invoice", "subscription"])
-@pytest.mark.parametrize("at, granted", [
-    (END - PERIOD + 60, 1880),          # début de période : presque toute la différence
-    (END - PERIOD // 2, 940),           # milieu : la moitié
-    (END - 86_400, 63),                 # veille de la fin : ceil(1880 × 1/30)
+@pytest.mark.parametrize("at, clips, minutes", [
+    (END - PERIOD + 60, 115, 960),      # début de période : presque toute la différence (arrondie au-dessus)
+    (END - PERIOD // 2, 58, 480),       # milieu : la moitié (ceil(57,5) clips)
+    (END - 86_400, 4, 32),              # veille de la fin : ceil(115 × 1/30), 960 × 1/30
 ])
-def test_upgrade_grants_difference_prorated_to_remaining_time(session, fake_stripe, via, at, granted):
+def test_upgrade_grants_difference_prorated_to_remaining_time(session, fake_stripe, via, at, clips, minutes):
     u = make_user(session)
     row = subscribe(session, fake_stripe, u, plan="decouverte")
     fake_stripe.subscriptions["sub_1"] = subscription("sub_1", row.stripe_customer_id, "pro", period_end=END)
@@ -209,7 +230,7 @@ def test_upgrade_grants_difference_prorated_to_remaining_time(session, fake_stri
     else:
         ev = event("customer.subscription.updated", fake_stripe.subscriptions["sub_1"], created=at)
     billing.handle_event(session, ev)
-    assert credits.balance(session, u.id) == (120 + granted, 0) and row.plan == "pro"
+    assert balances(session, u.id) == ((30 + clips, 0), (240 + minutes, 0)) and row.plan == "pro"
 
 
 def test_upgrade_without_period_dates_grants_full_difference(session, fake_stripe):
@@ -219,7 +240,7 @@ def test_upgrade_without_period_dates_grants_full_difference(session, fake_strip
     del sub["items"]["data"][0]["current_period_start"]
     fake_stripe.subscriptions["sub_1"] = sub
     billing.handle_event(session, event("customer.subscription.updated", sub, created=END - 86_400))
-    assert credits.balance(session, u.id) == (2000, 0)
+    assert balances(session, u.id) == ((145, 0), (1200, 0))
 
 
 def test_downgrade_is_scheduled_then_applied_at_renewal(session, fake_stripe):
@@ -227,26 +248,28 @@ def test_downgrade_is_scheduled_then_applied_at_renewal(session, fake_stripe):
     row = subscribe(session, fake_stripe, u, plan="pro")
     updated(session, fake_stripe, row, plan="pro", next_plan="decouverte")
     assert (row.plan, row.pending_plan) == ("pro", "decouverte")
-    assert credits.balance(session, u.id) == (2000, 0)                  # rien ne change avant la fin de période
+    assert balances(session, u.id) == ((145, 0), (1200, 0))   # rien ne change avant la fin de période
     updated(session, fake_stripe, row, plan="decouverte", period_end=1_792_592_000)
-    assert (row.plan, row.pending_plan) == ("decouverte", None) and credits.balance(session, u.id) == (2000, 0)
+    assert (row.plan, row.pending_plan) == ("decouverte", None)
+    assert balances(session, u.id) == ((145, 0), (1200, 0))
     billing.handle_event(session, event("invoice.paid", invoice("in_2", "subscription_cycle", "sub_1",
                                                                 row.stripe_customer_id)))
-    assert credits.balance(session, u.id) == (120, 0)
+    assert balances(session, u.id) == ((30, 0), (240, 0))
 
 
 def test_cancel_at_period_end_then_deleted_keeps_packs(session, fake_stripe):
     u = make_user(session)
     row = subscribe(session, fake_stripe, u)
-    billing.handle_event(session, event("checkout.session.completed", checkout_session("cs_9", u.id, "pack_100")))
+    billing.handle_event(session, event("checkout.session.completed", checkout_session("cs_9", u.id, "pack_clips_20")))
+    billing.handle_event(session, event("checkout.session.completed", checkout_session("cs_10", u.id, "pack_hours_5")))
     updated(session, fake_stripe, row, plan="clippeur", cancel=True)
     assert row.cancel_at_period_end is True and row.status == "active"
     billing.handle_event(session, event("customer.subscription.deleted",
                                         subscription("sub_1", row.stripe_customer_id, status="canceled")))
     assert row.status == "canceled" and row.cancel_at_period_end is False
-    assert credits.balance(session, u.id) == (0, 100)                   # le mois expire, les packs restent
+    assert balances(session, u.id) == ((0, 20), (0, 300))      # le mois expire, les packs restent
     with pytest.raises(billing.SubscriptionRequired):
-        billing.checkout_url(session, u, pack="100")
+        billing.checkout_url(session, u, pack="clips_20")
 
 
 def test_payment_failed_sets_past_due_without_credits(session, fake_stripe):
@@ -254,20 +277,31 @@ def test_payment_failed_sets_past_due_without_credits(session, fake_stripe):
     row = subscribe(session, fake_stripe, u)
     billing.handle_event(session, event("invoice.payment_failed", invoice("in_2", "subscription_cycle", "sub_1",
                                                                           row.stripe_customer_id)))
-    assert row.status == "past_due" and credits.balance(session, u.id) == (600, 0)
+    assert row.status == "past_due" and balances(session, u.id) == ((70, 0), (600, 0))
 
 
 def test_pack_checkout_completed_grants_once(session, fake_stripe):
     u = make_user(session)
     subscribe(session, fake_stripe, u)
-    cs = checkout_session("cs_9", u.id, "pack_500")
+    cs = checkout_session("cs_9", u.id, "pack_clips_20")
     billing.handle_event(session, event("checkout.session.completed", cs))
     billing.handle_event(session, event("checkout.session.completed", cs))   # autre livraison, même session
+    billing.handle_event(session, event("checkout.session.completed", checkout_session("cs_8", u.id, "pack_hours_5")))
     billing.handle_event(session, event("checkout.session.completed",
                                         checkout_session("cs_10", u.id, "plan_pro", mode="subscription")))
     billing.handle_event(session, event("checkout.session.completed",
-                                        checkout_session("cs_11", u.id, "pack_100", paid=False)))
-    assert credits.balance(session, u.id) == (600, 500)
+                                        checkout_session("cs_11", u.id, "pack_clips_20", paid=False)))
+    assert balances(session, u.id) == ((70, 20), (600, 300))
+    refs = {e.stripe_ref for e in session.query(CreditEntry).filter(CreditEntry.kind == "grant_pack")}
+    assert refs == {"cs_9", "cs_8:minutes"}                              # un pack ne crédite que son unité
+
+
+def test_old_pack_checkout_is_logged_and_ignored(session, fake_stripe, caplog):
+    u = make_user(session)
+    subscribe(session, fake_stripe, u)
+    assert billing.handle_event(session, event("checkout.session.completed", checkout_session("cs_9", u.id, "pack_500")))
+    assert balances(session, u.id) == ((70, 0), (600, 0))
+    assert "pack inconnu pack_500" in caplog.text
 
 
 @pytest.mark.parametrize("reason", ["subscription_create", "subscription_cycle"])
@@ -275,7 +309,9 @@ def test_renewal_with_unknown_plan_raises(session, fake_stripe, caplog, reason):
     u = make_user(session)
     row = subscribe(session, fake_stripe, u)
     sub = subscription("sub_1", row.stripe_customer_id)
-    sub["items"]["data"][0]["price"] = {**PRICE["plan_clippeur"], "id": "price_nouveau", "lookup_key": None}
+    # ni clé de recherche, ni métadonnée `plan`, ni identifiant connu du catalogue
+    sub["items"]["data"][0]["price"] = {**PRICE["plan_clippeur"], "id": "price_nouveau", "lookup_key": None,
+                                        "metadata": {"clips": "70", "minutes": "600"}}
     fake_stripe.subscriptions["sub_1"] = sub
     with pytest.raises(billing.BillingError):
         billing.handle_event(session, event("invoice.paid", invoice("in_2", reason, "sub_1",
@@ -332,11 +368,11 @@ def test_setup_portal_creates_then_updates(fake_stripe):
 def test_checkout_done(session, fake_stripe):
     u, other = make_user(session), make_user(session, "autre")
     subscribe(session, fake_stripe, u)
-    sid = billing.checkout_url(session, u, pack="100").rsplit("/", 1)[1]
+    sid = billing.checkout_url(session, u, pack="clips_20").rsplit("/", 1)[1]
     assert billing.checkout_done(session, u, sid) is False
     assert billing.checkout_done(session, other, sid) is None
     assert billing.checkout_done(session, u, "cs_inconnue") is None
-    billing.handle_event(session, event("checkout.session.completed", checkout_session(sid, u.id, "pack_100")))
+    billing.handle_event(session, event("checkout.session.completed", checkout_session(sid, u.id, "pack_clips_20")))
     assert billing.checkout_done(session, u, sid) is True
     fake_stripe.sessions["cs_sub"] = checkout_session("cs_sub", u.id, "plan_clippeur", mode="subscription",
                                                       invoice_id="in_sub_1_1")
@@ -349,9 +385,9 @@ def test_plain_converts_decimal_from_stripe_library():
 
     class Obj:
         def to_dict(self):
-            return {"unit_amount_decimal": Decimal("2900"), "metadata": {"credits": "600"}}
+            return {"unit_amount_decimal": Decimal("2900"), "metadata": {"clips": "70"}}
 
-    assert billing._plain({"data": [Obj()]}) == {"data": [{"unit_amount_decimal": "2900", "metadata": {"credits": "600"}}]}
+    assert billing._plain({"data": [Obj()]}) == {"data": [{"unit_amount_decimal": "2900", "metadata": {"clips": "70"}}]}
 
 
 @pytest.mark.parametrize("locale, waiver, link", [
@@ -371,9 +407,27 @@ def test_pack_paid_later_is_granted_once_on_async_success(session, fake_stripe):
     u = make_user(session)
     subscribe(session, fake_stripe, u)
     billing.handle_event(session, event("checkout.session.completed",
-                                        checkout_session("cs_20", u.id, "pack_100", paid=False)))
-    assert credits.balance(session, u.id) == (600, 0)                  # prélèvement pas encore encaissé
-    paid = checkout_session("cs_20", u.id, "pack_100")
+                                        checkout_session("cs_20", u.id, "pack_clips_20", paid=False)))
+    assert balances(session, u.id) == ((70, 0), (600, 0))      # prélèvement pas encore encaissé
+    paid = checkout_session("cs_20", u.id, "pack_clips_20")
     billing.handle_event(session, event("checkout.session.async_payment_succeeded", paid))
     billing.handle_event(session, event("checkout.session.async_payment_succeeded", paid))
-    assert credits.balance(session, u.id) == (600, 100)
+    assert balances(session, u.id) == ((70, 20), (600, 0))
+
+
+def test_hours_pack_delivered_twice_is_granted_once(session, fake_stripe):
+    u = make_user(session)
+    subscribe(session, fake_stripe, u)
+    paid = checkout_session("cs_20", u.id, "pack_hours_5")
+    billing.handle_event(session, event("checkout.session.completed", paid))
+    billing.handle_event(session, event("checkout.session.async_payment_succeeded", paid))
+    assert balances(session, u.id) == ((70, 0), (600, 300))
+
+
+def test_checkout_done_for_an_hours_pack(session, fake_stripe):
+    u = make_user(session)
+    subscribe(session, fake_stripe, u)
+    sid = billing.checkout_url(session, u, pack="hours_5").rsplit("/", 1)[1]
+    billing.handle_event(session, event("checkout.session.completed", checkout_session(sid, u.id, "pack_hours_5")))
+    assert balances(session, u.id) == ((70, 0), (600, 300))
+    assert billing.checkout_done(session, u, sid) is True

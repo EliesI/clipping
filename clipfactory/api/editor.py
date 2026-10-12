@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from clipfactory import blobstore, timeline_media
 from clipfactory.api.deps import owned_clip, owned_video
 from clipfactory.api.files import signed_redirect
-from clipfactory.db.models import OPEN_TASK_STATES, Clip, Render, Task, TaskKind, Template
+from clipfactory.db.models import OPEN_TASK_STATES, AppUser, Clip, Render, Task, TaskKind, Template
 from clipfactory.media import has_audio, probe
 from clipfactory.montage.apply import plan_fits, stack_spans
 from clipfactory.montage.model import MAX_EXTEND_S, Montage, check_montage
@@ -38,6 +38,17 @@ EDITOR_FONTS = [("Montserrat Black", "Montserrat Black", False), ("Montserrat Ex
                 ("URW Gothic", "URW Gothic", True), ("P052 (Palatino)", "P052", True),
                 ("Nimbus Mono", "Nimbus Mono PS", True), ("Z003 (manuscrite)", "Z003", False),
                 ("DejaVu Sans", "DejaVu Sans", True)]
+
+
+MAX_RENDERS = 10      # nouveaux rendus demandés depuis l'éditeur, par clip (le rendu automatique initial ne compte pas)
+
+
+def renders_left(s, clip: Clip) -> int | None:
+    """Rendus encore possibles depuis l'éditeur ; None : compte sans limite."""
+    owner = s.get(AppUser, clip.video.owner_id) if clip.video.owner_id is not None else None
+    if owner is None or owner.unlimited:
+        return None
+    return max(0, MAX_RENDERS - (clip.render_count or 0))
 
 
 def make_router(get_session) -> APIRouter:
@@ -83,7 +94,8 @@ def make_router(get_session) -> APIRouter:
         idx = [i for i, w in enumerate(all_words) if lo <= w["s"] <= hi]
         return {
             "clip": {"id": clip.id, "start": clip.start_s, "end": clip.end_s, "title": clip.moment.title_idea,
-                     "hook_keyword": clip.hook_keyword, "template": v.profile.template.name, "state": clip.state},
+                     "hook_keyword": clip.hook_keyword, "template": v.profile.template.name, "state": clip.state,
+                     "renders_left": renders_left(s, clip)},
             "video": {"id": v.id, "width": v.width, "height": v.height, "fps": v.fps, "duration": v.duration_s,
                       "title": v.title, "cam_box": v.cam_box},
             "plan": plan.model_dump() if plan else None,
@@ -224,6 +236,9 @@ def make_router(get_session) -> APIRouter:
                                               Task.state.in_(OPEN_TASK_STATES)).limit(1))
         if busy is not None:     # deux rendus du même clip finiraient dans un ordre aléatoire
             raise HTTPException(409, "un rendu de ce clip est déjà en cours")
+        if renders_left(s, clip) == 0:
+            raise HTTPException(409, {"code": "render_limit", "message": f"{MAX_RENDERS} rendus au plus par clip"})
+        clip.render_count += 1
         montage, _ = get_montage(s, clip.id)
         # sans montage (retour à la version originale) : rendu automatique aux bornes du clip
         lo, hi = (montage.trim.start, montage.trim.end) if montage else (clip.start_s, clip.end_s)

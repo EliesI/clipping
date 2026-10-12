@@ -1,6 +1,7 @@
 """Outils communs des tests de bout en bout : appels admin à l'API, comptes jetables (dont un rattaché au clip
 testé), connexion par le formulaire ou par cookie de session."""
 import json
+import re
 import os
 import urllib.error
 import urllib.parse
@@ -140,6 +141,17 @@ def log_in(page, email: str, suite: str = "/fr/app", locale: str = "fr", passwor
     page.goto(f"{BASE}{LOGIN[locale]['path']}?suite={urllib.parse.quote(suite, safe='')}", wait_until="load")
     fill_login(page, email, locale, password)
     page.wait_for_url(f"{BASE}{suite}", timeout=20000)
+    dismiss_release_notes(page)
+
+
+def dismiss_release_notes(page) -> None:
+    """Notes de version d'une version sortie le jour même (montrées aux comptes créés ce jour-là) : refermées."""
+    button = page.get_by_role("button", name=re.compile("^(J'ai compris|Got it)$"))
+    try:
+        button.wait_for(state="visible", timeout=3000)
+        button.click()
+    except Exception:   # noqa: BLE001 — pas de fenêtre : rien à fermer
+        pass
 
 
 def wait_hydrated(page, selector: str = "main") -> None:
@@ -149,9 +161,15 @@ def wait_hydrated(page, selector: str = "main") -> None:
         arg=selector, timeout=20000)
 
 
-def give_credits(email: str, delta: int) -> dict:
-    """Ajuste les crédits (pool des packs) d'un compte jetable par l'administration."""
-    return api("POST", f"/admin/credits/{urllib.parse.quote(email)}", {"delta": delta, "pool": "pack", "note": "e2e"})
+def give_credits(email: str, clips: int, minutes: int = 240) -> dict:
+    """Donne des clips et des minutes d'analyse (réserve des packs) à un compte jetable par l'administration ;
+    renvoie la vue d'administration après le dernier ajustement."""
+    path = f"/admin/credits/{urllib.parse.quote(email)}"
+    out: dict = {}
+    for unit, delta in (("clips", clips), ("minutes", minutes)):
+        if delta:
+            out = api("POST", path, {"delta": delta, "pool": "pack", "unit": unit, "note": "e2e"})
+    return out
 
 
 def delete_video(video_id: int) -> None:

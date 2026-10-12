@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, ConflictError, TooBigError, ValidationError, apiFetch, startRender, navigation, previewAss, saveMontage, uploadAsset } from "./api";
+import { ApiError, ConflictError, RenderLimitError, TooBigError, ValidationError, apiFetch, startRender, navigation, previewAss, saveMontage, uploadAsset } from "./api";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -29,6 +29,15 @@ describe("api", () => {
     reply(500, "boum");
     await expect(startRender(7)).rejects.toMatchObject({ status: 500, messages: ["HTTP 500"] });
     await expect(startRender(7)).rejects.toBeInstanceOf(ApiError);
+  });
+  it("rendu refusé à la limite des rendus du clip (409 render_limit) ; autre 409 : conflit ordinaire", async () => {
+    reply(409, { detail: { code: "render_limit" } });
+    await expect(startRender(7)).rejects.toBeInstanceOf(RenderLimitError);
+    reply(409, { detail: "rendu déjà en cours" });
+    const e = await startRender(7).catch((x) => x);
+    expect(e).toBeInstanceOf(ConflictError);
+    expect(e).not.toBeInstanceOf(RenderLimitError);
+    expect(e.messages).toEqual(["rendu déjà en cours"]);
   });
   it("aperçu indisponible tant que les bornes ne sont pas analysées", async () => {
     reply(409, { detail: "…" });

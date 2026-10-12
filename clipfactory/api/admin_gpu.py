@@ -77,7 +77,8 @@ def bench_start(body: BenchStartIn, s: SessionDep) -> dict:
     except credits.InsufficientCredits as e:      # impossible sur un compte sans limite, gardé par prudence
         raise HTTPException(400, str(e)) from None
     s.commit()
-    return {"video_id": video.id, "state": video.state, "credits": video.credits_reserved}
+    return {"video_id": video.id, "state": video.state, "credits": video.credits_reserved,
+            "minutes": video.minutes_reserved}
 
 
 @router.post("/bench/{video_id}/choose", status_code=201)

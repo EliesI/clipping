@@ -3,7 +3,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { BRAND } from "@/config/brand";
 import SectionHeading from "./SectionHeading";
 
-export const QUESTIONS = ["credit", "sources", "edit", "platforms", "beta"] as const;
+export const QUESTIONS = ["quota", "packs", "sources", "edit", "platforms", "beta"] as const;
 
 /** FAQ courte en accordéon (une réponse ouverte à la fois). */
 export default function Faq() {

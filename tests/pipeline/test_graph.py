@@ -200,13 +200,14 @@ def test_analysis_only_does_not_render(session, video):
     assert session.query(Task).filter_by(kind="render").count() == 0
 
 
-def charge(session, video, minutes=2):
+def charge(session, video):
+    """Vidéo courte d'un compte à 10 clips : 1 clip réservé."""
     u = AppUser(email="a@ex.fr", password_hash="x", username="aaa")
     session.add(u)
     session.flush()
-    video.owner_id = u.id
-    credits.grant_pack(session, u.id, 10, "cs_1")
-    credits.reserve(session, u, video, minutes)
+    video.owner_id, video.credits_reserved = u.id, 1
+    credits.grant_pack(session, u.id, credits.Quota(clips=10), "cs_1")
+    credits.reserve(session, u, video, 1)
     session.flush()
     return u
 
@@ -225,7 +226,7 @@ def test_failed_metadata_after_selection_does_not_refund(session, video):
     t = enqueue(session, TaskKind.METADATA, video_id=video.id)
     t.state, t.error = TaskState.FAILED, "boom"
     on_final_failure(session, t)
-    assert video.state == VideoState.FAILED and credits.balance(session, u.id) == (0, 8)
+    assert video.state == VideoState.FAILED and credits.balance(session, u.id) == (0, 9)
 
 
 def test_ingest_remote_chains_like_ingest(session, video):

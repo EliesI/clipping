@@ -5,11 +5,14 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { navigation } from "@/lib/api";
-import { BillingError, type BillingInfo, fetchBilling, openPortal, type Pack, type Plan, startCheckout } from "@/lib/billing";
+import {
+  BillingError, type BillingInfo, fetchBilling, hoursLabel, openPortal, type Pack, type Plan, startCheckout,
+} from "@/lib/billing";
 import HistoryTable from "./HistoryTable";
 import OfferCards from "./OfferCards";
 
-/** Page Abonnement : situation, packs de crédits mis en avant, formules (Checkout, portail Stripe), historique. */
+/** Page Abonnement : situation, soldes (heures de rediff et clips), packs mis en avant, formules (Checkout, portail
+ *  Stripe), historique. */
 export default function BillingPanel({ initial }: { initial: BillingInfo }) {
   const t = useTranslations("billing");
   const format = useFormatter();
@@ -38,10 +41,10 @@ export default function BillingPanel({ initial }: { initial: BillingInfo }) {
     }
   }
 
+  // minutes d'analyse affichées en heures (« 6 h 40 »), clips tels quels
   const balances = [
-    { key: "monthly", label: t("monthly"), hint: t("monthlyHint"), value: info.balance.monthly },
-    { key: "pack", label: t("pack"), hint: t("packHint"), value: info.balance.pack },
-    { key: "total", label: t("total"), hint: t("totalHint"), value: info.balance.total },
+    { key: "minutes", label: t("hoursTitle"), fmt: hoursLabel, pot: info.balance.minutes },
+    { key: "clips", label: t("clipsTitle"), fmt: String, pot: info.balance.clips },
   ];
   return (
     <div className="flex flex-col gap-6">
@@ -63,15 +66,20 @@ export default function BillingPanel({ initial }: { initial: BillingInfo }) {
         {info.unlimited && <p className="text-sm text-info-ink">{t("unlimited")}</p>}
       </section>
 
-      <dl className="grid gap-3 sm:grid-cols-3">
-        {balances.map((b) => (
-          <div key={b.key} className="rounded-lg border border-border bg-canvas p-4">
-            <dt className="text-sm text-ink-muted">{b.label}</dt>
-            <dd data-testid={`balance-${b.key}`} className="mt-1 font-heading text-2xl font-bold tabular-nums text-ink">{b.value}</dd>
-            <dd className="mt-1 text-xs text-ink-muted">{b.hint}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="flex flex-col gap-2">
+        <dl className="grid gap-3 sm:grid-cols-2">
+          {balances.map((b) => (
+            <div key={b.key} className="rounded-lg border border-border bg-canvas p-4">
+              <dt className="text-sm text-ink-muted">{b.label}</dt>
+              <dd data-testid={`balance-${b.key}`} className="mt-1 font-heading text-2xl font-bold tabular-nums text-ink">{b.fmt(b.pot.total)}</dd>
+              <dd className="mt-1 text-xs text-ink-muted tabular-nums">
+                {t("split", { monthly: b.fmt(b.pot.monthly), pack: b.fmt(b.pot.pack) })}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-xs text-ink-muted">{t("balanceHint")}</p>
+      </div>
 
       {info.status !== null && (
         <div>

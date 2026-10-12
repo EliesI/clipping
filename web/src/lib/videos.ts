@@ -1,4 +1,5 @@
 import { apiFetch, BACKEND } from "./api";
+import type { Balance, Unit } from "./billing";
 
 export const MAX_UPLOAD = 4 * 1024 ** 3;   // 4 Go, comme l'API
 export const VIDEO_EXT = /\.(mp4|mov|mkv|webm)$/i;
@@ -15,8 +16,9 @@ export interface Uploaded { upload_id: string; filename: string; duration_s: num
 export interface Added {
   id: number; state: string; title: string | null; existing: boolean; credits_reserved: number; mode: "choose" | "direct";
 }
-/** Recherche des moments : part prise sur le forfait, crédits du reste, prix d'un clip, forfait restant (null : illimité). */
-export interface Quote { included_s: number; credits: number; clip_credits: number; left_s: number | null }
+/** Recherche des moments : minutes d'analyse débitées (minutes commencées de la plage), clips par moment choisi,
+ *  minutes d'analyse disponibles (null : compte sans limite). */
+export interface Quote { minutes: number; clip_credits: number; left_minutes: number | null }
 export interface ProposedMoment {
   id: number; start_s: number; end_s: number; score: number; title: string; reason: string;
   sources: { detail: string }[]; prechecked: boolean;
@@ -30,36 +32,38 @@ export interface MomentsPage {
   /** Vidéo gaming : lecture des kills (statut ok, unknown_game, no_player, error ; nom du jeu ou catégorie Twitch). */
   game?: { status: string | null; name: string | null } | null;
 }
-export const CLIP_CREDITS = 6;
+/** Clips débités par moment choisi ou par vidéo courte. */
+export const CLIP_CREDITS = 1;
 export const MAX_CLIP_S = 90;
 export interface AddBody {
   url?: string; upload_id?: string; profile: string; start_s?: number; end_s?: number; kind?: VideoKind | "auto";
 }
 
-/** Moments pré-cochés, du plus fort au moins fort, jamais plus que le solde ne paie (solde inconnu ou illimité :
- *  tous). */
+/** Moments pré-cochés, du plus fort au moins fort, jamais plus que le solde de clips ne paie (solde inconnu ou
+ *  illimité : tous). */
 export function prechecks(moments: ProposedMoment[], clipCredits: number,
-  balance: { total: number; unlimited: boolean } | null): Set<number> {
+  balance: Pick<Balance, "clips" | "unlimited"> | null): Set<number> {
   const picked = moments.filter((m) => m.prechecked).sort((a, b) => b.potential - a.potential);
-  const room = balance && !balance.unlimited ? Math.floor(balance.total / clipCredits) : picked.length;
+  const room = balance && !balance.unlimited ? Math.floor(balance.clips.total / Math.max(1, clipCredits)) : picked.length;
   return new Set(picked.slice(0, Math.max(0, room)).map((m) => m.id));
 }
 
 /** Erreur d'ajout : `code` de l'API (bad_url, private, unavailable, playlist, no_duration, bad_format, too_big,
- *  unreadable, missing_parts, bad_range, too_many, insufficient_credits…) ou du site (upload_failed, generic). */
+ *  unreadable, missing_parts, bad_range, too_many, insufficient_credits…) ou du site (upload_failed, generic).
+ *  Solde insuffisant (402) : besoin, disponible et unité (minutes d'analyse pour une vidéo longue, clips sinon). */
 export class AddVideoError extends Error {
-  constructor(public code: string, public needed = 0, public available = 0) { super(code); }
+  constructor(public code: string, public needed = 0, public available = 0, public unit: Unit = "clips") { super(code); }
 }
 
 async function fail(r: Response, fallback = "generic"): Promise<never> {
-  let d: { code?: string; needed?: number; available?: number } | undefined;
+  let d: { code?: string; needed?: number; available?: number; unit?: Unit } | undefined;
   try {
     const body = await r.json();
     d = body?.detail && typeof body.detail === "object" && !Array.isArray(body.detail) ? body.detail : undefined;
   } catch {
     d = undefined;
   }
-  throw new AddVideoError(d?.code ?? fallback, d?.needed ?? 0, d?.available ?? 0);
+  throw new AddVideoError(d?.code ?? fallback, d?.needed ?? 0, d?.available ?? 0, d?.unit === "minutes" ? "minutes" : "clips");
 }
 
 const jsonInit = (body: unknown): RequestInit => ({

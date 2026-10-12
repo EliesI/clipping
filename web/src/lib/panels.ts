@@ -1,5 +1,5 @@
 // Logique pure des panneaux de l'éditeur : valeurs effectives du style, éléments ajoutés, libellés.
-import { ApiError, TooBigError, ValidationError } from "./api";
+import { ApiError, RenderLimitError, TooBigError, ValidationError } from "./api";
 import { msg, type Msg } from "./msg";
 import type { SaveState } from "./useAutosave";
 import type { Band, Broll, EditorData, FramingSegment, Montage, Music } from "./types";
@@ -112,6 +112,7 @@ const STATUS: Record<number, string> = { 403: "forbidden", 404: "notFound", 409:
  * français) n'étant repris que pour la validation (422). */
 export function apiErrorMsg(e: unknown): Msg {
   if (e instanceof ValidationError) return msg("editor.errors.validation", { detail: e.messages.join(" ; ") });
+  if (e instanceof RenderLimitError) return msg("editor.render.limitReached");
   if (e instanceof TooBigError) return msg(e.kind === "audio" ? "editor.errors.fileTooBigAudio" : "editor.errors.fileTooBigVisual");
   if (e instanceof ApiError) {
     if (e.status >= 500) return msg("editor.errors.server");

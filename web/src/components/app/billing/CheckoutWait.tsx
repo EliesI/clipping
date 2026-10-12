@@ -9,7 +9,7 @@ import { BillingError, checkoutDone } from "@/lib/billing";
 const POLL_MS = 2000;
 const SLOW_MS = 30_000;
 
-/** Après Stripe Checkout : les crédits ne sont jamais accordés au retour, on attend le webhook (GET
+/** Après Stripe Checkout : heures de rediff et clips ne sont jamais accordés au retour, on attend le webhook (GET
  *  /billing/checkout-status toutes les 2 s) ; au bout de 30 s, le délai est affiché et l'attente continue. */
 export default function CheckoutWait({ sessionId }: { sessionId: string | null }) {
   const t = useTranslations("billing.success");

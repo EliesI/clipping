@@ -13,13 +13,16 @@ class Plan(BaseModel):
     key: Literal["decouverte", "clippeur", "pro"] | None = None
     name: str
     price_eur: float
-    credits: int
+    clips: int                    # clips par mois
+    hours: float                  # heures de vidéo analysées par mois (recherche des moments)
     popular: bool = False
-    preanalysis_h: float = 0      # recherche des moments incluse par période (heures de vidéo)
 
 
 class Pack(BaseModel):
-    key: Literal["100", "500", "1500"]
+    key: Literal["clips_20", "hours_5"]
+    price_eur: float
+    clips: int = 0
+    hours: float = 0
     popular: bool = False
 
 
@@ -31,10 +34,11 @@ class Demo(BaseModel):
 
 class Landing(BaseModel):
     demos: list[Demo] = []
-    plans: list[Plan] = [Plan(key="decouverte", name="Découverte", price_eur=9, credits=120, preanalysis_h=1.5),
-                         Plan(key="clippeur", name="Clippeur", price_eur=29, credits=600, popular=True, preanalysis_h=3),
-                         Plan(key="pro", name="Pro", price_eur=79, credits=2000, preanalysis_h=8)]
-    packs: list[Pack] = [Pack(key="100"), Pack(key="500", popular=True), Pack(key="1500")]
+    plans: list[Plan] = [Plan(key="decouverte", name="Découverte", price_eur=10, clips=30, hours=4),
+                         Plan(key="clippeur", name="Clippeur", price_eur=29, clips=70, hours=10, popular=True),
+                         Plan(key="pro", name="Pro", price_eur=59, clips=145, hours=20)]
+    packs: list[Pack] = [Pack(key="clips_20", price_eur=9.99, clips=20, popular=True),
+                         Pack(key="hours_5", price_eur=5.99, hours=5)]
 
 
 def load_landing(config_dir: Path) -> Landing:

@@ -23,13 +23,16 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const onOpenChange = vi.fn();
 const view = () => render(
   <NextIntlClientProvider locale="fr" messages={fr}><AddVideoDialog open onOpenChange={onOpenChange} /></NextIntlClientProvider>);
+const pot = (total: number) => ({ monthly: total, pack: 0, total, quota: total });
+/** Solde : `hours` en minutes d'analyse, `clips` en clips. */
+const balance = (minutes: number, clips: number, unlimited = false) => ({ unlimited, minutes: pot(minutes), clips: pot(clips) });
 const PROBE = { url: "https://www.twitch.tv/videos/1", title: "Rediff", channel: "streamer", duration_s: 600.4,
                 thumbnail: null, profile: "twitch", max_clip_s: 90 };
 
-it("passage court : un clip, 6 crédits, solde après, ajout", async () => {
-  billing.fetchBalance.mockResolvedValue({ monthly: 20, pack: 0, total: 20, unlimited: false });
+it("passage court : 1 clip, clips restants, ajout", async () => {
+  billing.fetchBalance.mockResolvedValue(balance(240, 20));
   videos.probeUrl.mockResolvedValue(PROBE);
-  videos.addVideo.mockResolvedValue({ id: 9, state: "queued", title: "Rediff", existing: false, credits_reserved: 6, mode: "direct" });
+  videos.addVideo.mockResolvedValue({ id: 9, state: "queued", title: "Rediff", existing: false, credits_reserved: 1, mode: "direct" });
   view();
   fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://www.twitch.tv/videos/1" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
@@ -39,8 +42,8 @@ it("passage court : un clip, 6 crédits, solde après, ajout", async () => {
   fireEvent.change(screen.getByLabelText("Début"), { target: { value: "00:01:00" } });
   fireEvent.change(screen.getByLabelText("Fin"), { target: { value: "00:02:00" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
-  expect(screen.getByText("6 crédits")).toBeTruthy();
-  expect(screen.getByTestId("balance-after").textContent).toBe("14");
+  expect(screen.getByTestId("cost").textContent).toBe("1 clip");
+  expect(screen.getByTestId("balance-after").textContent).toBe("19 clips");
   fireEvent.click(screen.getByRole("button", { name: "Ajouter la vidéo" }));
   await waitFor(() => expect(videos.addVideo).toHaveBeenCalledWith({
     url: "https://www.twitch.tv/videos/1", profile: "twitch", kind: "auto", start_s: 60, end_s: 120 }));
@@ -49,41 +52,73 @@ it("passage court : un clip, 6 crédits, solde après, ajout", async () => {
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
-it("vidéo entière plus longue qu'un clip : recherche des moments puis écran de choix", async () => {
-  billing.fetchBalance.mockResolvedValue({ monthly: 20, pack: 0, total: 20, unlimited: false });
-  videos.probeUrl.mockResolvedValue(PROBE);
-  videos.fetchQuote.mockResolvedValue({ included_s: 0, credits: 5, clip_credits: 6, left_s: 0 });
-  videos.addVideo.mockResolvedValue({ id: 9, state: "preanalyzing", title: "Rediff", existing: false, credits_reserved: 5, mode: "choose" });
+it("vidéo entière plus longue qu'un clip : temps d'analyse, temps restant, puis écran de choix", async () => {
+  billing.fetchBalance.mockResolvedValue(balance(240, 20));
+  videos.probeUrl.mockResolvedValue({ ...PROBE, duration_s: 7500 });
+  videos.fetchQuote.mockResolvedValue({ minutes: 125, clip_credits: 1, left_minutes: 240 });
+  videos.addVideo.mockResolvedValue({ id: 9, state: "preanalyzing", title: "Rediff", existing: false, credits_reserved: 0, mode: "choose" });
   view();
   fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://x.y/v" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
   await screen.findByText("Rediff");
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
-  expect(await screen.findByText("5 crédits")).toBeTruthy();
+  expect(videos.fetchQuote).toHaveBeenCalledWith(7500);
+  await waitFor(() => expect((screen.getByRole("button", { name: "Trouver les moments" }) as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.getByText("Analyse de la rediff")).toBeTruthy();
+  expect(screen.getByTestId("cost").textContent).toBe("2 h 05");
+  expect(screen.getByTestId("balance-after").textContent).toBe("1 h 55");
+  expect(screen.getByText(/1 clip par moment/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Trouver les moments" }));
   await waitFor(() => expect(videos.addVideo).toHaveBeenCalledWith({ url: PROBE.url, profile: "twitch", kind: "auto" }));
   expect(router.push).toHaveBeenCalledWith({ pathname: "/app/videos/[id]/moments", params: { id: 9 } });
 });
 
-it("solde insuffisant : bouton désactivé, liens vers les formules et les packs", async () => {
-  billing.fetchBalance.mockResolvedValue({ monthly: 0, pack: 3, total: 3, unlimited: false });
+it("temps d'analyse insuffisant : bouton désactivé, liens vers les packs et les formules", async () => {
+  billing.fetchBalance.mockResolvedValue(balance(4, 20));
   videos.probeUrl.mockResolvedValue(PROBE);
-  videos.fetchQuote.mockResolvedValue({ included_s: 0, credits: 5, clip_credits: 6, left_s: 0 });
+  videos.fetchQuote.mockResolvedValue({ minutes: 11, clip_credits: 1, left_minutes: 4 });
   view();
   fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://x.y/v" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
   await screen.findByText("Rediff");
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
-  expect(await screen.findByText("Solde insuffisant : il te manque 2 crédits.")).toBeTruthy();
+  expect(await screen.findByText("Temps d'analyse insuffisant : il te manque 7 min.")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Trouver les moments" }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByRole("link", { name: "Voir les formules" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Acheter des crédits" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Voir les formules" }).getAttribute("href")).toContain("plans");
+  expect(screen.getByRole("link", { name: "Acheter des heures de rediff" }).getAttribute("href")).toContain("packs");
+});
+
+it("plus aucun clip : vidéo courte refusée, lien vers les packs de clips ; 402 de l'API traduit", async () => {
+  billing.fetchBalance.mockResolvedValue(balance(240, 0));
+  videos.probeUrl.mockResolvedValue({ ...PROBE, duration_s: 60 });
+  view();
+  fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://x.y/v" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+  await screen.findByText("Rediff");
+  fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+  expect(screen.getByText("Solde insuffisant : il te manque 1 clip.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Acheter des clips" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Ajouter la vidéo" }) as HTMLButtonElement).disabled).toBe(true);
+  cleanup();
+  // solde lu trop tôt : l'API tranche (402 en minutes)
+  billing.fetchBalance.mockResolvedValue(balance(240, 20));
+  videos.addVideo.mockRejectedValue(new AddVideoError("insufficient_credits", 125, 60, "minutes"));
+  videos.fetchQuote.mockResolvedValue({ minutes: 1, clip_credits: 1, left_minutes: 240 });
+  videos.probeUrl.mockResolvedValue(PROBE);
+  view();
+  fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://x.y/v" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+  await screen.findByText("Rediff");
+  fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+  await waitFor(() => expect((screen.getByRole("button", { name: "Trouver les moments" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Trouver les moments" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Temps d'analyse insuffisant : il te manque 1 h 05.");
 });
 
 it("compte sans limite : rien de débité, recherche possible", async () => {
-  billing.fetchBalance.mockResolvedValue({ monthly: 0, pack: 0, total: 0, unlimited: true });
+  billing.fetchBalance.mockResolvedValue(balance(0, 0, true));
   videos.probeUrl.mockResolvedValue(PROBE);
-  videos.fetchQuote.mockResolvedValue({ included_s: 600, credits: 0, clip_credits: 6, left_s: null });
+  videos.fetchQuote.mockResolvedValue({ minutes: 11, clip_credits: 1, left_minutes: null });
   view();
   fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://x.y/v" } });
   fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
@@ -94,7 +129,7 @@ it("compte sans limite : rien de débité, recherche possible", async () => {
 });
 
 it("plage invalide : message, pas d'étape suivante ; erreur d'aperçu traduite", async () => {
-  billing.fetchBalance.mockResolvedValue({ monthly: 20, pack: 0, total: 20, unlimited: false });
+  billing.fetchBalance.mockResolvedValue(balance(240, 20));
   videos.probeUrl.mockRejectedValueOnce(new AddVideoError("private")).mockResolvedValue(PROBE);
   view();
   fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://x.y/v" } });
@@ -110,7 +145,7 @@ it("plage invalide : message, pas d'étape suivante ; erreur d'aperçu traduite"
 });
 
 it("fichier : progression de l'envoi puis aperçu", async () => {
-  billing.fetchBalance.mockResolvedValue({ monthly: 20, pack: 0, total: 20, unlimited: false });
+  billing.fetchBalance.mockResolvedValue(balance(240, 20));
   let report: (f: number) => void = () => {};
   let finish: (v: unknown) => void = () => {};
   videos.uploadFile.mockImplementation((_file: File, onProgress: (f: number) => void) => {
@@ -130,7 +165,7 @@ it("fichier : progression de l'envoi puis aperçu", async () => {
 });
 
 it("rediff réservée aux abonnés : message clair et bascule sur l'envoi du fichier", async () => {
-  billing.fetchBalance.mockResolvedValue({ monthly: 20, pack: 0, total: 20, unlimited: false });
+  billing.fetchBalance.mockResolvedValue(balance(240, 20));
   videos.probeUrl.mockRejectedValue(new AddVideoError("sub_only"));
   view();
   fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://www.twitch.tv/videos/2" } });

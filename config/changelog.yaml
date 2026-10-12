@@ -2,6 +2,24 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.15"
+    date: 2026-10-12
+    fr:
+      title: "Des formules en heures de rediff et en clips"
+      items:
+        - "Fini les crédits : chaque formule donne des heures de rediff analysées et des clips par mois. Découverte 10 € : 4 h et 30 clips ; Clippeur 29 € : 10 h et 70 clips ; Pro 59 € : 20 h et 145 clips."
+        - "Ajouter une longue vidéo utilise sa durée en temps d'analyse ; chaque moment gardé compte pour 1 clip. Tu vois avant de valider ce qu'il te restera."
+        - "Deux packs pour les mois chargés : +20 clips et +5 h de rediff, jamais perdus."
+        - "Tes crédits de pack ont été convertis : 6 crédits = 1 clip, avec 8 minutes d'analyse par clip."
+        - "Éditeur : 10 nouveaux rendus au plus par clip."
+    en:
+      title: "Plans in hours of VODs and clips"
+      items:
+        - "No more credits: each plan gives hours of VODs analysed and clips every month. Starter €10: 4 h and 30 clips; Creator €29: 10 h and 70 clips; Pro €59: 20 h and 145 clips."
+        - "Adding a long video uses its duration in analysis time; each moment you keep counts as 1 clip. You see what you'll have left before confirming."
+        - "Two packs for busy months: +20 clips and +5 h of VODs, never lost."
+        - "Your pack credits were converted: 6 credits = 1 clip, with 8 minutes of analysis per clip."
+        - "Editor: up to 10 new renders per clip."
   - version: "0.1.14"
     date: 2026-10-11
     fr:

@@ -1,9 +1,9 @@
-Subject: Il te reste $remaining crédits ce mois-ci
-Preheader: Ton quota est renouvelé le $renew_date.
-Button: Gérer mes crédits
+Subject: Ton forfait du mois touche à sa fin
+Preheader: Ton forfait est renouvelé le $renew_date.
+Button: Voir mon abonnement
 
 Salut $username,
 
-Il te reste $remaining crédits de ta formule sur $quota pour ce mois-ci (plus $pack crédits de packs). Ton quota sera renouvelé le $renew_date.
+Il te reste $remaining sur ton forfait du mois ($quota au total), plus $pack en packs. Ton forfait sera renouvelé le $renew_date.
 
-Pour continuer d'ici là, tu peux acheter un pack de crédits ou passer à une formule supérieure.
+Pour continuer d'ici là, tu peux prendre un pack (clips ou heures de rediff) ou passer à une formule supérieure.

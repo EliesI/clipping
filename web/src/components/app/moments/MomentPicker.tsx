@@ -13,14 +13,14 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { type Balance, fetchBalance } from "@/lib/billing";
 import { formatTimecode, parseTimecode } from "@/lib/timecode";
 import Potential from "@/components/app/Potential";
-import { AddVideoError, chooseMoments, fetchMoments, type MomentsPage, prechecks } from "@/lib/videos";
+import { AddVideoError, chooseMoments, CLIP_CREDITS, fetchMoments, type MomentsPage, prechecks } from "@/lib/videos";
 
 const POLL_MS = 15_000;
 type Extra = { start_s: number; end_s: number };
 
 /** Écran de choix : attente de la recherche (rafraîchie toutes les 10 s), puis moments proposés avec leur potentiel
  *  (pré-cochés du plus fort au moins fort, jamais plus que le solde ne paie ; triés par potentiel ou dans l'ordre),
- *  passages ajoutés à la main, total en crédits et création des clips. */
+ *  passages ajoutés à la main, total en clips (1 par moment) avec le solde restant, et création des clips. */
 export default function MomentPicker({ videoId, initial }: { videoId: number; initial: MomentsPage | null }) {
   const t = useTranslations("moments");
   const ts = useTranslations("scoring");
@@ -48,9 +48,9 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
     }
   }, [videoId]);
   useEffect(() => {
-    if (!initial) void load();
+    if (!initial) fetchMoments(videoId).then(setPage, () => setFailed(true));
     fetchBalance().then(setBalance).catch(() => setBalance(null));
-  }, [load, initial]);
+  }, [videoId, initial]);
   useEffect(() => {
     if (page?.state !== "preanalyzing") return;
     // onglet visible seulement : pas de requêtes pour un onglet oublié en arrière-plan
@@ -61,8 +61,9 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
   const checked = useMemo(() => manual ?? (page?.state === "choosing"
     ? prechecks(page.moments, page.clip_credits, balance) : new Set<number>()), [manual, page, balance]);
   const count = checked.size + extra.length;
-  const total = count * (page?.clip_credits ?? 6);
-  const missing = balance && !balance.unlimited ? Math.max(0, total - balance.total) : 0;
+  const total = count * (page?.clip_credits ?? CLIP_CREDITS);
+  const metered = balance !== null && !balance.unlimited;
+  const missing = metered ? Math.max(0, total - balance.clips.total) : 0;
   const sorted = useMemo(() => {
     const list = [...(page?.moments ?? [])];
     return order === "score" ? list.sort((a, b) => b.potential - a.potential || a.start_s - b.start_s)
@@ -212,11 +213,14 @@ export default function MomentPicker({ videoId, initial }: { videoId: number; in
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:left-[var(--sidebar-width,0px)]">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <p data-testid="moments-total" className="text-sm text-ink">
-            {t("total", { count, credits: total })}
+            {t("total", { count: total })}
+            {metered && total > 0 && missing === 0 && (
+              <span className="text-ink-muted">{t("left", { count: balance.clips.total - total })}</span>
+            )}
             {missing > 0 && <span className="ml-2 text-warning-ink">{t("missing", { count: missing })}</span>}
           </p>
           <div className="flex gap-2">
-            {missing > 0 && <Button asChild variant="outline"><Link href="/app/subscription">{t("buy")}</Link></Button>}
+            {missing > 0 && <Button asChild variant="outline"><Link href={{ pathname: "/app/subscription", hash: "packs" }}>{t("buy")}</Link></Button>}
             <Button disabled={busy || count === 0 || missing > 0} aria-busy={busy || undefined} onClick={() => void create()}>
               {t("create")}
             </Button>
