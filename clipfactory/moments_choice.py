@@ -1,5 +1,5 @@
 """Choix des moments d'une recherche (écran de choix, banc d'essai) : une vidéo enfant par passage choisi (moment
-± marge, un clip attendu, 6 crédits), ingestion en file, vidéo parente terminée. Rien n'est validé : l'appelant
+± marge, un clip attendu, 1 clip débité), ingestion en file, vidéo parente terminée. Rien n'est validé : l'appelant
 valide."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session

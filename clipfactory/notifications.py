@@ -1,12 +1,13 @@
 """E-mails déclenchés par le compte, le pipeline et les crédits (spec D4 §4) : « bienvenue » (à la confirmation de
 l'adresse), « clips prêts » (une fois par vidéo courte ou par lot de passages, désactivable), « moments prêts » (fin
-de la pré-analyse) et « crédits bas » (solde du mois sous 10 % du quota, une fois par période d'abonnement)."""
+de la pré-analyse) et « solde bas » (clips ou minutes d'analyse du mois sous 10 % du quota, une fois par période
+d'abonnement)."""
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from clipfactory import mailer, site_links
+from clipfactory import mailer, quantities, site_links
 from clipfactory.db.models import (AppUser, Clip, ClipState, CreditBalance, CreditEntry, CreditKind, Subscription, Video,
                                    VideoState)
 
@@ -87,12 +88,13 @@ def moments_ready(s: Session, video: Video, count: int) -> bool:
     return True
 
 
-def monthly_quota(s: Session, user_id: int) -> int:
-    """Quota de la période : octrois du mois depuis la dernière remise à zéro (renouvellement + formules supérieures)."""
+def monthly_quota(s: Session, user_id: int, unit: str = "clips") -> int:
+    """Quota de la période d'une unité : octrois du mois depuis sa dernière remise à zéro (renouvellement + formules
+    supérieures)."""
     last_reset = s.scalar(select(func.max(CreditEntry.id)).where(
-        CreditEntry.user_id == user_id, CreditEntry.kind == CreditKind.EXPIRE_MONTHLY))
+        CreditEntry.user_id == user_id, CreditEntry.unit == unit, CreditEntry.kind == CreditKind.EXPIRE_MONTHLY))
     q = select(func.coalesce(func.sum(CreditEntry.delta), 0)).where(
-        CreditEntry.user_id == user_id, CreditEntry.kind == CreditKind.GRANT_MONTHLY)
+        CreditEntry.user_id == user_id, CreditEntry.unit == unit, CreditEntry.kind == CreditKind.GRANT_MONTHLY)
     if last_reset is not None:
         q = q.where(CreditEntry.id > last_reset)
     return int(s.scalar(q))
@@ -102,17 +104,24 @@ def _date(d: datetime, locale: str) -> str:
     return d.strftime("%d/%m/%Y") if locale != "en" else d.strftime("%Y-%m-%d")
 
 
-def low_credits(s: Session, user_id: int, monthly_left: int) -> bool:
+def low_credits(s: Session, user_id: int) -> bool:
+    """« Solde bas » : clips ou minutes d'analyse du mois sous 10 % du quota, une fois par période d'abonnement."""
     sub = s.scalar(select(Subscription).where(Subscription.user_id == user_id))
-    if sub is None or sub.status != "active" or sub.current_period_end is None:
+    if sub is None or sub.status != "active" or sub.current_period_end is None \
+            or sub.low_credits_period_end == sub.current_period_end:
         return False
-    quota = monthly_quota(s, user_id)
-    if quota <= 0 or monthly_left >= LOW_RATIO * quota or sub.low_credits_period_end == sub.current_period_end:
+    bal = s.get(CreditBalance, user_id)
+    if bal is None:
+        return False
+    quotas = {"clips": monthly_quota(s, user_id, "clips"), "minutes": monthly_quota(s, user_id, "minutes")}
+    left = {"clips": bal.monthly, "minutes": bal.minutes_monthly}
+    if not any(q > 0 and left[u] < LOW_RATIO * q for u, q in quotas.items()):
         return False
     sub.low_credits_period_end = sub.current_period_end
     user = s.get(AppUser, user_id)
-    bal = s.get(CreditBalance, user_id)
-    mailer.queue(s, user.email, "low_credits", user.locale, username=user.username, remaining=monthly_left,
-                 quota=quota, pack=bal.pack if bal else 0, renew_date=_date(sub.current_period_end, user.locale),
-                 link=site_links.link("billing", user.locale))
+    mailer.queue(s, user.email, "low_credits", user.locale, username=user.username,
+                 remaining=quantities.both(left["clips"], left["minutes"], user.locale),
+                 quota=quantities.both(quotas["clips"], quotas["minutes"], user.locale),
+                 pack=quantities.both(bal.pack, bal.minutes_pack, user.locale),
+                 renew_date=_date(sub.current_period_end, user.locale), link=site_links.link("billing", user.locale))
     return True

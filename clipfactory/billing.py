@@ -24,7 +24,7 @@ from clipfactory.settings import get_settings
 log = logging.getLogger(__name__)
 
 PLANS = ("decouverte", "clippeur", "pro")
-PACKS = ("100", "500", "1500")
+PACKS = ("clips_20", "hours_5")
 LOOKUP_KEYS = tuple(f"plan_{p}" for p in PLANS) + tuple(f"pack_{p}" for p in PACKS)
 CACHE_S = 600
 FOOTER = "TVA non applicable, art. 293 B du CGI"
@@ -33,9 +33,9 @@ FOOTER = "TVA non applicable, art. 293 B du CGI"
 # renonciation au droit de rétractation (spec D4 §5 ; art. L221-25 et L221-28 du Code de la consommation)
 CHECKOUT_TERMS = {
     "fr": "Je demande l'exécution immédiate du service et je renonce à mon droit de rétractation dès l'utilisation "
-          "de mes crédits. J'accepte les [CGU/CGV]({terms}).",
+          "de mon forfait. J'accepte les [CGU/CGV]({terms}).",
     "en": "I request immediate performance of the service and waive my right of withdrawal as soon as I use my "
-          "credits. I accept the [Terms of service]({terms}).",
+          "plan. I accept the [Terms of service]({terms}).",
 }
 PORTAL_TAG = {"app": "clipy"}
 STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
@@ -51,7 +51,7 @@ class BillingUnavailable(Exception):
 
 
 class BillingError(Exception):
-    """Catalogue Stripe mal réglé : prix ou métadonnée `credits` absents."""
+    """Catalogue Stripe mal réglé : prix ou métadonnées `clips` / `minutes` absents."""
 
 
 class AlreadySubscribed(Exception):
@@ -71,8 +71,13 @@ class Price:
     lookup_key: str
     id: str
     product: str
-    credits: int
+    clips: int
+    minutes: int
     amount_cents: int
+
+    @property
+    def quota(self) -> credits.Quota:
+        return credits.Quota(self.clips, self.minutes)
 
     @property
     def key(self) -> str:
@@ -211,7 +216,8 @@ def clear_cache() -> None:
 
 
 def catalog(now: float | None = None) -> dict[str, Price]:
-    """Prix par clé de recherche ; crédits lus dans la métadonnée `credits` (seule source de vérité)."""
+    """Prix par clé de recherche ; quantités lues dans les métadonnées `clips` et `minutes` (seule source de vérité,
+    0 si absente, mais au moins une des deux)."""
     global _catalog
     now = time.monotonic() if now is None else now
     with _lock:
@@ -222,12 +228,15 @@ def catalog(now: float | None = None) -> dict[str, Price]:
         key = p.get("lookup_key")
         if key not in LOOKUP_KEYS:
             continue
+        meta = p.get("metadata") or {}
         try:
-            n = int((p.get("metadata") or {})["credits"])
-        except (KeyError, TypeError, ValueError):
-            raise BillingError(f"prix {key} : métadonnée « credits » absente ou invalide") from None
+            clips, minutes = int(meta.get("clips") or 0), int(meta.get("minutes") or 0)
+        except (TypeError, ValueError):
+            raise BillingError(f"prix {key} : métadonnées « clips » / « minutes » invalides") from None
+        if clips <= 0 and minutes <= 0:
+            raise BillingError(f"prix {key} : métadonnées « clips » / « minutes » absentes")
         product = p["product"]["id"] if isinstance(p["product"], dict) else p["product"]
-        prices[key] = Price(key, p["id"], product, n, int(p.get("unit_amount") or 0))
+        prices[key] = Price(key, p["id"], product, clips, minutes, int(p.get("unit_amount") or 0))
     missing = [k for k in LOOKUP_KEYS if k not in prices]
     if missing:
         raise BillingError(f"prix absents dans Stripe : {', '.join(missing)}")
@@ -236,16 +245,20 @@ def catalog(now: float | None = None) -> dict[str, Price]:
     return prices
 
 
-def plan_credits(plan: str) -> int:
-    return catalog()[f"plan_{plan}"].credits
+def plan_quota(plan: str) -> credits.Quota:
+    """Quota mensuel de la formule : celui de son prix actuel (un abonné à un ancien prix reçoit le quota actuel)."""
+    return catalog()[f"plan_{plan}"].quota
 
 
 def plan_of(price: dict | str | None) -> str | None:
-    """Formule d'un prix (objet prix, ou identifiant de prix)."""
+    """Formule d'un prix (objet prix, ou identifiant de prix) : par sa clé de recherche, sinon par sa métadonnée
+    `plan` (ancien prix d'un abonné en cours, dont la clé est passée au nouveau tarif)."""
     if isinstance(price, dict):
         lookup = price.get("lookup_key") or ""
         if lookup.startswith("plan_") and lookup[5:] in PLANS:
             return lookup[5:]
+        if (price.get("metadata") or {}).get("plan") in PLANS:
+            return price["metadata"]["plan"]
         price = price.get("id")
     if not price:
         return None
@@ -439,7 +452,7 @@ def _apply(s: Session, row: Subscription, info: SubInfo, *, upgrade_ref: str | N
         remaining = period = None
         if at and info.period_start_ts and info.period_end_ts:
             remaining, period = info.period_end_ts - at, info.period_end_ts - info.period_start_ts
-        credits.upgrade(s, row.user_id, plan_credits(old_plan), plan_credits(info.plan), upgrade_ref,
+        credits.upgrade(s, row.user_id, plan_quota(old_plan), plan_quota(info.plan), upgrade_ref,
                         remaining_s=remaining, period_s=period)
 
 
@@ -449,7 +462,10 @@ def _on_checkout_completed(s: Session, event: dict) -> None:
     if cs.get("mode") != "payment" or cs.get("payment_status") != "paid" \
             or not str(meta.get("lookup_key", "")).startswith("pack_"):
         return
-    credits.grant_pack(s, int(meta["user_id"]), catalog()[meta["lookup_key"]].credits, cs["id"])
+    if meta["lookup_key"] not in catalog():       # ancien pack (avant les formules en clips) : réglé à la main
+        log.error("session %s : pack inconnu %s", cs["id"], meta["lookup_key"])
+        return
+    credits.grant_pack(s, int(meta["user_id"]), catalog()[meta["lookup_key"]].quota, cs["id"])
 
 
 def _on_invoice_paid(s: Session, event: dict) -> None:
@@ -472,7 +488,7 @@ def _on_invoice_paid(s: Session, event: dict) -> None:
     if row.status != "canceled":   # facture payée : actif, sauf abonnement déjà terminé chez Stripe
         row.status = "active"
     if renewal:
-        credits.renew(s, row.user_id, plan_credits(info.plan), inv["id"])
+        credits.renew(s, row.user_id, plan_quota(info.plan), inv["id"])
 
 
 def _on_subscription_updated(s: Session, event: dict) -> None:

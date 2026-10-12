@@ -65,8 +65,13 @@ class ClipState(StrEnum):
     PUBLISHED = "published"
 
 
+class CreditUnit(StrEnum):
+    CLIPS = "clips"       # clips créés (1 par moment choisi ou vidéo courte)
+    MINUTES = "minutes"   # minutes de vidéo analysées (recherche des moments d'une vidéo longue)
+
+
 class CreditPool(StrEnum):
-    MONTHLY = "monthly"   # crédits de la formule, remis à zéro à chaque renouvellement
+    MONTHLY = "monthly"   # quota de la formule, remis à zéro à chaque renouvellement
     PACK = "pack"         # crédits achetés en pack, jamais remis à zéro
     NONE = "none"         # trace d'un compte sans limite : aucun effet sur le solde
 
@@ -226,15 +231,16 @@ class Video(Base):
     # plage demandée à l'ajout (secondes de la vidéo d'origine) ; None/None : vidéo entière
     range_start_s: Mapped[float | None]
     range_end_s: Mapped[float | None]
-    credits_reserved: Mapped[int] = mapped_column(default=0, server_default="0")   # crédits réservés à l'ajout
+    credits_reserved: Mapped[int] = mapped_column(default=0, server_default="0")   # clips réservés (1 par clip)
+    minutes_reserved: Mapped[int] = mapped_column(default=0, server_default="0")   # minutes d'analyse réservées
     # écran de choix : une vidéo longue (parente) est pré-analysée ; chaque moment choisi devient une vidéo enfant
     # (passage = moment ± marge, un clip attendu)
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("video.id", ondelete="SET NULL"), index=True)
     passage: Mapped[bool] = mapped_column(default=False, server_default="false")
     focus_start_s: Mapped[float | None]                   # passage : moment détecté (secondes de la vidéo d'origine)
     focus_end_s: Mapped[float | None]
-    preanalysis_s: Mapped[int | None]                     # secondes pré-analysées (forfait du mois)
-    preanalysis_credits: Mapped[int] = mapped_column(default=0, server_default="0")   # dépassement facturé
+    preanalysis_s: Mapped[int | None]                     # secondes pré-analysées (durée de la plage)
+    preanalysis_credits: Mapped[int] = mapped_column(default=0, server_default="0")   # ancien modèle : plus écrit
     # type de vidéo (scoring.KINDS : gaming, discussion, podcast, vlog), choisi à l'ajout ou deviné ; règle la notation
     # des moments. None : vidéo antérieure, notée comme une discussion
     kind: Mapped[str | None] = mapped_column(String(20))
@@ -285,6 +291,7 @@ class Clip(Base):
     state: Mapped[str] = mapped_column(String(20), default=ClipState.ANALYZING)
     hook_keyword: Mapped[str | None] = mapped_column(Text)  # mot-clé de l'accroche, choisi par le cerveau
     files_expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # fichiers supprimés (rétention)
+    render_count: Mapped[int] = mapped_column(default=0, server_default="0")   # rendus demandés depuis l'éditeur
     video: Mapped[Video] = relationship(back_populates="clips")
     moment: Mapped[Moment] = relationship()
     metadata_rows: Mapped[list["ClipMetadata"]] = relationship(order_by="ClipMetadata.platform")
@@ -366,12 +373,14 @@ class BrainCall(Base):
 
 
 class CreditEntry(Base):
-    """Registre des crédits, en ajout seul : jamais modifié ni supprimé (sauf suppression du compte)."""
+    """Registre des soldes (clips et minutes d'analyse), en ajout seul : jamais modifié ni supprimé (sauf suppression
+    du compte)."""
     __tablename__ = "credit_entry"
     __table_args__ = (Index("ix_credit_entry_user", "user_id", "id"), Index("ix_credit_entry_video", "video_id"))
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
     delta: Mapped[int]
+    unit: Mapped[str] = mapped_column(String(10), default=CreditUnit.CLIPS, server_default=CreditUnit.CLIPS)
     pool: Mapped[str] = mapped_column(String(10))
     kind: Mapped[str] = mapped_column(String(20))
     video_id: Mapped[int | None]   # sans clé étrangère : l'historique survit à la suppression d'une vidéo
@@ -381,11 +390,14 @@ class CreditEntry(Base):
 
 
 class CreditBalance(Base):
-    """Soldes d'un compte, tenus dans la même transaction que le registre (égaux à sa somme par pool)."""
+    """Soldes d'un compte, tenus dans la même transaction que le registre (égaux à sa somme par unité et pool) :
+    clips (`monthly`, `pack`) et minutes d'analyse (`minutes_monthly`, `minutes_pack`)."""
     __tablename__ = "credit_balance"
     user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True)
     monthly: Mapped[int] = mapped_column(default=0, server_default="0")
     pack: Mapped[int] = mapped_column(default=0, server_default="0")
+    minutes_monthly: Mapped[int] = mapped_column(default=0, server_default="0")
+    minutes_pack: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class Subscription(Base):

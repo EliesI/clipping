@@ -16,7 +16,7 @@ CTX = {
     "moments_ready": {"username": "moi", "title": "Ma rediff", "count": 12,
                       "link": "https://clipy.fr/fr/app/videos/1/moments",
                       "settings_link": "https://clipy.fr/fr/app/settings?onglet=notifications"},
-    "low_credits": {"username": "moi", "remaining": 9, "quota": 120, "pack": 0, "renew_date": "12/11/2026",
+    "low_credits": {"username": "moi", "remaining": "3 clips et 25 min", "quota": "70 clips et 10 h", "pack": "0 clip et 0 min", "renew_date": "12/11/2026",
                     "link": "https://clipy.fr/fr/app/abonnement"},
     "admin_alert": {"kind": "backup", "text": "pg_dump a échoué", "when": "2026-10-03 03:00 UTC"},
 }

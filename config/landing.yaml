@@ -1,6 +1,7 @@
-# Page d'accueil : clips montrés en démo (fichiers du stockage sous landing/, hors comptes) ; formules affichées (les montants facturés et les crédits
-# accordés viennent des prix Stripe : garder ces valeurs identiques) ; `popular: true` : carte « Le plus populaire »
-# (pages Tarifs et Abonnement) ; `preanalysis_h` : heures de recherche des moments incluses par mois
+# Page d'accueil : clips montrés en démo (fichiers du stockage sous landing/, hors comptes) ; formules et packs affichés
+# (les montants facturés et les quantités accordées viennent des prix Stripe, métadonnées `clips` et `minutes` : garder
+# ces valeurs identiques) ; `popular: true` : carte « Le plus populaire » (pages Tarifs et Abonnement) ; `hours` : heures
+# de vidéo analysées (recherche des moments) par mois ; `clips` : clips créés par mois
 demos:
   - {key: landing/demo-4.mp4, title: "Pourquoi il ne veut pas d'enfants", duration: 44.7}
   - {key: landing/demo-5.mp4, title: "Le meilleur joueur Rocket League du monde", duration: 37.6}
@@ -9,10 +10,9 @@ demos:
   - {key: landing/demo-2.mp4, title: "Il aide son voisin avec l'IA et fait 2,5 M€", duration: 57.6}
   - {key: landing/demo-3.mp4, title: "Mieux vaut un amour vaincu qu'une réussite sans amour", duration: 47.2}
 plans:
-  - {key: decouverte, name: Découverte, price_eur: 9, credits: 120, preanalysis_h: 1.5}
-  - {key: clippeur, name: Clippeur, price_eur: 29, credits: 600, popular: true, preanalysis_h: 3}
-  - {key: pro, name: Pro, price_eur: 79, credits: 2000, preanalysis_h: 8}
+  - {key: decouverte, name: Découverte, price_eur: 10, clips: 30, hours: 4}
+  - {key: clippeur, name: Clippeur, price_eur: 29, clips: 70, hours: 10, popular: true}
+  - {key: pro, name: Pro, price_eur: 59, clips: 145, hours: 20}
 packs:
-  - {key: "100"}
-  - {key: "500", popular: true}
-  - {key: "1500"}
+  - {key: clips_20, price_eur: 9.99, clips: 20, popular: true}
+  - {key: hours_5, price_eur: 5.99, hours: 5}

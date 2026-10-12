@@ -117,17 +117,20 @@ def _user(s, email: str) -> AppUser:
 
 
 def _credits_view(s, user: AppUser) -> dict:
-    monthly, pack = credits.balance(s, user.id)
     rows, _ = credits.history(s, user.id, 1)
-    return {"email": user.email, "unlimited": user.unlimited,
-            "balance": {"monthly": monthly, "pack": pack, "total": monthly + pack},
-            "entries": [{"id": e.id, "delta": e.delta, "pool": e.pool, "kind": e.kind, "video_id": e.video_id,
+    balance = {}
+    for unit in credits.UNITS:
+        monthly, pack = credits.balance(s, user.id, unit)
+        balance[str(unit)] = {"monthly": monthly, "pack": pack, "total": monthly + pack}
+    return {"email": user.email, "unlimited": user.unlimited, "balance": balance,
+            "entries": [{"id": e.id, "delta": e.delta, "unit": e.unit, "pool": e.pool, "kind": e.kind, "video_id": e.video_id,
                          "note": e.note, "created_at": e.created_at.isoformat()} for e in rows]}
 
 
 class AdjustIn(BaseModel):
     delta: int
     pool: Literal["monthly", "pack"] = "pack"
+    unit: Literal["clips", "minutes"] = "clips"
     note: str = Field(min_length=1, max_length=500)
 
     @model_validator(mode="after")
@@ -146,7 +149,7 @@ def get_credits(email: str, s: SessionDep) -> dict:
 def adjust_credits(email: str, body: AdjustIn, s: SessionDep) -> dict:
     user = _user(s, email)
     try:
-        credits.adjust(s, user.id, body.delta, body.pool, body.note.strip())
+        credits.adjust(s, user.id, body.delta, body.pool, body.note.strip(), body.unit)
     except credits.NegativeBalance as e:
         raise HTTPException(409, str(e))
     s.commit()
@@ -171,6 +174,11 @@ def set_unlimited(email: str, body: UnlimitedIn, s: SessionDep) -> dict:
     user.unlimited = body.unlimited
     s.commit()
     return {"email": user.email, "unlimited": user.unlimited}
+
+
+@router.get("/margin")
+def get_margin(s: SessionDep, days: int = Query(30, ge=1, le=366)) -> dict:
+    return {"days": days, "plans": usage.margin_rows(s, days)}
 
 
 @router.get("/usage")

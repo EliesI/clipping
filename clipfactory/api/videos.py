@@ -1,5 +1,5 @@
 """Ajout de vidéo depuis le site : aperçu d'un lien (yt-dlp sans téléchargement), envoi de fichier en parties vers
-le stockage, création de la vidéo et réservation des crédits dans la même transaction.
+le stockage, création de la vidéo et réservation du solde (minutes d'analyse ou clip) dans la même transaction.
 
 L'envoi passe par le relais /backend de Next.js, qui garde chaque requête en mémoire (210 Mo au plus) : le fichier
 part donc en parties de 16 Mio (envoi S3 en plusieurs parties, toutes de même taille sauf la dernière, comme l'exige
@@ -169,11 +169,12 @@ def probe_link(body: ProbeIn, request: Request, s: SessionDep) -> dict:
 
 @router.get("/me/preanalysis/quote")
 def preanalysis_quote(seconds: float, request: Request, s: SessionDep) -> dict:
-    """Coût de la recherche des moments pour `seconds` de vidéo : part incluse dans le forfait, crédits du reste."""
+    """Coût de la recherche des moments pour `seconds` de vidéo : minutes d'analyse débitées et minutes disponibles
+    (None : compte sans limite)."""
     user = current_user(request, s)
-    included, cost = pricing.preanalysis_cost(s, user, max(0.0, seconds))
-    return {"included_s": included, "credits": cost, "clip_credits": pricing.CLIP_CREDITS,
-            "left_s": None if user.unlimited else pricing.preanalysis_left_s(s, user)}
+    monthly, pack = credits.balance(s, user.id, credits.MINUTES)
+    return {"minutes": pricing.analysis_minutes(seconds), "clip_credits": pricing.CLIP_CREDITS,
+            "left_minutes": None if user.unlimited else monthly + pack}
 
 
 @router.get("/me/profiles")
@@ -346,7 +347,7 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
                              kind=guessed if body.kind == "auto" else body.kind)
     except credits.InsufficientCredits as e:
         s.rollback()
-        raise _err(402, "insufficient_credits", needed=e.needed, available=e.available) from None
+        raise _err(402, "insufficient_credits", needed=e.needed, available=e.available, unit=e.unit) from None
     s.commit()
     return _out(video)
 
@@ -354,25 +355,24 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
 def create_video(s: Session, user: AppUser, profile: Profile, *, source: dict, title: str | None,
                  channel: str | None, duration: float, range_start: float | None = None,
                  range_end: float | None = None, url: str | None = None, kind: str | None = None) -> Video:
-    """Vidéo, crédits réservés et première tâche (site et banc d'essai) ; ne valide pas.
-    Lève `credits.InsufficientCredits` (l'appelant annule la transaction)."""
+    """Vidéo, solde réservé (minutes d'analyse d'une vidéo longue, 1 clip d'une vidéo courte) et première tâche (site
+    et banc d'essai) ; ne valide pas. Lève `credits.InsufficientCredits` (l'appelant annule la transaction)."""
     start, end = range_start or 0.0, duration if range_end is None else range_end
     # plus long qu'un clip : recherche des moments puis écran de choix ; sinon un clip, traité directement
     choose = end - start > profile_config(s, profile.id).rules.max_duration_s
     if choose:
-        included, cost = pricing.preanalysis_cost(s, user, end - start)
+        cost, unit = pricing.analysis_minutes(end - start), credits.MINUTES
         video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
-                      range_start_s=range_start, range_end_s=range_end, credits_reserved=cost,
-                      state=VideoState.PREANALYZING, preanalysis_s=included, preanalysis_credits=cost,
+                      range_start_s=range_start, range_end_s=range_end, minutes_reserved=cost,
+                      state=VideoState.PREANALYZING, preanalysis_s=int(round(end - start)),
                       duration_s=duration, kind=kind)   # durée d'origine : bornes des passages (jamais téléchargée en vidéo)
     else:
-        cost = pricing.CLIP_CREDITS
+        cost, unit = pricing.CLIP_CREDITS, credits.CLIPS
         video = Video(**source, title=title, channel=channel, owner_id=user.id, profile_id=profile.id,
                       range_start_s=range_start, range_end_s=range_end, credits_reserved=cost, kind=kind)
     s.add(video)
     s.flush()
-    if cost:
-        credits.reserve(s, user, video, cost)
+    credits.reserve(s, user, video, cost, unit)
     if choose:
         # YouTube bloque les IP de datacenter : la recherche des moments d'un lien YouTube reste sur le PC
         pc_only = bool(url and youtube_id(url)) and not youtube_auth.enabled()
