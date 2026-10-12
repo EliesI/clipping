@@ -9,12 +9,12 @@ def parent(session, profile, **kw):
     u = AppUser(email="p@ex.fr", password_hash="x", username="p")
     session.add(u)
     session.flush()
-    credits.grant_pack(session, u.id, 20, "cs_p")
+    credits.grant_pack(session, u.id, credits.Quota(clips=20, minutes=150), "cs_p")
     v = Video(profile_id=profile.id, owner_id=u.id, url="https://www.twitch.tv/videos/42", title="Rediff",
-              state=VideoState.PREANALYZING, duration_s=7200, credits_reserved=5, preanalysis_credits=5, **kw)
+              state=VideoState.PREANALYZING, duration_s=7200, minutes_reserved=120, preanalysis_s=7200, **kw)
     session.add(v)
     session.flush()
-    credits.reserve(session, u, v, 5)
+    credits.reserve(session, u, v, 120, credits.MINUTES)            # 2 h analysées : 120 minutes
     t = Task(kind=TaskKind.PREANALYZE, video_id=v.id)
     session.add(t)
     session.flush()
@@ -45,7 +45,16 @@ def test_no_moment_found_refunds_the_search(session, profile, monkeypatch):
     monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(3600, []))
     u, v, t = parent(session, profile)
     pre.preanalyze(session, t)
-    assert v.state == VideoState.NO_CLIPS and credits.balance(session, u.id) == (0, 20)
+    assert v.state == VideoState.NO_CLIPS
+    assert credits.balance(session, u.id, credits.MINUTES) == (0, 150)      # minutes de la recherche rendues
+    assert credits.balance(session, u.id) == (0, 20)                         # clips intacts
+
+
+def test_moments_found_keep_the_minutes_debited(session, profile, monkeypatch):
+    monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(7200, [Proposal(40, 70, 6, "T", "", [])]))
+    u, v, t = parent(session, profile)
+    pre.preanalyze(session, t)
+    assert v.state == VideoState.CHOOSING and credits.balance(session, u.id, credits.MINUTES) == (0, 30)
 
 
 def test_untitled_moments_get_the_time_in_the_whole_video(session, profile, monkeypatch):

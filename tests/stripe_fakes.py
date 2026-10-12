@@ -14,15 +14,20 @@ from clipfactory.settings import get_settings
 WEBHOOK_SECRET = "whsec_test"
 
 
-def _price(key: str, credits: int, cents: int, product: str) -> dict:
+def _price(key: str, clips: int, minutes: int, cents: int, product: str) -> dict:
+    meta = {"clips": str(clips), "minutes": str(minutes)}
+    if key.startswith("plan_"):
+        meta["plan"] = key[5:]
     return {"id": f"price_{key}", "object": "price", "lookup_key": key, "product": product, "unit_amount": cents,
-            "metadata": {"credits": str(credits)},
-            "recurring": {"interval": "month"} if key.startswith("plan_") else None}
+            "metadata": meta, "recurring": {"interval": "month"} if key.startswith("plan_") else None}
 
 
-PRICES = [_price("plan_decouverte", 120, 900, "prod_decouverte"), _price("plan_clippeur", 600, 2900, "prod_clippeur"),
-          _price("plan_pro", 2000, 7900, "prod_pro"), _price("pack_100", 100, 499, "prod_packs"),
-          _price("pack_500", 500, 1899, "prod_packs"), _price("pack_1500", 1500, 5499, "prod_packs")]
+# formules en heures de rediff et en clips (spec 2026-10-12) : quantités dans les métadonnées `clips` / `minutes`
+PRICES = [_price("plan_decouverte", 30, 240, 1000, "prod_decouverte"),
+          _price("plan_clippeur", 70, 600, 2900, "prod_clippeur"),
+          _price("plan_pro", 145, 1200, 5900, "prod_pro"),
+          _price("pack_clips_20", 20, 0, 999, "prod_packs"),
+          _price("pack_hours_5", 0, 300, 599, "prod_packs")]
 PRICE = {p["lookup_key"]: p for p in PRICES}
 
 

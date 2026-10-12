@@ -1,11 +1,13 @@
+from clipfactory import credits
 from clipfactory.db.models import CreditEntry, Moment, Task, Video, VideoState
 from tests.api.test_videos import INFO, YT, account, client, links  # noqa: F401 — fixtures partagées
 
 
-def long_video(sf, client, links, pack=100):
+def long_video(sf, client, links, pack=100, minutes=60):
+    """Vidéo longue ajoutée par un compte doté de `pack` clips et `minutes` minutes d'analyse."""
     known, _ = links
     known[YT] = INFO                                    # 600 s : plus long qu'un clip → écran de choix
-    u = account(sf, client, pack=pack)
+    u = account(sf, client, pack=pack, minutes=minutes)
     r = client.post("/me/videos", json={"url": YT})
     assert r.status_code == 201, r.text
     return u, r.json()
@@ -26,16 +28,17 @@ def propose(sf, vid, *spans):
         return ids
 
 
-def test_long_video_is_preanalysed_within_the_included_hours(sf, client, links):
+def test_long_video_is_preanalysed_for_its_minutes(sf, client, links):
     u, out = long_video(sf, client, links)
     assert out["mode"] == "choose" and out["state"] == "preanalyzing"
     with sf() as s:
         v = s.get(Video, out["id"])
-        assert v.preanalysis_credits == 0 or v.preanalysis_credits == 5      # packs seuls : 600 s → 5 crédits
+        assert (v.minutes_reserved, v.credits_reserved, v.preanalysis_s) == (10, 0, 600)   # 600 s → 10 min
+        assert credits.balance(s, u.id, credits.MINUTES) == (0, 50) and credits.balance(s, u.id) == (0, 100)
         assert [t.kind for t in s.query(Task).filter_by(video_id=v.id)] == ["preanalyze"]
 
 
-def test_choosing_creates_one_passage_per_moment_at_six_credits(sf, client, links):
+def test_choosing_creates_one_passage_per_moment_at_one_clip(sf, client, links):
     u, out = long_video(sf, client, links)
     ids = propose(sf, out["id"], (20, 50), (570, 600))
     page = client.get(f"/me/videos/{out['id']}/moments").json()
@@ -45,27 +48,41 @@ def test_choosing_creates_one_passage_per_moment_at_six_credits(sf, client, link
     with sf() as s:
         kids = s.query(Video).filter_by(parent_id=out["id"]).order_by(Video.range_start_s).all()
         assert [(k.range_start_s, k.range_end_s, k.passage, k.credits_reserved) for k in kids] == \
-            [(0, 95, True, 6), (255, 375, True, 6), (525, 600, True, 6)]          # ± 45 s, bornées à la vidéo
+            [(0, 95, True, 1), (255, 375, True, 1), (525, 600, True, 1)]          # ± 45 s, bornées à la vidéo
         assert s.get(Video, out["id"]).state == VideoState.DONE
-        assert sum(-e.delta for e in s.query(CreditEntry).filter_by(kind="reserve")) == 18 + 5
+        reserved = {unit: sum(-e.delta for e in s.query(CreditEntry).filter_by(kind="reserve", unit=unit))
+                    for unit in ("clips", "minutes")}
+        assert reserved == {"clips": 3, "minutes": 10}
+        assert credits.balance(s, u.id) == (0, 97)
     assert client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": ids}).status_code == 409
 
 
 def test_not_enough_credits_creates_nothing(sf, client, links):
-    u, out = long_video(sf, client, links, pack=10)          # 5 pour la recherche, il en reste 5 < 6
-    ids = propose(sf, out["id"], (20, 50))
+    u, out = long_video(sf, client, links, pack=1)           # 1 clip pour 2 moments
+    ids = propose(sf, out["id"], (20, 50), (100, 130))
     r = client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": ids})
-    assert r.status_code == 402 and r.json()["detail"]["needed"] == 6
+    assert r.status_code == 402
+    assert {k: r.json()["detail"][k] for k in ("code", "needed", "available")} == \
+        {"code": "insufficient_credits", "needed": 2, "available": 1}
     with sf() as s:
         assert s.query(Video).filter_by(parent_id=out["id"]).count() == 0
+        assert credits.balance(s, u.id) == (0, 1)                  # rien n'est débité
+        assert s.get(Video, out["id"]).state == VideoState.CHOOSING
 
 
 def test_quote_and_probe_tell_the_site_what_to_show(sf, client, links):
     links[0][YT] = INFO
-    account(sf, client, pack=10)
+    account(sf, client, pack=10, minutes=45)
     assert client.post("/me/videos/probe", json={"url": YT}).json()["max_clip_s"] == 90
     assert client.get("/me/preanalysis/quote", params={"seconds": 600}).json() == \
-        {"included_s": 0, "credits": 5, "clip_credits": 6, "left_s": 0}
+        {"minutes": 10, "clip_credits": 1, "left_minutes": 45}
+    assert client.get("/me/preanalysis/quote", params={"seconds": 600.4}).json()["minutes"] == 11   # minutes commencées
+
+
+def test_quote_of_an_unlimited_account_has_no_balance(sf, client, links):
+    account(sf, client, unlimited=True)
+    assert client.get("/me/preanalysis/quote", params={"seconds": 7200}).json() == \
+        {"minutes": 120, "clip_credits": 1, "left_minutes": None}
 
 
 def test_activity_counts_open_tasks(sf, client, links):
@@ -135,7 +152,7 @@ def test_choice_is_recorded_for_steering(sf, client, links):
 
 
 def test_refused_choice_records_nothing(sf, client, links):
-    u, out = long_video(sf, client, links, pack=10)            # 5 crédits restants < 6
+    u, out = long_video(sf, client, links, pack=0)             # aucun clip pour le moment choisi
     ids = propose(sf, out["id"], (20, 50))
     assert client.post(f"/me/videos/{out['id']}/moments", json={"moment_ids": ids}).status_code == 402
     assert _choice_events(sf) == []
@@ -179,7 +196,7 @@ def test_video_type_is_guessed_kept_and_passed_to_passages(sf, client, links):
 def test_chosen_video_type_wins_over_the_guess(sf, client, links):
     known, _ = links
     known[YT] = INFO
-    account(sf, client, pack=100)
+    account(sf, client, minutes=60)
     r = client.post("/me/videos", json={"url": YT, "kind": "podcast"})
     assert r.status_code == 201, r.text
     with sf() as s:

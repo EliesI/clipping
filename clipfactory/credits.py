@@ -79,8 +79,14 @@ def _add(s: Session, user_id: int, delta: int, pool: CreditPool, kind: CreditKin
     return entry
 
 
+def refs(stripe_ref: str) -> list[str]:
+    """Références qu'un événement Stripe peut écrire (clips : la référence nue, minutes : suffixée)."""
+    return [stripe_ref, f"{stripe_ref}:{MINUTES}"]
+
+
 def _seen(s: Session, stripe_ref: str) -> bool:
-    return s.scalar(select(CreditEntry.id).where(CreditEntry.stripe_ref == stripe_ref)) is not None
+    """Événement déjà appliqué (une de ses références existe, quelle que soit l'unité accordée)."""
+    return s.scalar(select(CreditEntry.id).where(CreditEntry.stripe_ref.in_(refs(stripe_ref))).limit(1)) is not None
 
 
 def _ref(stripe_ref: str, unit: str) -> str:

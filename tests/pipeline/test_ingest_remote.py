@@ -47,12 +47,12 @@ def test_duplicate_is_refunded_and_its_source_removed(session, profile, store, f
     u = AppUser(email="d@ex.fr", password_hash="x", username="d")
     session.add(u)
     session.flush()
-    credits.grant_pack(session, u.id, 20, "cs_d")
+    credits.grant_pack(session, u.id, credits.Quota(clips=20), "cs_d")
     first, second = (Video(profile_id=profile.id, owner_id=u.id, url="https://youtu.be/abc") for _ in range(2))
     session.add_all([first, second])
     session.flush()
-    second.credits_reserved = 6
-    credits.reserve(session, u, second, 6)
+    second.credits_reserved = 1
+    credits.reserve(session, u, second, 1)
     remote.ingest_remote(session, enqueue(session, TaskKind.INGEST_REMOTE, video_id=first.id))
     remote.ingest_remote(session, enqueue(session, TaskKind.INGEST_REMOTE, video_id=second.id))
     assert second.state == VideoState.DUPLICATE and second.duplicate_of == first.id

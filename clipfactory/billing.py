@@ -373,7 +373,8 @@ def checkout_done(s: Session, user: AppUser, session_id: str) -> bool | None:
     if cs is None or (cs.get("metadata") or {}).get("user_id") != str(user.id):
         return None
     ref = cs.get("id") if cs.get("mode") == "payment" else cs.get("invoice")
-    return bool(ref) and s.scalar(select(CreditEntry.id).where(CreditEntry.stripe_ref == ref)) is not None
+    return bool(ref) and s.scalar(select(CreditEntry.id).where(CreditEntry.stripe_ref.in_(credits.refs(ref)))
+                                  .limit(1)) is not None
 
 
 # --- webhooks -------------------------------------------------------------------------------------------------

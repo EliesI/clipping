@@ -72,7 +72,7 @@ def choose(s: Session, video: Video, user: AppUser, moment_ids: list[int],
         s.rollback()
         bal = sum(credits.balance(s, user.id))
         raise ChoiceError(402, "insufficient_credits", needed=pricing.CLIP_CREDITS * len(spans),
-                          available=bal) from None
+                          available=bal, unit=credits.CLIPS) from None
     for kid in kids:
         enqueue(s, ingest_kind(kid.url), video_id=kid.id)
     video.state = VideoState.DONE

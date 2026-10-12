@@ -8,7 +8,6 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRATCH = "clip_migr_test"
 
 
 @pytest.fixture
@@ -16,13 +15,15 @@ def scratch_url():
     url = os.environ.get("CF_TEST_DATABASE_URL")
     if not url:
         pytest.skip("CF_TEST_DATABASE_URL non défini")
+    # base jetable propre à la base de test : plusieurs suites peuvent tourner en parallèle
+    scratch = f"{make_url(url).database}_migr"
     server = create_engine(make_url(url).set(database="postgres"), isolation_level="AUTOCOMMIT")
     with server.connect() as conn:
-        conn.execute(text(f"DROP DATABASE IF EXISTS {SCRATCH} WITH (FORCE)"))
-        conn.execute(text(f"CREATE DATABASE {SCRATCH}"))
-    yield make_url(url).set(database=SCRATCH).render_as_string(hide_password=False)
+        conn.execute(text(f"DROP DATABASE IF EXISTS {scratch} WITH (FORCE)"))
+        conn.execute(text(f"CREATE DATABASE {scratch}"))
+    yield make_url(url).set(database=scratch).render_as_string(hide_password=False)
     with server.connect() as conn:
-        conn.execute(text(f"DROP DATABASE IF EXISTS {SCRATCH} WITH (FORCE)"))
+        conn.execute(text(f"DROP DATABASE IF EXISTS {scratch} WITH (FORCE)"))
     server.dispose()
 
 
@@ -110,3 +111,36 @@ def test_existing_accounts_are_verified_and_finished_videos_notified(scratch_url
     cols = {r[0] for r in _sql(scratch_url, "SELECT column_name FROM information_schema.columns "
                                             "WHERE table_name = 'app_user'")}
     assert "email_verified_at" not in cols and "notify_clips_ready" not in cols
+
+
+def test_credit_balances_become_clips_and_minutes(scratch_url):
+    from sqlalchemy.orm import Session
+
+    from clipfactory import credits
+    assert alembic(scratch_url, "upgrade", "a7c9e1f3b5d8").returncode == 0
+    _sql(scratch_url, "INSERT INTO app_user (id, email, password_hash, locale, username, created_at) VALUES "
+                      "(1, 'a@ex.fr', 'x', 'fr', 'aaa', now()), (2, 'b@ex.fr', 'x', 'fr', 'bbb', now()), "
+                      "(3, 'c@ex.fr', 'x', 'fr', 'ccc', now()), (4, 'd@ex.fr', 'x', 'fr', 'ddd', now())")
+    # soldes de l'ancien modèle, conformes au registre : 120 crédits du mois et 500 de packs, rien, 6 et 1 crédits
+    _sql(scratch_url, "INSERT INTO credit_entry (user_id, delta, pool, kind, stripe_ref) VALUES "
+                      "(1, 120, 'monthly', 'grant_monthly', 'in_1'), (1, 500, 'pack', 'grant_pack', 'cs_1'), "
+                      "(3, 6, 'pack', 'grant_pack', 'cs_3'), (4, 1, 'pack', 'adjust', NULL)")
+    _sql(scratch_url, "INSERT INTO credit_balance (user_id, monthly, pack) VALUES "
+                      "(1, 120, 500), (2, 0, 0), (3, 0, 6), (4, 0, 1)")
+    up = alembic(scratch_url, "upgrade", "b8d0f2a4c6e8")
+    assert up.returncode == 0, up.stderr
+    assert _sql(scratch_url, "SELECT user_id, monthly, pack, minutes_monthly, minutes_pack FROM credit_balance "
+                             "ORDER BY user_id") == [(1, 0, 84, 0, 672), (2, 0, 0, 0, 0), (3, 0, 1, 0, 8),
+                                                     (4, 0, 1, 0, 8)]
+    assert _sql(scratch_url, "SELECT unit FROM credit_entry WHERE stripe_ref = 'cs_1'")[0][0] == "clips"
+    assert _sql(scratch_url, "SELECT count(*) FROM credit_entry WHERE user_id = 2")[0][0] == 0
+    eng = create_engine(scratch_url)
+    with Session(eng) as s:
+        assert credits.check(s) == []
+        assert credits.balance(s, 1, credits.MINUTES) == (0, 672)
+    eng.dispose()
+    down = alembic(scratch_url, "downgrade", "a7c9e1f3b5d8")
+    assert down.returncode == 0, down.stderr
+    cols = {r[0] for r in _sql(scratch_url, "SELECT column_name FROM information_schema.columns "
+                                            "WHERE table_name = 'credit_balance'")}
+    assert cols == {"user_id", "monthly", "pack"}

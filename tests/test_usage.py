@@ -1,7 +1,10 @@
 from datetime import date, timedelta
 
-from clipfactory import credits, usage
-from clipfactory.db.models import AppUser, Clip, Moment, UsageCost, Video
+import pytest
+
+from clipfactory import credits, landing, usage
+from clipfactory.credits import MINUTES, Quota
+from clipfactory.db.models import AppUser, Clip, Moment, Subscription, UsageCost, Video
 from clipfactory.queue import utcnow
 
 
@@ -9,15 +12,15 @@ def test_video_rows_and_totals(session, profile):
     u = AppUser(email="a@ex.fr", password_hash="x", username="aaa")
     session.add(u)
     session.flush()
-    credits.grant_pack(session, u.id, 100, "cs_1")
-    ok = Video(profile_id=profile.id, owner_id=u.id, title="Bonne", credits_reserved=12)
-    bad = Video(profile_id=profile.id, owner_id=u.id, title="Ratée", credits_reserved=5, state="failed")
-    old = Video(profile_id=profile.id, owner_id=u.id, title="Ancienne", credits_reserved=1,
+    credits.grant_pack(session, u.id, Quota(clips=100, minutes=600), "cs_1")
+    ok = Video(profile_id=profile.id, owner_id=u.id, title="Bonne", minutes_reserved=12)
+    bad = Video(profile_id=profile.id, owner_id=u.id, title="Ratée", minutes_reserved=5, state="failed")
+    old = Video(profile_id=profile.id, owner_id=u.id, title="Ancienne", minutes_reserved=1,
                 created_at=utcnow() - timedelta(days=40))
     session.add_all([ok, bad, old])
     session.flush()
-    credits.reserve(session, u, ok, 12)
-    credits.reserve(session, u, bad, 5)
+    credits.reserve(session, u, ok, 12, MINUTES)
+    credits.reserve(session, u, bad, 5, MINUTES)
     credits.refund(session, bad, "échec")
     for state in ("to_review", "approved", "auto_rejected"):
         m = Moment(video_id=ok.id, start_s=0, end_s=30, score=8, hook="", reason="", title_idea="", flags=[],
@@ -45,9 +48,42 @@ def test_unlimited_account_shows_what_it_would_have_paid(session, profile):
     u = AppUser(email="vip@ex.fr", password_hash="x", username="vip", unlimited=True)
     session.add(u)
     session.flush()
-    v = Video(profile_id=profile.id, owner_id=u.id, credits_reserved=30)
+    v = Video(profile_id=profile.id, owner_id=u.id, minutes_reserved=30)
     session.add(v)
     session.flush()
-    credits.reserve(session, u, v, 30)
+    credits.reserve(session, u, v, 30, MINUTES)
     row = usage.video_rows(session, u.id)[0]
     assert (row["minutes"], row["reserved"], row["unlimited_minutes"]) == (30, 0, 30)
+
+
+def test_margin_rows_per_plan(session, profile, monkeypatch):
+    monkeypatch.setattr(landing, "load_landing", lambda config_dir: landing.Landing())   # 10, 29 et 59 €
+    users = {}
+    for name, plan, status, extra in [("a", "clippeur", "active", {}), ("b", "clippeur", "past_due", {}),
+                                      ("test", "pro", "active", {"exclude_from_stats": True}),
+                                      ("vip", "decouverte", "active", {"unlimited": True}),
+                                      ("parti", "pro", "canceled", {})]:
+        u = AppUser(email=f"{name}@ex.fr", password_hash="x", username=f"u{name}", **extra)
+        session.add(u)
+        session.flush()
+        session.add(Subscription(user_id=u.id, stripe_customer_id=f"cus_{u.id}", plan=plan, status=status))
+        v = Video(profile_id=profile.id, owner_id=u.id)
+        session.add(v)
+        session.flush()
+        users[name] = (u, v)
+    u, v = users["a"]
+    session.add_all([
+        UsageCost(video_id=v.id, user_id=u.id, kind="render", duration_ms=1, gpu_eur=1.0, brain_eur=1.9),
+        UsageCost(video_id=v.id, user_id=u.id, kind="render", duration_ms=1, gpu_eur=50, brain_eur=0,
+                  created_at=utcnow() - timedelta(days=40))])                       # hors période
+    for name in ("test", "vip", "parti"):
+        u, v = users[name]
+        session.add(UsageCost(video_id=v.id, user_id=u.id, kind="render", duration_ms=1, gpu_eur=9, brain_eur=0))
+    session.flush()
+    rows = {r["plan"]: r for r in usage.margin_rows(session, 30)}
+    assert rows["clippeur"] == {"plan": "clippeur", "subscribers": 2, "revenue_eur": 58.0, "cost_eur": 2.9,
+                                "margin": 0.95, "worst_user_margin": 0.9}
+    assert rows["decouverte"] == rows["decouverte"] | {"subscribers": 0, "revenue_eur": 0, "margin": None,
+                                                       "worst_user_margin": None}
+    assert rows["pro"]["subscribers"] == 0 and rows["pro"]["cost_eur"] == 0
+    assert usage.margin_rows(session, 15)[1]["revenue_eur"] == pytest.approx(29.0)

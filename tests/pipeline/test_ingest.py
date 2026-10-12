@@ -246,13 +246,14 @@ def owner(session, name="moi"):
     return u
 
 
-def paid_video(session, profile, user, minutes=1, **fields):
-    v = Video(profile_id=profile.id, owner_id=user.id, credits_reserved=minutes, **fields)
+def paid_video(session, profile, user, **fields):
+    """Vidéo payée 1 clip (vidéo courte ou plage) ; durée payée : la plage, sinon la durée maximale d'un clip."""
+    v = Video(profile_id=profile.id, owner_id=user.id, credits_reserved=1, **fields)
     session.add(v)
     session.flush()
-    if sum(credits.balance(session, user.id)) < minutes:     # compte sans crédits : un pack juste suffisant
-        credits.grant_pack(session, user.id, minutes, f"cs_{user.id}_{v.id}")
-    credits.reserve(session, user, v, minutes)
+    if sum(credits.balance(session, user.id)) < 1:           # compte sans clips : un pack juste suffisant
+        credits.grant_pack(session, user.id, credits.Quota(clips=1), f"cs_{user.id}_{v.id}")
+    credits.reserve(session, user, v, 1)
     session.commit()
     return v
 
@@ -345,7 +346,7 @@ def test_missing_upload_is_permanent(session, profile, data_dir, store):
 
 def test_duplicate_of_same_account_is_refunded(session, profile, data_dir, store, tmp_path):
     u = owner(session)
-    credits.grant_pack(session, u.id, 10, "cs_1")
+    credits.grant_pack(session, u.id, credits.Quota(clips=10), "cs_1")
     session.commit()
     local = make_test_video(tmp_path / "same.mp4", seconds=3)
     k1, k2 = upload_key(u.id, "e" * 32 + ".mp4"), upload_key(u.id, "f" * 32 + ".mp4")
@@ -362,8 +363,8 @@ def test_duplicate_of_same_account_is_refunded(session, profile, data_dir, store
 
 def test_same_file_from_another_account_is_not_a_duplicate(session, profile, data_dir, store, tmp_path):
     u1, u2 = owner(session, "un"), owner(session, "deux")
-    credits.grant_pack(session, u1.id, 5, "cs_1")
-    credits.grant_pack(session, u2.id, 5, "cs_2")
+    credits.grant_pack(session, u1.id, credits.Quota(clips=5), "cs_1")
+    credits.grant_pack(session, u2.id, credits.Quota(clips=5), "cs_2")
     session.commit()
     local = make_test_video(tmp_path / "same.mp4", seconds=3)
     k1, k2 = upload_key(u1.id, "1" * 32 + ".mp4"), upload_key(u2.id, "2" * 32 + ".mp4")
@@ -378,36 +379,36 @@ def test_same_file_from_another_account_is_not_a_duplicate(session, profile, dat
 
 
 def test_uploaded_file_is_cut_to_what_was_paid(session, profile, data_dir, store, tmp_path):
-    # durée annoncée mensongère (ou plage plus longue que la réservation) : on ne traite que les minutes payées
+    # durée annoncée mensongère : une vidéo courte (1 clip) n'est traitée que sur la durée maximale d'un clip
     u = owner(session)
     key = upload_key(u.id, "3" * 32 + ".mkv")
     put_test_video(key, tmp_path, seconds=100, size="96x64", fps=10, gop=10)
-    v = paid_video(session, profile, u, source_path=key, minutes=1)
+    v = paid_video(session, profile, u, source_path=key)
     run(session, v)
-    assert 59 <= v.duration_s <= 61.5
+    assert 89 <= v.duration_s <= 91.5
 
 
-def test_uploaded_range_is_cut_to_what_was_paid_from_its_start(session, profile, data_dir, store, tmp_path):
+def test_uploaded_range_is_cut_from_its_start(session, profile, data_dir, store, tmp_path):
     u = owner(session)
     key = upload_key(u.id, "4" * 32 + ".mp4")
     put_test_video(key, tmp_path, seconds=100, size="96x64", fps=10, gop=10)
-    v = paid_video(session, profile, u, source_path=key, minutes=1, range_start_s=20.0, range_end_s=95.0)
+    v = paid_video(session, profile, u, source_path=key, range_start_s=20.0, range_end_s=95.0)
     run(session, v)
-    assert 59 <= v.duration_s <= 61.5
+    assert 74 <= v.duration_s <= 76.5                                           # la plage payée : 75 s
 
 
 @pytest.mark.parametrize("source", ["upload", "url"])
 def test_source_longer_than_paid_is_permanent(monkeypatch, session, profile, data_dir, store, tmp_path, source):
     u = owner(session)
-    long = make_test_video(tmp_path / "long.mp4", seconds=150, size="96x64", fps=10)
+    long = make_test_video(tmp_path / "long.mp4", seconds=160, size="96x64", fps=10)   # > 90 s payées + 60 s
     if source == "upload":
         key = upload_key(u.id, "5" * 32 + ".mp4")
         store.put_file(key, long)
         monkeypatch.setattr(ingest_mod, "cut", lambda src, dest, start, max_s: shutil.copy(src, dest))
-        v = paid_video(session, profile, u, source_path=key, minutes=1)
+        v = paid_video(session, profile, u, source_path=key)
     else:
         monkeypatch.setattr(ingest_mod, "download", lambda url, dest_dir, section=None: (long, {"title": "t"}))
-        v = paid_video(session, profile, u, url="https://x.y/v", minutes=1)
+        v = paid_video(session, profile, u, url="https://x.y/v")
     with pytest.raises(PermanentError, match="dépasse"):
         run(session, v)
 
