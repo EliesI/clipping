@@ -1,5 +1,6 @@
 // Dessins de l'aperçu sur le canvas 1080×1920, avec les mêmes règles que le moteur de rendu.
-import { camRect, gameRect, gameRects } from "./framing";
+import { camRect, coverRect, gameRect, gameRects, normRect, type Scene } from "./framing";
+import type { Overlay } from "./types";
 
 export type Source = HTMLVideoElement | HTMLImageElement;
 
@@ -53,4 +54,19 @@ export function drawCamsplit(ctx: CanvasRenderingContext2D, src: Source, sw: num
   ctx.drawImage(src, x, y, w, h, 0, 0, outW, camH);
   const [gx0, gy0, gw, gh] = gameRect(sw, sh, gx, outW, outH - camH);
   ctx.drawImage(src, gx0, gy0, gw, gh, 0, camH, outW, outH - camH);
+}
+
+/** Comme paint : fond flou (ou noir), bandeau titre s'il y en a un, puis les zones dans l'ordre (la dernière devant). */
+export function drawScene(ctx: CanvasRenderingContext2D, src: Source, sw: number, sh: number, sc: Scene, band: number[] | null) {
+  if (sc.blur) drawBlurred(ctx, src, sw, sh, sc.blur, 40, 0.85);
+  if (band) drawBlurred(ctx, src, sw, sh, band, 32, 0.6);   // band_background
+  for (const p of sc.placements) ctx.drawImage(src, p.src[0], p.src[1], p.src[2], p.src[3], p.dst[0], p.dst[1], p.dst[2], p.dst[3]);
+}
+
+/** Comme paint_overlays : rectangle de la source, recadré au format de la destination, collé par-dessus. */
+export function drawOverlays(ctx: CanvasRenderingContext2D, src: Source, sw: number, sh: number, overlays: Overlay[]) {
+  for (const o of overlays) {
+    const [x, y, w, h] = coverRect(normRect(o.src, sw, sh), o.dst[2] / o.dst[3]);
+    ctx.drawImage(src, x, y, w, h, o.dst[0], o.dst[1], o.dst[2], o.dst[3]);
+  }
 }

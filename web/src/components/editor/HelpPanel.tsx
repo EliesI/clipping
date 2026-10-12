@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 
 type Action = "play" | "rewind" | "pause" | "faster" | "frame" | "second" | "editPoint" | "markIn" | "markOut" | "split"
   | "delete" | "marker" | "reframe" | "undo" | "redo";
-type Tip = "stageSelect" | "stageMove" | "stageText" | "stageImage" | "stageKeys" | "click" | "lasso" | "multi" | "rightClick"
+type Tip = "stageSelect" | "stageMove" | "stageText" | "stageImage" | "stageZones" | "stageKeys" | "click" | "lasso" | "multi" | "rightClick"
   | "snap" | "zoom" | "drop" | "transcript" | "resize";
 
 const SHORTCUTS: [string[], Action][] = [
@@ -13,7 +13,7 @@ const SHORTCUTS: [string[], Action][] = [
   [["I"], "markIn"], [["O"], "markOut"], [["C"], "split"], [["Suppr"], "delete"], [["M"], "marker"],
   [["X"], "reframe"], [["Ctrl", "Z"], "undo"], [["Ctrl", "Y"], "redo"],
 ];
-const GESTURES: Tip[] = ["stageSelect", "stageMove", "stageText", "stageImage", "stageKeys", "click", "lasso", "multi", "rightClick", "snap", "zoom", "drop", "transcript", "resize"];
+const GESTURES: Tip[] = ["stageSelect", "stageMove", "stageText", "stageImage", "stageZones", "stageKeys", "click", "lasso", "multi", "rightClick", "snap", "zoom", "drop", "transcript", "resize"];
 
 export default function HelpPanel() {
   const t = useTranslations("editor.help");

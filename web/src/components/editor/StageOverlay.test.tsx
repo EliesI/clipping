@@ -35,14 +35,15 @@ const boxes: Boxes = { title: { box: [300, 204, 780, 308], band: 0 },
 
 function setup(m = montage()) {
   const props = { dispatch: vi.fn(), edit: vi.fn(), endEdit: vi.fn(), onLive: vi.fn(), onPause: vi.fn(), onReframe: vi.fn(),
-    onCam: vi.fn() };
+    onCam: vi.fn(), onSource: vi.fn() };
   // comme l'éditeur : la sélection est partagée par le calque et la barre contextuelle posée au-dessus
   function Harness() {
     const [selected, onSelect] = useState<ElementId | null>(null);
     const [editing, onEditing] = useState<ElementId | null>(null);
     return (<>
       {selected && <StageTools data={data} montage={m} boxes={boxes} dispatch={props.dispatch} id={selected}
-                               onEdit={() => onEditing(selected)} onDone={() => onSelect(null)} onReframe={props.onReframe} onCam={props.onCam} />}
+                               onEdit={() => onEditing(selected)} onDone={() => onSelect(null)} onReframe={props.onReframe} onCam={props.onCam}
+                               time={100.5} onSource={props.onSource} />}
       <StageOverlay data={data} montage={m} boxes={boxes} band={0} time={100.5} outTime={0.5} readOnly={false} live={null} {...props}
                     selected={selected} onSelect={onSelect} editing={editing} onEditing={onEditing} />
     </>);
@@ -136,7 +137,7 @@ it("webcam + jeu : la limite glissée change la hauteur de la webcam, en un seul
   expect(p.endEdit).toHaveBeenCalled();
 });
 
-it("image : glisser recadre, double-clic ouvre le recadrage", () => {
+it("image : glisser recadre, double-clic ouvre le choix de sa source", () => {
   const p = setup();
   fireEvent.pointerDown(p.stage, at(540, 900));
   fireEvent.pointerMove(p.stage, at(440, 900));
@@ -144,7 +145,7 @@ it("image : glisser recadre, double-clic ouvre le recadrage", () => {
   fireEvent.pointerUp(p.stage, at(440, 900));
   expect(p.endEdit).toHaveBeenCalled();
   act(() => { fireEvent.doubleClick(p.stage, at(540, 900)); });
-  expect(p.onReframe).toHaveBeenCalled();
+  expect(p.onSource).toHaveBeenCalledWith("zone0");
 });
 
 it("deux doigts sur l'image : zoom, en un seul geste", () => {
@@ -178,4 +179,99 @@ it("édition : Échap rend la main à l'aperçu, rien n'est modifié", () => {
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(document.activeElement).toBe(p.stage);
   expect(p.dispatch).not.toHaveBeenCalled();
+});
+
+// ---- zones et incrustations ----
+const ov = { start: 100, end: 105, src: [0.1, 0.1, 0.2, 0.2], dst: [100, 600, 400, 300] };
+const frozen = (src: number[] | null = null) => montage({ framing: [{ start: 100, end: 110, zones: [
+  { role: "p0", dst: [0, 0, 1080, 960], src }, { role: "p1", dst: [0, 960, 1080, 960], src: null }] }] });
+
+it("incrustation : glisser la déplace en direct, en un seul geste", () => {
+  const p = setup(montage({ overlays: [ov] }));
+  fireEvent.pointerDown(p.stage, at(200, 700));
+  fireEvent.pointerMove(p.stage, at(300, 800));
+  expect(p.edit).toHaveBeenLastCalledWith("stage:zone", { type: "updateItem", key: "overlays", index: 0, patch: { dst: [200, 700, 400, 300] } });
+  fireEvent.pointerMove(p.stage, at(310, 800));
+  expect(p.edit).toHaveBeenLastCalledWith("stage:zone", { type: "updateItem", key: "overlays", index: 0, patch: { dst: [210, 700, 400, 300] } });
+  fireEvent.pointerUp(p.stage, at(310, 800));
+  expect(p.endEdit).toHaveBeenCalled();
+  expect(p.dispatch).not.toHaveBeenCalled();
+  expect(screen.getByText("Incrustation sélectionnée")).toBeTruthy();
+});
+
+it("poignée d'angle : format gardé, Maj pour une taille libre", () => {
+  const p = setup(montage({ overlays: [ov] }));
+  fireEvent.pointerDown(p.stage, at(200, 700));
+  fireEvent.pointerUp(p.stage, at(200, 700));
+  fireEvent.pointerDown(p.stage, at(500, 900));
+  fireEvent.pointerMove(p.stage, at(600, 1000));
+  expect(p.edit).toHaveBeenLastCalledWith("stage:zone", { type: "updateItem", key: "overlays", index: 0, patch: { dst: [100, 600, 533, 400] } });
+  fireEvent.pointerMove(p.stage, { ...at(600, 1000), shiftKey: true });
+  expect(p.edit).toHaveBeenLastCalledWith("stage:zone", { type: "updateItem", key: "overlays", index: 0, patch: { dst: [100, 600, 500, 400] } });
+  fireEvent.pointerUp(p.stage, at(600, 1000));
+  expect(p.endEdit).toHaveBeenCalled();
+});
+
+it("zone de la mise en page : la première retouche fige la mise en page du segment", () => {
+  const p = setup();
+  fireEvent.pointerDown(p.stage, at(540, 900));
+  fireEvent.pointerUp(p.stage, at(540, 900));
+  expect(screen.getByText("Zone sélectionnée : image")).toBeTruthy();
+  fireEvent.pointerDown(p.stage, at(1080, 1920));
+  fireEvent.pointerMove(p.stage, { ...at(540, 960), shiftKey: true });
+  expect(p.edit).toHaveBeenLastCalledWith("stage:zone", { type: "setFraming", framing: [
+    { start: 100, end: 110, zones: [{ role: "main", dst: [0, 0, 540, 960], src: null }] }] });
+});
+
+it("limite entre deux zones empilées : les deux changent, en un seul geste", () => {
+  const p = setup(frozen());
+  fireEvent.pointerDown(p.stage, at(300, 960));
+  fireEvent.pointerMove(p.stage, at(300, 1100));
+  fireEvent.pointerMove(p.stage, at(300, 1152));
+  expect(p.edit).toHaveBeenLastCalledWith("stage:zone", { type: "setFraming", framing: [{ start: 100, end: 110, zones: [
+    { role: "p0", dst: [0, 0, 1080, 1152], src: null }, { role: "p1", dst: [0, 1152, 1080, 768], src: null }] }] });
+  fireEvent.pointerUp(p.stage, at(300, 1152));
+  expect(p.endEdit).toHaveBeenCalled();
+});
+
+it("clavier : flèches déplacent l'incrustation, Suppr la retire ; double-clic : sa source", () => {
+  const p = setup(montage({ overlays: [ov] }));
+  fireEvent.pointerDown(p.stage, at(200, 700));
+  fireEvent.pointerUp(p.stage, at(200, 700));
+  fireEvent.keyDown(p.stage, { key: "ArrowRight" });
+  expect(p.edit).toHaveBeenCalledWith("stage:nudge:overlay0", { type: "updateItem", key: "overlays", index: 0, patch: { dst: [102, 600, 400, 300] } });
+  fireEvent.doubleClick(p.stage, at(200, 700));
+  expect(p.onSource).toHaveBeenCalledWith("overlay0");
+  fireEvent.keyDown(p.stage, { key: "Delete" });
+  expect(p.dispatch).toHaveBeenCalledWith({ type: "removeItem", key: "overlays", index: 0 });
+});
+
+it("barre d'une zone : fond noir, suivi automatique, mise en page d'origine, redécouper", () => {
+  const p = setup(frozen([0.1, 0.1, 0.3, 0.3]));
+  fireEvent.pointerDown(p.stage, at(540, 400));
+  fireEvent.pointerUp(p.stage, at(540, 400));
+  expect(screen.getByRole("toolbar", { name: "Outils de la zone" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Fond noir" }));
+  expect(p.dispatch).toHaveBeenLastCalledWith({ type: "setFraming", framing: [expect.objectContaining({ background: "black" })] });
+  fireEvent.click(screen.getByRole("button", { name: "Suivi automatique" }));
+  expect(p.dispatch).toHaveBeenLastCalledWith({ type: "setFraming", framing: [expect.objectContaining({
+    zones: [{ role: "p0", dst: [0, 0, 1080, 960], src: null }, { role: "p1", dst: [0, 960, 1080, 960], src: null }] })] });
+  expect((screen.getByRole("button", { name: "Mettre derrière" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Mettre devant" }));
+  expect(p.dispatch).toHaveBeenLastCalledWith({ type: "setFraming", framing: [expect.objectContaining({
+    zones: [expect.objectContaining({ role: "p1" }), expect.objectContaining({ role: "p0" })] })] });
+  fireEvent.click(screen.getByRole("button", { name: "Mise en page d'origine" }));
+  expect(p.dispatch).toHaveBeenLastCalledWith({ type: "removeSegment", index: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "Redécouper la source (double-clic)" }));
+  expect(p.onSource).toHaveBeenCalledWith("zone0");
+});
+
+it("barre d'une incrustation : supprimer", () => {
+  const p = setup(montage({ overlays: [ov] }));
+  fireEvent.pointerDown(p.stage, at(200, 700));
+  fireEvent.pointerUp(p.stage, at(200, 700));
+  expect(screen.getByRole("toolbar", { name: "Outils de l'incrustation" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Supprimer l'incrustation" }));
+  expect(p.dispatch).toHaveBeenCalledWith({ type: "removeItem", key: "overlays", index: 0 });
+  expect(screen.queryByRole("toolbar")).toBeNull();
 });

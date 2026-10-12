@@ -1,17 +1,19 @@
-import type { Band, Broll, Cut, EditorData, FramingSegment, Montage, Music, Plan, WordEdit } from "./types";
+import type { Band, Broll, Cut, EditorData, FramingSegment, Montage, Music, Overlay, Plan, WordEdit } from "./types";
 
 /** Montage enregistré, sinon bornes et modèle du clip, le reste vide. */
 export function initialMontage(data: EditorData): Montage {
   // montage enregistré avant les passages coupés : sans `cuts`
-  return data.montage ? { ...data.montage, cuts: data.montage.cuts ?? [] } : {
+  return data.montage ? { ...data.montage, cuts: data.montage.cuts ?? [], overlays: data.montage.overlays ?? [] } : {
     trim: { start: data.clip.start, end: data.clip.end }, framing: [], words: {},
     style: { template: data.clip.template, overrides: {} }, title: {}, hook_keyword: null,
-    bands: [], broll: [], music: [], voice_volume: 1, cuts: [],
+    bands: [], broll: [], music: [], overlays: [], voice_volume: 1, cuts: [],
   };
 }
 
-type ListKey = "bands" | "broll" | "music" | "cuts";
-type Item = { bands: Band; broll: Broll; music: Music; cuts: Cut };
+export type ListKey = "bands" | "broll" | "music" | "cuts" | "overlays";
+type Item = { bands: Band; broll: Broll; music: Music; cuts: Cut; overlays: Overlay };
+/** Liste du montage (les incrustations manquent dans un montage enregistré avant elles). */
+const list = <K extends ListKey>(m: Montage, key: K) => (m[key] ?? []) as Item[K][];
 
 export type Action =
   | { type: "setTrim"; start: number; end: number }
@@ -100,9 +102,9 @@ export function reduce(m: Montage, a: Action): Montage {
     }
     case "setTitle": return { ...m, title: { ...m.title, ...a.patch } };
     case "setKeyword": return { ...m, hook_keyword: a.word };
-    case "addItem": return { ...m, [a.key]: [...m[a.key], a.item] };
-    case "updateItem": return { ...m, [a.key]: m[a.key].map((it, i) => (i === a.index ? { ...it, ...a.patch } : it)) };
-    case "removeItem": return { ...m, [a.key]: m[a.key].filter((_, i) => i !== a.index) };
+    case "addItem": return { ...m, [a.key]: [...list(m, a.key), a.item] };
+    case "updateItem": return { ...m, [a.key]: list(m, a.key).map((it, i) => (i === a.index ? { ...it, ...a.patch } : it)) };
+    case "removeItem": return { ...m, [a.key]: list(m, a.key).filter((_, i) => i !== a.index) };
     case "setVoiceVolume": return { ...m, voice_volume: a.value };
     case "setFraming": return { ...m, framing: a.framing };
     case "setWords": return { ...m, words: a.words };

@@ -1,12 +1,12 @@
 // Édition directe sur l'aperçu : éléments sous la souris, glisser (aimantation, bornes), décalage immédiat de l'ASS
 // pendant le geste, et retouche du montage au lâcher. Coordonnées en pixels de sortie (1080 × 1920).
 import type { Composed } from "./compose";
-import { OUT_H, OUT_W } from "./compose";
+import { activeOverlays, OUT_H, OUT_W } from "./compose";
 import type { Action } from "./montage";
 import { styleValue, titleBar } from "./panels";
 import { effectiveLayout, templateConfig } from "./layout";
 import { fieldsFromRects, updateTargets, type Target } from "./reframe";
-import type { EditorData, Montage } from "./types";
+import type { EditorData, Montage, ZoneRole } from "./types";
 
 /** Contours renvoyés par l'aperçu du serveur (`build_ass`), temps du clip rendu (passages coupés retirés). */
 export interface Boxes {
@@ -16,10 +16,11 @@ export interface Boxes {
   bands?: { i?: number; box: number[]; start: number; end: number; y?: number; req_y?: number }[];
 }
 
-export type ElementId = "title" | "subs" | `band${number}` | "cam" | `image${number}`;
+/** `zone<i>` : zone i de la mise en page de l'image ; `overlay<i>` : incrustation i du montage. */
+export type ElementId = "title" | "subs" | `band${number}` | `zone${number}` | `overlay${number}`;
 export type Rect = [number, number, number, number];   // gauche, haut, droite, bas
 /** `ghost` : sous-titres qui ne s'affichent pas à cet instant (entre deux phrases), montrés en pointillé. */
-export interface StageElement { id: ElementId; rect: Rect; kind: "text" | "cam" | "image"; ghost?: boolean }
+export interface StageElement { id: ElementId; rect: Rect; kind: "text" | "zone" | "overlay"; ghost?: boolean; role?: ZoneRole }
 
 export const SNAP = 16;              // aimantation au centre horizontal (px de sortie)
 export const CENTER = OUT_W / 2;
@@ -31,12 +32,14 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
 
 export const bandIndex = (id: ElementId) => (id.startsWith("band") ? Number(id.slice(4)) : -1);
 export const elementKind = (id: ElementId): StageElement["kind"] =>
-  id === "cam" ? "cam" : id.startsWith("image") ? "image" : "text";
+  id.startsWith("zone") ? "zone" : id.startsWith("overlay") ? "overlay" : "text";
 
-/** Retirer un élément : titre et sous-titres masqués (une puce les remet), bandeau supprimé. */
+/** Retirer un élément : titre et sous-titres masqués (une puce les remet), bandeau ou incrustation supprimés (les
+ *  zones se retirent avec la mise en page : zoneRemove). */
 export function removeElement(id: ElementId): Action | null {
   if (id === "title") return { type: "setTitle", patch: { enabled: false } };
   if (id === "subs") return { type: "setStyle", field: "subtitles", value: false };
+  if (id.startsWith("overlay")) return { type: "removeItem", key: "overlays", index: Number(id.slice(7)) };
   const i = bandIndex(id);
   return i >= 0 ? { type: "removeItem", key: "bands", index: i } : null;
 }
@@ -53,7 +56,8 @@ export function subAt(boxes: Boxes, t: number) {
       <= Math.min(Math.abs(b.start - t), Math.abs(b.end - t)) ? a : b));
 }
 
-/** Éléments sélectionnables à l'instant `t`, du dessus vers le dessous (textes, puis webcam et image). */
+/** Éléments sélectionnables à l'instant `t`, du dessus vers le dessous (textes, incrustations actives, puis zones de
+ *  la mise en page, la dernière devant). */
 export function elementsAt(data: EditorData, m: Montage, boxes: Boxes | null, t: number,
                            composed: Composed | null): StageElement[] {
   const out: StageElement[] = [];
@@ -71,12 +75,16 @@ export function elementsAt(data: EditorData, m: Montage, boxes: Boxes | null, t:
                  ghost: !(g.start <= t && t < g.end) });
     }
   }
-  if (composed?.mode === "camsplit") {
-    const camH = composed.cam!.camH;
-    out.push({ id: "cam", rect: [0, 0, OUT_W, camH], kind: "cam" });
-    out.push({ id: "image0", rect: [0, camH, OUT_W, OUT_H], kind: "image" });
-  } else if (composed) {
-    composed.comp.panels.forEach(([x, y, w, h], i) => out.push({ id: `image${i}`, rect: [x, y, x + w, y + h], kind: "image" }));
+  if (composed) {
+    for (const { o, i } of activeOverlays(m, composed.t).reverse()) {
+      const [x, y, w, h] = o.dst;
+      out.push({ id: `overlay${i}`, rect: [x, y, x + w, y + h], kind: "overlay" });
+    }
+    const zones = composed.scene.placements.map((p, i): StageElement => {
+      const [x, y, w, h] = p.dst;
+      return { id: `zone${i}`, rect: [x, y, x + w, y + h], kind: "zone", role: p.role };
+    });
+    out.push(...zones.reverse());
   }
   return out;
 }
@@ -84,7 +92,7 @@ export function elementsAt(data: EditorData, m: Montage, boxes: Boxes | null, t:
 /** Premier élément sous le point (px de sortie). */
 export function hit(elements: StageElement[], x: number, y: number, pad = 8): StageElement | null {
   return elements.find((e) => {
-    const p = e.kind === "text" ? pad : 0;
+    const p = e.kind === "text" ? pad : 0;   // zones : au pixel près (elles se touchent)
     return x >= e.rect[0] - p && x <= e.rect[2] + p && y >= e.rect[1] - p && y <= e.rect[3] + p;
   }) ?? null;
 }

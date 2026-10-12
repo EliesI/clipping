@@ -8,7 +8,7 @@ export type EffectiveLayout =
   | { kind: "game"; frac: number; offsetY: number }
   | { kind: "plan" };
 
-type Conf = { layout?: string; camsplit?: { cam_h?: number }; game_band?: { frac?: number; offset_y?: number } };
+type Conf = { layout?: string; camsplit?: { cam_h?: number; sharpen?: number }; game_band?: { frac?: number; offset_y?: number } };
 
 export function templateConfig(data: Pick<EditorData, "templates">, m: Pick<Montage, "style">): Conf {
   const base = (data.templates[m.style.template] ?? {}) as Conf;

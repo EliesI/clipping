@@ -26,18 +26,20 @@ describe("éléments sur l'aperçu", () => {
     const m = base({ bands: [band] });
     const c = composeAt(data, m, 100, 0);
     const els = elementsAt(data, m, boxes, 0.5, c);
-    expect(els.map((e) => e.id)).toEqual(["band0", "title", "subs", "image0"]);
+    expect(els.map((e) => e.id)).toEqual(["band0", "title", "subs", "zone0"]);
+    expect(els[3]).toMatchObject({ kind: "zone", role: "main", rect: [0, 0, 1080, 1920] });
     expect(els.find((e) => e.id === "subs")).toMatchObject({ rect: [340, 1333, 740, 1427], ghost: false });
     expect(elementsAt(data, m, boxes, 2.5, c).find((e) => e.id === "subs")!.ghost).toBe(true);
-    expect(elementsAt(data, m, boxes, 5, c).map((e) => e.id)).toEqual(["title", "subs", "image0"]);
+    expect(elementsAt(data, m, boxes, 5, c).map((e) => e.id)).toEqual(["title", "subs", "zone0"]);
     expect(subAt(boxes, 2.6)!.start).toBe(3);
     expect(hit(els, 540, 250)!.id).toBe("title");
-    expect(hit(els, 540, 900)!.id).toBe("image0");
+    expect(hit(els, 540, 900)!.id).toBe("zone0");
   });
   it("webcam + jeu : zone webcam puis zone jeu", () => {
     const m = base({ style: { template: "gaming", overrides: {} } });
     const els = elementsAt(data, m, null, 0, composeAt(data, m, 100, 0));
-    expect(els.map((e) => [e.id, e.rect])).toEqual([["cam", [0, 0, 1080, 608]], ["image0", [0, 608, 1080, 1920]]]);
+    // la dernière zone (jeu) est devant : elle vient en premier
+    expect(els.map((e) => [e.id, e.role, e.rect])).toEqual([["zone1", "game", [0, 608, 1080, 1920]], ["zone0", "cam", [0, 0, 1080, 608]]]);
   });
 });
 
