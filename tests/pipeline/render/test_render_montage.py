@@ -91,3 +91,20 @@ def test_render_paints_zones_black_background_and_timed_overlay(session, video, 
     assert before[150:190, 60:105].mean() < 8                   # hors des zones (sous les sous-titres) : fond noir
     assert during[155:168, 65:95].mean() > 30                   # l'incrustation, pendant sa plage seulement
     assert before[155:168, 65:95].mean() < 8
+
+
+def test_render_pastes_an_imported_logo_with_its_fade(session, video, data_dir, store):
+    clip = setup_clip(session, video, data_dir)
+    logo = np.zeros((100, 100, 3), np.uint8)
+    logo[:] = (0, 255, 0)
+    cv2.imwrite(str(data_dir / "logo.png"), logo)
+    store.put_file(asset_key(video.id, clip.id, "logo.png"), data_dir / "logo.png")
+    save(session, clip, overlays=[{"start": 0.5, "end": 2.5, "asset": "logo.png", "fade": 0.5,
+                                   "dst": [40, 40, 400, 400]}])
+    render(session, enqueue(session, TaskKind.RENDER, clip_id=clip.id))
+    out = data_dir / "out.mp4"
+    store.get_file(render_key(video.id, clip.id, "classic"), out)
+    frames = list(iter_frames(out, None, None, 108, 192))
+    full, start = frames[24], frames[0]                         # 1,0 s du clip (fondu fini) et tout début
+    assert full[20, 20, 1] > 200 and full[20, 20, 2] < 60      # logo vert, opaque
+    assert start[20, 20, 1] < full[20, 20, 1] - 60              # en train d'apparaître
