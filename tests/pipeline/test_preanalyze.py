@@ -88,6 +88,18 @@ def test_unknown_game_is_kept_and_reported_to_the_admin(session, profile, monkey
     assert len(sent) == 1 and sent[0][0] == "jeu à ajouter : Counter-Strike" and f"Vidéo {v.id}" in sent[0][1]
 
 
+def test_game_reported_at_the_add_is_not_reported_again(session, profile, monkeypatch):
+    sent = []
+    monkeypatch.setattr("clipfactory.alerts.admin_alert", lambda s, kind, text: sent.append(kind) or True)
+    kills = {"game": None, "player": None, "status": "unknown_game", "category": "Jeu Inconnu"}
+    monkeypatch.setattr(pre, "detect", lambda *a, **k: Detection(3600, [Proposal(100, 140, 8.2, "T", "r", [])],
+                                                                  kills=kills))
+    _, v, t = parent(session, profile, kind="gaming")
+    assert pre.early_game_alert(session, v, "Jeu Inconnu") is True and sent == ["jeu à ajouter : Jeu Inconnu"]
+    pre.preanalyze(session, t)
+    assert sent == ["jeu à ajouter : Jeu Inconnu"] and v.game == {**kills, "alerted": True}
+
+
 def test_known_game_sends_no_alert(session, profile, monkeypatch):
     sent = []
     monkeypatch.setattr("clipfactory.alerts.admin_alert", lambda s, kind, text: sent.append(kind) or True)

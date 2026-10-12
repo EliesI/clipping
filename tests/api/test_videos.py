@@ -78,7 +78,7 @@ def test_probe_link(client, sf, links):
     r = client.post("/me/videos/probe", json={"url": "https://youtu.be/abc"})
     assert r.status_code == 200 and r.json() == {"url": YT, "title": "Vegas", "channel": "Sara", "duration_s": 600.0,
                                                  "thumbnail": INFO["thumbnail"], "profile": "default", "max_clip_s": 90,
-                                                     "kind": "vlog"}
+                                                     "kind": "vlog", "game_category": None}
     r = client.post("/me/videos/probe", json={"url": "https://www.twitch.tv/videos/1"})
     assert r.json()["profile"] == "twitch" and r.json()["channel"] == "streamer"
     for url, code in [("pas un lien", "bad_url"), ("ftp://x.y/v", "bad_url"), ("https://x.y/prive", "private"),
