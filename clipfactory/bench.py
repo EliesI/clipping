@@ -7,7 +7,7 @@ import secrets
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore, pricing
+from clipfactory import blobstore
 from clipfactory.accounts import hash_password, normalize_email
 from clipfactory.api.videos import create_video
 from clipfactory.db.models import (
@@ -85,26 +85,16 @@ def choose_prechecked(s: Session, video_id: int) -> int:
 
 
 def _offers(per_passage: float | None, per_hour: float | None) -> list[dict]:
-    """Marges par formule : l'unité vendue est le passage (ou le clip direct), facturé `CLIP_CREDITS` crédits même
-    s'il ne donne aucun clip ; heures de recherche incluses (coût pour nous) ; heure au-delà du forfait vendue
-    3600 / `OVERAGE_S_PER_CREDIT` crédits."""
+    """Marge par formule entièrement consommée (coûts de production seuls) : toutes ses heures analysées au coût mesuré
+    par heure, tous ses clips au coût mesuré par passage facturé."""
     out = []
-    overage_credits_h = 3600 / pricing.OVERAGE_S_PER_CREDIT
     for p in load_landing(get_settings().config_dir).plans:
-        per_credit = p.price_eur / p.credits
-        price = pricing.CLIP_CREDITS * per_credit
-        included = p.preanalysis_h * per_hour if per_hour is not None else None
-        full = (p.credits / pricing.CLIP_CREDITS * per_passage + (included or 0.0)) if per_passage is not None else None
-        out.append({
-            "offer": f"{p.name} {p.price_eur:g} €/{p.credits}", "eur_per_credit": per_credit,
-            "passage_price_eur": price,
-            "passage_margin": 1 - per_passage / price if per_passage is not None else None,
-            "preanalysis_h": p.preanalysis_h, "included_eur": included,
-            "included_share": included / p.price_eur if included is not None else None,
-            "overage_margin": 1 - per_hour / (overage_credits_h * per_credit) if per_hour is not None else None,
-            # formule entièrement consommée : tous les crédits en passages, toutes les heures de recherche utilisées
-            "plan_margin": 1 - full / p.price_eur if full is not None else None,
-        })
+        analysis = p.hours * per_hour if per_hour is not None else None
+        clips = p.clips * per_passage if per_passage is not None else None
+        full = (analysis or 0.0) + (clips or 0.0) if analysis is not None or clips is not None else None
+        out.append({"offer": f"{p.name} {p.price_eur:g} € ({p.hours:g} h, {p.clips} clips)", "hours": p.hours,
+                    "clips": p.clips, "analysis_eur": analysis, "clips_eur": clips,
+                    "plan_margin": 1 - full / p.price_eur if full is not None else None})
     return out
 
 
@@ -169,14 +159,14 @@ def report(s: Session, video_id: int) -> dict | None:
     clips = s.scalar(select(func.count()).select_from(Clip).where(Clip.video_id.in_(ids),
                                                                   Clip.state != ClipState.AUTO_REJECTED))
     per_clip = clips_eur / clips if clips else None
-    units = kids if searched else [video]                 # unités facturées 6 crédits : passages, ou clip direct
+    units = kids if searched else [video]                 # unités facturées 1 clip : passages, ou clip direct
     billed = sum(not _refunded(s, u) for u in units)
     per_passage = clips_eur / billed if billed else None
     finished = video.state not in OPEN_STATES and all(k.state not in OPEN_STATES for k in kids)
     return {"video_id": video.id, "state": video.state, "error": video.error,
             "mode": "choose" if searched else "direct", "finished": finished,
             "source_min": round((video.duration_s or 0) / 60, 2),
-            "credits": sum(v.credits_reserved for v in (video, *kids)), "passages": len(kids),
+            "credits": sum(v.credits_reserved for v in (video, *kids)), "minutes": video.minutes_reserved, "passages": len(kids),
             "passages_failed": sum(k.state in (VideoState.FAILED, VideoState.NO_CLIPS) for k in kids),
             "billed": billed, "clips": clips, "wall_s": wall(tasks),
             "preanalysis_wall_s": wall([t for t in tasks if t.kind == TaskKind.PREANALYZE]),

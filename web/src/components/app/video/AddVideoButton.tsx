@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
@@ -8,15 +8,21 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import AddVideoDialog from "./AddVideoDialog";
 
 /** Bouton « Ajouter une vidéo » et sa fenêtre. `?ajouter=1` dans l'adresse l'ouvre (`&lien=` pré-remplit le lien), y compris quand on est déjà sur
- *  la page (entrée « Nouvelle vidéo » de la barre latérale) ; le paramètre est retiré à la fermeture. */
-export default function AddVideoButton({ defaultOpen = false }: { defaultOpen?: boolean }) {
+ *  la page (entrée « Nouvelle vidéo » de la barre latérale) ; le paramètre est retiré à la fermeture. `fromUrl={false}` : bouton secondaire de la
+ *  page (état vide), qui ne s'ouvre pas par l'adresse (sinon deux fenêtres s'ouvrent l'une sur l'autre). */
+export default function AddVideoButton({ defaultOpen = false, fromUrl = true }: { defaultOpen?: boolean; fromUrl?: boolean }) {
   const t = useTranslations("addVideo");
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
-  const wanted = params.get("ajouter") === "1";
+  const wanted = fromUrl && params.get("ajouter") === "1";
   const [open, setOpen] = useState(defaultOpen || wanted);
-  useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
+  // `?ajouter=1` ajouté à l'adresse alors que la page est déjà affichée : ouverture (ajustement pendant le rendu)
+  const [wasWanted, setWasWanted] = useState(wanted);
+  if (wanted !== wasWanted) {
+    setWasWanted(wanted);
+    if (wanted) setOpen(true);
+  }
   function change(next: boolean) {
     setOpen(next);
     if (!next && wanted) {

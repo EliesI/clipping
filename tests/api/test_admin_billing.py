@@ -23,7 +23,7 @@ def test_admin_routes_need_the_token(sf, admin_token):
     make_user(sf, "a@ex.fr")
     anonymous = TestClient(app)
     for method, path in [("GET", "/admin/credits/a@ex.fr"), ("GET", "/admin/credits-check"),
-                         ("GET", "/admin/usage?all=true"), ("DELETE", "/admin/videos/1"),
+                         ("GET", "/admin/usage?all=true"), ("GET", "/admin/margin"), ("DELETE", "/admin/videos/1"),
                          ("PUT", "/admin/users/a@ex.fr/unlimited")]:
         assert anonymous.request(method, path).status_code == 403
 
@@ -31,20 +31,34 @@ def test_admin_routes_need_the_token(sf, admin_token):
 def test_adjust_and_check(client, sf):
     u = make_user(sf, "a@ex.fr")
     r = client.post("/admin/credits/a@ex.fr", json={"delta": 50, "pool": "pack", "note": "geste"})
-    assert r.status_code == 200 and r.json()["balance"] == {"monthly": 0, "pack": 50, "total": 50}
+    assert r.status_code == 200 and r.json()["balance"] == {"clips": {"monthly": 0, "pack": 50, "total": 50},
+                                                            "minutes": {"monthly": 0, "pack": 0, "total": 0}}
     assert r.json()["entries"][0]["kind"] == "adjust" and r.json()["entries"][0]["note"] == "geste"
+    assert r.json()["entries"][0]["unit"] == "clips"
+    r = client.post("/admin/credits/a@ex.fr",
+                    json={"delta": 120, "pool": "monthly", "unit": "minutes", "note": "geste"})
+    assert r.json()["balance"]["minutes"] == {"monthly": 120, "pack": 0, "total": 120}
+    assert r.json()["entries"][0]["unit"] == "minutes"
     r = client.post("/admin/credits/a@ex.fr", json={"delta": -60, "pool": "pack", "note": "trop"})
     assert r.status_code == 409
     assert client.post("/admin/credits/a@ex.fr", json={"delta": 0, "note": "rien"}).status_code == 422
     assert client.post("/admin/credits/a@ex.fr", json={"delta": 5, "note": ""}).status_code == 422
+    assert client.post("/admin/credits/a@ex.fr", json={"delta": 5, "unit": "heures", "note": "x"}).status_code == 422
     assert client.get("/admin/credits/inconnu@ex.fr").status_code == 404
     assert client.get("/admin/credits-check").json() == {"ok": True, "mismatches": []}
     with sf() as s:
-        credits.lock_balance(s, u.id).pack = 99
+        credits.lock_balance(s, u.id).minutes_pack = 99
         s.commit()
     check = client.get("/admin/credits-check").json()
     assert check["ok"] is False and check["mismatches"] == [
-        {"user_id": u.id, "email": "a@ex.fr", "stored": [0, 99], "ledger": [0, 50]}]
+        {"user_id": u.id, "email": "a@ex.fr", "stored": [0, 50, 120, 99], "ledger": [0, 50, 120, 0]}]
+
+
+def test_margin_route(client, sf):
+    r = client.get("/admin/margin?days=7")
+    assert r.status_code == 200 and r.json()["days"] == 7
+    assert [p["plan"] for p in r.json()["plans"]] == ["decouverte", "clippeur", "pro"]
+    assert client.get("/admin/margin?days=0").status_code == 422
 
 
 def test_unlimited_toggle(client, sf):
@@ -61,7 +75,7 @@ def test_unlimited_toggle(client, sf):
 def test_usage_routes(client, sf, profile):
     u = make_user(sf, "a@ex.fr")
     with sf() as s:
-        v = Video(profile_id=profile.id, owner_id=u.id, title="V", credits_reserved=3)
+        v = Video(profile_id=profile.id, owner_id=u.id, title="V", minutes_reserved=3)
         s.add(v)
         s.flush()
         s.add(UsageCost(video_id=v.id, user_id=u.id, kind="render", duration_ms=60_000, gpu_eur=0.01, brain_eur=0))

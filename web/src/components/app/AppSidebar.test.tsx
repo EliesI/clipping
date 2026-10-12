@@ -105,13 +105,14 @@ it("menu du compte : nom affiché + @pseudo, e-mail tronqué, Paramètres, Aide 
 });
 
 it("solde toujours visible : lien vers l'abonnement, « Illimité » pour un compte bêta", () => {
-  renderSidebar({ balance: { monthly: 100, pack: 20, total: 120, unlimited: false, quota: 600 } });
-  const link = screen.getByRole("link", { name: "Crédits 100/600 +20" });
+  const pot = (monthly: number, pack: number, quota: number) => ({ monthly, pack, total: monthly + pack, quota });
+  renderSidebar({ balance: { unlimited: false, minutes: pot(400, 0, 600), clips: pot(52, 20, 70) } });
+  const link = screen.getByRole("link", { name: "Solde 6 h 40 de rediff · 72 clips" });
   expect(link.getAttribute("href")).toBe("/app/subscription");
   cleanup();
-  renderSidebar({ balance: { monthly: 0, pack: 0, total: 0, unlimited: true } });
-  expect(screen.getByRole("link", { name: "Crédits Illimité" })).toBeTruthy();
+  renderSidebar({ balance: { unlimited: true, minutes: pot(0, 0, 0), clips: pot(0, 0, 0) } });
+  expect(screen.getByRole("link", { name: "Solde Illimité" })).toBeTruthy();
   cleanup();
   renderSidebar({ balance: null });
-  expect(screen.queryByRole("link", { name: /^Crédits/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /^Solde/ })).toBeNull();
 });

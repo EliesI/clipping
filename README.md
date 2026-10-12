@@ -47,25 +47,29 @@ Les clips sont dans le stockage objet (clés `videos/<vidéo>/clips/<clip>/rende
   `docker compose exec api clip storage cors` et `clip storage lifecycle`. Retour en local : relancer sans la variable.
 - Tests : bucket `clipy-test` (`clipy-test-gpu` pour le GPU), vidé à chaque test ; jamais R2.
 
-## Crédits et paiement
+## Formules et paiement
 
-- Formules : Découverte 9 € / 120 crédits, Clippeur 29 € / 600, Pro 79 € / 2 000 par mois. Packs de 100 / 500 /
-  1 500 crédits à 4,99 / 18,99 / 54,99 €, réservés aux abonnés, jamais remis à zéro. 1 crédit = 1 minute commencée de
-  la plage. Les crédits du mois sont remis à zéro au renouvellement et consommés avant ceux des packs. Prix nets, TVA non
-  applicable (art. 293 B du CGI).
+- Formules (spec `docs/superpowers/specs/2026-10-12-formules-clips-heures-design.md`) : Découverte 10 € = 4 h de
+  rediff analysées + 30 clips, Clippeur 29 € = 10 h + 70 clips, Pro 59 € = 20 h + 145 clips par mois. Packs
+  « +20 clips » 9,99 € et « +5 h de rediff » 5,99 €, réservés aux abonnés, jamais remis à zéro. Deux soldes : minutes
+  d'analyse (une vidéo longue débite les minutes commencées de sa plage) et clips (1 par moment choisi ou vidéo
+  courte). Le quota du mois est remis à zéro au renouvellement et consommé avant les packs. Prix nets, TVA non
+  applicable (art. 293 B du CGI). Éditeur : 10 nouveaux rendus au plus par clip.
 - Mise en route en mode test : clés dans `.env` (`CF_STRIPE_SECRET_KEY`, `CF_STRIPE_WEBHOOK_SECRET` obtenu par
   `docker compose --profile tools run --rm stripe-cli listen --print-secret`), puis `docker compose up -d api worker-io`,
   `docker compose --profile tools up -d stripe-cli` et, une seule fois, `docker compose exec api clip billing portal-setup`.
-  Les prix sont retrouvés par clé de recherche (`plan_*`, `pack_*`) ; les crédits viennent de leur métadonnée `credits`.
-- Ajout de vidéo depuis le site : lien ou fichier jusqu'à 4 Go, plage facultative, crédits réservés à l'ajout et
-  remboursés si l'ingestion, la transcription ou la sélection échoue ou si la vidéo est un doublon du même compte
-  (jamais plus que les minutes payées n'est traité). 3 vidéos au plus
+  Les prix sont retrouvés par clé de recherche (`plan_*`, `pack_*`) ; les quantités viennent de leurs métadonnées
+  `clips` et `minutes` ; `clip billing catalogue [--appliquer]` crée ou met à jour les prix d'après `config/landing.yaml`.
+- Ajout de vidéo depuis le site : lien ou fichier jusqu'à 4 Go, plage facultative, solde réservé à l'ajout et
+  rendu si l'ingestion, la transcription ou la sélection échoue, si la recherche ne trouve rien ou si la vidéo est un
+  doublon du même compte (jamais plus que la plage payée n'est traité). 3 vidéos au plus
   en traitement. Même lien et même plage : vidéo existante, sans débit ; autre plage : nouvelle vidéo. Les envois non
   utilisés sont supprimés après 24 h. Plus de plafond de clips.
-- Formule supérieure : la différence de crédits est accordée au prorata du temps restant de la période. Packs payés
+- Formule supérieure : la différence de clips et de minutes est accordée au prorata du temps restant de la période. Packs payés
   par carte seulement.
-- Résiliation : les crédits du mois expirent, les packs sont gardés.
-- Administration : `clip credits <email> [--ajuster N --note "…"]`, `clip credits check`, `clip unlimited <email>
+- Résiliation : le quota du mois expire, les packs sont gardés.
+- Administration : `clip credits <email> [--ajuster N --unite clips|minutes --note "…"]`, `clip credits check`,
+  `clip marge [--jours 30]` (marge réelle par formule, à lancer chaque mois), `clip unlimited <email>
   [--off]`, `clip usage <email> [--depuis AAAA-MM-JJ]`, `clip usage --tous` ; tarifs du cerveau dans `config/costs.yaml`.
 - Affiliation (spec `docs/superpowers/specs/2026-10-11-affiliation-design.md`) : `clip affilie creer <email> <slug>
   [--taux 25 --mois 12 --reduction 20 --manuel]`, `clip affilie liste|voir|modifier`, `clip affilie rattacher <client>
@@ -90,7 +94,7 @@ docker compose up -d web      # puis ouvrir http://localhost:3010/fr (ou /en)
    téléchargement, textes à copier) et un bouton vers l'éditeur (`/fr/app/clips/<id>/edit` ; l'ancienne adresse
    `/clips/<id>/edit` y redirige).
 
-Les e-mails (confirmation d'adresse, mot de passe oublié, clips prêts, crédits bas) passent par Brevo en production
+Les e-mails (confirmation d'adresse, mot de passe oublié, clips prêts, forfait bientôt épuisé) passent par Brevo en production
 (`CF_ENV=prod`, qui exige tous les secrets). En local, ils ne sont pas envoyés : ils sont écrits dans les journaux
 (`docker compose logs worker-io | grep "e-mail non envoyé"`) et `GET /admin/mails?to=<adresse>` les liste pour les
 tests. Les limites de débit ne s'appliquent aux adresses privées (réseau Docker) qu'en production.

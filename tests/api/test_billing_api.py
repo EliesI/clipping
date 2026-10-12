@@ -45,18 +45,21 @@ def test_billing_page_data(client, sf, profile, fake_stripe):
     login(client, "moi@ex.fr")
     d = client.get("/billing").json()
     assert (d["plan"], d["status"], d["unlimited"], d["cancel_at_period_end"]) == (None, None, False, False)
-    assert d["balance"] == {"monthly": 0, "pack": 21, "total": 21}
+    balance = {"unlimited": False, "clips": {"monthly": 0, "pack": 21, "total": 21, "quota": 0},
+               "minutes": {"monthly": 0, "pack": 0, "total": 0, "quota": 0}}
+    assert d["balance"] == balance
     assert len(d["entries"]) == 20 and d["has_more"] is True and d["page"] == 1
-    assert d["entries"][0] == {**d["entries"][0], "kind": "reserve", "delta": -3, "video_title": "Ma vidéo"}
-    assert [p["amount_cents"] for p in d["catalog"]["plans"]] == [900, 2900, 7900]
-    assert [(p["key"], p["credits"], p["amount_cents"]) for p in d["catalog"]["packs"]] == \
-        [("100", 100, 499), ("500", 500, 1899), ("1500", 1500, 5499)]
+    assert d["entries"][0] == {**d["entries"][0], "kind": "reserve", "delta": -3, "unit": "clips",
+                               "video_title": "Ma vidéo"}
+    assert [(p["key"], p["clips"], p["minutes"], p["amount_cents"]) for p in d["catalog"]["plans"]] == \
+        [("decouverte", 30, 240, 1000), ("clippeur", 70, 600, 2900), ("pro", 145, 1200, 5900)]
+    assert [(p["key"], p["clips"], p["minutes"], p["amount_cents"]) for p in d["catalog"]["packs"]] == \
+        [("clips_20", 20, 0, 999), ("hours_5", 0, 300, 599)]
     assert [p["popular"] for p in d["catalog"]["plans"]] == [False, True, False]
-    assert [p["popular"] for p in d["catalog"]["packs"]] == [False, True, False]
+    assert [p["popular"] for p in d["catalog"]["packs"]] == [True, False]
     d2 = client.get("/billing?page=2").json()
     assert len(d2["entries"]) == 5 and d2["has_more"] is False
-    assert client.get("/billing/balance").json() == {"monthly": 0, "pack": 21, "total": 21, "unlimited": False, "quota": 0,
-                                                     "preanalysis_left_s": 0}
+    assert client.get("/billing/balance").json() == balance
 
 
 def test_billing_without_stripe_still_shows_balances(client, sf):
@@ -76,10 +79,12 @@ def test_checkout_and_portal_routes(client, sf, fake_stripe):
     assert r.status_code == 200 and r.json() == {"url": "https://checkout.stripe.test/cs_1"}
     with sf() as s:
         assert s.query(Subscription).one().user_id == u.id         # client Stripe gardé (validé)
-    assert client.post("/billing/checkout", json={"pack": "100"}).json()["detail"] == {"code": "subscription_required"}
+    assert client.post("/billing/checkout", json={"pack": "clips_20"}).json()["detail"] == \
+        {"code": "subscription_required"}
+    assert client.post("/billing/checkout", json={"pack": "100"}).status_code == 422        # ancien pack
     assert client.post("/billing/checkout", json={"plan": "inconnue"}).status_code == 422
     assert client.post("/billing/checkout", json={}).status_code == 422
-    assert client.post("/billing/checkout", json={"plan": "pro", "pack": "100"}).status_code == 422
+    assert client.post("/billing/checkout", json={"plan": "pro", "pack": "clips_20"}).status_code == 422
     assert client.post("/billing/portal").json() == {"url": "https://billing.stripe.test/cus_1"}
     no_origin = TestClient(app)
     no_origin.cookies = client.cookies
@@ -93,7 +98,7 @@ def test_subscriber_gets_409_for_a_plan(client, sf, fake_stripe):
     login(client, "moi@ex.fr")
     r = client.post("/billing/checkout", json={"plan": "pro"})
     assert r.status_code == 409 and r.json()["detail"] == {"code": "already_subscribed"}
-    assert client.post("/billing/checkout", json={"pack": "500"}).status_code == 200
+    assert client.post("/billing/checkout", json={"pack": "hours_5"}).status_code == 200
 
 
 def test_balance_quota_follows_the_plan(client, sf, fake_stripe):
@@ -101,8 +106,9 @@ def test_balance_quota_follows_the_plan(client, sf, fake_stripe):
     body, sig = subscribed(sf, fake_stripe, u.id)
     assert client.post("/billing/webhook", content=body, headers={"stripe-signature": sig}).status_code == 200
     login(client, "moi@ex.fr")
-    assert client.get("/billing/balance").json() == {"monthly": 600, "pack": 0, "total": 600, "unlimited": False, "quota": 600,
-                                                     "preanalysis_left_s": 3 * 3600}
+    assert client.get("/billing/balance").json() == {
+        "unlimited": False, "clips": {"monthly": 70, "pack": 0, "total": 70, "quota": 70},
+        "minutes": {"monthly": 600, "pack": 0, "total": 600, "quota": 600}}
 
 
 def test_webhook_signature_and_replay(client, sf, fake_stripe):
@@ -113,7 +119,7 @@ def test_webhook_signature_and_replay(client, sf, fake_stripe):
     r = client.post("/billing/webhook", content=body, headers={"stripe-signature": sig})
     assert r.json() == {"received": True, "duplicate": True}
     with sf() as s:
-        assert credits.balance(s, u.id) == (600, 0)
+        assert credits.balance(s, u.id) == (70, 0) and credits.balance(s, u.id, credits.MINUTES) == (600, 0)
     assert client.post("/billing/webhook", content=body, headers={"stripe-signature": "t=1,v1=00"}).status_code == 400
     assert client.post("/billing/webhook", content=body).status_code == 400
 
@@ -128,9 +134,9 @@ def test_checkout_status(client, sf, fake_stripe):
     body, sig = subscribed(sf, fake_stripe, u.id)
     client.post("/billing/webhook", content=body, headers={"stripe-signature": sig})
     login(client, "moi@ex.fr")
-    sid = client.post("/billing/checkout", json={"pack": "100"}).json()["url"].rsplit("/", 1)[1]
+    sid = client.post("/billing/checkout", json={"pack": "clips_20"}).json()["url"].rsplit("/", 1)[1]
     assert client.get(f"/billing/checkout-status?session_id={sid}").json() == {"done": False}
-    body, sig = signed(event("checkout.session.completed", checkout_session(sid, u.id, "pack_100")))
+    body, sig = signed(event("checkout.session.completed", checkout_session(sid, u.id, "pack_clips_20")))
     client.post("/billing/webhook", content=body, headers={"stripe-signature": sig})
     assert client.get(f"/billing/checkout-status?session_id={sid}").json() == {"done": True}
     r = client.get("/billing/checkout-status?session_id=cs_inconnue")

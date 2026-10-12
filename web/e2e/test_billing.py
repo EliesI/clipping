@@ -16,15 +16,15 @@ def test_subscription_page_shows_balances_history_packs_and_sidebar():
         wait_hydrated(page, "#plans")
         main = page.get_by_role("main")
         expect(main.get_by_role("heading", name="Abonnement", exact=True)).to_be_visible()
-        expect(main.get_by_test_id("balance-pack")).to_have_text("50")
-        expect(main.get_by_test_id("balance-total")).to_have_text("50")
-        expect(main.get_by_role("cell", name=re.compile("Ajustement"))).to_be_visible()
-        # sans abonnement : total des crédits restants et lien « Choisir une formule » vers la page
-        expect(page.get_by_role("link", name="Crédits 50")).to_be_visible()
+        expect(main.get_by_test_id("balance-clips")).to_have_text("50")
+        expect(main.get_by_test_id("balance-minutes")).to_have_text("4 h")
+        expect(main.get_by_role("cell", name=re.compile("Ajustement"))).to_have_count(2)         # clips et minutes
+        # sans abonnement : soldes disponibles (packs) et lien « Choisir une formule » vers la page
+        expect(page.get_by_role("link", name="Solde 4 h de rediff · 50 clips")).to_be_visible()
         expect(main.get_by_role("button", name="Acheter", exact=True)).to_have_count(0)    # packs réservés aux abonnés
-        expect(main.get_by_role("button", name="Réservé aux abonnés")).to_have_count(3)
-        expect(main.get_by_text("Le plus populaire")).to_have_count(2)                     # Clippeur et pack 500
-        expect(main.get_by_text(re.compile(r"ct/crédit")).first).to_be_visible()
+        expect(main.get_by_role("button", name="Réservé aux abonnés")).to_have_count(2)
+        expect(main.get_by_text("Le plus populaire")).to_have_count(2)                     # Clippeur et pack de clips
+        expect(main.get_by_text(re.compile(r"€ le clip")).first).to_be_visible()
         expect(main.get_by_text(re.compile("Clippeur|Le paiement est indisponible")).first).to_be_visible()
 
 
@@ -42,7 +42,7 @@ def test_subscription_in_english_on_mobile():
         log_in(page, email, suite="/en/app/subscription", locale="en")
         wait_hydrated(page, "#plans")
         main = page.get_by_role("main")
-        expect(main.get_by_text("Monthly credits")).to_be_visible()
+        expect(main.get_by_text("VOD hours")).to_be_visible()
         expect(main.get_by_text("No activity yet.")).to_be_visible()
         expect(main.get_by_text("Most popular")).to_have_count(2)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

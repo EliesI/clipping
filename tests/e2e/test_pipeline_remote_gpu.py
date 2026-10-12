@@ -72,12 +72,12 @@ def test_preanalyze_through_the_api_without_database(sf, store, profile, api, mo
         u = AppUser(email="d@ex.fr", password_hash="x", username="d")
         s.add(u)
         s.flush()
-        credits.grant_pack(s, u.id, 20, "cs_d")
+        credits.grant_pack(s, u.id, credits.Quota(minutes=20), "cs_d")
         v = Video(profile_id=profile.id, owner_id=u.id, source_path=upload, title="Envoi",
-                  state=VideoState.PREANALYZING, duration_s=600, credits_reserved=5, preanalysis_credits=5)
+                  state=VideoState.PREANALYZING, duration_s=600, minutes_reserved=10, preanalysis_s=600)
         s.add(v)
         s.flush()
-        credits.reserve(s, u, v, 5)
+        credits.reserve(s, u, v, 10, credits.MINUTES)                # 600 s analysées : 10 minutes
         tid = enqueue(s, TaskKind.PREANALYZE, video_id=v.id).id
         s.commit()
         video_id = v.id
@@ -91,6 +91,7 @@ def test_preanalyze_through_the_api_without_database(sf, store, profile, api, mo
         assert task.state == TaskState.DONE, task.error
         v = s.get(Video, video_id)
         assert v.state == VideoState.CHOOSING
+        assert credits.balance(s, v.owner_id, credits.MINUTES) == (0, 10)   # moments trouvés : minutes gardées
         m = s.query(Moment).filter_by(video_id=video_id).one()
         assert (m.start_s, m.end_s, m.prechecked, m.proposal) == (40, 70, True, True)
         assert m.sources == [{"detail": "son +12 LU"}]

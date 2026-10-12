@@ -1,5 +1,5 @@
 """Choix des moments d'une recherche (écran de choix, banc d'essai) : une vidéo enfant par passage choisi (moment
-± marge, un clip attendu, 6 crédits), ingestion en file, vidéo parente terminée. Rien n'est validé : l'appelant
+± marge, un clip attendu, 1 clip débité), ingestion en file, vidéo parente terminée. Rien n'est validé : l'appelant
 valide."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -72,7 +72,7 @@ def choose(s: Session, video: Video, user: AppUser, moment_ids: list[int],
         s.rollback()
         bal = sum(credits.balance(s, user.id))
         raise ChoiceError(402, "insufficient_credits", needed=pricing.CLIP_CREDITS * len(spans),
-                          available=bal) from None
+                          available=bal, unit=credits.CLIPS) from None
     for kid in kids:
         enqueue(s, ingest_kind(kid.url), video_id=kid.id)
     video.state = VideoState.DONE

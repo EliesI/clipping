@@ -4,6 +4,6 @@ Button: Choisir mes moments
 
 Salut $username,
 
-On a trouvé $count moments dans « $title ». Coche ceux que tu veux en clips : chaque clip coûte 6 crédits.
+On a trouvé $count moments dans « $title ». Coche ceux que tu veux en clips : chaque clip compte pour 1 clip de ton forfait.
 
 Tu recevras un autre e-mail quand tous tes clips seront prêts.

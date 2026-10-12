@@ -1,4 +1,4 @@
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 import { PopularBadge, POPULAR_CARD } from "@/components/offers/PopularBadge";
 import SectionHeading from "./SectionHeading";
 import SubscribeButton from "./SubscribeButton";
-import { CLIP_CREDITS } from "@/lib/videos";
 
 const INCLUDES = ["auto", "editor", "export"] as const;
 
@@ -16,9 +15,16 @@ export function planKey(name: string): string {
   return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
-/** Tarifs : une carte par formule (`GET /landing`), celle marquée `popular` (config/landing.yaml) mise en avant. */
-export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; signedIn: boolean }) {
+/** Tarifs : une carte par formule (`GET /landing` : heures de rediff analysées et clips par mois), celle marquée
+ *  `popular` (config/landing.yaml) mise en avant ; packs réservés aux abonnés en dessous. */
+export default function Pricing({ plans, packs = [], signedIn }: {
+  plans: Landing["plans"]; packs?: NonNullable<Landing["packs"]>; signedIn: boolean;
+}) {
   const t = useTranslations("landing.pricing");
+  const format = useFormatter();
+  // prix des packs à la langue (« 9,99 € », « €9.99 »)
+  const packPrice = (eur: number) => t("price", {
+    price: format.number(eur, { minimumFractionDigits: Number.isInteger(eur) ? 0 : 2, maximumFractionDigits: 2 }) });
   // nom traduit si la clé existe, sinon le nom fourni par l'API
   const planName = (name: string) => {
     const key = `planNames.${planKey(name)}` as "planNames.pro";
@@ -44,10 +50,9 @@ export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; 
                     <span className="font-heading text-4xl font-bold tracking-tight">{t("price", { price: p.price_eur })}</span>
                     <span className="text-sm text-ink-muted">{t("perMonth")}</span>
                   </p>
-                  <p className="mt-2 text-sm font-medium">{t("credits", { count: p.credits })}</p>
+                  <p className="mt-2 text-sm font-medium">{t("quota", { hours: p.hours, clips: p.clips })}</p>
                   <ul className="mt-6 flex flex-1 flex-col gap-3 border-t border-border pt-6 text-sm text-ink-muted">
-                    {[t("minutes", { count: Math.floor(p.credits / CLIP_CREDITS) }),
-                      ...(p.preanalysis_h ? [t("search", { hours: p.preanalysis_h })] : []),
+                    {[t("hours", { hours: p.hours }), t("clips", { count: p.clips }),
                       ...INCLUDES.map((k) => t(`includes.${k}`))].map((line) => (
                       <li key={line} className="flex gap-2.5">
                         <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-ink" />{line}
@@ -60,6 +65,19 @@ export default function Pricing({ plans, signedIn }: { plans: Landing["plans"]; 
             );
           })}
         </ul>
+        {packs.length > 0 && (
+          <div className="mx-auto mt-10 flex max-w-5xl flex-col items-center gap-3 text-center">
+            <p className="text-sm text-ink-muted">{t("packsText")}</p>
+            <ul className="flex flex-wrap justify-center gap-2" aria-label={t("packsTitle")}>
+              {packs.map((p) => (
+                <li key={p.key} className="rounded-full border border-border bg-canvas px-4 py-1.5 text-sm">
+                  <span className="font-medium">{p.clips ? t("packClips", { count: p.clips }) : t("packHours", { hours: p.hours ?? 0 })}</span>
+                  <span className="text-ink-muted">{` · ${packPrice(p.price_eur)}`}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -1,9 +1,9 @@
-Subject: You have $remaining credits left this month
-Preheader: Your quota renews on $renew_date.
-Button: Manage my credits
+Subject: Your monthly plan is almost used up
+Preheader: Your plan renews on $renew_date.
+Button: See my subscription
 
 Hi $username,
 
-You have $remaining of your $quota plan credits left this month (plus $pack pack credits). Your quota renews on $renew_date.
+You have $remaining left on your monthly plan ($quota in total), plus $pack in packs. Your plan renews on $renew_date.
 
-To keep going until then, you can buy a credit pack or move to a higher plan.
+To keep going until then, you can buy a pack (clips or hours of VODs) or move to a higher plan.

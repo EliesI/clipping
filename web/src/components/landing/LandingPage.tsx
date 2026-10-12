@@ -24,7 +24,7 @@ export default function LandingPage({ landing, signedIn, theme }: {
           <PlatformBand />
           <HowItWorks demo={landing.demo} />
           <Features />
-          <Pricing plans={landing.plans} signedIn={signedIn} />
+          <Pricing plans={landing.plans} packs={landing.packs} signedIn={signedIn} />
           <Faq />
           <FinalCta signedIn={signedIn} />
         </main>

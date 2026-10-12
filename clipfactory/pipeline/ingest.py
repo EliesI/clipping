@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clipfactory import blobstore, credits, youtube_auth
+from clipfactory.config import profile_config
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
 from clipfactory.moments.audio import fetch_parts, hls_section
@@ -136,6 +137,16 @@ def section_of(video: Video) -> tuple[float, float] | None:
     return video.range_start_s, video.range_end_s
 
 
+def paid_seconds(s: Session, video: Video) -> float | None:
+    """Durée payée : la plage demandée, sinon la durée maximale d'un clip (vidéo courte, 1 clip) ; None : sans
+    contrôle (vidéo ajoutée par l'administration)."""
+    if (section := section_of(video)) is not None:
+        return section[1] - section[0]
+    if video.owner_id is None:
+        return None
+    return profile_config(s, video.profile_id).rules.max_duration_s
+
+
 def _drop_upload(key: str) -> None:
     blobstore.delete(key)
     blobstore.delete(upload_meta_key(key))
@@ -177,8 +188,9 @@ def find_original(s: Session, video: Video, digest: str) -> Video | None:
 
 def finish_ingest(s: Session, video: Video, digest: str, info: VideoInfo,
                   publish: Callable[[], None] | None = None) -> bool:
-    """Fin commune des ingestions : doublon (source retirée du stockage, crédits rendus) → False ; sinon durée
-    vérifiée face aux minutes payées, source publiée (`publish`, si elle ne l'est pas déjà) et colonnes remplies."""
+    """Fin commune des ingestions : doublon (source retirée du stockage, solde rendu) → False ; sinon durée vérifiée
+    face à ce qui a été payé (plage demandée, ou durée maximale d'un clip pour une vidéo courte), source publiée
+    (`publish`, si elle ne l'est pas déjà) et colonnes remplies."""
     key = source_key(video.id)
     original = find_original(s, video, digest)
     if original is not None:
@@ -187,11 +199,11 @@ def finish_ingest(s: Session, video: Video, digest: str, info: VideoInfo,
         blobstore.delete(key)         # envoyée par cette tentative ou une précédente
         credits.refund(s, video, f"doublon de la vidéo {original.id}")
         return False
-    # durée réelle au-delà de ce qui a été payé (durée annoncée fausse) : échec définitif, crédits rendus
-    if video.credits_reserved and credits.minutes_for(info.duration) > video.credits_reserved + 1:
+    # durée réelle au-delà de ce qui a été payé (durée annoncée fausse) : échec définitif, solde rendu
+    paid = paid_seconds(s, video)
+    if paid is not None and info.duration > paid + 60:
         blobstore.delete(key)
-        raise PermanentError(f"durée réelle ({info.duration:.0f} s) qui dépasse les {video.credits_reserved} "
-                             "minutes payées")
+        raise PermanentError(f"durée réelle ({info.duration:.0f} s) qui dépasse les {paid:.0f} s payées")
     if publish is not None:
         publish()
     video.sha256 = digest
@@ -224,8 +236,8 @@ def ingest(s: Session, task: Task) -> None:
                     raise PermanentError("fichier envoyé introuvable (supprimé après 24 h ?) : "
                                          "ajoute-le à nouveau") from None
                 path = ws.path("source.mp4")
-                # jamais plus que les minutes payées, même si le conteneur annonçait une durée plus courte
-                paid_s = video.credits_reserved * 60 if video.credits_reserved else None
+                # jamais plus que ce qui a été payé, même si le conteneur annonçait une durée plus courte
+                paid_s = paid_seconds(s, video)
                 length = None if section is None else section[1] - section[0]
                 if paid_s is not None:
                     length = paid_s if length is None else min(length, paid_s)

@@ -58,7 +58,8 @@ def test_bench_prepare_start_choose_and_report(client, sf, profile, store):
     body = {"email": "bench@clipy.fr", "upload_key": prep["upload_key"], "duration_s": 3600.5,
             "profile": "default", "title": "reference.mp4"}
     r = client.post("/admin/bench/start", json=body)
-    assert r.status_code == 201 and r.json()["state"] == "preanalyzing" and r.json()["credits"] == 0
+    assert r.status_code == 201 and r.json()["state"] == "preanalyzing"
+    assert (r.json()["credits"], r.json()["minutes"]) == (0, 61)                 # 3600,5 s : 61 minutes commencées
     vid = r.json()["video_id"]
     with sf() as s:
         v = s.get(Video, vid)
@@ -71,9 +72,10 @@ def test_bench_prepare_start_choose_and_report(client, sf, profile, store):
     assert client.get(f"/admin/bench/{vid}").json()["state"] == "choosing"
     assert client.post(f"/admin/bench/{vid}/choose").json() == {"created": 1}
     r = client.get(f"/admin/bench/{vid}").json()
-    assert (r["mode"], r["passages"], r["credits"], r["finished"]) == ("choose", 1, 6, False)
-    with sf() as s:
-        assert [(e.kind, e.delta) for e in s.query(CreditEntry)] == [("usage_unlimited", -6)]
+    assert (r["mode"], r["passages"], r["credits"], r["minutes"], r["finished"]) == ("choose", 1, 1, 61, False)
+    with sf() as s:                                                              # compte sans limite : tracé seulement
+        assert sorted((e.kind, e.delta, e.unit) for e in s.query(CreditEntry)) == \
+            [("usage_unlimited", -61, "minutes"), ("usage_unlimited", -1, "clips")]
     assert client.post(f"/admin/bench/{vid}/choose").status_code == 400
     assert client.get("/admin/bench/999999").status_code == 404
 

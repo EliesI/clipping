@@ -241,13 +241,20 @@ def admin_api(monkeypatch):
             return httpx.Response(200, json={"email": "a@b.fr", "unlimited": json.loads(request.content)["unlimited"]})
         if path == "/admin/credits-check":
             return httpx.Response(200, json={"ok": False, "mismatches": [
-                {"user_id": 3, "email": "a@b.fr", "stored": [0, 99], "ledger": [0, 50]}]})
+                {"user_id": 3, "email": "a@b.fr", "stored": [0, 50, 0, 99], "ledger": [0, 50, 0, 40]}]})
         if path.startswith("/admin/credits/"):
             return httpx.Response(200, json={"email": "a@b.fr", "unlimited": False,
-                                             "balance": {"monthly": 120, "pack": 50, "total": 170},
-                                             "entries": [{"id": 1, "delta": 50, "pool": "pack", "kind": "adjust",
-                                                          "video_id": None, "note": "geste",
+                                             "balance": {"clips": {"monthly": 120, "pack": 50, "total": 170},
+                                                         "minutes": {"monthly": 600, "pack": 300, "total": 900}},
+                                             "entries": [{"id": 1, "delta": 50, "unit": "clips", "pool": "pack",
+                                                          "kind": "adjust", "video_id": None, "note": "geste",
                                                           "created_at": "2026-10-03T10:00:00+00:00"}]})
+        if path == "/admin/margin":
+            return httpx.Response(200, json={"days": int(request.url.params["days"]), "plans": [
+                {"plan": "clippeur", "subscribers": 2, "revenue_eur": 58.0, "cost_eur": 2.9, "margin": 0.95,
+                 "worst_user_margin": 0.9},
+                {"plan": "pro", "subscribers": 0, "revenue_eur": 0, "cost_eur": 0, "margin": None,
+                 "worst_user_margin": None}]})
         return httpx.Response(404, json={"detail": "?"})
 
     monkeypatch.setattr(cli, "client", lambda: httpx.Client(transport=httpx.MockTransport(handler),
@@ -282,17 +289,32 @@ def test_unlimited_on_and_off(admin_api):
 
 def test_credits_show_and_adjust(admin_api):
     r = runner.invoke(cli.app, ["credits", "a@b.fr"])
-    assert r.exit_code == 0 and "170" in r.output and "geste" in r.output
+    assert r.exit_code == 0 and "geste" in r.output
+    assert "170 clips (mois 120, packs 50)" in r.output and "900 min d'analyse (mois 600, packs 300)" in r.output
     assert runner.invoke(cli.app, ["credits", "a@b.fr", "--ajuster", "50"]).exit_code == 2     # --note obligatoire
+    assert runner.invoke(cli.app, ["credits", "a@b.fr", "--ajuster", "5", "--note", "x",
+                                   "--unite", "heures"]).exit_code == 2
     r = runner.invoke(cli.app, ["credits", "a@b.fr", "--ajuster", "-20", "--note", "correction"])
     assert r.exit_code == 0
     assert admin_api[-2][:2] == ("POST", "/admin/credits/a@b.fr")
-    assert admin_api[-2][3] == {"delta": -20, "pool": "pack", "note": "correction"}
+    assert admin_api[-2][3] == {"delta": -20, "pool": "pack", "unit": "clips", "note": "correction"}
+    runner.invoke(cli.app, ["credits", "a@b.fr", "--ajuster", "60", "--unite", "minutes", "--note", "geste"])
+    assert admin_api[-2][3] == {"delta": 60, "pool": "pack", "unit": "minutes", "note": "geste"}
+
+
+def test_marge_prints_each_plan(admin_api):
+    r = runner.invoke(cli.app, ["marge", "--jours", "7"])
+    assert r.exit_code == 0 and "sur 7 jours" in r.output
+    assert admin_api[0][:3] == ("GET", "/admin/margin", {"days": "7"})
+    clippeur, pro = r.output.splitlines()[2:4]
+    assert clippeur.split() == ["clippeur", "2", "58.00", "2.90", "95", "%", "90", "%"]
+    assert pro.split()[-2:] == ["-", "-"]
 
 
 def test_credits_check_reports_mismatch(admin_api):
     r = runner.invoke(cli.app, ["credits", "check"])
-    assert r.exit_code == 1 and "a@b.fr" in r.output and "99" in r.output
+    assert r.exit_code == 1 and "a@b.fr" in r.output
+    assert "[0, 50, 0, 99]" in r.output and "minutes packs" in r.output
 
 
 def test_billing_portal_setup(monkeypatch):
@@ -384,9 +406,8 @@ def _bench_report(state: str, finished: bool) -> dict:
             "eur_per_clip": 0.05,
             "stages": [{"kind": "preanalyze", "tasks": 1, "seconds": 300.0, "billed_s": 290.0, "gpu_eur": 0.05,
                         "brain_eur": 0.15, "workers": ["runpod"]}],
-            "offers": [{"offer": "Pro 79 €/2000", "eur_per_credit": 0.0395, "passage_price_eur": 0.237,
-                        "passage_margin": 0.79, "preanalysis_h": 15, "included_eur": 3.0, "included_share": 0.038,
-                        "overage_margin": 0.83, "plan_margin": 0.61}]}
+            "offers": [{"offer": "Pro 59 € (20 h, 145 clips)", "hours": 20, "clips": 145, "analysis_eur": 4.0,
+                        "clips_eur": 6.22, "plan_margin": 0.83}]}
 
 
 def test_bench_sends_the_file_chooses_waits_and_restores_the_mode(monkeypatch, tmp_path):
@@ -427,7 +448,8 @@ def test_bench_sends_the_file_chooses_waits_and_restores_the_mode(monkeypatch, t
     assert modes == ["runpod", "local"]                                         # mode rétabli
     assert "0.2000 €/h de source" in out.output and "0.0429 € par passage facturé" in out.output
     assert "0.0500 €/clip" in out.output
-    assert "Pro 79 €/2000" in out.output and "marge 79 %" in out.output and "7 passages en file" in out.output
+    assert "Pro 59 € (20 h, 145 clips)" in out.output and "7 passages en file" in out.output
+    assert "marge 83 % (analyse 4.00 € ; clips 6.22 €)" in out.output
     assert "preanalyze" in out.output and "runpod" in out.output
 
 

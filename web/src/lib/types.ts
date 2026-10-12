@@ -42,7 +42,9 @@ export interface Montage {
   markers?: number[];          // repères de la timeline (touche M), temps source
 }
 export interface EditorData {
-  clip: { id: number; start: number; end: number; title: string; hook_keyword: string | null; template: string; state: string };
+  clip: { id: number; start: number; end: number; title: string; hook_keyword: string | null; template: string; state: string;
+    /** Nouveaux rendus encore permis depuis l'éditeur (null : sans limite). */
+    renders_left?: number | null };
   video: { id: number; width: number; height: number; fps: number; duration: number; title: string | null;
     cam_box?: number[] | null };
   plan: Plan | null; stack_spans: [number, number][];

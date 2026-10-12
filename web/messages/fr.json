@@ -200,16 +200,14 @@
     "pricing": {
       "eyebrow": "Tarifs",
       "title": "Une formule pour chaque rythme de publication",
-      "text": "1 clip = 6 crédits. La recherche des moments forts est incluse dans ta formule. Les retouches dans l'éditeur sont gratuites.",
+      "text": "Chaque formule compte deux choses : les heures de rediff qu'on analyse pour trouver tes meilleurs moments, et les clips que tu crées.",
       "beta": "Bêta",
       "popular": "Le plus populaire",
       "price": "{price} €",
       "perMonth": "/mois",
-      "credits": "{count} crédits par mois",
-      "minutes": "Jusqu'à {count} clips par mois",
       "includes": {
         "auto": "Cadrage et sous-titres automatiques",
-        "editor": "Retouches illimitées dans l'éditeur",
+        "editor": "Éditeur complet, jusqu'à 10 rendus par clip",
         "export": "Clips 9:16 à télécharger, prêts à publier"
       },
       "planNames": {
@@ -218,15 +216,25 @@
         "pro": "Pro"
       },
       "subscribe": "S'abonner",
-      "search": "{hours} h de recherche de moments incluses"
+      "quota": "{hours} h de rediff · {clips} clips",
+      "hours": "Jusqu'à {hours} h de rediff analysées par mois",
+      "clips": "{count} clips par mois",
+      "packsTitle": "Packs",
+      "packsText": "Besoin de plus ? Des packs réservés aux abonnés, jamais perdus :",
+      "packClips": "+{count} clips",
+      "packHours": "+{hours} h de rediff"
     },
     "faq": {
       "eyebrow": "FAQ",
       "title": "Questions fréquentes",
       "items": {
-        "credit": {
-          "q": "Qu'est-ce qu'un crédit ?",
-          "a": "Un clip créé coûte 6 crédits, quelle que soit sa durée. La recherche des moments forts dans tes vidéos est incluse dans ta formule (1 h 30, 3 h ou 8 h de vidéo par mois), puis coûte 1 crédit par tranche de 2 minutes. Les retouches sont gratuites."
+        "quota": {
+          "q": "Comment fonctionnent les formules ?",
+          "a": "Chaque formule donne chaque mois des heures de rediff et des clips. Quand tu ajoutes une longue vidéo, sa durée est déduite de tes heures (à la minute commencée) : on y cherche les moments forts. Chaque moment que tu choisis devient un clip et compte pour 1 clip. Une vidéo courte compte directement pour 1 clip."
+        },
+        "packs": {
+          "q": "Et si j'ai besoin de plus ?",
+          "a": "Abonné, tu peux ajouter à tout moment un pack de 20 clips ou de 5 h de rediff. Les packs ne sont jamais perdus : ils restent après le renouvellement."
         },
         "sources": {
           "q": "Quelles vidéos puis-je importer ?",
@@ -234,7 +242,7 @@
         },
         "edit": {
           "q": "Puis-je modifier les clips générés ?",
-          "a": "Oui. L'éditeur permet d'ajuster les bornes, le cadrage, les sous-titres, la police et la musique. Les retouches ne consomment pas de crédits."
+          "a": "Oui. L'éditeur permet d'ajuster les bornes, le cadrage, les sous-titres, la police et la musique. Retoucher ne consomme ni clip ni heure de rediff ; tu peux relancer jusqu'à 10 rendus par clip."
         },
         "platforms": {
           "q": "Pour quelles plateformes ?",
@@ -374,7 +382,7 @@
     "subtitle": "Voici où en sont tes clips.",
     "statClips": "Clips",
     "statReady": "Prêts à poster",
-    "statCredits": "Crédits",
+    "statCredits": "Solde",
     "creditsValue": "Illimité",
     "recent": "Derniers clips",
     "seeAll": "Voir tous mes clips",
@@ -397,8 +405,9 @@
     "openClip": "Ouvrir le clip « {title} »",
     "noThumb": "Pas encore d'aperçu",
     "greeting": "Bonjour {name}",
-    "creditsMonthly": "{count} du mois",
-    "creditsPacks": "dont {count} en packs, jamais remis à zéro"
+    "clipsValue": "{count, plural, one {# clip} other {# clips}}",
+    "hoursBadge": "{hours} de rediff",
+    "balancePacks": "Dont {clips, plural, one {# clip} other {# clips}} et {hours} en packs, jamais perdus"
   },
   "clips": {
     "title": "Mes clips",
@@ -525,7 +534,10 @@
       "exportHint": "Faire le rendu du montage enregistré",
       "result": "Rendu",
       "resultHelp": "Le clip monté, prêt à publier.",
-      "close": "Fermer"
+      "close": "Fermer",
+      "rendersLeft": "{count, plural, one {# rendu restant} other {# rendus restants}}",
+      "limitShort": "Limite des rendus atteinte",
+      "limitReached": "Limite atteinte : 10 nouveaux rendus au plus par clip. Le dernier rendu reste téléchargeable."
     },
     "preview": {
       "label": "Aperçu du clip",
@@ -1016,7 +1028,7 @@
     },
     "notifications": {
       "title": "Notifications",
-      "text": "Choisis les e-mails facultatifs. Les e-mails liés à ton compte (confirmation, mot de passe, crédits bas) sont toujours envoyés.",
+      "text": "Choisis les e-mails facultatifs. Les e-mails liés à ton compte (confirmation, mot de passe, solde bas) sont toujours envoyés.",
       "clipsReady": "Clips prêts",
       "clipsReadyHint": "Un e-mail quand le traitement d'une vidéo est terminé.",
       "saved": "Préférence enregistrée"
@@ -1025,7 +1037,7 @@
       "title": "Compte",
       "text": "La suppression du compte est définitive.",
       "deleteTitle": "Supprimer mon compte",
-      "deleteText": "Ton abonnement est résilié tout de suite ; tes vidéos, tes clips et tes données personnelles sont supprimés et les crédits restants sont perdus. Seules les factures restent chez Stripe, comme la loi l'impose.",
+      "deleteText": "Ton abonnement est résilié tout de suite ; tes vidéos, tes clips et tes données personnelles sont supprimés et ton solde restant (heures de rediff et clips) est perdu. Seules les factures restent chez Stripe, comme la loi l'impose.",
       "password": "Mot de passe",
       "submit": "Supprimer définitivement mon compte",
       "done": "Ton compte a été supprimé."
@@ -1042,11 +1054,11 @@
       },
       "edit": {
         "q": "Puis-je retoucher un clip ?",
-        "a": "Oui : l'éditeur permet d'ajuster les bornes, le cadrage, la police, la musique et le B-roll. Les retouches sont gratuites."
+        "a": "Oui : l'éditeur permet d'ajuster les bornes, le cadrage, la police, la musique et le B-roll. Retoucher ne consomme ni clip ni heure de rediff ; tu peux relancer jusqu'à 10 rendus par clip."
       },
       "price": {
         "q": "Combien ça coûte ?",
-        "a": "Un clip créé coûte 6 crédits. La recherche des moments forts est incluse dans ta formule, puis coûte 1 crédit par tranche de 2 minutes de vidéo."
+        "a": "Ta formule donne chaque mois des heures de rediff et des clips. Une longue vidéo consomme sa durée en heures de rediff ; chaque moment choisi, ou chaque vidéo courte, compte pour 1 clip. Abonné, tu peux ajouter des packs (+20 clips, +5 h de rediff), jamais perdus."
       },
       "format": {
         "q": "Quels formats puis-je publier ?",
@@ -1128,40 +1140,34 @@
     "renewsOn": "Renouvellement le {date}",
     "endsOn": "Se termine le {date}",
     "pendingPlan": "Passage à {plan} le {date}",
-    "pastDueHint": "Le dernier paiement a échoué : mets à jour ton moyen de paiement pour recevoir tes crédits du mois.",
+    "pastDueHint": "Le dernier paiement a échoué : mets à jour ton moyen de paiement pour recevoir tes heures et tes clips du mois.",
     "unlimited": "Compte sans limite (bêta) : rien n'est débité, mais ton utilisation est suivie.",
-    "monthly": "Crédits du mois",
-    "monthlyHint": "Remis à zéro à chaque renouvellement",
-    "pack": "Crédits des packs",
-    "packHint": "Jamais remis à zéro",
-    "total": "Total disponible",
-    "totalHint": "1 clip = 6 crédits",
     "manage": "Gérer l'abonnement",
     "subscribe": "S'abonner",
     "buy": "Acheter",
     "price": "{price} €",
     "perMonth": "/mois",
-    "planCredits": "{count} crédits par mois",
-    "packCredits": "{count} crédits",
     "plansTitle": "Formules",
     "plansText": "Mensuelles, sans engagement. Prix nets, TVA non applicable (art. 293 B du CGI).",
-    "packsTitle": "Acheter des crédits",
-    "packsText": "Ils s'ajoutent à ton solde et ne sont jamais remis à zéro.",
-    "packsOnlySubscribers": "L'achat de crédits est réservé aux abonnés.",
+    "packsTitle": "Acheter un pack",
+    "packsText": "Il s'ajoute à ton solde et n'est jamais perdu.",
+    "packsOnlySubscribers": "Les packs sont réservés aux abonnés.",
     "history": "Historique",
     "historyEmpty": "Aucun mouvement pour l'instant.",
     "colDate": "Date",
     "colLabel": "Mouvement",
-    "colDelta": "Crédits",
+    "colDelta": "Quantité",
     "colPool": "Origine",
     "kinds": {
-      "grant_monthly": "Crédits du mois",
-      "expire_monthly": "Crédits du mois expirés",
-      "grant_pack": "Achat de crédits",
-      "reserve": "Vidéo ajoutée",
+      "grant_monthly": "Solde du mois",
+      "expire_monthly": "Solde du mois expiré",
+      "grant_pack": "Achat d'un pack",
+      "reserve": "Création de clips",
       "refund": "Remboursement",
       "adjust": "Ajustement",
-      "usage_unlimited": "Vidéo ajoutée (sans limite)"
+      "usage_unlimited": "Création de clips (sans limite)",
+      "reserve_minutes": "Analyse d'une rediff",
+      "usage_unlimited_minutes": "Analyse d'une rediff (sans limite)"
     },
     "pools": {
       "monthly": "Mois",
@@ -1178,7 +1184,7 @@
     },
     "errors": {
       "already_subscribed": "Tu as déjà une formule : change-la depuis « Gérer l'abonnement ».",
-      "subscription_required": "L'achat de crédits est réservé aux abonnés.",
+      "subscription_required": "Les packs sont réservés aux abonnés.",
       "no_customer": "Aucun abonnement à gérer pour l'instant.",
       "billing_unavailable": "Le paiement est indisponible pour le moment. Réessaie plus tard.",
       "generic": "Erreur, réessaie dans un instant",
@@ -1187,33 +1193,42 @@
     "success": {
       "title": "Merci !",
       "waiting": "Nous attendons la confirmation du paiement…",
-      "done": "Paiement confirmé : tes crédits sont disponibles.",
+      "done": "Paiement confirmé : ton solde est à jour.",
       "slow": "La confirmation prend plus de temps que prévu. Elle arrivera d'elle-même : tu peux revenir plus tard.",
       "missing": "Session de paiement introuvable.",
       "back": "Voir mon abonnement"
     },
     "sidebar": {
-      "credits": "{count, plural, one {# crédit} other {# crédits}}",
       "unlimited": "Illimité",
-      "monthLeft": "{left} / {quota} crédits ce mois-ci",
-      "packs": "{count, plural, one {+ # crédit de packs} other {+ # crédits de packs}}",
       "choose": "Choisir une formule",
-      "bar": "Crédits du mois restants",
-      "title": "Crédits",
-      "buy": "+ Acheter des crédits",
-      "search": "Recherche de moments : {left} restantes"
+      "title": "Solde",
+      "buy": "+ Acheter un pack",
+      "hours": "Rediff",
+      "clips": "Clips",
+      "hoursBar": "Heures de rediff restantes ce mois-ci",
+      "clipsBar": "Clips restants ce mois-ci",
+      "hoursLeft": "{left} / {quota} de rediff ce mois-ci",
+      "clipsLeft": "{left} / {quota} clips ce mois-ci",
+      "summary": "{hours} de rediff · {clips} clips"
     },
     "title": "Abonnement",
-    "subtitle": "Ta formule, tes crédits, et de quoi en ajouter quand il t'en faut plus.",
+    "subtitle": "Ta formule, ton solde, et de quoi en ajouter quand il t'en faut plus.",
     "popular": "Le plus populaire",
     "currentPlan": "Formule actuelle",
-    "perCredit": "{price} ct/crédit",
-    "saving": "−{percent} %",
-    "savingLabel": "{percent} % moins cher par crédit que le pack de {base} crédits",
     "subscribersOnly": "Réservé aux abonnés",
     "seePlans": "Voir les formules",
-    "perCreditLabel": "Prix par crédit",
-    "changePlan": "Changer de formule"
+    "changePlan": "Changer de formule",
+    "hoursTitle": "Heures de rediff",
+    "clipsTitle": "Clips",
+    "split": "{monthly} du mois · {pack} en packs",
+    "balanceHint": "Le solde du mois est remis à zéro à chaque renouvellement et sert en premier ; celui des packs n'est jamais perdu.",
+    "planQuota": "{hours} de rediff · {clips} clips par mois",
+    "packClips": "+{count} clips",
+    "packHours": "+{hours} de rediff",
+    "deltaClips": "{count, plural, one {# clip} other {# clips}}",
+    "deltaMinutes": "{hours} d'analyse",
+    "perClip": "{price} € le clip",
+    "perHour": "{price} € l'heure"
   },
   "addVideo": {
     "open": "Ajouter une vidéo",
@@ -1247,12 +1262,9 @@
       "storytelling": "Storytelling"
     },
     "cost": "Coût",
-    "costValue": "{count, plural, one {# crédit} other {# crédits}}",
-    "balanceAfter": "Solde après l'ajout",
+    "balanceAfter": "Il te restera",
     "unlimited": "Compte sans limite : rien ne sera débité.",
-    "insufficient": "Solde insuffisant : il te manque {count, plural, one {# crédit} other {# crédits}}.",
     "seePlans": "Voir les formules",
-    "buyCredits": "Acheter des crédits",
     "confirm": "Ajouter la vidéo",
     "added": "Vidéo ajoutée : tes clips arriveront d'ici quelques minutes.",
     "existing": "Cette vidéo est déjà dans tes clips.",
@@ -1281,16 +1293,19 @@
       "rate_limited": "Trop de tentatives, réessaie dans quelques minutes.",
       "sub_only": "Cette rediff est réservée aux abonnés : Clipy ne peut pas la récupérer depuis Twitch. Envoie le fichier à la place."
     },
-    "searchCost": "Recherche des moments",
-    "searchIncluded": "Incluse dans ta formule",
-    "searchHint": "On cherche les moments forts, puis tu choisis ceux à transformer en clips ({clip} crédits par clip).",
-    "searchLeft": "Recherche restante ce mois-ci : {left}.",
+    "searchCost": "Analyse de la rediff",
+    "searchHint": "On analyse ce passage pour trouver les moments forts, puis tu choisis ceux à transformer en clips ({count, plural, one {# clip} other {# clips}} par moment).",
     "findMoments": "Trouver les moments",
     "searching": "Recherche des moments lancée : tu pourras choisir tes clips dans quelques minutes.",
     "kind": "Type de vidéo",
     "kindHint": "Règle la façon dont les moments sont notés : deviné d'après la vidéo, tu peux le changer.",
     "kindAuto": "Automatique",
-    "subOnlyHint": "Rediff réservée aux abonnés ? C'est ta chaîne : télécharge-la depuis le Producteur vidéo de Twitch (menu ⋮ de la rediff → Télécharger). Tu clippes pour un streamer : demande-lui le fichier."
+    "subOnlyHint": "Rediff réservée aux abonnés ? C'est ta chaîne : télécharge-la depuis le Producteur vidéo de Twitch (menu ⋮ de la rediff → Télécharger). Tu clippes pour un streamer : demande-lui le fichier.",
+    "clipsValue": "{count, plural, one {# clip} other {# clips}}",
+    "insufficientMinutes": "Temps d'analyse insuffisant : il te manque {hours}.",
+    "insufficientClips": "Solde insuffisant : il te manque {count, plural, one {# clip} other {# clips}}.",
+    "buyHours": "Acheter des heures de rediff",
+    "buyClips": "Acheter des clips"
   },
   "legal": {
     "phone": "Téléphone",
@@ -1338,7 +1353,7 @@
     },
     "terms": {
       "title": "Conditions générales d'utilisation et de vente",
-      "description": "Conditions d'utilisation du service Clipy, formules, crédits, paiement et droit de rétractation.",
+      "description": "Conditions d'utilisation du service Clipy, formules, heures de rediff et clips, paiement et droit de rétractation.",
       "sections": {
         "purpose": {
           "title": "Objet et acceptation",
@@ -1350,27 +1365,27 @@
         },
         "account": {
           "title": "Compte",
-          "body": "L'utilisateur fournit une adresse e-mail valide et la confirme par le lien reçu ; le paiement et l'ajout de vidéos sont réservés aux comptes confirmés. Il garde son mot de passe confidentiel et reste responsable de l'usage de son compte. Il peut supprimer son compte à tout moment depuis ses paramètres : son abonnement est alors résilié, ses fichiers et ses données personnelles sont supprimés et ses crédits restants sont perdus."
+          "body": "L'utilisateur fournit une adresse e-mail valide et la confirme par le lien reçu ; le paiement et l'ajout de vidéos sont réservés aux comptes confirmés. Il garde son mot de passe confidentiel et reste responsable de l'usage de son compte. Il peut supprimer son compte à tout moment depuis ses paramètres : son abonnement est alors résilié, ses fichiers et ses données personnelles sont supprimés et son solde restant (heures de rediff et clips) est perdu."
         },
         "plans": {
           "title": "Formules et prix",
-          "body": "Le service est proposé par abonnement mensuel. Les formules, leur prix et le nombre de crédits inclus sont présentés sur le site et au moment de la commande ; à la date de cette version : Découverte (9 € par mois, 120 crédits), Clippeur (29 € par mois, 600 crédits) et Pro (79 € par mois, 2 000 crédits). Les abonnés peuvent acheter des packs de crédits : 100 crédits pour 4,99 €, 500 crédits pour 18,99 €, 1 500 crédits pour 54,99 €.\n\nLes prix sont indiqués en euros, nets : {vat}. Le prix affiché au moment de la commande s'applique. Une hausse du prix d'un abonnement en cours est annoncée par e-mail au moins 30 jours avant de s'appliquer ; l'utilisateur peut résilier avant cette date."
+          "body": "Le service est proposé par abonnement mensuel. Chaque formule comprend, par période d'un mois, un temps de vidéo analysée (« heures de rediff ») et un nombre de clips. Les formules, leur prix et leur contenu sont présentés sur le site et au moment de la commande ; à la date de cette version : Découverte (10 € par mois, 4 h de rediff et 30 clips), Clippeur (29 € par mois, 10 h de rediff et 70 clips) et Pro (59 € par mois, 20 h de rediff et 145 clips). Les abonnés peuvent acheter des packs : 20 clips pour 9,99 €, 5 h de rediff pour 5,99 €.\n\nLes prix sont indiqués en euros, nets : {vat}. Le prix affiché au moment de la commande s'applique. Une hausse du prix d'un abonnement en cours est annoncée par e-mail au moins 30 jours avant de s'appliquer ; l'utilisateur peut résilier avant cette date."
         },
         "credits": {
-          "title": "Crédits",
-          "body": "Un clip créé coûte 6 crédits, quelle que soit sa durée. Pour une vidéo plus longue qu'un clip, le Service recherche d'abord les moments forts (« recherche des moments ») : chaque formule inclut un nombre d'heures de recherche par période (Découverte 1 h 30, Clippeur 3 h, Pro 8 h, non reportées) ; au-delà, la recherche coûte 1 crédit par tranche de 2 minutes, commencée, de vidéo analysée. Le coût est affiché avant de confirmer ; les crédits de la recherche sont réservés à l'ajout de la vidéo, ceux des clips quand l'utilisateur valide les moments choisis.\n\nLes crédits de l'abonnement sont remis à zéro à chaque date anniversaire de l'abonnement : ceux qui n'ont pas servi pendant la période ne sont pas reportés. Les crédits des packs ne sont jamais remis à zéro et restent utilisables après la fin de l'abonnement ; ils ne peuvent être achetés que par un abonné. Les crédits de l'abonnement sont utilisés en premier.\n\nSi la recherche des moments échoue ou ne trouve aucun moment, ses crédits sont rendus. Si le traitement d'un clip échoue avant la sélection de son moment, ou si la même vidéo a déjà été ajoutée par le compte, les crédits réservés sont rendus automatiquement (ceux de l'abonnement seulement si la période pendant laquelle ils ont été réservés n'est pas terminée). Les retouches dans l'éditeur sont gratuites. Les crédits n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
+          "title": "Heures de rediff et clips",
+          "body": "Le compte dispose de deux soldes : le temps d'analyse (« heures de rediff »), compté en minutes, et les clips.\n\nPour une vidéo plus longue qu'un clip, le service recherche d'abord les moments forts : à l'ajout de la vidéo, la durée de la plage choisie est déduite du temps d'analyse, à la minute commencée. Chaque moment que l'utilisateur choisit ensuite de transformer en clip compte pour 1 clip, déduit quand il valide son choix. Une vidéo courte, traitée directement, compte pour 1 clip, sans temps d'analyse. Le coût est affiché avant de confirmer.\n\nLe solde de l'abonnement est remis à zéro à chaque date anniversaire de l'abonnement : ce qui n'a pas servi pendant la période n'est pas reporté. Le solde des packs n'est jamais remis à zéro et reste utilisable après la fin de l'abonnement ; les packs ne peuvent être achetés que par un abonné. Le solde de l'abonnement est utilisé en premier.\n\nSi la recherche des moments échoue ou ne trouve aucun moment, son temps d'analyse est rendu. Si le traitement d'un clip échoue avant la sélection de son moment, ou si la même vidéo a déjà été ajoutée par le compte, ce qui a été déduit est rendu automatiquement (le solde de l'abonnement seulement si la période pendant laquelle il a été déduit n'est pas terminée). Les retouches dans l'éditeur ne consomment ni temps d'analyse ni clip ; chaque clip peut être rendu à nouveau depuis l'éditeur jusqu'à 10 fois. Les heures de rediff et les clips n'ont pas de valeur monétaire : ils ne sont ni remboursables, ni cessibles."
         },
         "payment": {
           "title": "Paiement et factures",
-          "body": "Le paiement se fait par carte bancaire auprès de Stripe, prestataire de paiement ; {product} n'a jamais accès aux numéros de carte. L'abonnement est payé d'avance et renouvelé automatiquement chaque mois, à sa date anniversaire, jusqu'à sa résiliation. En cas d'échec de paiement, aucun nouveau crédit d'abonnement n'est accordé tant que le paiement n'est pas régularisé. Les factures sont envoyées par e-mail par Stripe et restent consultables depuis l'espace de gestion de l'abonnement."
+          "body": "Le paiement se fait par carte bancaire auprès de Stripe, prestataire de paiement ; {product} n'a jamais accès aux numéros de carte. L'abonnement est payé d'avance et renouvelé automatiquement chaque mois, à sa date anniversaire, jusqu'à sa résiliation. En cas d'échec de paiement, aucun nouveau solde d'abonnement (heures de rediff et clips) n'est accordé tant que le paiement n'est pas régularisé. Les factures sont envoyées par e-mail par Stripe et restent consultables depuis l'espace de gestion de l'abonnement."
         },
         "planChanges": {
           "title": "Changement de formule et résiliation",
-          "body": "Le passage à une formule supérieure prend effet immédiatement : la différence de prix est facturée au prorata de la période restante et la différence de crédits est accordée aussitôt. Le passage à une formule inférieure prend effet à la fin de la période en cours.\n\nL'utilisateur peut résilier son abonnement à tout moment depuis ses paramètres (espace de gestion de l'abonnement). La résiliation prend effet à la fin de la période payée, jusqu'à laquelle le service reste accessible ; la période entamée n'est pas remboursée, sauf exercice du droit de rétractation dans les conditions ci-dessous."
+          "body": "Le passage à une formule supérieure prend effet immédiatement : la différence de prix est facturée au prorata de la période restante, et la différence d'heures de rediff et de clips, calculée au même prorata, est accordée aussitôt. Le passage à une formule inférieure prend effet à la fin de la période en cours.\n\nL'utilisateur peut résilier son abonnement à tout moment depuis ses paramètres (espace de gestion de l'abonnement). La résiliation prend effet à la fin de la période payée, jusqu'à laquelle le service reste accessible ; la période entamée n'est pas remboursée, sauf exercice du droit de rétractation dans les conditions ci-dessous."
         },
         "withdrawal": {
           "title": "Droit de rétractation",
-          "body": "L'utilisateur consommateur dispose en principe d'un délai de quatorze jours pour se rétracter d'un contrat conclu à distance (articles L221-18 et suivants du Code de la consommation).\n\nLe service étant fourni dès le paiement, l'utilisateur demande, au moment de payer, l'exécution immédiate du contrat et reconnaît perdre son droit de rétractation dès l'utilisation de ses crédits, en cochant la case prévue à cet effet (articles L221-25 et L221-28 du Code de la consommation). Tant qu'aucun crédit de l'achat concerné n'a été utilisé, il peut se rétracter dans le délai de quatorze jours en écrivant à {email} ; il est alors remboursé, par le même moyen de paiement, dans les quatorze jours qui suivent sa demande."
+          "body": "L'utilisateur consommateur dispose en principe d'un délai de quatorze jours pour se rétracter d'un contrat conclu à distance (articles L221-18 et suivants du Code de la consommation).\n\nLe service étant fourni dès le paiement, l'utilisateur demande, au moment de payer, l'exécution immédiate du contrat et reconnaît perdre son droit de rétractation dès qu'il commence à utiliser son forfait (heures de rediff ou clips de l'achat concerné), en cochant la case prévue à cet effet (articles L221-25 et L221-28 du Code de la consommation). Tant que rien de l'achat concerné n'a été utilisé, il peut se rétracter dans le délai de quatorze jours en écrivant à {email} ; il est alors remboursé, par le même moyen de paiement, dans les quatorze jours qui suivent sa demande. Un pack dont une partie a été utilisée n'est pas remboursable."
         },
         "content": {
           "title": "Vidéos et droits",
@@ -1378,7 +1393,7 @@
         },
         "acceptableUse": {
           "title": "Usage acceptable",
-          "body": "Il est interdit d'utiliser le service pour des contenus illicites (notamment haineux, violents, pédopornographiques ou portant atteinte à la vie privée), pour contourner les protections des plateformes de vidéo ou pour perturber le fonctionnement du service (envois automatisés, tentatives d'intrusion). En cas de manquement, {name} peut suspendre ou fermer le compte après en avoir informé l'utilisateur, sauf urgence ou obligation légale ; les crédits d'un compte fermé pour manquement ne sont pas remboursés."
+          "body": "Il est interdit d'utiliser le service pour des contenus illicites (notamment haineux, violents, pédopornographiques ou portant atteinte à la vie privée), pour contourner les protections des plateformes de vidéo ou pour perturber le fonctionnement du service (envois automatisés, tentatives d'intrusion). En cas de manquement, {name} peut suspendre ou fermer le compte après en avoir informé l'utilisateur, sauf urgence ou obligation légale ; le solde d'un compte fermé pour manquement n'est pas remboursé."
         },
         "availability": {
           "title": "Disponibilité",
@@ -1416,11 +1431,11 @@
         },
         "data": {
           "title": "Données traitées",
-          "body": "Compte : adresse e-mail, pseudo, nom affiché (facultatif), mot de passe (conservé sous forme hachée, jamais en clair), langue, préférences de notification, date et version des conditions acceptées.\n\nUtilisation : liens et fichiers vidéo envoyés, transcriptions, moments sélectionnés, clips, titres et descriptions générés, montages, retours envoyés depuis la page d'aide, historique des crédits.\n\nPaiement : formule, état de l'abonnement et identifiants Stripe ; les données de carte sont traitées par Stripe uniquement.\n\nTechnique : adresse IP et date des tentatives d'inscription, de connexion et d'autres actions sensibles, pour limiter les abus ; journaux techniques du serveur.\n\nUsage des clips proposés : moments cochés ou laissés parmi ceux proposés, ouvertures, téléchargements et retouches des clips."
+          "body": "Compte : adresse e-mail, pseudo, nom affiché (facultatif), mot de passe (conservé sous forme hachée, jamais en clair), langue, préférences de notification, date et version des conditions acceptées.\n\nUtilisation : liens et fichiers vidéo envoyés, transcriptions, moments sélectionnés, clips, titres et descriptions générés, montages, retours envoyés depuis la page d'aide, historique des soldes (heures de rediff et clips).\n\nPaiement : formule, état de l'abonnement et identifiants Stripe ; les données de carte sont traitées par Stripe uniquement.\n\nTechnique : adresse IP et date des tentatives d'inscription, de connexion et d'autres actions sensibles, pour limiter les abus ; journaux techniques du serveur.\n\nUsage des clips proposés : moments cochés ou laissés parmi ceux proposés, ouvertures, téléchargements et retouches des clips."
         },
         "purposes": {
           "title": "Finalités et bases légales",
-          "body": "Fournir le service et gérer le compte (exécution du contrat) ; encaisser les paiements et tenir la comptabilité (exécution du contrat et obligation légale) ; envoyer les e-mails liés au compte : confirmation d'adresse, mot de passe oublié, clips prêts, crédits bas (exécution du contrat ; l'e-mail « clips prêts » se désactive dans les paramètres) ; sécuriser le service et prévenir les abus (intérêt légitime). Aucune donnée n'est vendue, ni utilisée pour de la publicité ou de la mesure d'audience. L'usage des clips proposés sert uniquement, en interne, à améliorer le choix des moments (intérêt légitime)."
+          "body": "Fournir le service et gérer le compte (exécution du contrat) ; encaisser les paiements et tenir la comptabilité (exécution du contrat et obligation légale) ; envoyer les e-mails liés au compte : confirmation d'adresse, mot de passe oublié, clips prêts, solde bas (exécution du contrat ; l'e-mail « clips prêts » se désactive dans les paramètres) ; sécuriser le service et prévenir les abus (intérêt légitime). Aucune donnée n'est vendue, ni utilisée pour de la publicité ou de la mesure d'audience. L'usage des clips proposés sert uniquement, en interne, à améliorer le choix des moments (intérêt légitime)."
         },
         "retention": {
           "title": "Durées de conservation",
@@ -1467,15 +1482,15 @@
     "end": "Fin",
     "add": "Ajouter",
     "remove": "Retirer ce passage",
-    "total": "{count, plural, =0 {Aucun moment choisi} one {# moment · {credits} crédits} other {# moments · {credits} crédits}}",
-    "missing": "Il te manque {count, plural, one {# crédit} other {# crédits}}.",
-    "buy": "Acheter des crédits",
+    "total": "{count, plural, =0 {Aucun moment choisi} one {# clip} other {# clips}}",
+    "missing": "Il te manque {count, plural, one {# clip} other {# clips}}.",
+    "buy": "Acheter un pack de clips",
     "create": "Créer les clips",
     "created": "{count, plural, one {# clip lancé} other {# clips lancés}} : ils arrivent un par un dans « Mes clips ».",
     "errors": {
       "bad_time": "Format attendu : hh:mm:ss.",
       "bad_length": "Un passage dure entre 10 et 90 secondes.",
-      "insufficient_credits": "Solde insuffisant pour ces moments.",
+      "insufficient_credits": "Pas assez de clips pour ces moments.",
       "not_choosing": "Les moments ont déjà été choisis.",
       "nothing_chosen": "Coche au moins un moment.",
       "bad_range": "Un passage dure entre 10 et 90 secondes.",
@@ -1493,7 +1508,8 @@
       "notified": "On a été prévenus : on ajoute ce jeu au plus vite.",
       "continue": "Voir les moments et continuer",
       "stop": "Ne pas créer de clips"
-    }
+    },
+    "left": " — il t'en restera {count}"
   },
   "progress": {
     "searching": "Recherche des moments…",

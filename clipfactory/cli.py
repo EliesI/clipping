@@ -167,6 +167,18 @@ def _usage_cols(r: dict) -> str:
 
 
 @app.command()
+def marge(jours: int = typer.Option(30, "--jours", help="période (jours)")) -> None:
+    """Marge réelle par formule (coûts de production seuls) : chiffre d'affaires des abonnés et coût GPU + cerveau
+    de leurs vidéos sur la période ; à lancer chaque mois (cible : 60 %, Découverte 52 %)."""
+    res = _call("GET", "/admin/margin", params={"days": jours})
+    typer.echo(f"marge réelle sur {res['days']} jours (comptes de test écartés)")
+    typer.echo(f"{'formule':<11} {'abonnés':>7} {'CA €':>9} {'coût €':>8} {'marge':>7} {'pire abonné':>12}")
+    for r in res["plans"]:
+        typer.echo(f"{r['plan']:<11} {r['subscribers']:>7} {r['revenue_eur']:>9.2f} {r['cost_eur']:>8.2f} "
+                   f"{_pct(r['margin']):>7} {_pct(r['worst_user_margin']):>12}")
+
+
+@app.command()
 def usage(email: str | None = typer.Argument(None, help="compte (e-mail)"),
           depuis: str | None = typer.Option(None, "--depuis", help="vidéos ajoutées depuis AAAA-MM-JJ"),
           tous: bool = typer.Option(False, "--tous", help="un total par compte"),
@@ -219,10 +231,11 @@ def unlimited(email: str, off: bool = typer.Option(False, "--off", help="retire 
 
 @app.command()
 def credits(target: str = typer.Argument(..., help="e-mail du compte, ou « check » (soldes = registre)"),
-            ajuster: int | None = typer.Option(None, "--ajuster", help="crédits ajoutés (ou retirés si négatif)"),
+            ajuster: int | None = typer.Option(None, "--ajuster", help="quantité ajoutée (ou retirée si négative)"),
+            unite: str = typer.Option("clips", "--unite", help="clips ou minutes (minutes d'analyse)"),
             note: str = typer.Option("", "--note", help="raison de l'ajustement (obligatoire avec --ajuster)"),
             pool: str = typer.Option("pack", "--pool", help="pack (jamais remis à zéro) ou monthly")) -> None:
-    """Solde et derniers mouvements d'un compte ; ajustement manuel ; contrôle des soldes."""
+    """Soldes (clips et minutes d'analyse) et derniers mouvements d'un compte ; ajustement manuel ; contrôle."""
     if target == "check":
         res = _call("GET", "/admin/credits-check")
         if res["ok"]:
@@ -230,20 +243,25 @@ def credits(target: str = typer.Argument(..., help="e-mail du compte, ou « chec
             return
         for m in res["mismatches"]:
             typer.echo(f"{m['email']} (#{m['user_id']}) : solde {m['stored']} ≠ registre {m['ledger']} "
-                       "(mois, packs)")
+                       "(clips mois, clips packs, minutes mois, minutes packs)")
         raise typer.Exit(1)
+    if unite not in ("clips", "minutes"):
+        typer.echo("--unite : clips ou minutes", err=True)
+        raise typer.Exit(2)
     if ajuster is not None:
         if not note.strip():
             typer.echo("--note obligatoire avec --ajuster", err=True)
             raise typer.Exit(2)
-        _call("POST", f"/admin/credits/{quote(target)}", json={"delta": ajuster, "pool": pool, "note": note})
+        _call("POST", f"/admin/credits/{quote(target)}",
+              json={"delta": ajuster, "pool": pool, "unit": unite, "note": note})
     res = _call("GET", f"/admin/credits/{quote(target)}")
-    b = res["balance"]
-    typer.echo(f"{res['email']}{' (sans limite)' if res['unlimited'] else ''} : {b['total']} crédits "
-               f"(mois {b['monthly']}, packs {b['pack']})")
+    c, m = res["balance"]["clips"], res["balance"]["minutes"]
+    typer.echo(f"{res['email']}{' (sans limite)' if res['unlimited'] else ''} : {c['total']} clips "
+               f"(mois {c['monthly']}, packs {c['pack']}) ; {m['total']} min d'analyse "
+               f"(mois {m['monthly']}, packs {m['pack']})")
     for e in res["entries"]:
         extra = f" vidéo {e['video_id']}" if e["video_id"] else ""
-        typer.echo(f"  {e['created_at'][:16]}  {e['delta']:>+6}  {e['pool']:<7} {e['kind']:<15}{extra}  "
+        typer.echo(f"  {e['created_at'][:16]}  {e['delta']:>+6} {e['unit']:<7} {e['pool']:<7} {e['kind']:<15}{extra}  "
                    f"{_sans_controle(e['note'] or '')}")
 
 
@@ -488,6 +506,26 @@ def billing_portal_setup() -> None:
                "inférieure et résiliation à la fin de la période")
 
 
+@billing_app.command("catalogue")
+def billing_catalogue(appliquer: bool = typer.Option(False, "--appliquer", help="applique (sinon : affiche seulement)")) -> None:
+    """Met les prix Stripe aux formules et packs de config/landing.yaml (heures de rediff et clips), puis règle le
+    portail client. Sans --appliquer : affiche ce qui serait fait."""
+    from clipfactory import billing, stripe_catalog
+    client = stripe_catalog.StripeClient()
+    actions = stripe_catalog.plan(client)
+    for action, t, old in actions:
+        if action != "description":
+            typer.echo(f"  {action:<10} {getattr(t, 'lookup_key', t)}"
+                       + (f" (actuel {old['id']}, {(old.get('unit_amount') or 0) / 100:.2f} €)" if old else ""))
+    if not appliquer:
+        typer.echo("(essai : rien n'est modifié ; ajouter --appliquer)")
+        return
+    for line in stripe_catalog.apply(client, actions):
+        typer.echo(line)
+    billing.clear_cache()
+    typer.echo(f"portail client réglé ({billing.setup_portal()})")
+
+
 mail_app = typer.Typer(help="E-mails transactionnels", no_args_is_help=True)
 app.add_typer(mail_app, name="mail")
 
@@ -511,7 +549,7 @@ def mail_preview(email: str, locale: str = typer.Option("fr", "--locale", help="
         "moments_ready": {"username": "Alex", "title": "Ma rediff du samedi", "count": 12,
                           "link": link("moments", {"video_id": 1}),
                           "settings_link": link("settings", onglet="notifications")},
-        "low_credits": {"username": "Alex", "remaining": 9, "quota": 120, "pack": 0, "renew_date": "12/11/2026",
+        "low_credits": {"username": "Alex", "remaining": "3 clips et 25 min d'analyse", "quota": "70 clips et 10 h d'analyse", "pack": "0 clip et 0 min d'analyse", "renew_date": "12/11/2026",
                         "link": link("billing")},
         "admin_alert": {"kind": "exemple", "text": "Ceci est un aperçu.", "when": "2026-10-03 03:00 UTC"},
     }
@@ -628,14 +666,11 @@ def _print_bench(r: dict) -> None:
     if r.get("eur_per_clip") is not None:
         typer.echo(f"  rendement : {r['eur_per_clip']:.4f} €/clip obtenu")
     for o in r["offers"]:
-        typer.echo(f"  {o['offer']:<22} passage vendu {o['passage_price_eur']:.4f} € → marge "
-                   f"{_pct(o['passage_margin'])}")
-        if o.get("included_eur") is not None:
-            typer.echo(f"  {'':<22} {o['preanalysis_h']:g} h de recherche incluses = {o['included_eur']:.2f} € "
-                       f"({_pct(o['included_share'])} du prix) ; heure hors forfait : marge "
-                       f"{_pct(o['overage_margin'])}")
-        if o.get("plan_margin") is not None:
-            typer.echo(f"  {'':<22} formule entièrement consommée : marge {_pct(o['plan_margin'])}")
+        detail = " ; ".join(x for x in (
+            f"analyse {o['analysis_eur']:.2f} €" if o.get("analysis_eur") is not None else "",
+            f"clips {o['clips_eur']:.2f} €" if o.get("clips_eur") is not None else "") if x)
+        typer.echo(f"  {o['offer']:<36} formule entièrement consommée : marge {_pct(o['plan_margin'])}"
+                   + (f" ({detail})" if detail else ""))
     typer.echo("(facture RunPod réelle, temps de chauffe compris : clip usage --runpod le lendemain)")
 
 

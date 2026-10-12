@@ -4,6 +4,6 @@ Button: Pick my moments
 
 Hi $username,
 
-We found $count moments in "$title". Tick the ones you want as clips: each clip costs 6 credits.
+We found $count moments in "$title". Tick the ones you want as clips: each clip uses 1 clip from your plan.
 
 You'll get another e-mail once all your clips are ready.

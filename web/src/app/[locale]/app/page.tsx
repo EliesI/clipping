@@ -10,7 +10,7 @@ import StatCard from "@/components/app/StatCard";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
-import type { Balance } from "@/lib/billing";
+import { type Balance, hoursLabel } from "@/lib/billing";
 import type { MeVideo } from "@/lib/backoffice";
 import type { ChangelogPage } from "@/lib/changelog";
 import { recentClips, summary } from "@/lib/clips";
@@ -48,15 +48,17 @@ export default async function Dashboard({ params }: Props) {
         <StatCard label={t("statReady")} value={String(ready)} icon={CheckCircle2}
           badge={t("statReadyBadge", { pct: total ? Math.round((ready / total) * 100) : 0 })} footer={t("statReadyFoot")} />
         {balance && !balance.unlimited ? (
-          <StatCard label={t("statCredits")} value={String(balance.total)} icon={Coins}
-            badge={t("creditsMonthly", { count: balance.monthly })} footer={t("creditsPacks", { count: balance.pack })} />
+          // clips restants en grand, heures de rediff dans le badge, part des packs (jamais remise à zéro) en pied
+          <StatCard label={t("statCredits")} value={t("clipsValue", { count: balance.clips.total })} icon={Coins}
+            badge={t("hoursBadge", { hours: hoursLabel(balance.minutes.total) })}
+            footer={t("balancePacks", { clips: balance.clips.pack, hours: hoursLabel(balance.minutes.pack) })} />
         ) : (
           <StatCard label={t("statCredits")} value={t("creditsValue")} icon={InfinityIcon}
             badge={t("creditsBadge")} footer={t("creditsFoot")} />
         )}
       </section>
       {recent.length === 0 ? (
-        <EmptyState icon={Upload} title={t("emptyTitle")} description={t("emptyText")} action={<AddVideoButton />} />
+        <EmptyState icon={Upload} title={t("emptyTitle")} description={t("emptyText")} action={<AddVideoButton fromUrl={false} />} />
       ) : (
         <section className="flex flex-col gap-3" aria-labelledby="recent-title">
           <div className="flex flex-wrap items-center justify-between gap-2">

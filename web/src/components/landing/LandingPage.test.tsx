@@ -23,8 +23,12 @@ import { planKey } from "./Pricing";
 afterEach(cleanup);
 
 const PLANS: Landing["plans"] = [
-  { key: "decouverte", name: "Découverte", price_eur: 9, credits: 120 }, { key: "clippeur", name: "Clippeur", price_eur: 29, credits: 600, popular: true },
-  { key: "pro", name: "Pro", price_eur: 79, credits: 2000 },
+  { key: "decouverte", name: "Découverte", price_eur: 10, clips: 30, hours: 4 },
+  { key: "clippeur", name: "Clippeur", price_eur: 29, clips: 70, hours: 10, popular: true },
+  { key: "pro", name: "Pro", price_eur: 59, clips: 145, hours: 20 },
+];
+const PACKS: NonNullable<Landing["packs"]> = [
+  { key: "clips_20", price_eur: 9.99, clips: 20, popular: true }, { key: "hours_5", price_eur: 5.99, hours: 5 },
 ];
 const DEMO: Landing["demo"] = [
   { id: 1, title: "Le pari", duration: 30 }, { id: 2, title: "La chute", duration: 40 },
@@ -35,7 +39,7 @@ const DEMO: Landing["demo"] = [
 function view({ signedIn = false, demo = DEMO, plans = PLANS, locale = "fr" as "fr" | "en" } = {}) {
   return render(
     <NextIntlClientProvider locale={locale} messages={locale === "fr" ? fr : en}>
-      <LandingPage landing={{ demo, plans }} signedIn={signedIn} theme="system" />
+      <LandingPage landing={{ demo, plans, packs: PACKS }} signedIn={signedIn} theme="system" />
     </NextIntlClientProvider>);
 }
 
@@ -103,7 +107,7 @@ it("étapes et fonctionnalités", () => {
   expect(within(features).getByText("Bientôt")).toBeTruthy();
 });
 
-it("tarifs : trois cartes, celle marquée populaire mise en avant, prix et crédits", () => {
+it("tarifs : trois cartes, celle marquée populaire mise en avant, prix, heures de rediff et clips, packs", () => {
   view();
   const pricing = document.getElementById("pricing") as HTMLElement;
   const cards = pricing.querySelectorAll('[data-slot="card"]');
@@ -111,7 +115,13 @@ it("tarifs : trois cartes, celle marquée populaire mise en avant, prix et créd
   expect([...cards].map((c) => c.hasAttribute("data-featured"))).toEqual([false, true, false]);
   expect(within(cards[1] as HTMLElement).getByText("Le plus populaire")).toBeTruthy();
   expect(within(cards[1] as HTMLElement).getByText("29 €")).toBeTruthy();
-  expect(within(cards[1] as HTMLElement).getByText("600 crédits par mois")).toBeTruthy();
+  expect(within(cards[1] as HTMLElement).getByText("10 h de rediff · 70 clips")).toBeTruthy();
+  expect(within(cards[1] as HTMLElement).getByText("Jusqu'à 10 h de rediff analysées par mois")).toBeTruthy();
+  expect(within(cards[0] as HTMLElement).getByText("10 €")).toBeTruthy();
+  expect(within(cards[0] as HTMLElement).getByText("4 h de rediff · 30 clips")).toBeTruthy();
+  const packs = within(pricing).getByRole("list", { name: "Packs" });
+  expect(within(packs).getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+    ["+20 clips · 9,99 €", "+5 h de rediff · 5,99 €"]);
   const subscribe = within(pricing).getAllByRole("link", { name: "S'abonner" });
   expect(subscribe).toHaveLength(3);
   expect(subscribe[1].getAttribute("href"))
@@ -121,7 +131,7 @@ it("tarifs : trois cartes, celle marquée populaire mise en avant, prix et créd
 it("FAQ : accordéon, une réponse à la fois", () => {
   view();
   const faq = document.getElementById("faq") as HTMLElement;
-  const q1 = within(faq).getByRole("button", { name: "Qu'est-ce qu'un crédit ?" });
+  const q1 = within(faq).getByRole("button", { name: "Comment fonctionnent les formules ?" });
   const q2 = within(faq).getByRole("button", { name: "Les tarifs sont-ils définitifs ?" });
   expect(q1.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(q1);
@@ -164,7 +174,7 @@ it("composants de l'accueil : aucune couleur en dur, aucun overflow-x masqué", 
 });
 
 it("anglais : noms des formules traduits, repli sur le nom de l'API sans traduction", () => {
-  view({ locale: "en", plans: [...PLANS, { name: "Équipe XL", price_eur: 199, credits: 6000 }] });
+  view({ locale: "en", plans: [...PLANS, { name: "Équipe XL", price_eur: 199, clips: 400, hours: 60 }] });
   const pricing = document.getElementById("pricing") as HTMLElement;
   const names = within(pricing).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
   expect(names).toEqual(["Starter", "Creator", "Pro", "Équipe XL"]);

@@ -30,21 +30,24 @@ def test_a_long_source_goes_through_the_moment_search(session, profile, store):
     key = KEY.format(u.id)
     store.put_bytes(key, b"video")
     v = bench.start(session, "bench@clipy.fr", key, 3600.4, "default", "ref.mp4")
-    assert (v.state, v.preanalysis_s, v.credits_reserved, v.duration_s) == (VideoState.PREANALYZING, 3601, 0, 3600.4)
+    assert (v.state, v.preanalysis_s, v.credits_reserved, v.minutes_reserved, v.duration_s) == \
+        (VideoState.PREANALYZING, 3600, 0, 61, 3600.4)                # 61 minutes commencées
     assert [t.kind for t in session.query(Task)] == ["preanalyze"]
-    assert session.query(CreditEntry).count() == 0                   # recherche incluse (compte sans limite)
+    # compte sans limite : minutes tracées, rien de débité
+    assert [(e.kind, e.delta, e.unit, e.pool) for e in session.query(CreditEntry)] == \
+        [("usage_unlimited", -61, "minutes", "none")]
 
 
-def test_a_short_source_is_one_clip_at_six_credits(session, profile, store):
+def test_a_short_source_is_one_clip(session, profile, store):
     u = bench.bench_user(session, "bench@clipy.fr")
     session.add(Video(source_path="x", profile_id=profile.id, owner_id=u.id, sha256="f" * 64, state=VideoState.DONE))
     session.flush()
     key = KEY.format(u.id)
     store.put_bytes(key, b"video")
     v = bench.start(session, "bench@clipy.fr", key, 60, "default")
-    assert (v.state, v.credits_reserved, v.title) == (VideoState.QUEUED, 6, "a" * 32 + ".mp4")
+    assert (v.state, v.credits_reserved, v.minutes_reserved, v.title) == (VideoState.QUEUED, 1, 0, "a" * 32 + ".mp4")
     assert [t.kind for t in session.query(Task)] == ["ingest"]
-    assert [(e.kind, e.delta) for e in session.query(CreditEntry)] == [("usage_unlimited", -6)]
+    assert [(e.kind, e.delta, e.unit) for e in session.query(CreditEntry)] == [("usage_unlimited", -1, "clips")]
     assert session.query(Video).filter(Video.sha256.isnot(None)).count() == 0   # pas de doublon d'un essai passé
 
 
@@ -79,7 +82,7 @@ def test_choose_prechecked_creates_the_passages(session, profile):
     assert bench.choose_prechecked(session, v.id) == 2
     kids = session.query(Video).filter_by(parent_id=v.id).order_by(Video.id).all()
     assert [(k.range_start_s, k.range_end_s, k.credits_reserved, k.passage) for k in kids] == \
-        [(55, 175, 6, True), (855, 975, 6, True)]
+        [(55, 175, 1, True), (855, 975, 1, True)]
     assert v.state == VideoState.DONE
     with pytest.raises(bench.BenchRefused, match="not_choosing"):
         bench.choose_prechecked(session, v.id)
@@ -107,14 +110,14 @@ def _task(session, video_id, kind, ms, worker, billed, gpu, brain, clip_id=None)
 def test_report_gives_times_costs_and_margins(session, profile):
     u = bench.bench_user(session, "bench@clipy.fr")
     parent = Video(source_path="k", profile_id=profile.id, owner_id=u.id, duration_s=7200, credits_reserved=0,
-                   preanalysis_s=7200, state=VideoState.DONE, created_at=utcnow() - timedelta(minutes=30))
+                   minutes_reserved=120, preanalysis_s=7200, state=VideoState.DONE, created_at=utcnow() - timedelta(minutes=30))
     session.add(parent)
     session.flush()
     _task(session, parent.id, "preanalyze", 300_000, "runpod", 290_000, 0.05, 0.35)     # 0,40 € pour 2 h
     kids = []
     for i in range(2):
         k = Video(source_path="k", profile_id=profile.id, owner_id=u.id, parent_id=parent.id, passage=True,
-                  credits_reserved=6, state=VideoState.DONE if i == 0 else VideoState.NO_CLIPS)
+                  credits_reserved=1, state=VideoState.DONE if i == 0 else VideoState.NO_CLIPS)
         session.add(k)
         session.flush()
         kids.append(k)
@@ -130,7 +133,8 @@ def test_report_gives_times_costs_and_margins(session, profile):
     session.commit()
 
     r = bench.report(session, parent.id)
-    assert (r["state"], r["mode"], r["finished"], r["source_min"], r["credits"]) == ("done", "choose", True, 120.0, 12)
+    assert (r["state"], r["mode"], r["finished"], r["source_min"], r["credits"], r["minutes"]) == \
+        ("done", "choose", True, 120.0, 2, 120)
     assert (r["passages"], r["passages_failed"], r["clips"]) == (2, 1, 1)
     assert 1700 < r["wall_s"] < 1900 and 1700 < r["preanalysis_wall_s"] < 1900
     assert [st["kind"] for st in r["stages"]] == ["preanalyze", "transcribe", "select", "render"]
@@ -141,14 +145,13 @@ def test_report_gives_times_costs_and_margins(session, profile):
     # unité vendue : le passage, facturé même sans clip (NO_CLIPS non remboursé) ; le clip n'est qu'un rendement
     assert r["billed"] == 2 and r["eur_per_passage_billed"] == pytest.approx(0.025)
     assert r["eur_per_clip"] == pytest.approx(0.05)
+    # formule entièrement consommée : toutes ses heures au coût mesuré par heure, tous ses clips par passage facturé
     pro = next(o for o in r["offers"] if o["offer"].startswith("Pro"))
-    price = 79 / 2000
-    assert pro["passage_price_eur"] == pytest.approx(6 * price)
-    assert pro["passage_margin"] == pytest.approx(1 - 0.025 / (6 * price))
-    assert pro["included_eur"] == pytest.approx(8 * 0.20) and pro["included_share"] == pytest.approx(1.6 / 79)
-    assert pro["overage_margin"] == pytest.approx(1 - 0.20 / (30 * price))
-    assert pro["plan_margin"] == pytest.approx(1 - (2000 / 6 * 0.025 + 1.6) / 79)
-    assert [o["offer"] for o in r["offers"]] == ["Découverte 9 €/120", "Clippeur 29 €/600", "Pro 79 €/2000"]
+    assert (pro["hours"], pro["clips"]) == (20, 145)
+    assert pro["analysis_eur"] == pytest.approx(20 * 0.20) and pro["clips_eur"] == pytest.approx(145 * 0.025)
+    assert pro["plan_margin"] == pytest.approx(1 - (4.0 + 3.625) / 59)
+    assert [o["offer"] for o in r["offers"]] == \
+        ["Découverte 10 € (4 h, 30 clips)", "Clippeur 29 € (10 h, 70 clips)", "Pro 59 € (20 h, 145 clips)"]
 
     kids[1].state = VideoState.FAILED                  # panne à la transcription : remboursée, non facturée
     session.add(Task(kind="transcribe", video_id=kids[1].id, state=TaskState.FAILED))
@@ -163,7 +166,7 @@ def test_report_gives_times_costs_and_margins(session, profile):
 
 def test_report_of_a_direct_clip(session, profile):
     u = bench.bench_user(session, "bench@clipy.fr")
-    v = Video(source_path="k", profile_id=profile.id, owner_id=u.id, duration_s=60, credits_reserved=6,
+    v = Video(source_path="k", profile_id=profile.id, owner_id=u.id, duration_s=60, credits_reserved=1,
               state=VideoState.PROCESSING)
     session.add(v)
     session.flush()
@@ -171,4 +174,5 @@ def test_report_of_a_direct_clip(session, profile):
     r = bench.report(session, v.id)
     assert (r["mode"], r["finished"], r["preanalysis_eur_per_h"], r["eur_per_clip"]) == ("direct", False, None, None)
     assert r["billed"] == 1 and r["eur_per_passage_billed"] == 0.0     # clip direct : l'unité est la vidéo
-    assert all(o["passage_margin"] == 1 and o["included_eur"] is None for o in r["offers"])
+    assert (r["credits"], r["minutes"]) == (1, 0)
+    assert all(o["analysis_eur"] is None and o["clips_eur"] == 0 and o["plan_margin"] == 1 for o in r["offers"])
