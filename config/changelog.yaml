@@ -2,6 +2,22 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.17"
+    date: 2026-10-12
+    fr:
+      title: "Une mise en page entièrement réglable"
+      items:
+        - "Chaque mise en page devient un ensemble de zones dans l'aperçu : plein cadre, écran partagé, image entière, jeu, webcam + jeu. Déplace-les, redimensionne-les par leurs coins, supprime-les."
+        - "Glisse la limite entre deux zones empilées : l'écran partagé passe de 50/50 à 60/40, la webcam grandit ou rétrécit."
+        - "Double-clique une zone pour redécouper ce qu'elle montre de la vidéo d'origine ; « Suivi automatique » la remet sur l'analyse."
+        - "Nouveau : « + Zone » incruste un morceau de la vidéo d'origine (alerte de don, chat, compteur…) où tu veux, le temps que tu veux, avec sa piste dans la timeline."
+    en:
+      title: "A fully adjustable layout"
+      items:
+        - "Every layout is now a set of zones in the preview: full frame, split screen, whole image, game, webcam + game. Move them, resize them by their corners, delete them."
+        - "Drag the edge between two stacked zones: the split screen goes from 50/50 to 60/40, the webcam grows or shrinks."
+        - "Double-click a zone to re-crop what it shows from the original video; \"Automatic tracking\" puts it back on the analysis."
+        - "New: \"+ Zone\" overlays a piece of the original video (donation alert, chat, counter…) wherever you want, for as long as you want, with its own track in the timeline."
   - version: "0.1.16"
     date: 2026-10-12
     fr:
