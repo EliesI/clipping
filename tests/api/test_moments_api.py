@@ -75,14 +75,20 @@ def test_quote_and_probe_tell_the_site_what_to_show(sf, client, links):
     account(sf, client, pack=10, minutes=45)
     assert client.post("/me/videos/probe", json={"url": YT}).json()["max_clip_s"] == 90
     assert client.get("/me/preanalysis/quote", params={"seconds": 600}).json() == \
-        {"minutes": 10, "clip_credits": 1, "left_minutes": 45}
+        {"minutes": 10, "clip_credits": 1, "left_minutes": 45, "direct": False, "direct_max_s": 600, "direct_clips": 4}
+    # plus assez de minutes : 10 min au plus montées directement, 1 clip réservé par tranche de 2 min 30
+    q = client.get("/me/preanalysis/quote", params={"seconds": 3000}).json()
+    assert (q["minutes"], q["direct"]) == (50, False)                   # au-delà de 10 min : jamais directe
+    account_minutes = client.get("/me/preanalysis/quote", params={"seconds": 600}).json()["left_minutes"]
+    assert account_minutes == 45
     assert client.get("/me/preanalysis/quote", params={"seconds": 600.4}).json()["minutes"] == 11   # minutes commencées
 
 
 def test_quote_of_an_unlimited_account_has_no_balance(sf, client, links):
     account(sf, client, unlimited=True)
     assert client.get("/me/preanalysis/quote", params={"seconds": 7200}).json() == \
-        {"minutes": 120, "clip_credits": 1, "left_minutes": None}
+        {"minutes": 120, "clip_credits": 1, "left_minutes": None, "direct": False, "direct_max_s": 600,
+         "direct_clips": 48}
 
 
 def test_activity_counts_open_tasks(sf, client, links):

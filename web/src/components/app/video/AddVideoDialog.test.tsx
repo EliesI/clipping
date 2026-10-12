@@ -88,6 +88,23 @@ it("temps d'analyse insuffisant : bouton désactivé, liens vers les packs et le
   expect(screen.getByRole("link", { name: "Acheter des heures de rediff" }).getAttribute("href")).toContain("packs");
 });
 
+it("plus d'heures de rediff : vidéo de 10 min au plus montée directement, coût en clips", async () => {
+  billing.fetchBalance.mockResolvedValue(balance(0, 20));
+  videos.probeUrl.mockResolvedValue(PROBE);
+  videos.fetchQuote.mockResolvedValue({ minutes: 11, clip_credits: 1, left_minutes: 0, direct: true, direct_max_s: 600,
+    direct_clips: 5 });
+  view();
+  fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://x.y/v" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+  await screen.findByText("Rediff");
+  fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+  expect((await screen.findByTestId("direct-hint")).textContent).toContain("Jusqu'à 5 clips");
+  expect(screen.getByText("Clips réservés")).toBeTruthy();
+  expect(screen.getByTestId("cost").textContent).toBe("5 clips");
+  expect(screen.queryByText(/Temps d'analyse insuffisant/)).toBeNull();
+  expect((screen.getByRole("button", { name: "Ajouter la vidéo" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
 it("plus aucun clip : vidéo courte refusée, lien vers les packs de clips ; 402 de l'API traduit", async () => {
   billing.fetchBalance.mockResolvedValue(balance(240, 0));
   videos.probeUrl.mockResolvedValue({ ...PROBE, duration_s: 60 });

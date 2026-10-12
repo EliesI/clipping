@@ -379,13 +379,13 @@ def test_same_file_from_another_account_is_not_a_duplicate(session, profile, dat
 
 
 def test_uploaded_file_is_cut_to_what_was_paid(session, profile, data_dir, store, tmp_path):
-    # durée annoncée mensongère : une vidéo courte (1 clip) n'est traitée que sur la durée maximale d'un clip
+    # durée annoncée mensongère : une vidéo montée directement avec 1 clip réservé n'est traitée que sur 2 min 30
     u = owner(session)
     key = upload_key(u.id, "3" * 32 + ".mkv")
-    put_test_video(key, tmp_path, seconds=100, size="96x64", fps=10, gop=10)
+    put_test_video(key, tmp_path, seconds=200, size="96x64", fps=10, gop=10)
     v = paid_video(session, profile, u, source_path=key)
     run(session, v)
-    assert 89 <= v.duration_s <= 91.5
+    assert 149 <= v.duration_s <= 151.5
 
 
 def test_uploaded_range_is_cut_from_its_start(session, profile, data_dir, store, tmp_path):
@@ -400,7 +400,7 @@ def test_uploaded_range_is_cut_from_its_start(session, profile, data_dir, store,
 @pytest.mark.parametrize("source", ["upload", "url"])
 def test_source_longer_than_paid_is_permanent(monkeypatch, session, profile, data_dir, store, tmp_path, source):
     u = owner(session)
-    long = make_test_video(tmp_path / "long.mp4", seconds=160, size="96x64", fps=10)   # > 90 s payées + 60 s
+    long = make_test_video(tmp_path / "long.mp4", seconds=220, size="96x64", fps=10)   # > 150 s payées + 60 s
     if source == "upload":
         key = upload_key(u.id, "5" * 32 + ".mp4")
         store.put_file(key, long)

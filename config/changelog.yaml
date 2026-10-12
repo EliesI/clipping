@@ -2,6 +2,18 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.16"
+    date: 2026-10-12
+    fr:
+      title: "Jamais bloqué, même sans heures de rediff"
+      items:
+        - "Plus d'heures de rediff ce mois-ci ? Tu peux toujours envoyer des vidéos de 10 minutes au plus : elles sont montées directement, sans recherche des moments."
+        - "Seuls les clips obtenus sont décomptés : on réserve 1 clip par tranche de 2 min 30, ceux qui ne sortent pas te sont rendus."
+    en:
+      title: "Never blocked, even without VOD hours"
+      items:
+        - "Out of VOD hours this month? You can still send videos of up to 10 minutes: they're built directly, without the moment search."
+        - "Only the clips you get are counted: we reserve 1 clip per 2 min 30, and the ones that don't come out are given back."
   - version: "0.1.15"
     date: 2026-10-12
     fr:

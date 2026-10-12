@@ -121,10 +121,14 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
     return { start, end, choose: end - start > source.maxClip };
   }, [source, startText, endText]);
   const valid = range !== null && !("error" in range) ? range : null;
-  // coût : temps d'analyse de la recherche des moments (devis de l'API, en minutes) ou un clip
-  const unit = valid?.choose ? "minutes" : "clips";
+  // sans assez d'heures de rediff, une vidéo de 10 min au plus est montée directement (devis de l'API) : coût en clips
+  const direct = !!(valid?.choose && quote?.direct);
+  const choose = !!valid?.choose && !direct;
+  // coût : temps d'analyse de la recherche des moments (devis de l'API, en minutes) ou des clips
+  const unit = choose ? "minutes" : "clips";
   // (avant le devis : minutes commencées de la plage, même calcul que l'API)
-  const cost = valid ? (valid.choose ? (quote?.minutes ?? minutesFor(valid.end - valid.start)) : CLIP_CREDITS) : 0;
+  const cost = !valid ? 0 : choose ? (quote?.minutes ?? minutesFor(valid.end - valid.start))
+    : direct ? (quote?.direct_clips ?? CLIP_CREDITS) : CLIP_CREDITS;
   // disponible : minutes du devis (plus fraîches), sinon le solde lu à l'ouverture ; null : sans limite ou inconnu
   const available = !valid || !balance || balance.unlimited ? null
     : unit === "minutes" ? (quote?.left_minutes ?? balance.minutes.total) : balance.clips.total;
@@ -236,7 +240,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
           <div className="flex flex-col gap-3">
             <dl className="grid grid-cols-2 gap-3">
               <div className="rounded-lg border border-border bg-canvas p-3">
-                <dt className="text-xs text-ink-muted">{valid.choose ? t("searchCost") : t("cost")}</dt>
+                <dt className="text-xs text-ink-muted">{choose ? t("searchCost") : direct ? t("directCost") : t("cost")}</dt>
                 <dd data-testid="cost" className="font-heading text-lg font-semibold tabular-nums text-ink">
                   {fmt(cost)}
                 </dd>
@@ -250,9 +254,10 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
                 </div>
               )}
             </dl>
-            {valid.choose && (
+            {choose && (
               <p className="text-sm text-ink-muted">{t("searchHint", { count: quote?.clip_credits ?? CLIP_CREDITS })}</p>
             )}
+            {direct && <p data-testid="direct-hint" className="text-sm text-info-ink">{t("directHint", { count: cost })}</p>}
             {balance?.unlimited && <p className="text-sm text-info-ink">{t("unlimited")}</p>}
             {missing > 0 && (
               <div className="flex flex-col gap-2">
@@ -288,7 +293,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
           )}
           {step === "confirm" && (
             <Button disabled={busy || missing > 0 || (valid?.choose && !quote)} aria-busy={busy || undefined}
-              onClick={() => void confirm()}>{valid?.choose ? t("findMoments") : t("confirm")}</Button>
+              onClick={() => void confirm()}>{choose ? t("findMoments") : t("confirm")}</Button>
           )}
         </DialogFooter>
       </DialogContent>

@@ -12,7 +12,7 @@ import yt_dlp
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore, credits, youtube_auth
+from clipfactory import blobstore, credits, pricing, youtube_auth
 from clipfactory.config import profile_config
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
@@ -138,13 +138,14 @@ def section_of(video: Video) -> tuple[float, float] | None:
 
 
 def paid_seconds(s: Session, video: Video) -> float | None:
-    """Durée payée : la plage demandée, sinon la durée maximale d'un clip (vidéo courte, 1 clip) ; None : sans
-    contrôle (vidéo ajoutée par l'administration)."""
+    """Durée payée : la plage demandée, sinon celle couverte par les clips réservés (vidéo montée directement :
+    2 min 30 par clip), au moins la durée maximale d'un clip ; None : sans contrôle (vidéo de l'administration)."""
     if (section := section_of(video)) is not None:
         return section[1] - section[0]
     if video.owner_id is None:
         return None
-    return profile_config(s, video.profile_id).rules.max_duration_s
+    return max(profile_config(s, video.profile_id).rules.max_duration_s,
+               (video.credits_reserved or 0) * pricing.DIRECT_SLICE_S)
 
 
 def _drop_upload(key: str) -> None:
