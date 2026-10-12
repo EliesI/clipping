@@ -15,6 +15,11 @@ def test_annotation_marks_the_segment_containing_the_candidate():
     assert text.splitlines() == ["[0.0-10.0] a", ">>> SIGNAL vers 12 s : chat ×5", "[10.0-20.0] b"]
 
 
+def test_compact_annotation_keeps_each_sentence_inside_its_seconds():
+    segs = [{"start": 0.98, "end": 4.8, "text": "a"}, {"start": 7.2, "end": 10.2, "text": "b"}]
+    assert annotate(segs, [], compact=True).splitlines() == ["[0-5] a", "[7-11] b"]
+
+
 def test_combine_scores_prechecks_and_fills_uncovered_candidates():
     cfg = ProposeCfg(opus_weight=0.5, min_signal=0.5, min_score=3, precheck_min=5)
     cands = [Candidate(100, 130, 0.8, [Peak(115, 0.8, CHAT, "chat ×6")]),

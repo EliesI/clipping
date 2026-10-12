@@ -80,6 +80,16 @@ def test_factory():
     assert isinstance(get_brain(Settings(_env_file=None)), ClaudeCodeBrain)
 
 
+def test_factory_per_stage(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    st = Settings(_env_file=None, brain_backend="anthropic_api", brain_model_metadata="claude-haiku-5-5",
+                  brain_effort_select="low")
+    meta, sel, prop = get_brain(st, "metadata"), get_brain(st, "select"), get_brain(st, "propose")
+    assert (meta.model, meta.effort) == ("claude-haiku-5-5", None)
+    assert (sel.model, sel.effort) == ("claude-opus-5-5", "low")
+    assert (prop.model, prop.effort) == ("claude-opus-5-5", None)
+
+
 def test_calls_survive_handler_rollback(session, sf, video):
     task = enqueue(session, TaskKind.SELECT, video_id=video.id)
     session.commit()
