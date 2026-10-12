@@ -200,16 +200,14 @@
     "pricing": {
       "eyebrow": "Pricing",
       "title": "A plan for every publishing pace",
-      "text": "1 clip = 6 credits. Searching for the best moments is included in your plan. Edits in the editor are free.",
+      "text": "Each plan counts two things: the hours of VOD we analyse to find your best moments, and the clips you create.",
       "beta": "Beta",
       "popular": "Most popular",
       "price": "€{price}",
       "perMonth": "/month",
-      "credits": "{count} credits per month",
-      "minutes": "Up to {count} clips per month",
       "includes": {
         "auto": "Automatic framing and subtitles",
-        "editor": "Unlimited edits in the editor",
+        "editor": "Full editor, up to 10 renders per clip",
         "export": "9:16 clips to download, ready to publish"
       },
       "planNames": {
@@ -218,15 +216,25 @@
         "pro": "Pro"
       },
       "subscribe": "Subscribe",
-      "search": "{hours} h of moment search included"
+      "quota": "{hours} h of VOD · {clips} clips",
+      "hours": "Up to {hours} h of VOD analysed per month",
+      "clips": "{count} clips per month",
+      "packsTitle": "Packs",
+      "packsText": "Need more? Subscriber-only packs, never lost:",
+      "packClips": "+{count} clips",
+      "packHours": "+{hours} h of VOD"
     },
     "faq": {
       "eyebrow": "FAQ",
       "title": "Frequently asked questions",
       "items": {
-        "credit": {
-          "q": "What is a credit?",
-          "a": "Each clip created costs 6 credits, whatever its length. Searching your videos for the best moments is included in your plan (1.5 h, 3 h or 8 h of video per month), then costs 1 credit per 2 minutes. Edits are free."
+        "quota": {
+          "q": "How do the plans work?",
+          "a": "Each plan gives you hours of VOD and clips every month. When you add a long video, its length is taken from your hours (per started minute): we search it for the best moments. Each moment you pick becomes a clip and counts as 1 clip. A short video counts as 1 clip straight away."
+        },
+        "packs": {
+          "q": "What if I need more?",
+          "a": "As a subscriber, you can add a pack of 20 clips or 5 h of VOD at any time. Packs are never lost: they stay after renewal."
         },
         "sources": {
           "q": "Which videos can I import?",
@@ -234,7 +242,7 @@
         },
         "edit": {
           "q": "Can I edit the generated clips?",
-          "a": "Yes. The editor lets you adjust bounds, framing, subtitles, font and music. Edits never use credits."
+          "a": "Yes. The editor lets you adjust bounds, framing, subtitles, font and music. Editing uses no clips and no VOD hours; you can render each clip up to 10 more times."
         },
         "platforms": {
           "q": "Which platforms are supported?",
@@ -374,7 +382,7 @@
     "subtitle": "Here is where your clips stand.",
     "statClips": "Clips",
     "statReady": "Ready to post",
-    "statCredits": "Credits",
+    "statCredits": "Balance",
     "creditsValue": "Unlimited",
     "recent": "Latest clips",
     "seeAll": "See all my clips",
@@ -397,8 +405,9 @@
     "openClip": "Open clip “{title}”",
     "noThumb": "No preview yet",
     "greeting": "Hello {name}",
-    "creditsMonthly": "{count} this month",
-    "creditsPacks": "including {count} from packs, never reset"
+    "clipsValue": "{count, plural, one {# clip} other {# clips}}",
+    "hoursBadge": "{hours} of VOD",
+    "balancePacks": "Including {clips, plural, one {# clip} other {# clips}} and {hours} from packs, never lost"
   },
   "clips": {
     "title": "My clips",
@@ -525,7 +534,10 @@
       "exportHint": "Render the saved edit",
       "result": "Render",
       "resultHelp": "The edited clip, ready to post.",
-      "close": "Close"
+      "close": "Close",
+      "rendersLeft": "{count, plural, one {# render left} other {# renders left}}",
+      "limitShort": "Render limit reached",
+      "limitReached": "Limit reached: at most 10 new renders per clip. The last render can still be downloaded."
     },
     "preview": {
       "label": "Clip preview",
@@ -1016,7 +1028,7 @@
     },
     "notifications": {
       "title": "Notifications",
-      "text": "Choose the optional emails. Account emails (confirmation, password, low credits) are always sent.",
+      "text": "Choose the optional emails. Account emails (confirmation, password, low balance) are always sent.",
       "clipsReady": "Clips ready",
       "clipsReadyHint": "An email when a video has been processed.",
       "saved": "Preference saved"
@@ -1025,7 +1037,7 @@
       "title": "Account",
       "text": "Deleting your account is permanent.",
       "deleteTitle": "Delete my account",
-      "deleteText": "Your subscription is cancelled right away; your videos, clips and personal data are deleted and your remaining credits are lost. Only invoices remain at Stripe, as required by law.",
+      "deleteText": "Your subscription is cancelled right away; your videos, clips and personal data are deleted and your remaining balance (VOD hours and clips) is lost. Only invoices remain at Stripe, as required by law.",
       "password": "Password",
       "submit": "Permanently delete my account",
       "done": "Your account has been deleted."
@@ -1042,11 +1054,11 @@
       },
       "edit": {
         "q": "Can I edit a clip?",
-        "a": "Yes: the editor lets you adjust bounds, framing, font, music and B-roll. Edits are free."
+        "a": "Yes: the editor lets you adjust bounds, framing, font, music and B-roll. Editing uses no clips and no VOD hours; you can render each clip up to 10 more times."
       },
       "price": {
         "q": "How much does it cost?",
-        "a": "Each clip created costs 6 credits. Searching for the best moments is included in your plan, then costs 1 credit per 2 minutes of video."
+        "a": "Your plan gives you hours of VOD and clips every month. A long video uses its length in VOD hours; each picked moment, or each short video, counts as 1 clip. As a subscriber, you can add packs (+20 clips, +5 h of VOD) that are never lost."
       },
       "format": {
         "q": "Which formats can I publish?",
@@ -1128,40 +1140,34 @@
     "renewsOn": "Renews on {date}",
     "endsOn": "Ends on {date}",
     "pendingPlan": "Switching to {plan} on {date}",
-    "pastDueHint": "Your last payment failed: update your payment method to get this month's credits.",
+    "pastDueHint": "Your last payment failed: update your payment method to get this month's hours and clips.",
     "unlimited": "Unlimited account (beta): nothing is charged, but your usage is tracked.",
-    "monthly": "Monthly credits",
-    "monthlyHint": "Reset at each renewal",
-    "pack": "Pack credits",
-    "packHint": "Never reset",
-    "total": "Total available",
-    "totalHint": "1 clip = 6 credits",
     "manage": "Manage subscription",
     "subscribe": "Subscribe",
     "buy": "Buy",
     "price": "€{price}",
     "perMonth": "/month",
-    "planCredits": "{count} credits per month",
-    "packCredits": "{count} credits",
     "plansTitle": "Plans",
     "plansText": "Monthly, cancel anytime. Net prices, VAT not applicable (art. 293 B of the French tax code).",
-    "packsTitle": "Buy credits",
-    "packsText": "They add to your balance and are never reset.",
-    "packsOnlySubscribers": "Buying credits is for subscribers only.",
+    "packsTitle": "Buy a pack",
+    "packsText": "It adds to your balance and is never lost.",
+    "packsOnlySubscribers": "Packs are for subscribers only.",
     "history": "History",
     "historyEmpty": "No activity yet.",
     "colDate": "Date",
     "colLabel": "Activity",
-    "colDelta": "Credits",
+    "colDelta": "Amount",
     "colPool": "Source",
     "kinds": {
-      "grant_monthly": "Monthly credits",
-      "expire_monthly": "Monthly credits expired",
-      "grant_pack": "Credits purchase",
-      "reserve": "Video added",
+      "grant_monthly": "Monthly balance",
+      "expire_monthly": "Monthly balance expired",
+      "grant_pack": "Pack purchase",
+      "reserve": "Clips created",
       "refund": "Refund",
       "adjust": "Adjustment",
-      "usage_unlimited": "Video added (unlimited)"
+      "usage_unlimited": "Clips created (unlimited)",
+      "reserve_minutes": "VOD analysis",
+      "usage_unlimited_minutes": "VOD analysis (unlimited)"
     },
     "pools": {
       "monthly": "Month",
@@ -1178,7 +1184,7 @@
     },
     "errors": {
       "already_subscribed": "You already have a plan: change it from “Manage subscription”.",
-      "subscription_required": "Buying credits is for subscribers only.",
+      "subscription_required": "Packs are for subscribers only.",
       "no_customer": "No subscription to manage yet.",
       "billing_unavailable": "Payments are unavailable right now. Try again later.",
       "generic": "Something went wrong, try again in a moment",
@@ -1187,33 +1193,42 @@
     "success": {
       "title": "Thank you!",
       "waiting": "Waiting for the payment confirmation…",
-      "done": "Payment confirmed: your credits are available.",
+      "done": "Payment confirmed: your balance is up to date.",
       "slow": "The confirmation is taking longer than expected. It will arrive on its own: you can come back later.",
       "missing": "Payment session not found.",
       "back": "See my subscription"
     },
     "sidebar": {
-      "credits": "{count, plural, one {# credit} other {# credits}}",
       "unlimited": "Unlimited",
-      "monthLeft": "{left} / {quota} credits this month",
-      "packs": "{count, plural, one {+ # pack credit} other {+ # pack credits}}",
       "choose": "Choose a plan",
-      "bar": "Monthly credits left",
-      "title": "Credits",
-      "buy": "+ Buy credits",
-      "search": "Moment search: {left} left"
+      "title": "Balance",
+      "buy": "+ Buy a pack",
+      "hours": "VOD",
+      "clips": "Clips",
+      "hoursBar": "VOD hours left this month",
+      "clipsBar": "Clips left this month",
+      "hoursLeft": "{left} / {quota} of VOD this month",
+      "clipsLeft": "{left} / {quota} clips this month",
+      "summary": "{hours} of VOD · {clips} clips"
     },
     "title": "Subscription",
-    "subtitle": "Your plan, your credits, and a way to add more when you need them.",
+    "subtitle": "Your plan, your balance, and a way to add more when you need it.",
     "popular": "Most popular",
     "currentPlan": "Current plan",
-    "perCredit": "{price} ct/credit",
-    "saving": "−{percent}%",
-    "savingLabel": "{percent}% cheaper per credit than the {base}-credit pack",
     "subscribersOnly": "Subscribers only",
     "seePlans": "See plans",
-    "perCreditLabel": "Price per credit",
-    "changePlan": "Change plan"
+    "changePlan": "Change plan",
+    "hoursTitle": "VOD hours",
+    "clipsTitle": "Clips",
+    "split": "{monthly} this month · {pack} from packs",
+    "balanceHint": "The monthly balance resets at each renewal and is used first; pack balances are never lost.",
+    "planQuota": "{hours} of VOD · {clips} clips per month",
+    "packClips": "+{count} clips",
+    "packHours": "+{hours} of VOD",
+    "deltaClips": "{count, plural, one {# clip} other {# clips}}",
+    "deltaMinutes": "{hours} of analysis",
+    "perClip": "€{price} per clip",
+    "perHour": "€{price} per hour"
   },
   "addVideo": {
     "open": "Add a video",
@@ -1247,12 +1262,9 @@
       "storytelling": "Storytelling"
     },
     "cost": "Cost",
-    "costValue": "{count, plural, one {# credit} other {# credits}}",
-    "balanceAfter": "Balance after adding",
+    "balanceAfter": "You'll have left",
     "unlimited": "Unlimited account: nothing will be charged.",
-    "insufficient": "Not enough credits: you need {count, plural, one {# more credit} other {# more credits}}.",
     "seePlans": "See plans",
-    "buyCredits": "Buy credits",
     "confirm": "Add the video",
     "added": "Video added: your clips will arrive in a few minutes.",
     "existing": "This video is already in your clips.",
@@ -1270,7 +1282,7 @@
       "bad_time": "Expected format: hh:mm:ss.",
       "bad_range": "The range must start before it ends and last at least 10 seconds.",
       "too_many": "Wait for a video to finish: 3 are already processing.",
-      "insufficient_credits": "Not enough credits.",
+      "insufficient_credits": "Your balance is too low.",
       "unknown_upload": "Upload not found or expired: add the file again.",
       "upload_incomplete": "The upload is not finished: wait for it or try again.",
       "bad_profile": "Unknown profile: pick one from the list.",
@@ -1281,16 +1293,19 @@
       "rate_limited": "Too many attempts, try again in a few minutes.",
       "sub_only": "This VOD is for subscribers only: Clipy can't fetch it from Twitch. Upload the file instead."
     },
-    "searchCost": "Moment search",
-    "searchIncluded": "Included in your plan",
-    "searchHint": "We find the best moments, then you pick the ones to turn into clips ({clip} credits per clip).",
-    "searchLeft": "Search left this month: {left}.",
+    "searchCost": "VOD analysis",
+    "searchHint": "We analyse this part to find the best moments, then you pick the ones to turn into clips ({count, plural, one {# clip} other {# clips}} per moment).",
     "findMoments": "Find the moments",
     "searching": "Moment search started: you can pick your clips in a few minutes.",
     "kind": "Video type",
     "kindHint": "Sets how moments are scored: guessed from the video, you can change it.",
     "kindAuto": "Automatic",
-    "subOnlyHint": "Subscriber-only VOD? If it's your channel, download it from Twitch's Video Producer (the VOD's ⋮ menu → Download). If you clip for a streamer, ask them for the file."
+    "subOnlyHint": "Subscriber-only VOD? If it's your channel, download it from Twitch's Video Producer (the VOD's ⋮ menu → Download). If you clip for a streamer, ask them for the file.",
+    "clipsValue": "{count, plural, one {# clip} other {# clips}}",
+    "insufficientMinutes": "Not enough analysis time: you need {hours} more.",
+    "insufficientClips": "Not enough clips: you need {count, plural, one {# more clip} other {# more clips}}.",
+    "buyHours": "Buy VOD hours",
+    "buyClips": "Buy clips"
   },
   "legal": {
     "phone": "Phone",
@@ -1338,7 +1353,7 @@
     },
     "terms": {
       "title": "Terms of service and sale",
-      "description": "Terms of use of the Clipy service, plans, credits, payment and right of withdrawal.",
+      "description": "Terms of use of the Clipy service, plans, VOD hours and clips, payment and right of withdrawal.",
       "sections": {
         "purpose": {
           "title": "Purpose and acceptance",
@@ -1350,27 +1365,27 @@
         },
         "account": {
           "title": "Account",
-          "body": "The user provides a valid email address and confirms it with the link received; payment and adding videos are reserved for confirmed accounts. The user keeps their password confidential and remains responsible for the use of their account. They can delete their account at any time from the settings: their subscription is then cancelled, their files and personal data are deleted and their remaining credits are lost."
+          "body": "The user provides a valid email address and confirms it with the link received; payment and adding videos are reserved for confirmed accounts. The user keeps their password confidential and remains responsible for the use of their account. They can delete their account at any time from the settings: their subscription is then cancelled, their files and personal data are deleted and their remaining balance (VOD hours and clips) is lost."
         },
         "plans": {
           "title": "Plans and prices",
-          "body": "The service is offered as a monthly subscription. Plans, prices and included credits are shown on the website and at checkout; at the date of this version: Découverte (€9 per month, 120 credits), Clippeur (€29 per month, 600 credits) and Pro (€79 per month, 2,000 credits). Subscribers can buy credit packs: 100 credits for €4.99, 500 credits for €18.99, 1,500 credits for €54.99.\n\nPrices are in euros, net: {vat} (VAT not applicable). The price shown at checkout applies. An increase of the price of an ongoing subscription is announced by email at least 30 days before it applies; the user can cancel before that date."
+          "body": "The service is offered as a monthly subscription. Each plan includes, per one-month period, an amount of analysed video (\"VOD hours\") and a number of clips. Plans, prices and contents are shown on the website and at checkout; at the date of this version: Découverte (€10 per month, 4 h of VOD and 30 clips), Clippeur (€29 per month, 10 h of VOD and 70 clips) and Pro (€59 per month, 20 h of VOD and 145 clips). Subscribers can buy packs: 20 clips for €9.99, 5 h of VOD for €5.99.\n\nPrices are in euros, net: {vat} (VAT not applicable). The price shown at checkout applies. An increase of the price of an ongoing subscription is announced by email at least 30 days before it applies; the user can cancel before that date."
         },
         "credits": {
-          "title": "Credits",
-          "body": "Each clip created costs 6 credits, whatever its length. For a video longer than a clip, the Service first searches for the best moments (\"moment search\"): each plan includes a number of hours of search per period (Découverte 1.5 h, Clippeur 3 h, Pro 8 h, not carried over); beyond that, the search costs 1 credit per started 2 minutes of analysed video. The cost is shown before confirming; search credits are reserved when the video is added, clip credits when the user confirms the chosen moments.\n\nSubscription credits are reset on each anniversary date of the subscription: credits not used during the period are not carried over. Pack credits are never reset and remain usable after the subscription ends; packs can only be bought by subscribers. Subscription credits are used first.\n\nIf the moment search fails or finds no moment, its credits are returned. If processing a clip fails before its moment is selected, or if the same video was already added by the account, the reserved credits are returned automatically (subscription credits only if the period in which they were reserved has not ended). Edits in the editor are free. Credits have no monetary value: they are neither refundable nor transferable."
+          "title": "VOD hours and clips",
+          "body": "The account has two balances: analysis time (\"VOD hours\"), counted in minutes, and clips.\n\nFor a video longer than a clip, the service first searches for the best moments: when the video is added, the length of the chosen range is taken from the analysis time, per started minute. Each moment the user then chooses to turn into a clip counts as 1 clip, taken when the user confirms the choice. A short video, processed directly, counts as 1 clip and uses no analysis time. The cost is shown before confirming.\n\nThe subscription balance is reset on each anniversary date of the subscription: what was not used during the period is not carried over. The pack balance is never reset and remains usable after the subscription ends; packs can only be bought by subscribers. The subscription balance is used first.\n\nIf the moment search fails or finds no moment, its analysis time is returned. If processing a clip fails before its moment is selected, or if the same video was already added by the account, what was taken is returned automatically (the subscription balance only if the period in which it was taken has not ended). Edits in the editor use neither analysis time nor clips; each clip can be rendered again from the editor up to 10 times. VOD hours and clips have no monetary value: they are neither refundable nor transferable."
         },
         "payment": {
           "title": "Payment and invoices",
-          "body": "Payment is made by card through Stripe, a payment provider; {product} never has access to card numbers. The subscription is paid in advance and renewed automatically every month on its anniversary date until it is cancelled. If a payment fails, no new subscription credits are granted until the payment is settled. Invoices are emailed by Stripe and remain available in the subscription management space."
+          "body": "Payment is made by card through Stripe, a payment provider; {product} never has access to card numbers. The subscription is paid in advance and renewed automatically every month on its anniversary date until it is cancelled. If a payment fails, no new subscription balance (VOD hours and clips) is granted until the payment is settled. Invoices are emailed by Stripe and remain available in the subscription management space."
         },
         "planChanges": {
           "title": "Plan changes and cancellation",
-          "body": "Moving to a higher plan takes effect immediately: the price difference is charged pro rata for the remaining period and the credit difference is granted at once. Moving to a lower plan takes effect at the end of the current period.\n\nThe user can cancel their subscription at any time from the settings (subscription management space). Cancellation takes effect at the end of the paid period, until which the service remains available; the started period is not refunded, except when the right of withdrawal is exercised under the conditions below."
+          "body": "Moving to a higher plan takes effect immediately: the price difference is charged pro rata for the remaining period, and the difference in VOD hours and clips, prorated the same way, is granted at once. Moving to a lower plan takes effect at the end of the current period.\n\nThe user can cancel their subscription at any time from the settings (subscription management space). Cancellation takes effect at the end of the paid period, until which the service remains available; the started period is not refunded, except when the right of withdrawal is exercised under the conditions below."
         },
         "withdrawal": {
           "title": "Right of withdrawal",
-          "body": "A consumer user normally has fourteen days to withdraw from a distance contract (articles L221-18 et seq. of the French Consumer Code).\n\nAs the service is provided as soon as payment is made, the user requests, when paying, the immediate performance of the contract and acknowledges losing the right of withdrawal as soon as credits are used, by ticking the box provided for this purpose (articles L221-25 and L221-28 of the French Consumer Code). As long as no credit from the purchase concerned has been used, the user can withdraw within fourteen days by writing to {email}; they are then refunded, with the same payment method, within fourteen days of the request."
+          "body": "A consumer user normally has fourteen days to withdraw from a distance contract (articles L221-18 et seq. of the French Consumer Code).\n\nAs the service is provided as soon as payment is made, the user requests, when paying, the immediate performance of the contract and acknowledges losing the right of withdrawal as soon as they start using their allowance (VOD hours or clips from the purchase concerned), by ticking the box provided for this purpose (articles L221-25 and L221-28 of the French Consumer Code). As long as nothing from the purchase concerned has been used, the user can withdraw within fourteen days by writing to {email}; they are then refunded, with the same payment method, within fourteen days of the request. A pack that has been partly used is not refundable."
         },
         "content": {
           "title": "Videos and rights",
@@ -1378,7 +1393,7 @@
         },
         "acceptableUse": {
           "title": "Acceptable use",
-          "body": "Using the service for unlawful content (in particular hateful, violent or child sexual abuse content, or content infringing privacy), to bypass the protections of video platforms or to disrupt the service (automated uploads, intrusion attempts) is forbidden. In case of breach, {name} may suspend or close the account after informing the user, except in an emergency or when required by law; credits of an account closed for breach are not refunded."
+          "body": "Using the service for unlawful content (in particular hateful, violent or child sexual abuse content, or content infringing privacy), to bypass the protections of video platforms or to disrupt the service (automated uploads, intrusion attempts) is forbidden. In case of breach, {name} may suspend or close the account after informing the user, except in an emergency or when required by law; the balance of an account closed for breach is not refunded."
         },
         "availability": {
           "title": "Availability",
@@ -1416,11 +1431,11 @@
         },
         "data": {
           "title": "Data processed",
-          "body": "Account: email address, username, display name (optional), password (stored hashed, never in clear text), language, notification preferences, date and version of the accepted terms.\n\nUse: video links and files sent, transcripts, selected moments, clips, generated titles and descriptions, edits, feedback sent from the help page, credit history.\n\nPayment: plan, subscription status and Stripe identifiers; card data is processed by Stripe only.\n\nTechnical: IP address and date of sign-up, sign-in and other sensitive attempts, to limit abuse; server technical logs.\n\nUse of suggested clips: moments ticked or left among those suggested, openings, downloads and edits of the clips."
+          "body": "Account: email address, username, display name (optional), password (stored hashed, never in clear text), language, notification preferences, date and version of the accepted terms.\n\nUse: video links and files sent, transcripts, selected moments, clips, generated titles and descriptions, edits, feedback sent from the help page, balance history (VOD hours and clips).\n\nPayment: plan, subscription status and Stripe identifiers; card data is processed by Stripe only.\n\nTechnical: IP address and date of sign-up, sign-in and other sensitive attempts, to limit abuse; server technical logs.\n\nUse of suggested clips: moments ticked or left among those suggested, openings, downloads and edits of the clips."
         },
         "purposes": {
           "title": "Purposes and legal bases",
-          "body": "Providing the service and managing the account (performance of the contract); collecting payments and keeping accounts (performance of the contract and legal obligation); sending account emails: address confirmation, forgotten password, clips ready, low credits (performance of the contract; the \"clips ready\" email can be turned off in the settings); securing the service and preventing abuse (legitimate interest). No data is sold or used for advertising or audience measurement. The use of suggested clips is only used internally to improve how moments are picked (legitimate interest)."
+          "body": "Providing the service and managing the account (performance of the contract); collecting payments and keeping accounts (performance of the contract and legal obligation); sending account emails: address confirmation, forgotten password, clips ready, low balance (performance of the contract; the \"clips ready\" email can be turned off in the settings); securing the service and preventing abuse (legitimate interest). No data is sold or used for advertising or audience measurement. The use of suggested clips is only used internally to improve how moments are picked (legitimate interest)."
         },
         "retention": {
           "title": "Retention periods",
@@ -1467,15 +1482,15 @@
     "end": "End",
     "add": "Add",
     "remove": "Remove this part",
-    "total": "{count, plural, =0 {No moment picked} one {# moment · {credits} credits} other {# moments · {credits} credits}}",
-    "missing": "You are {count, plural, one {# credit} other {# credits}} short.",
-    "buy": "Buy credits",
+    "total": "{count, plural, =0 {No moment picked} one {# clip} other {# clips}}",
+    "missing": "You are {count, plural, one {# clip} other {# clips}} short.",
+    "buy": "Buy a clip pack",
     "create": "Create the clips",
     "created": "{count, plural, one {# clip started} other {# clips started}}: they arrive one by one in “My clips”.",
     "errors": {
       "bad_time": "Expected format: hh:mm:ss.",
       "bad_length": "A part lasts between 10 and 90 seconds.",
-      "insufficient_credits": "Not enough credits for these moments.",
+      "insufficient_credits": "Not enough clips for these moments.",
       "not_choosing": "The moments were already picked.",
       "nothing_chosen": "Check at least one moment.",
       "bad_range": "A part lasts between 10 and 90 seconds.",
@@ -1493,7 +1508,8 @@
       "notified": "We've been notified and will add this game soon.",
       "continue": "See the moments and continue",
       "stop": "Don't create clips"
-    }
+    },
+    "left": " — {count} left after"
   },
   "progress": {
     "searching": "Finding the moments…",

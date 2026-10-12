@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("title") };
 }
 
-// retour de Stripe Checkout : session vérifiée (sessionUser), crédits confirmés par le webhook (CheckoutWait)
+// retour de Stripe Checkout : session vérifiée (sessionUser), solde (heures de rediff et clips) confirmé par le webhook (CheckoutWait)
 export default async function CheckoutSuccess({ params, searchParams }: Props) {
   setRequestLocale((await params).locale as Locale);
   const [, t, { session_id }] = await Promise.all([sessionUser(), getTranslations("billing.success"), searchParams]);

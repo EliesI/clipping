@@ -16,10 +16,12 @@ export interface User { id: number; email: string; locale: Locale; username: str
   /** faux : CGU/CGV pas encore acceptées (compte créé par Google) → écran des CGU avant le backoffice */
   terms_accepted: boolean;
   /** vrai : le compte est affilié (entrée « Affiliation » du menu) */ affiliate: boolean; }
-/** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API). */
+/** Contenu de `GET /landing` (le nom du produit vient de config/brand.ts, pas de l'API) : formules (heures de rediff
+ *  analysées et clips par mois), packs réservés aux abonnés (clips ou heures en plus), clips de démo. */
 export interface Landing {
-  plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; credits: number; popular?: boolean;
-    preanalysis_h?: number }[];
+  plans: { key?: "decouverte" | "clippeur" | "pro"; name: string; price_eur: number; clips: number; hours: number;
+    popular?: boolean }[];
+  packs?: { key: string; price_eur: number; clips?: number | null; hours?: number | null; popular?: boolean }[];
   demo: { id: number; title: string; duration: number }[];
 }
 /** Contenu de `GET /legal` (config/legal.yaml). */
@@ -35,9 +37,10 @@ export class ServiceUnavailable extends Error {}
 
 const DEFAULT_LANDING: Landing = {
   demo: [],
-  plans: [{ key: "decouverte", name: "Découverte", price_eur: 9, credits: 120 },
-          { key: "clippeur", name: "Clippeur", price_eur: 29, credits: 600, popular: true },
-          { key: "pro", name: "Pro", price_eur: 79, credits: 2000 }],
+  plans: [{ key: "decouverte", name: "Découverte", price_eur: 10, clips: 30, hours: 4 },
+          { key: "clippeur", name: "Clippeur", price_eur: 29, clips: 70, hours: 10, popular: true },
+          { key: "pro", name: "Pro", price_eur: 59, clips: 145, hours: 20 }],
+  packs: [{ key: "clips_20", price_eur: 9.99, clips: 20, popular: true }, { key: "hours_5", price_eur: 5.99, hours: 5 }],
 };
 
 async function fetchApi<T>(path: string): Promise<{ status: number; data: T | null }> {
@@ -92,7 +95,7 @@ export async function requireUser(path: string, locale: Locale): Promise<User> {
   return user;
 }
 
-/** Solde de crédits du compte connecté (barre latérale) ; null si l'API ne répond pas : le site reste utilisable. */
+/** Soldes (clips et minutes d'analyse) du compte connecté (barre latérale) ; null si l'API ne répond pas : le site reste utilisable. */
 export async function getBalance(): Promise<Balance | null> {
   try {
     const { status, data } = await fetchApi<Balance>("/billing/balance");

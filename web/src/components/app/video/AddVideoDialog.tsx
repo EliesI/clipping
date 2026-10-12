@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Link, useRouter } from "@/i18n/navigation";
-import { type Balance, fetchBalance } from "@/lib/billing";
-import { formatTimecode, parseTimecode } from "@/lib/timecode";
+import { type Balance, fetchBalance, hoursLabel } from "@/lib/billing";
+import { formatTimecode, minutesFor, parseTimecode } from "@/lib/timecode";
 import {
   AddVideoError, addVideo, CLIP_CREDITS, fetchProfiles, fetchQuote, KINDS, MAX_CLIP_S, MIN_RANGE_S, probeUrl, type Quote,
   uploadFile, type VideoKind,
@@ -24,9 +24,9 @@ type Range = { start: number; end: number; choose: boolean } | { error: "bad_tim
 const FIELD = "min-h-10 w-full rounded-md border border-border-strong bg-canvas px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 /** Ajout d'une vidéo en trois étapes : source (lien ou fichier, barre de progression de l'envoi), aperçu (titre,
- *  durée, plage hh:mm:ss, profil et type de vidéo devinés), confirmation (coût, solde après ; bouton désactivé si le solde manque).
- *  Plage plus longue qu'un clip : recherche des moments (incluse dans le forfait ou en crédits), puis écran de choix ;
- *  sinon un clip, 6 crédits. */
+ *  durée, plage hh:mm:ss, profil et type de vidéo devinés), confirmation (coût, solde après ; bouton désactivé si le
+ *  solde manque). Plage plus longue qu'un clip : recherche des moments, débitée en temps d'analyse (minutes
+ *  commencées de la plage), puis écran de choix (1 clip par moment) ; sinon un clip. */
 export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: {
   open: boolean; onOpenChange: (open: boolean) => void;
   /** Lien pré-rempli (arrivée depuis la barre « Colle ton lien » de l'accueil). */
@@ -60,6 +60,11 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
 
   const message = (e: unknown) => {
     const code = e instanceof AddVideoError ? e.code : "generic";
+    // solde insuffisant (402) : ce qui manque, dans son unité
+    if (e instanceof AddVideoError && code === "insufficient_credits" && e.needed > e.available) {
+      const gap = e.needed - e.available;
+      return e.unit === "minutes" ? t("insufficientMinutes", { hours: hoursLabel(gap) }) : t("insufficientClips", { count: gap });
+    }
     return t.has(`errors.${code}` as "errors.generic") ? t(`errors.${code}` as "errors.generic") : t("errors.generic");
   };
   const label = (p: string) => (t.has(`profiles.${p}` as "profiles.default") ? t(`profiles.${p}` as "profiles.default") : p);
@@ -116,9 +121,15 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
     return { start, end, choose: end - start > source.maxClip };
   }, [source, startText, endText]);
   const valid = range !== null && !("error" in range) ? range : null;
-  // coût : recherche des moments (devis de l'API) ou un clip
-  const cost = valid ? (valid.choose ? (quote?.credits ?? 0) : CLIP_CREDITS) : 0;
-  const missing = valid && balance && !balance.unlimited ? Math.max(0, cost - balance.total) : 0;
+  // coût : temps d'analyse de la recherche des moments (devis de l'API, en minutes) ou un clip
+  const unit = valid?.choose ? "minutes" : "clips";
+  // (avant le devis : minutes commencées de la plage, même calcul que l'API)
+  const cost = valid ? (valid.choose ? (quote?.minutes ?? minutesFor(valid.end - valid.start)) : CLIP_CREDITS) : 0;
+  // disponible : minutes du devis (plus fraîches), sinon le solde lu à l'ouverture ; null : sans limite ou inconnu
+  const available = !valid || !balance || balance.unlimited ? null
+    : unit === "minutes" ? (quote?.left_minutes ?? balance.minutes.total) : balance.clips.total;
+  const missing = available === null ? 0 : Math.max(0, cost - available);
+  const fmt = (n: number) => (unit === "minutes" ? hoursLabel(n) : t("clipsValue", { count: n }));
 
   async function toConfirm() {
     if (!valid) return;
@@ -226,35 +237,34 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
             <dl className="grid grid-cols-2 gap-3">
               <div className="rounded-lg border border-border bg-canvas p-3">
                 <dt className="text-xs text-ink-muted">{valid.choose ? t("searchCost") : t("cost")}</dt>
-                <dd className="font-heading text-lg font-semibold text-ink">
-                  {valid.choose && quote && quote.credits === 0 ? t("searchIncluded") : t("costValue", { count: cost })}
+                <dd data-testid="cost" className="font-heading text-lg font-semibold tabular-nums text-ink">
+                  {fmt(cost)}
                 </dd>
               </div>
-              {balance && !balance.unlimited && (
+              {available !== null && (
                 <div className="rounded-lg border border-border bg-canvas p-3">
                   <dt className="text-xs text-ink-muted">{t("balanceAfter")}</dt>
                   <dd data-testid="balance-after" className="font-heading text-lg font-semibold tabular-nums text-ink">
-                    {Math.max(0, balance.total - cost)}
+                    {fmt(Math.max(0, available - cost))}
                   </dd>
                 </div>
               )}
             </dl>
             {valid.choose && (
-              <p className="text-sm text-ink-muted">
-                {t("searchHint", { clip: quote?.clip_credits ?? CLIP_CREDITS })}
-                {quote?.left_s != null && ` ${t("searchLeft", { left: formatTimecode(quote.left_s) })}`}
-              </p>
+              <p className="text-sm text-ink-muted">{t("searchHint", { count: quote?.clip_credits ?? CLIP_CREDITS })}</p>
             )}
             {balance?.unlimited && <p className="text-sm text-info-ink">{t("unlimited")}</p>}
             {missing > 0 && (
               <div className="flex flex-col gap-2">
-                <p className="text-sm text-warning-ink">{t("insufficient", { count: missing })}</p>
+                <p className="text-sm text-warning-ink">
+                  {unit === "minutes" ? t("insufficientMinutes", { hours: hoursLabel(missing) }) : t("insufficientClips", { count: missing })}
+                </p>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild variant="outline" size="sm">
-                    <Link href="/app/subscription">{t("seePlans")}</Link>
+                    <Link href={{ pathname: "/app/subscription", hash: "packs" }}>{t(unit === "minutes" ? "buyHours" : "buyClips")}</Link>
                   </Button>
                   <Button asChild variant="outline" size="sm">
-                    <Link href="/app/subscription">{t("buyCredits")}</Link>
+                    <Link href={{ pathname: "/app/subscription", hash: "plans" }}>{t("seePlans")}</Link>
                   </Button>
                 </div>
               </div>

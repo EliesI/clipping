@@ -32,13 +32,13 @@ def test_add_video_by_file_with_range():
             dialog = _send_file(page)
             dialog.get_by_label("Début").fill("00:00:01")
             dialog.get_by_role("button", name="Continuer").click()
-            expect(dialog.get_by_text("1 crédit", exact=True)).to_be_visible()
-            expect(dialog.get_by_test_id("balance-after")).to_have_text("4")
+            expect(dialog.get_by_test_id("cost")).to_have_text("1 clip")
+            expect(dialog.get_by_test_id("balance-after")).to_have_text("4 clips")
             dialog.get_by_role("button", name="Ajouter la vidéo").click()
             expect(page.get_by_text(re.compile("Vidéo ajoutée"))).to_be_visible()
-            expect(page.get_by_role("link", name="Crédits 4")).to_be_visible()
+            expect(page.get_by_role("link", name="Solde 4 h de rediff · 4 clips")).to_be_visible()
             entries = api("GET", f"/admin/credits/{urllib.parse.quote(email)}")["entries"]
-            assert (entries[0]["kind"], entries[0]["delta"]) == ("reserve", -1)
+            assert (entries[0]["kind"], entries[0]["delta"], entries[0]["unit"]) == ("reserve", -1, "clips")
             video_id = entries[0]["video_id"]
         finally:
             if video_id:
@@ -55,7 +55,7 @@ def test_not_enough_credits_blocks_and_links_to_billing():
         dialog.get_by_label("Fichier vidéo").set_input_files(FIXTURE)
         expect(dialog.get_by_label("Fin")).to_have_value("00:00:12", timeout=60000)
         dialog.get_by_role("button", name="Continuer").click()
-        expect(dialog.get_by_text("Solde insuffisant : il te manque 1 crédit.")).to_be_visible()
+        expect(dialog.get_by_text("Solde insuffisant : il te manque 1 clip.")).to_be_visible()
         expect(dialog.get_by_role("button", name="Ajouter la vidéo")).to_be_disabled()
         dialog.get_by_role("link", name="Voir les formules").click()
         page.wait_for_url(re.compile(r"/fr/app/abonnement"))

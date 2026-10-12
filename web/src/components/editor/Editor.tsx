@@ -291,7 +291,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
                   disabled={!canRevert} onClick={() => { void revert(); }}>
             <RotateCcw aria-hidden="true" /><span className="max-sm:sr-only">{t("revert")}</span>
           </Button>
-          <ExportButton render={render} blocked={blocked} onRunning={setRendering} />
+          <ExportButton render={render} blocked={blocked} onRunning={setRendering} rendersLeft={data.clip.renders_left ?? null} />
         </div>
       </header>
       {readOnly && <div className="ed-banner" role="status">{t("readOnly")}</div>}

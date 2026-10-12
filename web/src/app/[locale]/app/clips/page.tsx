@@ -72,7 +72,7 @@ export default async function MyClips({ params, searchParams }: Props) {
         </section>
       )}
       {videos.length === 0 && pending.length === 0 ? (
-        <EmptyState icon={Film} title={t("emptyTitle")} description={t("emptyText")} action={<AddVideoButton />} />
+        <EmptyState icon={Film} title={t("emptyTitle")} description={t("emptyText")} action={<AddVideoButton fromUrl={false} />} />
       ) : (
         <>
           {/* filtres : contrôle segmenté au style des Tabs shadcn ; ce sont des liens (état dans l'adresse, ?etat=) */}
