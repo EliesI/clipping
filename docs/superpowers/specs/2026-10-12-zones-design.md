@@ -69,9 +69,16 @@ les rôles `cam` et `game` y remplacent la mise en page fixe.
 - **Timeline** : piste « Incrustations », un bloc par incrustation (déplacer, étirer, couper, supprimer) ; réglages
   dans l'inspecteur (début, fin).
 
+## Fondus, logo, netteté (ajoutés le 2026-10-12)
+
+- `Overlay.fade` (0 à 3 s) : fondu linéaire d'entrée et de sortie (borné à la moitié de la durée).
+- `Overlay.asset` : incrustation d'une image importée (logo, PNG transparent respecté) au lieu de la vidéo ; `src`
+  rogne l'image. Puce « + Logo » : image en haut à droite, sur tout le clip.
+- Aperçu : netteté de la zone webcam simulée (filtre de netteté du navigateur), comme au rendu.
+
 ## Hors périmètre (plus tard)
 
-Fondus, bords arrondis, ombres, incrustation d'un fichier importé (logo).
+Bords arrondis, ombres.
 
 ## Tests
 

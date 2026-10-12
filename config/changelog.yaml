@@ -2,6 +2,20 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.18"
+    date: 2026-10-12
+    fr:
+      title: "Logo et fondus"
+      items:
+        - "« + Logo » : pose une image importée (PNG transparent compris) sur ton clip, en haut à droite par défaut, puis place-la où tu veux."
+        - "Les incrustations peuvent apparaître et disparaître en fondu : bouton « Fondu » sur l'aperçu, durée réglable dans la timeline."
+        - "L'aperçu montre la webcam aussi nette qu'au rendu final."
+    en:
+      title: "Logo and fades"
+      items:
+        - "\"+ Logo\": place an imported image (transparent PNG included) on your clip, top right by default, then move it wherever you want."
+        - "Overlays can fade in and out: \"Fade\" button on the preview, duration set in the timeline."
+        - "The preview shows the webcam as sharp as the final render."
   - version: "0.1.17"
     date: 2026-10-12
     fr:
