@@ -46,6 +46,9 @@ async function readError(r: Response): Promise<{ code: string; message: string }
   }
 }
 
+/** Publication immédiate pas encore prise par le serveur : affichée comme un envoi, pas comme une programmation. */
+const queued = (p: Post) => p.state === "scheduled" && !p.scheduled;
+
 export default function TikTokPublish({ clipId, src, ready, durationS, meta, fallbackCaption, autoOpen = false }: Props) {
   const t = useTranslations("tiktok");
   const format = useFormatter();
@@ -75,8 +78,8 @@ export default function TikTokPublish({ clipId, src, ready, durationS, meta, fal
     return () => { live = false; };
   }, [loadPosts, autoOpen]);
 
-  // suivi : relecture toutes les 5 s tant qu'un envoi est en cours chez TikTok
-  const busy = posts.some((p) => p.state === "sending" || p.state === "processing");
+  // suivi : relecture toutes les 5 s tant qu'un envoi est en attente ou en cours chez TikTok
+  const busy = posts.some((p) => p.state === "sending" || p.state === "processing" || queued(p));
   useEffect(() => {
     if (!busy) return;
     const id = setInterval(() => { void loadPosts(); }, 5000);
@@ -105,11 +108,11 @@ export default function TikTokPublish({ clipId, src, ready, durationS, meta, fal
             <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className={p.state === "failed" ? "text-danger-ink" : p.state === "published" || p.state === "inbox"
                 ? "text-success-ink" : "text-ink-muted"}>
-                {t(`states.${p.state}`, { date: format.dateTime(new Date(p.scheduled_at), { dateStyle: "short", timeStyle: "short" }),
+                {t(`states.${queued(p) ? "sending" : p.state}`, { date: format.dateTime(new Date(p.scheduled_at), { dateStyle: "short", timeStyle: "short" }),
                   reason: p.error ?? "—" })}
                 {p.mode === "draft" && p.state !== "inbox" ? ` (${t("draftMode")})` : ""}
               </span>
-              {p.state === "scheduled" && (
+              {p.state === "scheduled" && !queued(p) && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => { void cancel(p.id); }}>{t("cancel")}</Button>
               )}
             </li>
