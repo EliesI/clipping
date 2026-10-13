@@ -84,7 +84,7 @@ def _json(r: httpx.Response, what: str) -> dict:
         return body
     retry = r.status_code >= 500 or r.status_code == 429 or code == "rate_limit_exceeded"
     auth = r.status_code == 401 or code in ("access_token_invalid", "scope_not_authorized", "invalid_grant")
-    code = code[:40] if isinstance(code, str) else None
+    code = code[:64] if isinstance(code, str) else None
     raise TikTokError(f"{what} refusé (HTTP {r.status_code}, {code or 'sans code'})", retry=retry, auth=auth,
                       code=code)
 
@@ -142,13 +142,15 @@ def profile(access_token: str) -> Profile:
                    avatar_url=user.get("avatar_url") or None)
 
 
-def creator_info(access_token: str) -> Creator:
+def creator_info(access_token: str, *, private_only: bool = False) -> Creator:
+    """`private_only` : app pas encore auditée, TikTok n'accepte que « Moi uniquement » (unaudited_client_…)."""
     body = _call("POST", f"{API}/v2/post/publish/creator_info/query/", "informations du créateur",
                  headers=_bearer(access_token), json={})
     d = body.get("data") or {}
     return Creator(nickname=str(d.get("creator_nickname") or ""), username=str(d.get("creator_username") or ""),
                    avatar_url=d.get("creator_avatar_url") or None,
-                   privacy_options=[p for p in d.get("privacy_level_options") or [] if p in PRIVACY],
+                   privacy_options=[p for p in d.get("privacy_level_options") or []
+                                    if p in PRIVACY and (p == "SELF_ONLY" or not private_only)],
                    comment_disabled=bool(d.get("comment_disabled")), duet_disabled=bool(d.get("duet_disabled")),
                    stitch_disabled=bool(d.get("stitch_disabled")),
                    max_duration_s=int(d.get("max_video_post_duration_sec") or 0))

@@ -58,6 +58,17 @@ def test_creator_info_keeps_known_privacy_options(monkeypatch):
     assert c.privacy_options == ["SELF_ONLY"] and c.duet_disabled and c.max_duration_s == 600
 
 
+def test_creator_info_private_only_before_audit(monkeypatch):
+    _respond(monkeypatch, 200, {"data": {"privacy_level_options": ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]},
+                                "error": {"code": "ok"}})
+    assert tiktok.creator_info("jeton", private_only=True).privacy_options == ["SELF_ONLY"]
+    assert tiktok.creator_info("jeton").privacy_options == ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]
+    _respond(monkeypatch, 403, {"error": {"code": "unaudited_client_can_only_post_to_private_accounts"}})
+    with pytest.raises(tiktok.TikTokError) as e:
+        tiktok.creator_info("jeton")
+    assert e.value.code == "unaudited_client_can_only_post_to_private_accounts"
+
+
 def test_init_direct_and_draft(monkeypatch):
     calls = []
 

@@ -25,7 +25,7 @@ def client(sf, profile, store, monkeypatch):
     get_settings.cache_clear()
     monkeypatch.setattr(tiktok, "exchange_code", lambda *a: TOKENS)
     monkeypatch.setattr(tiktok, "profile", lambda t: tiktok.Profile("open-1", "Sly", None))
-    monkeypatch.setattr(tiktok, "creator_info", lambda t: CREATOR)
+    monkeypatch.setattr(tiktok, "creator_info", lambda t, **kw: CREATOR)
     monkeypatch.setattr(tiktok, "revoke", lambda *a: None)
 
     def override():

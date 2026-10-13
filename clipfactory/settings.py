@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     tiktok_client_key: str = Field("", validation_alias=AliasChoices("CF_TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_KEY"))
     tiktok_client_secret: str = Field("", validation_alias=AliasChoices("CF_TIKTOK_CLIENT_SECRET",
                                                                        "TIKTOK_CLIENT_SECRET"))
+    tiktok_audited: bool = False      # app auditée par TikTok ; sinon publications directes en « Moi uniquement »
     token_key: str = ""               # clé Fernet des jetons des réseaux sociaux (clipfactory/secretbox.py)
     twitch_client_id: str = ""        # application Twitch (dev.twitch.tv) : clips des spectateurs d'une rediff
     twitch_client_secret: str = ""

@@ -127,7 +127,7 @@ def _ready_account(s: Session, user: AppUser):
 
 def _creator(token: str) -> tiktok.Creator:
     try:
-        return tiktok.creator_info(token)
+        return tiktok.creator_info(token, private_only=not get_settings().tiktok_audited)
     except tiktok.TikTokError as e:
         if e.code == "spam_risk_too_many_posts":
             raise HTTPException(429, {"code": "too_many_posts",
