@@ -1,0 +1,9 @@
+Subject: Your TikTok post didn't go out
+Preheader: $reason
+Button: See the clip
+
+Hi $username,
+
+The scheduled TikTok post of "$title" failed: $reason.
+
+You can try again from the clip's page.

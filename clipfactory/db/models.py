@@ -571,3 +571,59 @@ class AffiliateClick(Base):
     affiliate_id: Mapped[int] = mapped_column(ForeignKey("affiliate.id", ondelete="CASCADE"), primary_key=True)
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     count: Mapped[int] = mapped_column(default=0)
+
+
+class SocialAccount(Base):
+    """Compte d'un réseau social relié à un compte du site (TikTok : open_id) ; jetons chiffrés (clipfactory/secretbox.py).
+    Un compte par réseau pour l'instant : retirer la contrainte unique pour en relier plusieurs."""
+    __tablename__ = "social_account"
+    __table_args__ = (UniqueConstraint("user_id", "platform"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(20))
+    external_id: Mapped[str] = mapped_column(String(255))
+    display_name: Mapped[str] = mapped_column(String(100), default="")
+    avatar: Mapped[str | None] = mapped_column(Text)        # adresse data: (images de TikTok bloquées par la CSP)
+    access_token: Mapped[str] = mapped_column(Text)
+    refresh_token: Mapped[str] = mapped_column(Text)
+    access_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    refresh_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scopes: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="ok")   # ok | reconnect
+    created_at: Mapped[datetime] = _now_col()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
+class SocialPost(Base):
+    """Publication d'un clip sur un réseau social, tout de suite ou programmée (clipfactory/social.py) : hors de la
+    file `task`, une publication programmée ne bloque pas les déploiements."""
+    __tablename__ = "social_post"
+    __table_args__ = (Index("ix_social_post_due", "state", "scheduled_at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    clip_id: Mapped[int] = mapped_column(ForeignKey("clip.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("social_account.id", ondelete="SET NULL"))
+    platform: Mapped[str] = mapped_column(String(20), default="tiktok")
+    mode: Mapped[str] = mapped_column(String(10))                  # direct | draft
+    caption: Mapped[str] = mapped_column(Text, default="")
+    privacy: Mapped[str | None] = mapped_column(String(30))        # direct seulement
+    allow_comment: Mapped[bool] = mapped_column(default=False)
+    allow_duet: Mapped[bool] = mapped_column(default=False)
+    allow_stitch: Mapped[bool] = mapped_column(default=False)
+    brand_organic: Mapped[bool] = mapped_column(default=False)     # « Ta marque »
+    brand_content: Mapped[bool] = mapped_column(default=False)     # « Contenu de marque » (partenariat)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scheduled: Mapped[bool] = mapped_column(default=False)         # programmée par l'utilisateur (e-mail si échec)
+    # scheduled | sending | processing | published | inbox | failed | cancelled
+    state: Mapped[str] = mapped_column(String(20), default="scheduled")
+    attempts: Mapped[int] = mapped_column(default=0)
+    publish_id: Mapped[str | None] = mapped_column(String(64))
+    post_id: Mapped[str | None] = mapped_column(String(64))
+    error: Mapped[str | None] = mapped_column(Text)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_col()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
