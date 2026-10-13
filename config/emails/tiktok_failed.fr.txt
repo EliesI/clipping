@@ -1,0 +1,9 @@
+Subject: Ta publication TikTok n'est pas partie
+Preheader: $reason
+Button: Voir le clip
+
+Salut $username,
+
+La publication programmée de « $title » sur TikTok a échoué : $reason.
+
+Tu peux la relancer depuis la fiche du clip.

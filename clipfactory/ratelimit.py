@@ -30,6 +30,7 @@ LIMITS: dict[str, Limit] = {
     "signup_ip": Limit(5, _H),
     "login_ip": Limit(30, 15 * _M),
     "google_start_ip": Limit(30, 15 * _M),       # connexion avec Google : départ vers Google
+    "tiktok_start_ip": Limit(30, 15 * _M),       # connexion d'un compte TikTok : départ vers TikTok
     "google_callback_ip": Limit(30, 15 * _M),    # et retour
     "forgot_ip": Limit(5, _H),
     "forgot_email": Limit(3, _H),
