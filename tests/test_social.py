@@ -28,7 +28,7 @@ class FakeTikTok:
     def __init__(self, monkeypatch):
         self.calls, self.statuses, self.fail_init, self.fail_upload = [], [], None, None
         self.creator = CREATOR
-        monkeypatch.setattr(tiktok, "creator_info", lambda t: self._log("creator", t) or self.creator)
+        monkeypatch.setattr(tiktok, "creator_info", lambda t, **kw: self._log("creator", t) or self.creator)
         monkeypatch.setattr(tiktok, "init_upload", self.init)
         monkeypatch.setattr(tiktok, "upload", self.upload)
         monkeypatch.setattr(tiktok, "status", self.status)

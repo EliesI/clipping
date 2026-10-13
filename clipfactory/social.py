@@ -336,7 +336,7 @@ def send(sf: sessionmaker[Session], post_id: int, now_fn=utcnow) -> None:
                 s.commit()
                 return
             if post.mode == "direct":
-                creator = tiktok.creator_info(token)
+                creator = tiktok.creator_info(token, private_only=not get_settings().tiktok_audited)
                 if post.privacy not in creator.privacy_options:
                     _finish(s, post, "failed", error="confidentialité choisie plus permise par ce compte")
                     s.commit()
