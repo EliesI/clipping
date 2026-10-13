@@ -217,3 +217,37 @@ def test_stop_lets_the_running_task_finish_then_takes_no_new_one(monkeypatch):
     monkeypatch.setattr(worker, "STOP", threading.Event())
     worker._loop(None, set(), {}, 600, 0.01)
     assert calls == [1]
+
+
+def test_io_worker_has_a_thread_for_every_endless_loop(monkeypatch):
+    """Toutes les boucles du worker-io sont sans fin : il faut un thread par boucle soumise, sinon la dernière (la
+    publication sur TikTok) attend un thread libre pour toujours."""
+    import concurrent.futures
+    from clipfactory.shutdown import STOP
+    from clipfactory.workers import run
+
+    submitted, sizes = [], []
+
+    class Pool:
+        def __init__(self, n):
+            sizes.append(n)
+
+        def submit(self, fn, *a):
+            submitted.append(fn)
+            f = concurrent.futures.Future()
+            f.set_result(None)
+            return f
+
+        def shutdown(self, **kw):
+            pass
+
+    monkeypatch.setattr(run, "ThreadPoolExecutor", Pool)
+    monkeypatch.setattr(run, "_stop_on_sigterm", lambda: None)
+    monkeypatch.setattr(run.os, "_exit", lambda code: None)
+    monkeypatch.setattr("clipfactory.db.session.session_factory", lambda: None)
+    STOP.set()
+    try:
+        run.main("io")
+    finally:
+        STOP.clear()
+    assert len(submitted) == sizes[0]
