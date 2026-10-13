@@ -1041,7 +1041,8 @@
       "security": "Security",
       "appearance": "Appearance",
       "notifications": "Notifications",
-      "account": "Account"
+      "account": "Account",
+      "accounts": "Connected accounts"
     },
     "profile": {
       "title": "Profile",
@@ -1092,6 +1093,24 @@
       "password": "Password",
       "submit": "Permanently delete my account",
       "done": "Your account has been deleted."
+    },
+    "accounts": {
+      "title": "Connected accounts",
+      "text": "Link your TikTok account to post your clips straight from Clipy.",
+      "tiktok": "TikTok",
+      "connect": "Connect TikTok",
+      "reconnect": "Reconnect TikTok",
+      "disconnect": "Disconnect",
+      "connected": "Connected",
+      "needsReconnect": "Access expired: reconnect your account to post.",
+      "none": "No TikTok account linked.",
+      "disconnected": "TikTok account disconnected",
+      "result": {
+        "ok": "TikTok account connected",
+        "annule": "TikTok connection cancelled",
+        "autorisations": "Accept all the requested permissions to be able to post",
+        "erreur": "Connecting to TikTok failed, try again"
+      }
     }
   },
   "help": {
@@ -1689,6 +1708,82 @@
     "errors": {
       "unavailable": "Stripe isn't responding right now. Try again in a few minutes.",
       "generic": "Something went wrong. Try again."
+    }
+  },
+  "tiktok": {
+    "publish": "Post to TikTok",
+    "title": "Post to TikTok",
+    "description": "Your clip goes to your TikTok account, now or at the time you choose.",
+    "close": "Close",
+    "loading": "Loading your TikTok account…",
+    "connectFirst": "Connect your TikTok account in the settings first.",
+    "goSettings": "Connect TikTok",
+    "account": "Posting account",
+    "preview": "Clip preview",
+    "caption": "Caption",
+    "captionCount": "{count} / {max}",
+    "mode": "How to post",
+    "modeDirect": "Post directly",
+    "modeDirectHint": "The video is posted to your profile with the settings below.",
+    "modeDraft": "Send as a draft",
+    "modeDraftHint": "The video lands in your TikTok notifications: you finish and post it in the app.",
+    "privacy": "Who can view this video",
+    "privacyPlaceholder": "Choose who can view it",
+    "privacyLevels": {
+      "PUBLIC_TO_EVERYONE": "Everyone",
+      "MUTUAL_FOLLOW_FRIENDS": "Friends",
+      "FOLLOWER_OF_CREATOR": "Followers",
+      "SELF_ONLY": "Only me"
+    },
+    "brandedPrivateHint": "Branded content can't be private.",
+    "interactions": "Allow",
+    "comment": "Comments",
+    "duet": "Duet",
+    "stitch": "Stitch",
+    "disabledByAccount": "turned off on your account",
+    "commercial": "Commercial content",
+    "commercialHint": "Say whether this video promotes yourself, a brand, a product or a service.",
+    "brandOrganic": "Your brand",
+    "brandOrganicHint": "You are promoting yourself or your own business.",
+    "brandContent": "Branded content",
+    "brandContentHint": "You are promoting another brand or a third party (paid partnership).",
+    "brandChoice": "Choose at least one option.",
+    "labelPromotional": "Your video will be labeled \"Promotional content\".",
+    "labelPaid": "Your video will be labeled \"Paid partnership\".",
+    "when": "When",
+    "now": "Now",
+    "later": "Schedule",
+    "at": "Date and time",
+    "scheduleHint": "Between 5 minutes and 30 days ahead.",
+    "tooLong": "This clip is longer than your account can post ({max} s).",
+    "captionTooLong": "The caption is over {max} characters.",
+    "consentMusic": "By posting, you agree to TikTok's <music>Music Usage Confirmation</music>.",
+    "consentBranded": "By posting, you agree to TikTok's <branded>Branded Content Policy</branded> and <music>Music Usage Confirmation</music>.",
+    "processingNote": "After posting, TikTok may take a few minutes to process the video before it shows on your profile.",
+    "submitDirect": "Post",
+    "submitDraft": "Send as a draft",
+    "submitScheduled": "Schedule",
+    "sent": "On its way: your video is being sent to TikTok",
+    "scheduledToast": "Post scheduled",
+    "history": "TikTok posts",
+    "states": {
+      "scheduled": "Scheduled for {date}",
+      "sending": "Sending",
+      "processing": "Processing on TikTok",
+      "published": "Posted",
+      "inbox": "Sent as a draft",
+      "failed": "Failed: {reason}",
+      "cancelled": "Cancelled"
+    },
+    "draftMode": "draft",
+    "cancel": "Cancel the post",
+    "cancelled": "Post cancelled",
+    "errors": {
+      "already": "A post of this clip is already in progress or scheduled.",
+      "not_ready": "The clip must be rendered before posting.",
+      "reconnect": "Reconnect your TikTok account in the settings.",
+      "too_many_posts": "This account has reached TikTok's posting limit for today.",
+      "generic": "TikTok didn't accept the post: {message}"
     }
   }
 }

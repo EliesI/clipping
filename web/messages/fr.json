@@ -1041,7 +1041,8 @@
       "security": "Sécurité",
       "appearance": "Apparence",
       "notifications": "Notifications",
-      "account": "Compte"
+      "account": "Compte",
+      "accounts": "Comptes connectés"
     },
     "profile": {
       "title": "Profil",
@@ -1092,6 +1093,24 @@
       "password": "Mot de passe",
       "submit": "Supprimer définitivement mon compte",
       "done": "Ton compte a été supprimé."
+    },
+    "accounts": {
+      "title": "Comptes connectés",
+      "text": "Relie ton compte TikTok pour y publier tes clips directement depuis Clipy.",
+      "tiktok": "TikTok",
+      "connect": "Connecter TikTok",
+      "reconnect": "Reconnecter TikTok",
+      "disconnect": "Déconnecter",
+      "connected": "Connecté",
+      "needsReconnect": "Accès expiré : reconnecte ton compte pour publier.",
+      "none": "Aucun compte TikTok relié.",
+      "disconnected": "Compte TikTok déconnecté",
+      "result": {
+        "ok": "Compte TikTok connecté",
+        "annule": "Connexion à TikTok annulée",
+        "autorisations": "Accepte toutes les autorisations demandées pour pouvoir publier",
+        "erreur": "La connexion à TikTok a échoué, réessaie"
+      }
     }
   },
   "help": {
@@ -1689,6 +1708,82 @@
     "errors": {
       "unavailable": "Stripe ne répond pas pour le moment. Réessaie dans quelques minutes.",
       "generic": "Une erreur est survenue. Réessaie."
+    }
+  },
+  "tiktok": {
+    "publish": "Publier sur TikTok",
+    "title": "Publier sur TikTok",
+    "description": "Ton clip part sur ton compte TikTok, maintenant ou à l'heure que tu choisis.",
+    "close": "Fermer",
+    "loading": "Chargement de ton compte TikTok…",
+    "connectFirst": "Connecte d'abord ton compte TikTok dans les paramètres.",
+    "goSettings": "Connecter TikTok",
+    "account": "Compte qui publie",
+    "preview": "Aperçu du clip",
+    "caption": "Légende",
+    "captionCount": "{count} / {max}",
+    "mode": "Comment publier",
+    "modeDirect": "Publier directement",
+    "modeDirectHint": "La vidéo est publiée sur ton profil avec les réglages ci-dessous.",
+    "modeDraft": "Envoyer en brouillon",
+    "modeDraftHint": "La vidéo arrive dans tes notifications TikTok : tu la finalises et la publies dans l'application.",
+    "privacy": "Qui peut voir cette vidéo",
+    "privacyPlaceholder": "Choisis qui peut la voir",
+    "privacyLevels": {
+      "PUBLIC_TO_EVERYONE": "Tout le monde",
+      "MUTUAL_FOLLOW_FRIENDS": "Amis",
+      "FOLLOWER_OF_CREATOR": "Abonnés",
+      "SELF_ONLY": "Moi uniquement"
+    },
+    "brandedPrivateHint": "Un contenu de marque ne peut pas être privé.",
+    "interactions": "Autoriser",
+    "comment": "Commentaires",
+    "duet": "Duo",
+    "stitch": "Collage",
+    "disabledByAccount": "désactivé sur ton compte",
+    "commercial": "Contenu commercial",
+    "commercialHint": "Indique si cette vidéo fait la promotion de toi, d'une marque, d'un produit ou d'un service.",
+    "brandOrganic": "Ta marque",
+    "brandOrganicHint": "Tu fais la promotion de toi-même ou de ta propre activité.",
+    "brandContent": "Contenu de marque",
+    "brandContentHint": "Tu fais la promotion d'une autre marque ou d'un tiers (partenariat rémunéré).",
+    "brandChoice": "Choisis au moins une option.",
+    "labelPromotional": "Ta vidéo sera étiquetée « Contenu promotionnel ».",
+    "labelPaid": "Ta vidéo sera étiquetée « Partenariat rémunéré ».",
+    "when": "Quand",
+    "now": "Maintenant",
+    "later": "Programmer",
+    "at": "Date et heure",
+    "scheduleHint": "Entre 5 minutes et 30 jours à l'avance.",
+    "tooLong": "Ce clip dure plus que ce que ton compte peut publier ({max} s).",
+    "captionTooLong": "La légende dépasse {max} caractères.",
+    "consentMusic": "En publiant, tu acceptes la <music>confirmation d'utilisation de la musique</music> de TikTok.",
+    "consentBranded": "En publiant, tu acceptes la <branded>politique sur le contenu de marque</branded> et la <music>confirmation d'utilisation de la musique</music> de TikTok.",
+    "processingNote": "Après la publication, TikTok peut mettre quelques minutes à traiter la vidéo avant qu'elle apparaisse sur ton profil.",
+    "submitDirect": "Publier",
+    "submitDraft": "Envoyer en brouillon",
+    "submitScheduled": "Programmer",
+    "sent": "C'est parti : ta vidéo est envoyée à TikTok",
+    "scheduledToast": "Publication programmée",
+    "history": "Publications TikTok",
+    "states": {
+      "scheduled": "Programmée le {date}",
+      "sending": "Envoi en cours",
+      "processing": "Traitement par TikTok",
+      "published": "Publiée",
+      "inbox": "Envoyée en brouillon",
+      "failed": "Échec : {reason}",
+      "cancelled": "Annulée"
+    },
+    "draftMode": "brouillon",
+    "cancel": "Annuler la publication",
+    "cancelled": "Publication annulée",
+    "errors": {
+      "already": "Une publication de ce clip est déjà en cours ou programmée.",
+      "not_ready": "Le clip doit être rendu avant d'être publié.",
+      "reconnect": "Reconnecte ton compte TikTok dans les paramètres.",
+      "too_many_posts": "Ce compte a atteint la limite de publications de TikTok pour aujourd'hui.",
+      "generic": "TikTok n'a pas accepté la publication : {message}"
     }
   }
 }

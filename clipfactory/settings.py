@@ -4,11 +4,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CF_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="CF_", env_file=".env", extra="ignore", populate_by_name=True)
 
     database_url: str = "postgresql+psycopg://clip:clip@db:5432/clip"
     data_dir: Path = Path("/app/data")
@@ -46,6 +47,12 @@ class Settings(BaseSettings):
     # Adresse de retour à déclarer chez Google : {site_url}/backend/auth/google/callback
     google_client_id: str = ""
     google_client_secret: str = ""
+    # publication sur TikTok (app « Clipy SaaS », Login Kit + Content Posting API) : vides = fonction absente.
+    # Adresse de retour à déclarer chez TikTok : {site_url}/backend/tiktok/callback
+    tiktok_client_key: str = Field("", validation_alias=AliasChoices("CF_TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_KEY"))
+    tiktok_client_secret: str = Field("", validation_alias=AliasChoices("CF_TIKTOK_CLIENT_SECRET",
+                                                                       "TIKTOK_CLIENT_SECRET"))
+    token_key: str = ""               # clé Fernet des jetons des réseaux sociaux (clipfactory/secretbox.py)
     twitch_client_id: str = ""        # application Twitch (dev.twitch.tv) : clips des spectateurs d'une rediff
     twitch_client_secret: str = ""
     elevenlabs_key: str = ""          # Scribe (ElevenLabs) pour les sous-titres ; vide : Whisper
@@ -132,6 +139,10 @@ class Settings(BaseSettings):
     @property
     def google_enabled(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def tiktok_enabled(self) -> bool:
+        return bool(self.tiktok_client_key and self.tiktok_client_secret and self.token_key)
 
     @property
     def secure_cookie(self) -> bool:

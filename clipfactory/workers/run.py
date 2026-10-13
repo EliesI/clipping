@@ -186,8 +186,10 @@ def main(role: str) -> None:
     pool.submit(deliver_loop, sf)            # e-mails de la file (Brevo en prod, journaux ailleurs)
     pool.submit(watch, sf)                   # alertes de l'administrateur et ménage des tables de passage
     pool.submit(dispatch_loop, sf)           # calcul GPU : envoi à RunPod selon le mode (clip gpu mode)
+    from clipfactory.social import loop as social_loop
     loops = [pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
              for _ in range(settings.io_concurrency)]
+    loops.append(pool.submit(social_loop, sf))   # publications TikTok : l'envoi en cours finit avant l'arrêt
     STOP.wait()
     wait(loops)                              # tâches en cours terminées (jobs RunPod en vol : repris par le nouveau)
     log.info("worker %s arrêté proprement", role)

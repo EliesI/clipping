@@ -19,6 +19,8 @@ CTX = {
     "low_credits": {"username": "moi", "remaining": "3 clips et 25 min", "quota": "70 clips et 10 h", "pack": "0 clip et 0 min", "renew_date": "12/11/2026",
                     "link": "https://clipy.fr/fr/app/abonnement"},
     "admin_alert": {"kind": "backup", "text": "pg_dump a échoué", "when": "2026-10-03 03:00 UTC"},
+    "tiktok_failed": {"username": "moi", "title": "Le moment", "reason": "refusé par TikTok (spam_risk)",
+                      "link": "https://clipy.fr/fr/app/clips?clip=3"},
 }
 LEFTOVER = re.compile(r"\$\{?[a-z_]+")
 

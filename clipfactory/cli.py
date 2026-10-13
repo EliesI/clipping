@@ -953,3 +953,56 @@ def affilie_payer(slug: str | None = typer.Argument(None, help="affilié payé �
         typer.echo(f"rien de payable pour {slug} (garantie {_eur(res['pending_cents'])})")
         return
     typer.echo(f"{slug} : {_eur(res['payout']['amount_cents'])} marqués versés")
+
+
+tiktok_app = typer.Typer(help="Publication sur TikTok : accès à la fonction et clé des jetons ; dans le conteneur api",
+                         no_args_is_help=True)
+app.add_typer(tiktok_app, name="tiktok")
+
+
+@tiktok_app.command("acces")
+def tiktok_access(ajouter: list[str] = typer.Option([], "--ajouter", help="e-mail ou pseudo d'un compte autorisé"),
+                  retirer: list[str] = typer.Option([], "--retirer", help="e-mail ou pseudo à retirer"),
+                  tous: bool = typer.Option(False, "--tous", help="ouvrir à tout le monde (après l'audit TikTok)"),
+                  personne: bool = typer.Option(False, "--personne", help="fermer à tout le monde")) -> None:
+    """Qui voit la publication sur TikTok (sans argument : affiche). Avant l'audit : comptes de test seulement."""
+    from sqlalchemy import or_, select
+
+    from clipfactory import social
+    from clipfactory.db.models import AppUser
+    from clipfactory.db.session import session_factory
+
+    def find(s, who: str) -> AppUser:
+        w = who.strip().lower().lstrip("@")
+        user = s.scalar(select(AppUser).where(or_(AppUser.email == w, AppUser.username == w)))
+        if user is None:
+            typer.echo(f"compte introuvable : {who}", err=True)
+            raise typer.Exit(1)
+        return user
+
+    with session_factory()() as s:
+        value = social.get_access(s)
+        if tous or personne:
+            value = "all" if tous else ""
+        elif ajouter or retirer:
+            ids = social.access_ids(value) if value != "all" else set()
+            ids |= {find(s, w).id for w in ajouter}
+            ids -= {find(s, w).id for w in retirer}
+            value = ",".join(str(i) for i in sorted(ids))
+        if tous or personne or ajouter or retirer:
+            social.set_access(s, value)
+            s.commit()
+        if value == "all":
+            typer.echo("publication sur TikTok : ouverte à tout le monde")
+            return
+        ids = social.access_ids(value)
+        users = s.scalars(select(AppUser).where(AppUser.id.in_(ids))).all() if ids else []
+        typer.echo("publication sur TikTok : " + (", ".join(f"@{u.username} ({u.email})" for u in users)
+                                                 if users else "personne"))
+
+
+@tiktok_app.command("cle")
+def tiktok_key() -> None:
+    """Nouvelle clé de chiffrement des jetons (CF_TOKEN_KEY) ; la changer oblige à reconnecter les comptes."""
+    from clipfactory.secretbox import new_key
+    typer.echo(new_key())
