@@ -129,6 +129,12 @@ describe("incrustations", () => {
     expect(newOverlay([0, 0, 0.5, 1], 1920, 1080, 108, { start: 100, end: 110 })).toMatchObject({ start: 108, end: 110 });
     expect(newOverlay([0, 0, 0.5, 1], 1920, 1080, 50, { start: 100, end: 110 })).toMatchObject({ start: 100, end: 110 });
   });
+  it("bornes non arrondies (clip à 30 i/s) : l'incrustation n'en sort pas", () => {
+    const trim = { start: 44.03333333333333, end: 50.46666666666667 };
+    const o = newOverlay([0, 0, 0.5, 1], 1920, 1080, 0, trim);
+    expect(o.start).toBeGreaterThanOrEqual(trim.start);
+    expect(o.end).toBeLessThanOrEqual(trim.end);
+  });
   it("sélectionnables pendant leur temps, devant les zones, la dernière d'abord", () => {
     const m = base({ overlays: [ov, { ...ov, dst: [200, 200, 400, 300] }, { ...ov, start: 106, end: 108 }] });
     const c = composeAt(data, m, 102, 0)!;

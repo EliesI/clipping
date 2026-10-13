@@ -234,6 +234,20 @@ def test_stage_zones_and_overlay():
             page.get_by_role("button", name="Zone", exact=True).click()
             dialog = page.get_by_role("dialog")
             expect(dialog).to_be_visible()
+            # sans barre de défilement : à 100 % l'image tient entière ; zoomée, on la glisse
+            view = dialog.locator(".ed-cam-viewport")
+            fits = "e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight"
+            page.wait_for_function(f"() => ({fits})(document.querySelector('.ed-cam-viewport'))", timeout=5000)
+            assert view.evaluate("e => getComputedStyle(e).scrollbarWidth") == "none"
+            dialog.get_by_role("button", name="Zoomer", exact=True).click()
+            page.wait_for_timeout(300)
+            before = view.evaluate("e => e.scrollLeft")
+            box = view.bounding_box()
+            page.mouse.move(box["x"] + 8, box["y"] + 8)
+            page.mouse.down()
+            page.mouse.move(box["x"] + 108, box["y"] + 8, steps=5)
+            page.mouse.up()
+            assert view.evaluate("e => e.scrollLeft") != before, before
             dialog.get_by_role("button", name="Valider").click()
             page.wait_for_timeout(3000)
             saved = api("GET", f"/clips/{CLIP}/editor")["montage"]
