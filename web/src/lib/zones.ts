@@ -110,8 +110,9 @@ function fitDst(w: number, aspect: number): number[] {
 /** Incrustation posée au centre de l'aperçu (540 px de large, au format de la source), de la tête de lecture à
  *  +10 s, dans les bornes du clip (temps source). */
 export function newOverlay(src: number[], sw: number, sh: number, t: number, trim: Montage["trim"]): Overlay {
-  const start = Math.round(clamp(t, trim.start, Math.max(trim.start, trim.end - 0.5)) * 1000) / 1000;
-  return { start, end: Math.round(Math.min(start + 10, trim.end) * 1000) / 1000, src,
+  // arrondi au millième, sans sortir des bornes du clip (début 44,0333… : pas 44,033)
+  const start = Math.max(trim.start, Math.round(clamp(t, trim.start, Math.max(trim.start, trim.end - 0.5)) * 1000) / 1000);
+  return { start, end: Math.min(trim.end, Math.round((start + 10) * 1000) / 1000), src,
     dst: fitDst(540, (src[2] * sw) / (src[3] * sh)) };
 }
 

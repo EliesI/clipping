@@ -190,6 +190,11 @@ def deep_merge(base: dict, over: dict) -> dict:
     return out
 
 
+# Écart toléré aux bornes du clip pour ce qu'on y pose : les bornes viennent des images (44,0333… s à 30 i/s),
+# l'éditeur arrondit au centième.
+BOUND_EPS = 0.01
+
+
 def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_duration: float,
                   stack_spans: list[tuple[float, float]], templates: dict[str, dict], assets: set[str],
                   source_size: tuple[int, int] | None = None) -> list[str]:
@@ -202,7 +207,7 @@ def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_dura
         errors.append("les bornes sortent de la vidéo source")
     cuts = sorted(m.cuts, key=lambda c: c.start)
     for c in cuts:
-        if c.start < t.start - 1e-6 or c.end > t.end + 1e-6:
+        if c.start < t.start - BOUND_EPS or c.end > t.end + BOUND_EPS:
             errors.append(f"passage coupé {c.start:.2f}–{c.end:.2f} : hors des bornes du clip")
     for a, b in zip(cuts, cuts[1:]):
         if b.start < a.end - 1e-6:
@@ -220,7 +225,7 @@ def check_montage(m: Montage, *, clip_start: float, clip_end: float, source_dura
             errors.append(f"écran partagé impossible entre {s.start:.2f} et {s.end:.2f} s : une seule personne détectée")
     for kind, items in (("bande", m.bands), ("B-roll", m.broll), ("musique", m.music), ("incrustation", m.overlays)):
         for i, it in enumerate(items, 1):
-            if it.start < t.start - 1e-6 or it.end > t.end + 1e-6:
+            if it.start < t.start - BOUND_EPS or it.end > t.end + BOUND_EPS:
                 errors.append(f"{kind} {i} : hors des bornes du clip")
     for it in [*m.broll, *m.music, *(o for o in m.overlays if o.asset)]:
         if it.asset not in assets:

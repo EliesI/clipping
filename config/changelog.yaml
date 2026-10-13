@@ -5,13 +5,15 @@ releases:
   - version: "0.1.19"
     date: 2026-10-13
     fr:
-      title: "Choix de la source sans barres de défilement"
+      title: "Corrections de l'éditeur"
       items:
         - "La fenêtre de choix d'une source montre l'image entière, sans barres de défilement ; une fois zoomé, glisse l'image pour te déplacer."
+        - "Correction : une incrustation posée sur tout le clip pouvait faire refuser l'enregistrement du montage (« hors des bornes du clip »)."
     en:
-      title: "Source picker without scroll bars"
+      title: "Editor fixes"
       items:
         - "The source picker shows the whole image, without scroll bars; once zoomed in, drag the image to move around."
+        - "Fix: an overlay covering the whole clip could get the montage rejected (\"outside the clip bounds\")."
   - version: "0.1.18"
     date: 2026-10-12
     fr:
