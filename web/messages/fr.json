@@ -767,7 +767,7 @@
       "zoomIn": "Zoomer",
       "zoomOut": "Dézoomer",
       "zoomValue": "{pct} %",
-      "zoomHelp": "Ctrl + molette pour zoomer, barres de défilement pour se déplacer.",
+      "zoomHelp": "Ctrl + molette pour zoomer, glisse l'image pour te déplacer.",
       "result": "Webcam rendue"
     },
     "revert": "Version originale",

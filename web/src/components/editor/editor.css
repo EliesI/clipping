@@ -314,7 +314,10 @@
 .ed-cam-zoom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .ed-cam-zoom .ed-range { width: 140px; }
 .ed-cam-zoom-value { min-width: 44px; font-variant-numeric: tabular-nums; }
-.ed-cam-viewport { overflow: auto; max-height: 60vh; background: black; overscroll-behavior: contain; }
+.ed-cam-viewport { overflow: auto; background: black; overscroll-behavior: contain; scrollbar-width: none; }
+.ed-cam-viewport::-webkit-scrollbar { display: none; }
+.ed-cam-stage[data-pan] { cursor: grab; }
+.ed-cam-stage[data-pan="on"] { cursor: grabbing; }
 .ed-cam-viewport .ed-cam-stage { max-width: none; }
 .ed-cam-viewport .ed-cam-stage canvas { width: 100%; height: 100%; }
 .ed-cam-body { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }

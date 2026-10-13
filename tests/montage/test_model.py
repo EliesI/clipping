@@ -116,3 +116,13 @@ def test_clip_split_points_are_kept():
     m = base(splits=[110.5, 120.0])
     assert m.splits == [110.5, 120.0] and Montage.model_validate(m.model_dump()).splits == [110.5, 120.0]
     assert check(m) == []
+
+
+def test_overlay_rounded_to_hundredths_on_frame_bounds_is_accepted():
+    """Bornes d'images (44,0333… s) et incrustation au centième : accepté ; au-delà d'un centième, refusé."""
+    trim = {"start": 44.03333333333333, "end": 84.46666666666667}
+    kw = dict(clip_start=trim["start"], clip_end=trim["end"])
+    ov = {"src": [0, 0, 0.5, 0.5], "dst": [0, 0, 540, 304]}
+    assert check(base(trim=trim, overlays=[{**ov, "start": 44.03, "end": 84.47}]), **kw) == []
+    assert any("incrustation 1 : hors des bornes" in e
+               for e in check(base(trim=trim, overlays=[{**ov, "start": 44.0, "end": 84.46}]), **kw))

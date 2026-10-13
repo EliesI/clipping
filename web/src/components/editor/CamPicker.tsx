@@ -3,6 +3,7 @@
 // de la mise en page ou d'une incrustation. Cadre déplaçable, redimensionnable par son coin, au clavier avec les
 // flèches (Maj : redimensionner). Coordonnées en pixels source ; format verrouillé ou libre.
 // Zoom (boutons, Ctrl + molette) pour cadrer finement une petite webcam : l'image agrandie défile, centrée sur le cadre.
+// À 100 % l'image tient entière dans la fenêtre ; zoomée, on la fait glisser (ou molette) : jamais de barre de défilement.
 // Le cadre garde le format de la zone webcam du rendu et montre exactement ce qui sera rendu (cam_rect en prend une
 // partie centrée à ce format, rentrée de 1 % : la zone enregistrée est élargie d'autant).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -17,7 +18,8 @@ import { toNorm } from "@/lib/zones";
 
 const MIN = 40;          // comme MIN_CAM_PX du moteur
 const MIN_SRC = 16;      // source d'une zone
-const VIEW_W = 640;      // largeur d'affichage de l'image source (sans zoom)
+const VIEW_W = 640;      // largeur d'affichage maximale de l'image source (sans zoom)
+const VIEW_VH = 0.6;     // hauteur maximale de la vue (part de la fenêtre)
 const ZOOM_MIN = 1, ZOOM_MAX = 4, ZOOM_STEP = 0.5;
 const OUT_W = 1080, INSET = 0.01;   // comme cam_rect
 
@@ -109,11 +111,13 @@ function RectPicker({ videoId, image, time: atOpen, width, height, start, aspect
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState<number[]>(start);
   const resultRef = useRef<HTMLCanvasElement>(null);
-  const [drag, setDrag] = useState<{ mode: "move" | "resize"; sx: number; sy: number; start: number[] } | null>(null);
+  const [drag, setDrag] = useState<{ mode: "move" | "resize" | "pan"; sx: number; sy: number; start: number[] } | null>(null);
   const [zoom, setZoomState] = useState(1);
   const viewport = useRef<HTMLDivElement>(null);
-  const baseH = Math.round(height * VIEW_W / width);
-  const scale = VIEW_W * zoom / width, viewW = Math.round(VIEW_W * zoom), viewH = Math.round(height * scale);
+  // largeur de l'image à 100 % : la place disponible (largeur de la vue, hauteur bornée), sans débordement
+  const [fit, setFit] = useState(VIEW_W);
+  const baseH = Math.round(height * fit / width);
+  const scale = fit * zoom / width, viewW = Math.round(fit * zoom), viewH = Math.round(height * scale);
   const setZoom = (z: number) => setZoomState(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z / ZOOM_STEP) * ZOOM_STEP)));
   // aperçu du résultat : 360 px sur le grand côté
   const shape = aspect ?? box[2] / box[3];
@@ -156,10 +160,10 @@ function RectPicker({ videoId, image, time: atOpen, width, height, start, aspect
   useLayoutEffect(() => {
     const vp = viewport.current;
     if (!vp) return;
-    const [x, y, bw, bh] = boxRef.current, sc = VIEW_W * zoom / width;
+    const [x, y, bw, bh] = boxRef.current, sc = fit * zoom / width;
     vp.scrollLeft = (x + bw / 2) * sc - vp.clientWidth / 2;
     vp.scrollTop = (y + bh / 2) * sc - vp.clientHeight / 2;
-  }, [zoom, width]);
+  }, [zoom, width, fit]);
   // Ctrl + molette : zoom. Écouteur non passif (pour empêcher le zoom de la page), posé quand la zone apparaît :
   // la fenêtre est montée après l'éditeur, un effet la trouverait encore absente.
   const viewportRef = useCallback((el: HTMLDivElement | null) => {
@@ -171,8 +175,14 @@ function RectPicker({ videoId, image, time: atOpen, width, height, start, aspect
       setZoomState((z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP))));
     };
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
-  }, []);
+    const measure = () => setFit(Math.max(1, Math.floor(Math.min(VIEW_W, el.clientWidth,
+      window.innerHeight * VIEW_VH * width / height))));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("resize", measure);
+    return () => { el.removeEventListener("wheel", wheel); ro.disconnect(); window.removeEventListener("resize", measure); };
+  }, [width, height]);
   // format verrouillé : un seul écart fait la taille (le plus grand en glissant)
   const resized = (b: number[], dx: number, dy: number, key = false) =>
     resizeBox(b, aspect ? (key ? dx || dy * aspect : Math.max(dx, dy * aspect)) : dx, dy, aspect, width, height, min);
@@ -182,9 +192,22 @@ function RectPicker({ videoId, image, time: atOpen, width, height, start, aspect
     (e.target as Element).setPointerCapture?.(e.pointerId);
     setDrag({ mode, sx: e.clientX, sy: e.clientY, start: box });
   };
+  // glisser l'image (hors du cadre) : déplace la vue zoomée
+  const pan = (e: ReactPointerEvent) => {
+    const vp = viewport.current;
+    if (!vp || zoom <= 1) return;
+    e.preventDefault();
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    setDrag({ mode: "pan", sx: e.clientX, sy: e.clientY, start: [vp.scrollLeft, vp.scrollTop] });
+  };
   const move = (e: ReactPointerEvent) => {
     const d = drag;
     if (!d) return;
+    if (d.mode === "pan") {
+      const vp = viewport.current;
+      if (vp) { vp.scrollLeft = d.start[0] - (e.clientX - d.sx); vp.scrollTop = d.start[1] - (e.clientY - d.sy); }
+      return;
+    }
     const dx = (e.clientX - d.sx) / scale, dy = (e.clientY - d.sy) / scale;
     const [x, y, bw, bh] = d.start;
     setBox(d.mode === "move" ? clampBox([x + dx, y + dy, bw, bh], width, height, min) : resized(d.start, dx, dy));
@@ -218,7 +241,8 @@ function RectPicker({ videoId, image, time: atOpen, width, height, start, aspect
         </div>
         <div className="ed-cam-body">
         <div ref={viewportRef} className="ed-cam-viewport" style={{ maxWidth: VIEW_W, height: baseH }}>
-        <div className="ed-cam-stage" style={{ width: viewW, height: viewH }} onPointerMove={move}
+        <div className="ed-cam-stage" data-pan={zoom > 1 ? (drag?.mode === "pan" ? "on" : "") : undefined}
+             style={{ width: viewW, height: viewH }} onPointerDown={pan} onPointerMove={move}
              onPointerUp={() => setDrag(null)}>
           <canvas ref={canvasRef} width={viewW} height={viewH} />
           <div role="group" tabIndex={0} aria-label={`${title} : ${x}, ${y}, ${bw}×${bh}`}
