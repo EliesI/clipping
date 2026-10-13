@@ -44,6 +44,7 @@ import StageOverlay, { StageTools, type Live } from "./StageOverlay";
 import TimelineMenu, { type MenuAt } from "./TimelineMenu";
 import CamPicker, { SourcePicker } from "./CamPicker";
 import ExportButton from "./ExportButton";
+import TikTokLink from "./TikTokLink";
 import Transcript from "./Transcript";
 import StylePanel from "./StylePanel";
 import Timeline from "./Timeline";
@@ -361,6 +362,7 @@ function EditorBody({ clipId, data, onReload, onRestart }:
             <RotateCcw aria-hidden="true" /><span className="max-sm:sr-only">{t("revert")}</span>
           </Button>
           <ExportButton render={render} blocked={blocked} onRunning={setRendering} rendersLeft={data.clip.renders_left ?? null} />
+          <TikTokLink clipId={clipId} disabled={rendering} />
         </div>
       </header>
       {readOnly && <div className="ed-banner" role="status">{t("readOnly")}</div>}

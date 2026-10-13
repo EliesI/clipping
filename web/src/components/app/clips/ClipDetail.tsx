@@ -1,10 +1,13 @@
 "use client";
 // Détail d'un clip (fenêtre de « Mes clips ») : lecture et téléchargement du rendu, statut, retouche dans l'éditeur,
-// potentiel et ses points forts, points à revoir du contrôle qualité, accroche.
+// publication sur TikTok (si ouverte à ce compte), potentiel et ses points forts, points à revoir du contrôle qualité,
+// accroche.
 import { useLocale, useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { AlertTriangle, Check, Download, Pencil, VideoOff } from "lucide-react";
 import EditorLink from "@/components/app/EditorLink";
 import Potential from "@/components/app/Potential";
+import TikTokPublish from "@/components/app/clips/TikTokPublish";
 import StatusBadge from "@/components/app/StatusBadge";
 import { Button } from "@/components/ui/button";
 import type { Locale } from "@/i18n/routing";
@@ -17,6 +20,8 @@ export default function ClipDetail({ clip }: { clip: MeClip }) {
   const tq = useTranslations("scoring");
   const locale = useLocale() as Locale;
   const src = clip.render_url ? `${BACKEND}${clip.render_url}` : null;
+  // « Publier sur TikTok » depuis l'éditeur : fenêtre de publication ouverte à l'arrivée
+  const publish = useSearchParams().get("publier") === "tiktok";
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
       <div className="mx-auto flex w-full max-w-64 flex-col gap-3">
@@ -45,6 +50,10 @@ export default function ClipDetail({ clip }: { clip: MeClip }) {
               {/* chargement complet (en-têtes COEP/COOP de l'éditeur), pas de navigation client */}
               <EditorLink clipId={clip.id} locale={locale}><Pencil aria-hidden="true" />{t("edit")}</EditorLink>
             </Button>
+          )}
+          {!clip.expired && (
+            <TikTokPublish clipId={clip.id} src={src} ready={clip.status === "ready" || clip.status === "to_review"} durationS={clip.duration}
+              meta={clip.metadata.tiktok} fallbackCaption={clip.title} autoOpen={publish} />
           )}
         </div>
         <section aria-labelledby="clip-potential" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 text-sm">

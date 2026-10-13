@@ -7,14 +7,14 @@ import hmac
 import logging
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clipfactory import google_oauth, ratelimit, social, tiktok
-from clipfactory.api.deps import SessionDep, current_user, owned_clip
+from clipfactory.api.deps import SessionDep, current_user, owned_clip, require_admin
 from clipfactory.api.me import clip_status, current_render
 from clipfactory.db.models import AppUser, SocialPost
 from clipfactory.settings import get_settings
@@ -39,7 +39,7 @@ def _redirect_uri() -> str:
 def _back(locale: str, result: str) -> RedirectResponse:
     st = get_settings()
     loc = locale if locale in SETTINGS_PATH else "fr"
-    r = RedirectResponse(f"{st.site_url.rstrip('/')}{SETTINGS_PATH[loc]}?onglet=comptes&tiktok={result}", 302)
+    r = RedirectResponse(f"{st.site_url.rstrip('/')}{SETTINGS_PATH[loc]}?onglet=accounts&tiktok={result}", 302)
     r.headers["Cache-Control"] = "no-store"
     r.delete_cookie(tiktok.COOKIE, path=tiktok.COOKIE_PATH, httponly=True, samesite="lax", secure=st.secure_cookie)
     return r
@@ -148,7 +148,7 @@ def creator(request: Request, s: SessionDep) -> dict:
 def _ready_clip(s: Session, request: Request, clip_id: int):
     clip = owned_clip(request, s, clip_id)
     _, row = current_render(s, clip)
-    if row is None or clip_status(s, clip) != "ready":
+    if row is None or clip_status(s, clip) not in ("ready", "to_review"):   # rendu présent, pas en cours ni raté
         raise HTTPException(409, {"code": "not_ready", "message": "Le clip doit être rendu avant d'être publié"})
     return clip, row
 
@@ -227,3 +227,20 @@ def reschedule(post_id: int, body: RescheduleIn, request: Request, s: SessionDep
         raise _refused(e) from None
     s.commit()
     return social.post_view(post)
+
+
+class AccessIn(BaseModel):
+    value: str = Field(pattern=r"^(all|[0-9,]*)$", max_length=2000)
+
+
+@router.get("/admin/tiktok/access", dependencies=[Depends(require_admin)])
+def get_access(s: SessionDep) -> dict:
+    return {"value": social.get_access(s)}
+
+
+@router.put("/admin/tiktok/access", dependencies=[Depends(require_admin)])
+def put_access(body: AccessIn, s: SessionDep) -> dict:
+    """Comptes autorisés (`clip tiktok acces`, tests de bout en bout) : identifiants séparés par des virgules ou `all`."""
+    social.set_access(s, body.value)
+    s.commit()
+    return {"value": body.value}

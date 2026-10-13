@@ -10,7 +10,7 @@ from clipfactory import secretbox, social, tiktok
 from clipfactory.api.app import app, get_session
 from clipfactory.db.models import AppUser, Clip, Moment, Render, SocialAccount, SocialPost, Template, Video
 from clipfactory.settings import get_settings
-from tests.api.conftest import ORIGIN, login, make_user
+from tests.api.conftest import ORIGIN, admin_token, login, make_user  # noqa: F401
 
 CREATOR = tiktok.Creator(nickname="Sly", username="sly", avatar_url=None, privacy_options=["SELF_ONLY"],
                          comment_disabled=False, duet_disabled=False, stitch_disabled=False, max_duration_s=600)
@@ -93,7 +93,7 @@ def test_connect_flow_stores_encrypted_tokens(sf, client, user):
     assert q["scope"] == ["user.info.basic,video.upload,video.publish"]
     assert q["redirect_uri"] == ["http://localhost:3010/backend/tiktok/callback"]
     r = client.get(f"/tiktok/callback?state={q['state'][0]}&code=abc", follow_redirects=False)
-    assert r.headers["location"].endswith("/fr/app/settings?onglet=comptes&tiktok=ok")
+    assert r.headers["location"].endswith("/fr/app/settings?onglet=accounts&tiktok=ok")
     with sf() as s:
         acc = s.query(SocialAccount).one()
         assert acc.external_id == "open-1" and "acces-1" not in acc.access_token
@@ -137,7 +137,7 @@ def test_publish_rules_reported(sf, client, user, profile):
     _connect(client)
     r = client.post(f"/clips/{clip_id}/tiktok", json={"mode": "direct", "caption": "x"})
     assert r.status_code == 422 and r.json()["detail"]["code"] == "privacy"
-    not_ready = _clip(sf, profile, user.id, state="to_review")
+    not_ready = _clip(sf, profile, user.id, state="auto_rejected")
     r = client.post(f"/clips/{not_ready}/tiktok", json={"mode": "draft"})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "not_ready"
 
@@ -179,3 +179,11 @@ def test_disconnect(sf, client, user):
     assert client.get("/tiktok/account").json() == {"enabled": True, "account": None}
     with sf() as s:
         assert s.query(SocialAccount).count() == 0 and s.get(AppUser, user.id) is not None
+
+
+def test_admin_sets_access(sf, client, user, admin_token):
+    h = {"x-admin-token": admin_token}
+    assert client.put("/admin/tiktok/access", json={"value": str(user.id)}, headers=h).json() == {"value": str(user.id)}
+    assert client.get("/tiktok/account").json()["enabled"] is True
+    assert client.put("/admin/tiktok/access", json={"value": "x"}, headers=h).status_code == 422
+    assert client.put("/admin/tiktok/access", json={"value": "all"}).status_code == 403
