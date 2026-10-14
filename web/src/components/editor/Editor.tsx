@@ -6,7 +6,8 @@ import { AlertTriangle, ArrowLeft, Captions, CircleHelp, ChevronDown, Crop, Head
 import { toast } from "sonner";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
+import { getPathname } from "@/i18n/navigation";
+import type { Locale } from "@/i18n/routing";
 import { assetUrl, fetchEditor, putVideoCam } from "@/lib/api";
 import { imageSize } from "@/lib/images";
 import { historyReducer, initialMontage, reduce, type Action, type HistoryAction } from "@/lib/montage";
@@ -54,6 +55,7 @@ import { useMsg } from "./useMsg";
 export default function Editor({ clipId }: { clipId: number }) {
   const t = useTranslations("editor");
   const tm = useMsg();
+  const locale = useLocale() as Locale;
   const [data, setData] = useState<EditorData | null>(null);
   const [error, setError] = useState<Msg | null>(null);
   useEffect(() => {
@@ -70,7 +72,9 @@ export default function Editor({ clipId }: { clipId: number }) {
   if (error) return (
     <div className="p-4 md:p-6">
       <EmptyState icon={AlertTriangle} title={t("openFailed")} description={tm(error)}
-        action={<Button asChild variant="secondary"><Link href="/app/clips">{t("backToClips")}</Link></Button>} />
+        action={<Button asChild variant="secondary">
+          {/* chargement complet : la liste ne doit pas hériter des en-têtes COEP de l'éditeur (miniatures bloquées) */}
+          <a href={getPathname({ href: "/app/clips", locale })}>{t("backToClips")}</a></Button>} />
     </div>
   );
   if (!data) return (
@@ -345,7 +349,10 @@ function EditorBody({ clipId, data, onReload, onRestart }:
   const header = (
     <>
       <header className="ed-top">
-        <Link href={{ pathname: "/app/clips/[id]", params: { id: clipId } }} className="ed-back-link" aria-label={t("backToClip")}><ArrowLeft aria-hidden="true" /></Link>
+        {/* chargement complet, pas de navigation client : sinon la page du clip garde les en-têtes COEP de l'éditeur
+            et les miniatures (stockage, autre origine) sont bloquées */}
+        <a href={getPathname({ href: { pathname: "/app/clips/[id]", params: { id: String(clipId) } }, locale: locale as Locale })}
+          className="ed-back-link" aria-label={t("backToClip")}><ArrowLeft aria-hidden="true" /></a>
         <h1 className="ed-title" title={data.clip.title}>{t("clipTitle", { id: data.clip.id, title: data.clip.title })}</h1>
         <div className="ed-actions">
           <span className="save-state" data-save={save.state} role="status" title={labelText}>{labelText}</span>
