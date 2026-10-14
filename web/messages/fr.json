@@ -467,7 +467,18 @@
     "loading": "Chargement du clip…",
     "notFound": "Ce clip est introuvable.",
     "dialogHint": "Détail du clip : lecture, téléchargement, retouche et potentiel.",
-    "close": "Fermer"
+    "close": "Fermer",
+    "caption": {
+      "title": "Description TikTok",
+      "empty": "Pas encore de description. Claude l'écrit à partir des paroles du clip.",
+      "generate": "Générer la description",
+      "regenerate": "Régénérer",
+      "busy": "Écriture en cours…",
+      "mention": "Ajouter « clip fait avec Clipy »",
+      "left": "{left} / 30 aujourd'hui",
+      "limit": "Tu as atteint la limite de 30 descriptions pour aujourd'hui.",
+      "failed": "La description n'a pas pu être écrite, réessaie."
+    }
   },
   "editor": {
     "metaTitle": "Éditeur",

@@ -19,6 +19,8 @@ export interface MeClip extends CardClip {
   /** Potentiel (0–100), type de la vidéo, critères forts ; contrôles qualité ratés (voyants « à revoir »). */
   potential: number; kind: string | null; badges: string[]; qa_issues: string[];
   metadata: Record<string, { title: string | null; description: string; hashtags: string[] }>;
+  /** Descriptions TikTok que Claude peut encore écrire aujourd'hui pour ce compte. */
+  captions_left?: number;
 }
 export const STATUS_LABEL: Record<ClipStatus, string> = {
   rendering: "Rendu en cours", failed: "Échec", ready: "Prêt", to_review: "À revoir",

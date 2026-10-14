@@ -28,24 +28,25 @@ def _log(s: Session, row: BrainCall) -> None:
         log.commit()
 
 
-def _call(s: Session, task: Task, brain: Brain, stage: str, prompt: str, prompt_version: str,
+def _call(s: Session, task: Task | None, brain: Brain, stage: str, prompt: str, prompt_version: str,
           schema: dict) -> dict:
     try:
         r = brain.complete_json(prompt, schema)
     except Exception as e:
-        _log(s, BrainCall(task_id=task.id, stage=stage, backend=brain.backend, model=brain.model,
+        _log(s, BrainCall(task_id=task.id if task else None, stage=stage, backend=brain.backend, model=brain.model,
                           prompt_version=prompt_version, duration_ms=0, ok=False, error=str(e)[:2000]))
         raise
-    _log(s, BrainCall(task_id=task.id, stage=stage, backend=brain.backend, model=r.model,
+    _log(s, BrainCall(task_id=task.id if task else None, stage=stage, backend=brain.backend, model=r.model,
                       prompt_version=prompt_version, duration_ms=r.duration_ms, input_tokens=r.input_tokens,
                       output_tokens=r.output_tokens, ok=True))
     return r.data
 
 
-def ask_validated[M: BaseModel](s: Session, task: Task, brain: Brain, *, stage: str, prompt: str,
+def ask_validated[M: BaseModel](s: Session, task: Task | None, brain: Brain, *, stage: str, prompt: str,
                                 prompt_version: str, model: type[M], limit_per_hour: int,
                                 schema: dict | None = None) -> M:
-    """`schema` (celui de `model` par défaut) est celui demandé au cerveau ; `model` valide la réponse."""
+    """`schema` (celui de `model` par défaut) est celui demandé au cerveau ; `model` valide la réponse. `task` : None pour
+    un appel hors tâche (bouton du site)."""
     schema = schema or model.model_json_schema()
     check_rate(s, limit_per_hour)
     data = _call(s, task, brain, stage, prompt, prompt_version, schema)

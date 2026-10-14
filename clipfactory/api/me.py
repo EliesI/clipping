@@ -1,14 +1,16 @@
 """Données du backoffice (clips du compte connecté), miniatures et page d'accueil publique."""
+import logging
 import subprocess
 import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore
+from clipfactory import blobstore, caption, ratelimit
 from clipfactory.api.admin import CamIn
 from clipfactory.api.deps import SessionDep, current_user, owned_clip
 from clipfactory.api.files import signed_redirect
@@ -20,6 +22,7 @@ from clipfactory.settings import get_settings
 from clipfactory.storage import thumb_key
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 
 def template_name(clip: Clip, montage) -> str:
@@ -137,7 +140,7 @@ def my_progress(request: Request, s: SessionDep) -> dict:
 
 @router.get("/me/clips/{clip_id}")
 def my_clip(clip_id: int, request: Request, s: SessionDep) -> dict:
-    current_user(request, s)            # le jeton admin ne sert pas ici : page du compte connecté
+    user = current_user(request, s)     # le jeton admin ne sert pas ici : page du compte connecté
     clip = owned_clip(request, s, clip_id)
     name, row = current_render(s, clip)
     return {**_card(s, clip), "expired": clip.files_expired_at is not None, "video": {"id": clip.video.id, "title": clip.video.title},
@@ -148,7 +151,32 @@ def my_clip(clip_id: int, request: Request, s: SessionDep) -> dict:
             "badges": (clip.moment.criteria or {}).get("badges", []),
             "qa_issues": [k for k, ok in ((clip.qa_report or {}).get("checks") or {}).items() if not ok],
             "metadata": {m.platform: {"title": m.title, "description": m.description, "hashtags": m.hashtags}
-                         for m in clip.metadata_rows}}
+                         for m in clip.metadata_rows},
+            "captions_left": ratelimit.remaining(s, "caption_user", str(user.id))}
+
+
+class CaptionIn(BaseModel):
+    clipy: bool = True          # mention « clip fait avec Clipy (clipy.fr) » dans la ligne de crédit
+
+
+@router.post("/me/clips/{clip_id}/description")
+def my_clip_description(clip_id: int, body: CaptionIn, request: Request, s: SessionDep) -> dict:
+    """Description TikTok écrite par Claude à partir des paroles du clip (30 par jour et par compte)."""
+    user = current_user(request, s)
+    clip = owned_clip(request, s, clip_id)
+    key = str(user.id)
+    if ratelimit.over(s, "caption_user", key):
+        raise HTTPException(429, {"code": "caption_limit", "message": "Tu as atteint la limite de descriptions pour aujourd'hui"})
+    ratelimit.record(s, "caption_user", key)
+    s.commit()
+    try:
+        out = caption.generate(s, clip, clipy=body.clipy)
+    except Exception:
+        log.exception("description du clip %s", clip.id)
+        s.rollback()
+        raise HTTPException(502, {"code": "caption_failed", "message": "La description n'a pas pu être écrite, réessaie"}) from None
+    s.commit()
+    return {**out, "captions_left": ratelimit.remaining(s, "caption_user", key)}
 
 
 @router.get("/clips/{clip_id}/thumb.jpg")
