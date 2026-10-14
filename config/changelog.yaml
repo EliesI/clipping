@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.21"
+    date: 2026-10-14
+    fr:
+      title: "Miniatures"
+      items:
+        - "Correction : en revenant de l'éditeur, les miniatures des clips pouvaient ne plus s'afficher."
+    en:
+      title: "Thumbnails"
+      items:
+        - "Fix: after leaving the editor, clip thumbnails could stop showing."
   - version: "0.1.20"
     date: 2026-10-14
     fr:
