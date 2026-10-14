@@ -2,6 +2,18 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.20"
+    date: 2026-10-14
+    fr:
+      title: "Descriptions TikTok"
+      items:
+        - "« Générer la description » sur la page d'un clip : Claude écrit une légende TikTok à partir de ce qui est dit dans le clip, avec le crédit du stream et les hashtags, prête à copier (30 par jour)."
+        - "Si l'audio risque d'être sanctionné par TikTok, un avertissement s'affiche à côté de la légende."
+    en:
+      title: "TikTok captions"
+      items:
+        - "\"Generate caption\" on a clip's page: Claude writes a TikTok caption from what is said in the clip, with the stream credit and hashtags, ready to copy (30 per day)."
+        - "If the audio is likely to be penalized by TikTok, a warning shows next to the caption."
   - version: "0.1.19"
     date: 2026-10-13
     fr:

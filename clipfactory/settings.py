@@ -108,9 +108,11 @@ class Settings(BaseSettings):
     # par étape (propose : recherche des moments, select : bornes d'un passage, metadata : titres) : modèle (vide :
     # brain_model) et effort de réflexion de l'API (low, medium, high… ; vide : défaut du modèle, medium sur Opus 5.5)
     brain_model_metadata: str = ""
+    brain_model_caption: str = "claude-sonnet-5-5"   # description TikTok d'un clip, à la demande (bouton du site)
     brain_effort_propose: str = ""
     brain_effort_select: str = ""
     brain_effort_metadata: str = ""
+    brain_effort_caption: str = ""
     # recherche des moments : horodatages arrondis à la seconde (≈ 10 % de jetons en moins ; même qualité mesurée le
     # 2026-10-12 sur le banc Twitch et sur le GPU de staging)
     propose_compact_transcript: bool = True

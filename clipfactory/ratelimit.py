@@ -46,6 +46,7 @@ LIMITS: dict[str, Limit] = {
     "upload_user": Limit(30, _H),                 # début d'un envoi de fichier (POST /me/uploads)
     "password_change_user": Limit(5, 15 * _M),    # échecs seulement (record à chaque mauvais mot de passe)
     "account_delete_user": Limit(5, 15 * _M),     # idem
+    "caption_user": Limit(30, 24 * _H),           # descriptions TikTok générées par Claude (bouton du clip)
     "affiliate_click_ip": Limit(30, _H),          # clics comptés sur les liens d'affiliation (au-delà : ignorés)
 }
 
@@ -92,6 +93,14 @@ def over(s: Session, bucket: str, key: str) -> bool:
     n = s.scalar(select(func.count()).select_from(RateHit)
                  .where(RateHit.bucket == bucket, RateHit.key == key, RateHit.at > since))
     return n >= limit.max
+
+
+def remaining(s: Session, bucket: str, key: str) -> int:
+    limit = LIMITS[bucket]
+    since = datetime.now(timezone.utc) - limit.window
+    n = s.scalar(select(func.count()).select_from(RateHit)
+                 .where(RateHit.bucket == bucket, RateHit.key == key, RateHit.at > since))
+    return max(limit.max - n, 0)
 
 
 def record(s: Session, bucket: str, key: str) -> None:
