@@ -103,3 +103,12 @@ it("publications du clip affichées, annulation d'une publication programmée", 
   expect((screen.getByRole("button", { name: "Publier sur TikTok" }) as HTMLButtonElement).disabled).toBe(true);
   expect(within(list).getByRole("button", { name: "Annuler la publication" })).toBeTruthy();
 });
+
+it("publication immédiate pas encore envoyée : affichée en envoi, sans annulation", async () => {
+  api(ACCOUNT, [{ id: 4, clip_id: 7, mode: "direct", state: "scheduled", scheduled_at: "2026-10-14T16:00:00Z", scheduled: false,
+    error: null, post_id: null, privacy: "SELF_ONLY", caption: "", created_at: null }]);
+  view();
+  const list = await screen.findByRole("list", { name: "Publications TikTok" });
+  expect(within(list).getByText("Envoi en cours")).toBeTruthy();
+  expect(within(list).queryByRole("button", { name: "Annuler la publication" })).toBeNull();
+});
