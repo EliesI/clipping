@@ -1,10 +1,12 @@
 "use client";
 // Détail d'un clip (fenêtre de « Mes clips ») : lecture et téléchargement du rendu, statut, retouche dans l'éditeur,
-// publication sur TikTok (si ouverte à ce compte), potentiel et ses points forts, points à revoir du contrôle qualité,
+// publication sur TikTok (si ouverte à ce compte), description TikTok écrite par Claude, potentiel et ses points forts, points à revoir du contrôle qualité,
 // accroche.
+import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, Check, Download, Pencil, VideoOff } from "lucide-react";
+import CaptionBox from "@/components/app/clips/CaptionBox";
 import EditorLink from "@/components/app/EditorLink";
 import Potential from "@/components/app/Potential";
 import TikTokPublish from "@/components/app/clips/TikTokPublish";
@@ -22,6 +24,8 @@ export default function ClipDetail({ clip }: { clip: MeClip }) {
   const src = clip.render_url ? `${BACKEND}${clip.render_url}` : null;
   // « Publier sur TikTok » depuis l'éditeur : fenêtre de publication ouverte à l'arrivée
   const publish = useSearchParams().get("publier") === "tiktok";
+  // description TikTok : celle du clip, puis celle que Claude vient d'écrire (reprise par la fenêtre de publication)
+  const [tiktokMeta, setTiktokMeta] = useState(clip.metadata.tiktok);
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
       <div className="mx-auto flex w-full max-w-64 flex-col gap-3">
@@ -53,9 +57,11 @@ export default function ClipDetail({ clip }: { clip: MeClip }) {
           )}
           {!clip.expired && (
             <TikTokPublish clipId={clip.id} src={src} ready={clip.status === "ready" || clip.status === "to_review"} durationS={clip.duration}
-              meta={clip.metadata.tiktok} fallbackCaption={clip.title} autoOpen={publish} />
+              meta={tiktokMeta} fallbackCaption={clip.title} autoOpen={publish} />
           )}
         </div>
+        <CaptionBox clipId={clip.id} description={tiktokMeta?.description || null} left={clip.captions_left ?? 0}
+          onGenerated={(m) => setTiktokMeta({ title: null, ...m })} />
         <section aria-labelledby="clip-potential" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 text-sm">
           <h3 id="clip-potential" className="font-heading text-base font-semibold text-ink">{t("potential")}</h3>
           <div className="flex flex-col gap-1">

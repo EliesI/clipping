@@ -467,7 +467,18 @@
     "loading": "Loading the clip…",
     "notFound": "This clip can't be found.",
     "dialogHint": "Clip details: playback, download, editing and potential.",
-    "close": "Close"
+    "close": "Close",
+    "caption": {
+      "title": "TikTok caption",
+      "empty": "No caption yet. Claude writes it from what is said in the clip.",
+      "generate": "Generate caption",
+      "regenerate": "Regenerate",
+      "busy": "Writing…",
+      "mention": "Add “clip made with Clipy”",
+      "left": "{left} / 30 today",
+      "limit": "You've reached the limit of 30 captions for today.",
+      "failed": "The caption couldn't be written, try again."
+    }
   },
   "editor": {
     "metaTitle": "Editor",
