@@ -1510,11 +1510,15 @@
       "sections": {
         "controller": {
           "title": "Data controller",
-          "body": "{name}, {form}, {address} (SIREN {siren}), reachable at {email}, is the controller of the processing described here."
+          "body": "This policy applies to the {product} website and application ({site}), including its TikTok integration (the “Clipy SAAS” app on TikTok for Developers). {name}, {form}, {address} (SIREN {siren}), reachable at {email}, is the controller of the processing described here."
         },
         "data": {
           "title": "Data processed",
           "body": "Account: email address, username, display name (optional), password (stored hashed, never in clear text), language, notification preferences, date and version of the accepted terms.\n\nUse: video links and files sent, transcripts, selected moments, clips, generated titles and descriptions, edits, feedback sent from the help page, balance history (VOD hours and clips).\n\nPayment: plan, subscription status and Stripe identifiers; card data is processed by Stripe only.\n\nTechnical: IP address and date of sign-up, sign-in and other sensitive attempts, to limit abuse; server technical logs.\n\nUse of suggested clips: moments ticked or left among those suggested, openings, downloads and edits of the clips."
+        },
+        "tiktok": {
+          "title": "TikTok connection",
+          "body": "If you link your TikTok account to {product} (“Connect TikTok” button, through TikTok's official login), {product} receives and stores: your TikTok account identifier (open_id), your display name and profile picture, and the access tokens granted by TikTok, encrypted in the database. The permissions requested are user.info.basic (show the linked account), video.upload (send a clip as a draft to your TikTok inbox) and video.publish (post a clip directly to your profile).\n\nThis data is used only to post to TikTok the clips you choose, with the caption, visibility and settings (comments, duet, stitch, commercial content) you set. For each post, {product} keeps the clip concerned, the caption, these settings, the date and status of the upload and the identifier returned by TikTok. {product} does not read your other videos, followers or messages, and never posts without an action from you.\n\nYou can disconnect TikTok at any time from the {product} settings: the tokens are then revoked with TikTok and deleted, along with your identifier, name and picture. Post history is kept until your {product} account is deleted. You can also remove access from TikTok's settings. Published videos stay on TikTok, which processes them under its own privacy policy."
         },
         "purposes": {
           "title": "Purposes and legal bases",

@@ -7,7 +7,7 @@ import type { Legal } from "./session";
 export const MENTIONS = ["editor", "publication", "hosting", "contact", "ip", "data"] as const;
 export const TERMS = ["purpose", "service", "account", "plans", "credits", "payment", "planChanges", "withdrawal",
   "content", "acceptableUse", "availability", "liability", "changes", "law", "mediation", "contact"] as const;
-export const PRIVACY = ["controller", "data", "purposes", "retention", "processors", "transfers", "security",
+export const PRIVACY = ["controller", "data", "tiktok", "purposes", "retention", "processors", "transfers", "security",
   "rights", "cookies"] as const;
 
 /** Téléphone saisi au format français (07 86 88 19 09) : lien tel: et texte affiché ; format international en anglais. */

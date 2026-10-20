@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.22"
+    date: 2026-10-21
+    fr:
+      title: "Confidentialité"
+      items:
+        - "La politique de confidentialité détaille les données liées à la connexion TikTok et leur suppression."
+    en:
+      title: "Privacy"
+      items:
+        - "The privacy policy now details the data tied to the TikTok connection and how it is deleted."
   - version: "0.1.21"
     date: 2026-10-14
     fr:
