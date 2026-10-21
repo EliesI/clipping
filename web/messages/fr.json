@@ -1510,11 +1510,15 @@
       "sections": {
         "controller": {
           "title": "Responsable du traitement",
-          "body": "{name}, {form}, {address} (SIREN {siren}), joignable à {email}, est responsable des traitements décrits ici."
+          "body": "Cette politique s'applique au site et à l'application {product} ({site}), y compris son intégration avec TikTok (application « Clipy SAAS » sur TikTok for Developers). {name}, {form}, {address} (SIREN {siren}), joignable à {email}, est responsable des traitements décrits ici."
         },
         "data": {
           "title": "Données traitées",
           "body": "Compte : adresse e-mail, pseudo, nom affiché (facultatif), mot de passe (conservé sous forme hachée, jamais en clair), langue, préférences de notification, date et version des conditions acceptées.\n\nUtilisation : liens et fichiers vidéo envoyés, transcriptions, moments sélectionnés, clips, titres et descriptions générés, montages, retours envoyés depuis la page d'aide, historique des soldes (heures de rediff et clips).\n\nPaiement : formule, état de l'abonnement et identifiants Stripe ; les données de carte sont traitées par Stripe uniquement.\n\nTechnique : adresse IP et date des tentatives d'inscription, de connexion et d'autres actions sensibles, pour limiter les abus ; journaux techniques du serveur.\n\nUsage des clips proposés : moments cochés ou laissés parmi ceux proposés, ouvertures, téléchargements et retouches des clips."
+        },
+        "tiktok": {
+          "title": "Connexion à TikTok",
+          "body": "Si tu relies ton compte TikTok à {product} (bouton « Connecter TikTok », via la connexion officielle de TikTok), {product} reçoit et conserve : l'identifiant de ton compte TikTok (open_id), ton nom affiché et ta photo de profil, ainsi que les jetons d'accès accordés par TikTok, chiffrés en base de données. Les autorisations demandées sont user.info.basic (afficher le compte relié), video.upload (envoyer un clip en brouillon dans ta boîte de réception TikTok) et video.publish (publier un clip directement sur ton profil).\n\nCes données servent uniquement à publier sur TikTok les clips que tu choisis, avec la légende, la visibilité et les réglages (commentaires, duo, collage, contenu commercial) que tu indiques. Pour chaque publication, {product} conserve le clip concerné, la légende, ces réglages, la date et l'état de l'envoi ainsi que l'identifiant renvoyé par TikTok. {product} ne lit pas tes autres vidéos, tes abonnés ni tes messages, et ne publie jamais sans action de ta part.\n\nTu peux déconnecter TikTok à tout moment depuis les paramètres de {product} : les jetons sont alors révoqués auprès de TikTok et effacés, avec ton identifiant, ton nom et ta photo. L'historique des publications est conservé jusqu'à la suppression de ton compte {product}. Tu peux aussi retirer l'accès depuis les réglages de TikTok. Les vidéos publiées restent sur TikTok, qui les traite selon sa propre politique de confidentialité."
         },
         "purposes": {
           "title": "Finalités et bases légales",
