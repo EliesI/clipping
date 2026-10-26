@@ -16,7 +16,7 @@ def compose() -> dict:
 
 def test_services_ports_and_images():
     services = compose()["services"]
-    assert set(services) == {"caddy", "db", "api", "web", "worker-io", "backup", "migrate"}
+    assert set(services) == {"caddy", "db", "api", "web", "worker-io", "backup", "migrate", "umami"}
     for name, svc in services.items():
         if name == "caddy":
             assert svc["ports"] == ["80:80", "443:443", "443:443/udp"]

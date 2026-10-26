@@ -9,6 +9,7 @@ import { BRAND } from "@/config/brand";
 import { type Locale, routing } from "@/i18n/routing";
 import { FONT_VARIABLES } from "@/lib/fonts";
 import { robotsFor, siteUrl, socialMeta } from "@/lib/seo";
+import { STATS_FILTER, STATS_ID } from "@/lib/stats";
 import { THEME_COOKIE, THEME_SCRIPT } from "@/lib/theme";
 import "../globals.css";
 
@@ -35,6 +36,12 @@ export default async function LocaleLayout({ children, params }: {
     <html lang={locale} className={dark ? `${FONT_VARIABLES} dark` : FONT_VARIABLES} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {process.env.CF_ENV === "prod" && (
+          <>
+            <script dangerouslySetInnerHTML={{ __html: STATS_FILTER }} />
+            <script defer src="/stats/script.js" data-website-id={STATS_ID} data-before-send="clipyStats" />
+          </>
+        )}
       </head>
       <body className="bg-canvas font-body text-ink">
         <ThemeSync />

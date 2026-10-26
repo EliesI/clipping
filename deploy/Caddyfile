@@ -78,10 +78,36 @@ www.{$CLIPY_DOMAIN} {
 			lb_try_duration 30s
 		}
 	}
+	# statistiques de visite (Umami) : script et envoi par le site lui-même (CSP 'self', pas de domaine tiers)
+	handle /stats/script.js {
+		rewrite * /script.js
+		reverse_proxy umami:3000 {
+			lb_try_duration 30s
+		}
+	}
+	handle /stats/api/send {
+		rewrite * /api/send
+		reverse_proxy umami:3000 {
+			lb_try_duration 30s
+		}
+	}
 	# le site
 	handle {
 		reverse_proxy web:3000 {
 			lb_try_duration 30s
 		}
+	}
+}
+
+# tableau de bord des statistiques (Umami, compte administrateur : /srv/clipy/umami-admin.txt)
+stats.{$CLIPY_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	reverse_proxy umami:3000 {
+		lb_try_duration 30s
 	}
 }
