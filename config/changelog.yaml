@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.23"
+    date: 2026-10-26
+    fr:
+      title: "Confidentialité"
+      items:
+        - "Clipy mesure désormais sa fréquentation en interne, sans outil tiers ni cookie publicitaire : la politique de confidentialité le détaille."
+    en:
+      title: "Privacy"
+      items:
+        - "Clipy now measures its traffic internally, with no third-party tool or advertising cookie: the privacy policy explains how."
   - version: "0.1.22"
     date: 2026-10-21
     fr:

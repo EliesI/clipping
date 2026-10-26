@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
-import proxy, { legacyRedirect, preferredLocale, refOf } from "./proxy";
+import proxy, { countable, legacyRedirect, preferredLocale, refOf, sourceOf } from "./proxy";
 
 const req = (url: string, headers: Record<string, string> = {}) =>
   new NextRequest(new URL(url, "http://localhost:3000"), { headers });
@@ -109,5 +109,44 @@ describe("lien d'affiliation", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(refOf(new URLSearchParams("ref=a"))).toBeNull();
+  });
+});
+
+describe("mesure d'audience", () => {
+  const doc = { "sec-fetch-dest": "document", "user-agent": "Mozilla/5.0 Chrome/149", "cf-connecting-ip": "203.0.113.9",
+                "cf-ipcountry": "FR" };
+
+  it("utm_source : cookie de provenance posé et page comptée avec la nouvelle source", async () => {
+    const waited: Promise<unknown>[] = [];
+    const calls: [string, RequestInit][] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init: RequestInit) => { calls.push([url, init]); return new Response(null, { status: 204 }); }) as typeof fetch;
+    try {
+      const res = proxy(req("/fr?utm_source=TikTok&utm_campaign=lancement", doc),
+        { waitUntil: (p: Promise<unknown>) => waited.push(p) } as never);
+      await Promise.all(waited);
+      expect(res.headers.get("set-cookie")).toContain("clipy_src=TikTok%7Clancement");
+      expect(calls[0][0]).toMatch(/\/visit$/);
+      expect(JSON.parse(calls[0][1].body as string)).toMatchObject(
+        { path: "/fr", ip: "203.0.113.9", source: "TikTok|lancement", country: "FR" });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("site d'origine retenu seulement sans provenance connue", () => {
+    const q = new URLSearchParams();
+    expect(sourceOf(q, "https://www.google.com/", undefined)).toBe("@www.google.com");
+    expect(sourceOf(q, "https://www.google.com/", "tiktok|")).toBeNull();
+    expect(sourceOf(q, "https://www.clipy.fr/fr", undefined)).toBeNull();
+    expect(sourceOf(new URLSearchParams("utm_source=insta"), null, "tiktok|")).toBe("insta|");
+  });
+
+  it("ni robot, ni préchargement, ni compte connecté", () => {
+    expect(countable(req("/fr", doc))).toBe(true);
+    expect(countable(req("/fr", { ...doc, "user-agent": "Googlebot/2.1" }))).toBe(false);
+    expect(countable(req("/fr", { ...doc, "next-router-prefetch": "1" }))).toBe(false);
+    expect(countable(req("/fr", { ...doc, "sec-fetch-dest": "empty" }))).toBe(false);
+    expect(countable(req("/fr", { ...doc, cookie: "cf_session=x" }))).toBe(false);
   });
 });

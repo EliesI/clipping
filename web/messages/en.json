@@ -1514,7 +1514,7 @@
         },
         "data": {
           "title": "Data processed",
-          "body": "Account: email address, username, display name (optional), password (stored hashed, never in clear text), language, notification preferences, date and version of the accepted terms.\n\nUse: video links and files sent, transcripts, selected moments, clips, generated titles and descriptions, edits, feedback sent from the help page, balance history (VOD hours and clips).\n\nPayment: plan, subscription status and Stripe identifiers; card data is processed by Stripe only.\n\nTechnical: IP address and date of sign-up, sign-in and other sensitive attempts, to limit abuse; server technical logs.\n\nUse of suggested clips: moments ticked or left among those suggested, openings, downloads and edits of the clips."
+          "body": "Account: email address, username, display name (optional), password (stored hashed, never in clear text), language, notification preferences, date and version of the accepted terms.\n\nUse: video links and files sent, transcripts, selected moments, clips, generated titles and descriptions, edits, feedback sent from the help page, balance history (VOD hours and clips).\n\nPayment: plan, subscription status and Stripe identifiers; card data is processed by Stripe only.\n\nTechnical: IP address and date of sign-up, sign-in and other sensitive attempts, to limit abuse; server technical logs.\n\nUse of suggested clips: moments ticked or left among those suggested, openings, downloads and edits of the clips.\n\nAudience measurement: for each day, a visitor fingerprint computed from the IP address and browser, then scrambled with a secret key (the IP address is not kept and the fingerprint changes every day), the landing page, country, number of pages viewed and origin (campaign link or referring site). At sign-up, this origin is saved on the account. Signed-in visitors are not counted."
         },
         "tiktok": {
           "title": "TikTok connection",
@@ -1522,11 +1522,11 @@
         },
         "purposes": {
           "title": "Purposes and legal bases",
-          "body": "Providing the service and managing the account (performance of the contract); collecting payments and keeping accounts (performance of the contract and legal obligation); sending account emails: address confirmation, forgotten password, clips ready, low balance (performance of the contract; the \"clips ready\" email can be turned off in the settings); securing the service and preventing abuse (legitimate interest). No data is sold or used for advertising or audience measurement. The use of suggested clips is only used internally to improve how moments are picked (legitimate interest)."
+          "body": "Providing the service and managing the account (performance of the contract); collecting payments and keeping accounts (performance of the contract and legal obligation); sending account emails: address confirmation, forgotten password, clips ready, low balance (performance of the contract; the \"clips ready\" email can be turned off in the settings); securing the service and preventing abuse (legitimate interest). Measuring site traffic and the effectiveness of our campaigns (number of visitors, sign-ups and subscriptions by origin), internally and without third-party tools (legitimate interest). No data is sold or used for targeted advertising. The use of suggested clips is only used internally to improve how moments are picked (legitimate interest)."
         },
         "retention": {
           "title": "Retention periods",
-          "body": "Source videos and transcripts: 30 days after they are added. Clip files: 90 days after their last render. Account and related data: until the account is deleted. Attempt records (IP addresses): 24 hours. Web server access logs (IP addresses): 30 days. Email send queue: 30 days. Database backups: 30 days. Invoices and accounting records: 10 years, as required by law.\n\nWhen the account is deleted, files and personal data are erased; they may remain for up to 30 days in backups, until they rotate.\n\nUse of suggested clips: 24 months."
+          "body": "Source videos and transcripts: 30 days after they are added. Clip files: 90 days after their last render. Account and related data: until the account is deleted. Attempt records (IP addresses): 24 hours. Web server access logs (IP addresses): 30 days. Email send queue: 30 days. Database backups: 30 days. Invoices and accounting records: 10 years, as required by law.\n\nWhen the account is deleted, files and personal data are erased; they may remain for up to 30 days in backups, until they rotate.\n\nUse of suggested clips: 24 months. Audience measurement: 13 months."
         },
         "processors": {
           "title": "Processors",
@@ -1546,7 +1546,7 @@
         },
         "cookies": {
           "title": "Cookies",
-          "body": "The website only uses cookies that are essential to its operation, with no statistics or advertising; they therefore require no consent: cf_session (sign-in session, 30 days), NEXT_LOCALE (chosen language, 1 year), theme (light or dark theme, 1 year) and sidebar_state (sidebar collapsed or not). Payment takes place on Stripe's pages, which set their own cookies needed for payment security."
+          "body": "The website uses no advertising cookies and no third-party analytics. Functional cookies: cf_session (sign-in session, 30 days), NEXT_LOCALE (chosen language, 1 year), theme (light or dark theme, 1 year) and sidebar_state (sidebar collapsed or not). Origin cookies, set only when arriving through a campaign link, an affiliate link or another website: clipy_src (campaign link or referring site, 30 days) and clipy_ref (affiliate link, 60 days); they are only used to know where sign-ups come from and are read by Clipy alone. Payment takes place on Stripe's pages, which set their own cookies needed for payment security."
         }
       }
     }

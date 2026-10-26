@@ -223,6 +223,30 @@ def usage(email: str | None = typer.Argument(None, help="compte (e-mail)"),
 
 
 @app.command()
+def trafic(depuis: str | None = typer.Option(None, "--depuis", help="depuis AAAA-MM-JJ (défaut : 14 jours)"),
+           par: str = typer.Option("source", "--par", help="source, campagne ou jour (tout confondu)")) -> None:
+    """Visiteurs, inscrits, comptes ayant ajouté une vidéo et abonnés, jour par jour et par provenance (liens
+    `?utm_source=…&utm_campaign=…`, sinon site d'origine) ; abonnés et revenu mensuel : cohorte du jour d'inscription."""
+    _check_date(depuis)
+    res = _call("GET", "/admin/traffic", params={"by": par, **({"since": depuis} if depuis else {})})
+    label = {"source": "source", "campagne": "campagne", "jour": ""}[res["by"]]
+    typer.echo(f"depuis {res['since']} (jours UTC ; comptes de test écartés)")
+    typer.echo(f"{'jour':<10} {label:<22} {'visiteurs':>9} {'pages':>6} {'inscrits':>8} {'1re vidéo':>9} "
+               f"{'abonnés':>7} {'€/mois':>7}")
+    total = {"visitors": 0, "pages": 0, "signups": 0, "active": 0, "paying": 0, "mrr_eur": 0.0}
+
+    def line(day: str, key: str, r: dict) -> None:
+        typer.echo(f"{day:<10} {key[:22]:<22} {r['visitors']:>9} {r['pages']:>6} {r['signups']:>8} {r['active']:>9} "
+                   f"{r['paying']:>7} {r['mrr_eur']:>7.0f}")
+
+    for r in res["rows"]:
+        line(r["day"], r["key"], r)
+        for k in total:
+            total[k] += r[k]
+    line("total", "", total)
+
+
+@app.command()
 def unlimited(email: str, off: bool = typer.Option(False, "--off", help="retire l'accès sans limite")) -> None:
     """Compte sans limite (bêta) : aucun débit, tout reste tracé."""
     res = _call("PUT", f"/admin/users/{quote(email)}/unlimited", json={"unlimited": not off})
