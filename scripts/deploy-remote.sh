@@ -33,7 +33,10 @@ if [ "$TAG" = latest ]; then
   dc pull --quiet api web
 fi
 echo "→ base et proxy"
-dc up -d db caddy
+dc up -d --wait db
+dc up -d caddy
+# base des statistiques de visite (Umami), créée une fois
+dc exec -T db sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"select 1 from pg_database where datname = 'umami'\" | grep -q 1 || createdb -U \"\$POSTGRES_USER\" umami"
 echo "→ sauvegarde avant migration"
 dc run --rm -T backup python -m clipfactory.backup run --label predeploy
 echo "→ migrations"
@@ -45,7 +48,7 @@ else
 fi
 echo "→ redémarrage"
 old_io=$(dc ps -q worker-io || true)
-dc up -d --remove-orphans api web backup caddy
+dc up -d --remove-orphans api web backup caddy umami
 dc exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 echo "→ vérification de /health"
 ok=0

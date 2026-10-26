@@ -2,18 +2,21 @@
 source de chaque inscription (cookie `clipy_src` posé par le proxy du site : `?utm_source=` ou site d'origine).
 Bilan jour par jour, par source ou par campagne : visiteurs → inscrits → 1re vidéo → abonnés (`clip trafic`)."""
 import hashlib
+import logging
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import unquote, urlparse
 
-from sqlalchemy import delete, func, literal, select
+from sqlalchemy import create_engine, delete, func, literal, select, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from clipfactory.db.models import AppUser, Subscription, Video, Visit
 from clipfactory.settings import get_settings
 
+log = logging.getLogger(__name__)
 COOKIE = "clipy_src"
 RETENTION = timedelta(days=395)          # 13 mois
 DIRECT = "direct"
@@ -77,7 +80,34 @@ def attach_source(user: AppUser, cookie: str | None) -> None:
 
 def purge(s: Session, older_than: timedelta = RETENTION) -> int:
     cutoff = (datetime.now(timezone.utc) - older_than).date()
+    purge_umami(older_than)
     return s.execute(delete(Visit).where(Visit.day < cutoff)).rowcount or 0
+
+
+# Umami (base « umami » du même serveur, en prod) ne supprime rien de lui-même : même durée que les visites
+_UMAMI_PURGE = ("delete from event_data where created_at < :cutoff",
+                "delete from session_data where created_at < :cutoff",
+                "delete from revenue where created_at < :cutoff",
+                "delete from website_event where created_at < :cutoff",
+                "delete from session s where created_at < :cutoff"
+                " and not exists (select 1 from website_event e where e.session_id = s.session_id)"
+                " and not exists (select 1 from session_data d where d.session_id = s.session_id)"
+                " and not exists (select 1 from revenue r where r.session_id = s.session_id)")
+
+
+def purge_umami(older_than: timedelta = RETENTION) -> None:
+    if get_settings().env != "prod":
+        return
+    url = make_url(get_settings().database_url).set(database="umami")
+    engine = create_engine(url)
+    try:
+        with engine.begin() as c:
+            for sql in _UMAMI_PURGE:
+                c.execute(text(sql), {"cutoff": datetime.now(timezone.utc) - older_than})
+    except Exception as e:      # statistiques seulement : la maintenance continue
+        log.warning("purge d'Umami impossible : %s", e)
+    finally:
+        engine.dispose()
 
 
 def report(s: Session, since: date, by: str = "source", prices: dict[str, float] | None = None) -> list[dict]:

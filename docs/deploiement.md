@@ -231,3 +231,14 @@ Passage en mode bloquant, après une semaine sans rapport (`ssh clipy 'cd /srv/c
 `Content-Security-Policy-Report-Only` en `Content-Security-Policy` (garder `report-uri`), `./scripts/deploy.sh`, puis
 parcourir inscription, Abonnement, retour de Stripe, éditeur et lecture d'un clip. En cas de blocage inattendu,
 revenir au nom d'origine et redéployer.
+
+## 15. Statistiques de visite
+
+- **Umami** (service `umami`, base `umami` du même PostgreSQL, créée par `scripts/deploy-remote.sh`) : tableau de bord sur
+  https://stats.clipy.fr (enregistrement DNS `stats` → IP du VPS, sans le proxy de Cloudflare). Le script et l'envoi
+  passent par www (`/stats/script.js`, `/stats/api/send`, deploy/Caddyfile) ; pages de l'app non envoyées
+  (web/src/lib/stats.ts).
+- **Installation, une fois** après le premier déploiement : `SITE_ID=<STATS_ID de web/src/lib/stats.ts>
+  ./scripts/umami-setup.sh` dans /srv/clipy ; identifiants dans `/srv/clipy/umami-admin.txt`.
+- **Mesure interne** (`clip trafic`, clipfactory/traffic.py) : visiteurs, inscrits et abonnés par jour et par provenance
+  (`?utm_source=…&utm_campaign=…`). Les deux mesures sont purgées après 13 mois (maintenance du worker-io).
