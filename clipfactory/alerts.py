@@ -70,6 +70,8 @@ def housekeeping(s: Session) -> None:
     mailer.purge_sent(s)
     from clipfactory import feedback
     feedback.purge(s)                     # journal de pilotage : 24 mois
+    from clipfactory import traffic
+    traffic.purge(s)                      # mesure d'audience : 13 mois
 
 
 def check_youtube(s: Session) -> bool:

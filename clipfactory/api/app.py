@@ -74,12 +74,16 @@ from clipfactory.api.me import router as me_router  # noqa: E402
 from clipfactory.api.videos import router as videos_router  # noqa: E402
 from clipfactory.api.moments import router as moments_router  # noqa: E402
 from clipfactory.api.tiktok import router as tiktok_router  # noqa: E402
+from clipfactory.api.traffic import admin as traffic_admin_router  # noqa: E402
+from clipfactory.api.traffic import router as traffic_router  # noqa: E402
 from clipfactory.api.workers import router as workers_router  # noqa: E402
 
 app.include_router(make_router(get_session))
 app.include_router(auth_router)
 app.include_router(google_router)
 app.include_router(tiktok_router)
+app.include_router(traffic_router)
+app.include_router(traffic_admin_router)
 app.include_router(csp_router)
 app.include_router(admin_router)
 app.include_router(admin_gpu_router)

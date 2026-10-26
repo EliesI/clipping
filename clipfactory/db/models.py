@@ -125,6 +125,9 @@ class AppUser(Base):
     seen_release: Mapped[str | None] = mapped_column(String(20))   # dernière note de version vue (config/changelog.yaml)
     # écarté des indicateurs de pilotage (`clip stats`) : comptes du banc, comptes de test de l'administrateur
     exclude_from_stats: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # provenance à l'inscription (clipfactory/traffic.py) : utm_source ou site d'origine, et utm_campaign
+    signup_source: Mapped[str | None] = mapped_column(String(60))
+    signup_campaign: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime] = _now_col()
 
 
@@ -571,6 +574,19 @@ class AffiliateClick(Base):
     affiliate_id: Mapped[int] = mapped_column(ForeignKey("affiliate.id", ondelete="CASCADE"), primary_key=True)
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     count: Mapped[int] = mapped_column(default=0)
+
+
+class Visit(Base):
+    """Visiteur d'un jour (clipfactory/traffic.py) : empreinte salée du jour, sans adresse IP ni cookie ; source,
+    campagne et page d'arrivée de sa première page du jour."""
+    __tablename__ = "visit"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    visitor: Mapped[str] = mapped_column(String(32), primary_key=True)
+    source: Mapped[str] = mapped_column(String(60))
+    campaign: Mapped[str | None] = mapped_column(String(80))
+    landing: Mapped[str] = mapped_column(String(200))
+    country: Mapped[str | None] = mapped_column(String(2))
+    pages: Mapped[int] = mapped_column(default=1)
 
 
 class SocialAccount(Base):

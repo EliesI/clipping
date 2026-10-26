@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from clipfactory import affiliates, google_oauth, notifications, ratelimit
+from clipfactory import affiliates, google_oauth, notifications, ratelimit, traffic
 from clipfactory.accounts import close_other_sessions, open_session
 from clipfactory.api.auth import set_session_cookie
 from clipfactory.api.deps import SessionDep
@@ -97,7 +97,8 @@ def start(request: Request, s: SessionDep, next_path: str | None = Query(None, a
     return r
 
 
-def _find_or_create(s: Session, ident: google_oauth.Identity, locale: str, ref: str | None = None) -> AppUser:
+def _find_or_create(s: Session, ident: google_oauth.Identity, locale: str, ref: str | None = None,
+                    src: str | None = None) -> AppUser:
     """Compte de cet identifiant Google ; sinon compte de la même adresse, relié ; sinon nouveau compte."""
     user = s.scalar(select(AppUser).where(AppUser.google_sub == ident.sub).with_for_update())
     if user is not None:
@@ -126,6 +127,7 @@ def _find_or_create(s: Session, ident: google_oauth.Identity, locale: str, ref: 
         display_name = None
     user = AppUser(email=ident.email, password_hash=None, google_sub=ident.sub, username=username,
                    display_name=display_name, locale=locale)
+    traffic.attach_source(user, src)
     s.add(user)
     s.flush()
     notifications.email_confirmed(s, user)
@@ -165,7 +167,8 @@ def callback(request: Request, s: SessionDep, state: str | None = None, code: st
         return _fail(st, loc, "google_failed", nxt)
     for attempt in range(2):
         try:
-            user = _find_or_create(s, ident, loc, request.cookies.get(affiliates.COOKIE))
+            user = _find_or_create(s, ident, loc, request.cookies.get(affiliates.COOKIE),
+                                   request.cookies.get(traffic.COOKIE))
             session_token = open_session(s, user)
             s.commit()
             break

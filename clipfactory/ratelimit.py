@@ -48,6 +48,7 @@ LIMITS: dict[str, Limit] = {
     "account_delete_user": Limit(5, 15 * _M),     # idem
     "caption_user": Limit(30, 24 * _H),           # descriptions TikTok générées par Claude (bouton du clip)
     "affiliate_click_ip": Limit(30, _H),          # clics comptés sur les liens d'affiliation (au-delà : ignorés)
+    "visit_ip": Limit(600, _H),                   # pages comptées par la mesure d'audience (au-delà : ignorées)
 }
 
 
