@@ -85,6 +85,18 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # statistiques de visite (Umami) : tableau de bord sur stats.clipy.fr, script et envoi servis par www (Caddyfile) ;
+  # base « umami » du même PostgreSQL (créée par scripts/deploy-remote.sh)
+  umami:
+    image: ghcr.io/umami-software/umami:postgresql-v2.20.2
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/umami
+      DISABLE_TELEMETRY: "1"
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+    logging: *logging
+
 volumes:
   pgdata: {}
   caddy-data: {}
