@@ -11,7 +11,9 @@ type Props = { params: Promise<{ locale: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = (await params).locale as Locale;
   const t = await getTranslations({ locale, namespace: "legal.terms" });
-  return socialMeta(locale, "/cgv", { title: t("title"), description: t("description") });
+  // titre exact, sans « · Clipy » : il porte déjà le nom (exigence de TikTok pour la relecture de l'app)
+  const meta = await socialMeta(locale, "/cgv", { title: t("title"), description: t("description") });
+  return { ...meta, title: { absolute: t("title") } };
 }
 
 export default async function TermsPage({ params }: Props) {
