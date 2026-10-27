@@ -1435,7 +1435,7 @@
       }
     },
     "terms": {
-      "title": "Terms of service and sale",
+      "title": "Clipy Terms of Service",
       "description": "Terms of use of the Clipy service, plans, VOD hours and clips, payment and right of withdrawal.",
       "sections": {
         "purpose": {
@@ -1505,12 +1505,12 @@
       }
     },
     "privacy": {
-      "title": "Privacy policy",
+      "title": "Clipy Privacy Policy",
       "description": "Data processed by Clipy, purposes, retention periods, processors and rights.",
       "sections": {
         "controller": {
           "title": "Data controller",
-          "body": "This policy applies to the {product} website and application ({site}), including its TikTok integration (the “Clipy SAAS” app on TikTok for Developers). {name}, {form}, {address} (SIREN {siren}), reachable at {email}, is the controller of the processing described here."
+          "body": "This policy applies to the {product} website and application ({site}), including its TikTok integration (the Clipy app on TikTok for Developers). {name}, {form}, {address} (SIREN {siren}), reachable at {email}, is the controller of the processing described here."
         },
         "data": {
           "title": "Data processed",
