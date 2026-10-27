@@ -1435,7 +1435,7 @@
       }
     },
     "terms": {
-      "title": "Conditions générales d'utilisation et de vente",
+      "title": "Conditions générales d'utilisation et de vente de Clipy.fr",
       "description": "Conditions d'utilisation du service Clipy, formules, heures de rediff et clips, paiement et droit de rétractation.",
       "sections": {
         "purpose": {
@@ -1505,12 +1505,12 @@
       }
     },
     "privacy": {
-      "title": "Politique de confidentialité",
+      "title": "Politique de confidentialité de Clipy.fr",
       "description": "Données traitées par Clipy, finalités, durées de conservation, sous-traitants et droits.",
       "sections": {
         "controller": {
           "title": "Responsable du traitement",
-          "body": "Cette politique s'applique au site et à l'application {product} ({site}), y compris son intégration avec TikTok (application « Clipy SAAS » sur TikTok for Developers). {name}, {form}, {address} (SIREN {siren}), joignable à {email}, est responsable des traitements décrits ici."
+          "body": "Cette politique s'applique au site et à l'application {product} ({site}), y compris son intégration avec TikTok (application « Clipy.fr » sur TikTok for Developers). {name}, {form}, {address} (SIREN {siren}), joignable à {email}, est responsable des traitements décrits ici."
         },
         "data": {
           "title": "Données traitées",
