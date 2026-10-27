@@ -7,11 +7,11 @@ releases:
     fr:
       title: "Pages légales"
       items:
-        - "Les titres de la politique de confidentialité et des conditions générales portent le nom de Clipy."
+        - "Les titres de la politique de confidentialité et des conditions générales portent le nom de Clipy.fr."
     en:
       title: "Legal pages"
       items:
-        - "The privacy policy and terms of service titles now carry the Clipy name."
+        - "The privacy policy and terms of service titles now carry the Clipy.fr name."
   - version: "0.1.24"
     date: 2026-10-26
     fr:
