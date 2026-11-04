@@ -97,7 +97,8 @@ def account(request: Request, s: SessionDep) -> dict:
     user = current_user(request, s)
     if not social.can_use(s, user):
         return {"enabled": False, "account": None}
-    return {"enabled": True, "account": social.account_view(social.account_for(s, user.id))}
+    return {"enabled": True, "direct": get_settings().tiktok_audited,
+            "account": social.account_view(social.account_for(s, user.id))}
 
 
 @router.delete("/tiktok/account")
@@ -172,6 +173,10 @@ def _refused(e: social.PostRefused) -> HTTPException:
 @router.post("/clips/{clip_id}/tiktok")
 def publish(clip_id: int, body: PostIn, request: Request, s: SessionDep) -> dict:
     user = _user(request, s)
+    if body.mode == "direct" and not get_settings().tiktok_audited:
+        # TikTok n'accepte la publication directe qu'après l'audit de l'API (compte privé seulement avant) : brouillon
+        raise HTTPException(422, {"code": "direct_unavailable",
+                                  "message": "La publication directe arrive bientôt : envoie le clip en brouillon"})
     clip, row = _ready_clip(s, request, clip_id)
     acc, token = _ready_account(s, user)
     try:
@@ -192,6 +197,16 @@ def posts(clip_id: int, request: Request, s: SessionDep) -> dict:
     rows = s.scalars(select(SocialPost).where(SocialPost.clip_id == clip.id)
                      .order_by(SocialPost.id.desc()).limit(10)).all()
     return {"posts": [social.post_view(p) for p in rows]}
+
+
+@router.get("/tiktok/caption/{token}")
+def caption(token: str, request: Request, s: SessionDep) -> dict:
+    """Description d'un brouillon, pour la copier sur le téléphone (page publique ouverte par QR code)."""
+    ratelimit.enforce(s, "caption_link_ip", ratelimit.client_ip(request))
+    post = social.post_for_caption(s, token[:80])
+    if post is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Lien expiré ou invalide"})
+    return {"caption": post.caption}
 
 
 def _own_post(s: Session, user: AppUser, post_id: int) -> SocialPost:

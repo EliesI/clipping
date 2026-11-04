@@ -1799,6 +1799,23 @@
       "reconnect": "Reconnect your TikTok account in the settings.",
       "too_many_posts": "This account has reached TikTok's posting limit for today.",
       "generic": "TikTok didn't accept the post: {message}"
-    }
+    },
+    "draftOnlyNote": "Direct posting is coming very soon. Until then, your clip lands as a draft in your TikTok inbox (up to 30 min): paste the caption and post. At most 5 pending drafts per 24 h.",
+    "generating": "Claude is writing the caption…",
+    "copied": "Caption copied",
+    "draftSentTitle": "Sent to your TikTok",
+    "draftSentSteps": "In a few minutes, open TikTok on your phone: inbox, then the Clipy.fr notification. Paste the caption, then post.",
+    "draftSentCopied": "The caption is already copied on this device.",
+    "scanToCopy": "On your phone, scan this code to copy the caption:",
+    "captionLink": "Caption to copy",
+    "ok": "Got it"
+  },
+  "captionPage": {
+    "title": "Your clip's caption",
+    "intro": "Copy it, open the draft in TikTok, paste it into the caption and post.",
+    "copy": "Copy caption",
+    "copied": "Copied! Paste it in TikTok.",
+    "expired": "This link has expired (14 days) or is not valid.",
+    "description": "A clip caption to paste in TikTok."
   }
 }

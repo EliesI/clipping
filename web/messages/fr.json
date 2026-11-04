@@ -1799,6 +1799,23 @@
       "reconnect": "Reconnecte ton compte TikTok dans les paramètres.",
       "too_many_posts": "Ce compte a atteint la limite de publications de TikTok pour aujourd'hui.",
       "generic": "TikTok n'a pas accepté la publication : {message}"
-    }
+    },
+    "draftOnlyNote": "La publication directe arrive très bientôt. En attendant, ton clip arrive en brouillon dans ta boîte de réception TikTok (jusqu'à 30 min) : tu colles la description et tu publies. 5 brouillons en attente au plus par 24 h.",
+    "generating": "Claude écrit la description…",
+    "copied": "Description copiée",
+    "draftSentTitle": "Envoyé dans ton TikTok",
+    "draftSentSteps": "Dans quelques minutes, ouvre TikTok sur ton téléphone : boîte de réception, puis la notification de Clipy.fr. Colle la description dans la légende, puis publie.",
+    "draftSentCopied": "La description est déjà copiée sur cet appareil.",
+    "scanToCopy": "Sur ton téléphone, scanne ce code pour copier la description :",
+    "captionLink": "Description à copier",
+    "ok": "Compris"
+  },
+  "captionPage": {
+    "title": "Description de ton clip",
+    "intro": "Copie-la, ouvre le brouillon dans TikTok, colle-la dans la légende et publie.",
+    "copy": "Copier la description",
+    "copied": "Copiée ! Colle-la dans TikTok.",
+    "expired": "Ce lien a expiré (14 jours) ou n'est pas valide.",
+    "description": "Description d'un clip à coller dans TikTok."
   }
 }
