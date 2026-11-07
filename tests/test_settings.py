@@ -68,7 +68,7 @@ PROD = {
     "CF_ADMIN_TOKEN": "a" * 40,
     "CF_STRIPE_SECRET_KEY": "sk_test_SECRETVALUE1",
     "CF_STRIPE_WEBHOOK_SECRET": "whsec_SECRETVALUE2",
-    "CF_BREVO_API_KEY": "xkeysib-SECRETVALUE3",
+    "CF_RESEND_API_KEY": "re_SECRETVALUE3",
     "CF_ADMIN_EMAIL": "admin@clipy.fr",
     "CF_SITE_URL": "https://clipy.fr",
     "CF_ALLOWED_ORIGINS": "https://clipy.fr",
@@ -101,7 +101,7 @@ def test_env_defaults_and_secure_cookie(monkeypatch):
     s = Settings(_env_file=None)
     assert s.env == "local" and s.secure_cookie is False and s.production_problems() == []
     assert (s.backup_bucket, s.backup_retention_days, s.backup_hour) == ("clipy-backups", 30, 3)
-    assert (s.mail_from, s.mail_from_name, s.brevo_api_key, s.admin_email) == ("no-reply@clipy.fr", "Clipy", "", "")
+    assert (s.mail_from, s.mail_from_name, s.resend_api_key, s.admin_email) == ("no-reply@clipy.fr", "Clipy", "", "")
     assert Settings(_env_file=None, cookie_secure=True).secure_cookie is True
 
 
@@ -114,7 +114,7 @@ def test_prod_with_every_secret_starts(prod_env):
     ("CF_ADMIN_TOKEN", "CF_ADMIN_TOKEN"),
     ("CF_STRIPE_SECRET_KEY", "CF_STRIPE_SECRET_KEY"),
     ("CF_STRIPE_WEBHOOK_SECRET", "CF_STRIPE_WEBHOOK_SECRET"),
-    ("CF_BREVO_API_KEY", "CF_BREVO_API_KEY"),
+    ("CF_RESEND_API_KEY", "CF_RESEND_API_KEY"),
     ("CF_ADMIN_EMAIL", "CF_ADMIN_EMAIL"),
     ("CF_SITE_URL", "CF_SITE_URL"),
     ("CF_S3_ACCESS_KEY_ID", "CF_S3_ACCESS_KEY_ID"),
