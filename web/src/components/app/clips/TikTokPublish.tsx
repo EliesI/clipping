@@ -3,9 +3,12 @@
 // publie, aperçu, légende modifiable, confidentialité sans valeur par défaut parmi celles du compte, interactions
 // coupées si le compte les coupe, déclaration du contenu commercial, texte d'accord, maintenant ou programmé.
 // Rien n'apparaît si la fonction n'est pas ouverte à ce compte. Suivi des publications du clip sous le bouton.
+// Avant l'audit de la publication directe par TikTok : brouillon seulement. TikTok n'accepte pas de légende avec un
+// brouillon vidéo : la description (générée si le clip n'en a pas) est copiée, et un QR code ouvre sur le téléphone
+// une page pour la copier et la coller dans l'application.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Send } from "lucide-react";
+import { QrCode, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,12 +18,14 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import CaptionQr from "@/components/app/clips/CaptionQr";
 import { Link } from "@/i18n/navigation";
 import { apiFetch, BACKEND } from "@/lib/api";
 import { activePost, CAPTION_MAX, captionLength, commercialLabel, consentKey, type AccountState, type Creator, emptyForm,
   MIN_DELAY_MS, payload, type Post, type PostForm, PRIVACY_ORDER, problems, suggestCaption, toLocalInput } from "@/lib/tiktok";
 
 const LINK = "rounded-sm font-medium text-accent-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const MENTION_KEY = "clipy.caption.mention";   // case « clip fait avec Clipy » de CaptionBox
 const MUSIC_URL = "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en";
 const BRANDED_URL = "https://www.tiktok.com/legal/page/global/bc-policy/en";
 
@@ -55,6 +60,7 @@ export default function TikTokPublish({ clipId, src, ready, durationS, meta, fal
   const [state, setState] = useState<AccountState | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [open, setOpen] = useState(false);
+  const [qr, setQr] = useState<string | null>(null);
 
   const loadPosts = useCallback(async () => {
     const r = await apiFetch(`${BACKEND}/clips/${clipId}/tiktok`);
@@ -112,6 +118,11 @@ export default function TikTokPublish({ clipId, src, ready, durationS, meta, fal
                   reason: p.error ?? "—" })}
                 {p.mode === "draft" && p.state !== "inbox" ? ` (${t("draftMode")})` : ""}
               </span>
+              {p.mode === "draft" && p.caption_token && p.state !== "failed" && p.state !== "cancelled" && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setQr(p.caption_token ?? null)}>
+                  <QrCode aria-hidden="true" />{t("captionLink")}
+                </Button>
+              )}
               {p.state === "scheduled" && !queued(p) && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => { void cancel(p.id); }}>{t("cancel")}</Button>
               )}
@@ -121,22 +132,37 @@ export default function TikTokPublish({ clipId, src, ready, durationS, meta, fal
       )}
       {open && (
         <PublishDialog clipId={clipId} src={src} durationS={durationS} account={state.account}
+          direct={state.direct !== false} needsCaption={!meta?.description}
           caption={suggestCaption(meta, fallbackCaption)} onClose={() => setOpen(false)}
-          onDone={() => { setOpen(false); void loadPosts(); }} />
+          onDone={() => { void loadPosts(); }} />
+      )}
+      {qr && (
+        <Dialog open onOpenChange={(o) => { if (!o) setQr(null); }}>
+          <DialogContent closeLabel={t("close")} className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>{t("captionLink")}</DialogTitle>
+              <DialogDescription>{t("scanToCopy")}</DialogDescription>
+            </DialogHeader>
+            <CaptionQr token={qr} label={t("captionLink")} />
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
 }
 
-function PublishDialog({ clipId, src, durationS, account, caption, onClose, onDone }: {
-  clipId: number; src: string | null; durationS: number; account: AccountState["account"]; caption: string;
-  onClose: () => void; onDone: () => void;
+function PublishDialog({ clipId, src, durationS, account, direct: directOpen, needsCaption, caption, onClose, onDone }: {
+  clipId: number; src: string | null; durationS: number; account: AccountState["account"]; direct: boolean;
+  needsCaption: boolean; caption: string; onClose: () => void; onDone: () => void;
 }) {
   const t = useTranslations("tiktok");
   const [creator, setCreator] = useState<Creator | null>(null);
   const [blocked, setBlocked] = useState<string | null>(account && account.status === "ok" ? null : t("connectFirst"));
-  const [form, setForm] = useState<PostForm>(() => emptyForm(caption));
+  const [form, setForm] = useState<PostForm>(() => ({ ...emptyForm(caption), mode: directOpen ? "direct" : "draft" }));
   const [sending, setSending] = useState(false);
+  const [generating, setGenerating] = useState(needsCaption);
+  // brouillon envoyé : jeton de la page « copier la description », et copie réussie sur cet appareil
+  const [sent, setSent] = useState<{ token: string | null; copied: boolean } | null>(null);
   // date la plus proche proposée pour une programmation (fixée à l'ouverture)
   const [minAt] = useState(() => toLocalInput(new Date(Date.now() + MIN_DELAY_MS)));
   const set = (patch: Partial<PostForm>) => setForm((f) => ({ ...f, ...patch }));
@@ -157,6 +183,28 @@ function PublishDialog({ clipId, src, durationS, account, caption, onClose, onDo
     return () => { live = false; };
   }, [blocked, t]);
 
+  useEffect(() => {
+    if (!needsCaption) return;
+    let live = true;
+    (async () => {
+      let clipy = true;
+      try { clipy = localStorage.getItem(MENTION_KEY) !== "0"; } catch { /* stockage indisponible */ }
+      try {
+        const r = await apiFetch(`${BACKEND}/me/clips/${clipId}/description`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clipy }),
+        });
+        // l'utilisateur n'a pas commencé à écrire : la description générée remplace le titre proposé
+        if (live && r.ok) {
+          const d = (await r.json()) as { description: string };
+          setForm((f) => (f.caption === caption ? { ...f, caption: d.description } : f));
+        }
+      } catch { /* on garde le titre proposé */ } finally {
+        if (live) setGenerating(false);
+      }
+    })();
+    return () => { live = false; };
+  }, [needsCaption, clipId, caption]);
+
   const direct = form.mode === "direct";
   const issues = useMemo(() => (creator ? problems(form, creator, durationS, direct) : []), [form, creator, durationS, direct]);
   const label = commercialLabel(form);
@@ -164,6 +212,9 @@ function PublishDialog({ clipId, src, durationS, account, caption, onClose, onDo
 
   async function submit() {
     setSending(true);
+    // brouillon : copie de la description dès le clic (geste de l'utilisateur, exigé par le presse-papiers)
+    const copy = direct ? Promise.resolve(false)
+      : navigator.clipboard?.writeText(form.caption).then(() => true, () => false) ?? Promise.resolve(false);
     try {
       const r = await apiFetch(`${BACKEND}/clips/${clipId}/tiktok`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload(form, direct)),
@@ -174,8 +225,14 @@ function PublishDialog({ clipId, src, durationS, account, caption, onClose, onDo
           : t("errors.generic", { message: e.message }));
         return;
       }
-      toast.success(form.when === "later" ? t("scheduledToast") : t("sent"));
+      const post = (await r.json()) as Post;
       onDone();
+      if (direct) {
+        toast.success(form.when === "later" ? t("scheduledToast") : t("sent"));
+        onClose();
+      } else {
+        setSent({ token: post.caption_token ?? null, copied: await copy });
+      }
     } catch {
       toast.error(t("errors.generic", { message: "" }));
     } finally {
@@ -190,7 +247,19 @@ function PublishDialog({ clipId, src, durationS, account, caption, onClose, onDo
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
         </DialogHeader>
-        {blocked ? (
+        {sent ? (
+          <div className="flex flex-col items-center gap-4 text-center text-sm">
+            <p className="font-heading text-lg font-bold text-ink">{t("draftSentTitle")}</p>
+            <p className="text-ink-muted">{t("draftSentSteps")}</p>
+            {sent.copied && <p role="status" className="text-success-ink">{t("draftSentCopied")}</p>}
+            {sent.token && (
+              <>
+                <p className="text-ink-muted">{t("scanToCopy")}</p>
+                <CaptionQr token={sent.token} label={t("captionLink")} />
+              </>
+            )}
+          </div>
+        ) : blocked ? (
           <div className="flex flex-col items-start gap-3 text-sm">
             <p className="text-ink-muted">{blocked}</p>
             <Button asChild><Link href={{ pathname: "/app/settings", query: { onglet: "accounts" } }}>{t("goSettings")}</Link></Button>
@@ -218,14 +287,16 @@ function PublishDialog({ clipId, src, durationS, account, caption, onClose, onDo
             <div className="flex min-w-0 flex-col gap-4 text-sm">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="tt-caption">{t("caption")}</Label>
-                <Textarea id="tt-caption" rows={3} value={form.caption} onChange={(e) => set({ caption: e.target.value })}
+                <Textarea id="tt-caption" rows={4} value={form.caption} onChange={(e) => set({ caption: e.target.value })}
+                  disabled={generating} placeholder={generating ? t("generating") : undefined}
                   aria-describedby="tt-caption-count" aria-invalid={issues.includes("caption") || undefined} />
                 <span id="tt-caption-count" className={issues.includes("caption") ? "text-danger-ink" : "text-ink-faint"}>
-                  {t("captionCount", { count: captionLength(form.caption), max: CAPTION_MAX })}
+                  {generating ? t("generating") : t("captionCount", { count: captionLength(form.caption), max: CAPTION_MAX })}
                 </span>
               </div>
 
-              <fieldset className="flex flex-col gap-2">
+              {!directOpen && <p className="rounded-lg border border-border p-3 text-ink-muted">{t("draftOnlyNote")}</p>}
+              {directOpen && <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 font-medium text-ink">{t("mode")}</legend>
                 <RadioGroup value={form.mode} onValueChange={(v) => set({ mode: v as PostForm["mode"] })}>
                   {(["direct", "draft"] as const).map((m) => (
@@ -238,7 +309,7 @@ function PublishDialog({ clipId, src, durationS, account, caption, onClose, onDo
                     </div>
                   ))}
                 </RadioGroup>
-              </fieldset>
+              </fieldset>}
 
               {direct && (
                 <>
@@ -341,9 +412,10 @@ function PublishDialog({ clipId, src, durationS, account, caption, onClose, onDo
           </div>
         )}
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onClose}>{t("close")}</Button>
-          {!blocked && creator && (
-            <Button type="button" disabled={sending || issues.length > 0} onClick={() => { void submit(); }}>
+          {sent ? <Button type="button" onClick={onClose}>{t("ok")}</Button>
+            : <Button type="button" variant="ghost" onClick={onClose}>{t("close")}</Button>}
+          {!sent && !blocked && creator && (
+            <Button type="button" disabled={sending || generating || issues.length > 0} onClick={() => { void submit(); }}>
               {form.when === "later" ? t("submitScheduled") : direct ? t("submitDirect") : t("submitDraft")}
             </Button>
           )}

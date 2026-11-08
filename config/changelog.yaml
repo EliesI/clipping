@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.26"
+    date: 2026-11-04
+    fr:
+      title: "Envoi sur TikTok"
+      items:
+        - "Relie ton compte TikTok dans les paramètres et envoie tes clips dans ton application TikTok : la description et les hashtags sont écrits et copiés pour toi, un QR code les ouvre sur ton téléphone, il ne reste qu'à coller et publier. La publication directe en un clic arrive très bientôt."
+    en:
+      title: "Send to TikTok"
+      items:
+        - "Link your TikTok account in the settings and send your clips to your TikTok app: the caption and hashtags are written and copied for you, a QR code opens them on your phone, you just paste and post. One-click direct posting is coming very soon."
   - version: "0.1.25"
     date: 2026-10-27
     fr:

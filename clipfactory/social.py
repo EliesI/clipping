@@ -5,6 +5,8 @@ Les publications vivent dans `social_post`, hors de la file `task` : une publica
 bloque pas les déploiements. La boucle réserve une publication due (bail de 10 min), envoie le fichier à TikTok, puis
 lit l'état de la publication jusqu'à son issue. Après un redémarrage, une publication dont le bail a expiré est reprise :
 si TikTok connaît déjà sa publication (`publish_id`), son état est relu, sinon elle est renvoyée."""
+import hashlib
+import hmac
 import logging
 import tempfile
 from dataclasses import dataclass
@@ -28,6 +30,7 @@ ACTIVE = ("scheduled", "sending", "processing")
 FINAL = ("published", "inbox", "failed", "cancelled")
 LEASE = timedelta(minutes=10)
 MIN_DELAY = timedelta(minutes=5)
+CAPTION_LINK_TTL = timedelta(days=14)   # page « copier la description » d'un brouillon
 MAX_DELAY = timedelta(days=30)
 MAX_ATTEMPTS = 3
 RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5))
@@ -241,7 +244,33 @@ def post_view(post: SocialPost) -> dict:
     return {"id": post.id, "clip_id": post.clip_id, "mode": post.mode, "state": post.state,
             "scheduled_at": post.scheduled_at.isoformat(), "scheduled": post.scheduled, "error": post.error,
             "post_id": post.post_id, "privacy": post.privacy, "caption": post.caption,
-            "created_at": post.created_at.isoformat() if post.created_at else None}
+            "created_at": post.created_at.isoformat() if post.created_at else None,
+            "caption_token": caption_token(post.id) if post.mode == "draft" and post.caption else None}
+
+
+# Brouillon : TikTok n'accepte pas de légende avec une vidéo envoyée en brouillon. La description est donc copiée
+# depuis une petite page publique (ouverte sur le téléphone par QR code), désignée par un jeton signé, sans connexion.
+
+def _caption_sig(post_id: int) -> str:
+    key = (get_settings().token_key or "clipy").encode()
+    return hmac.new(key, f"caption:{post_id}".encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def caption_token(post_id: int) -> str:
+    return f"{post_id}-{_caption_sig(post_id)}"   # sans point : le proxy du site ignore les adresses à point
+
+
+def post_for_caption(s: Session, token: str, now: datetime | None = None) -> SocialPost | None:
+    """Brouillon désigné par un jeton valide, de moins de 14 jours ; sinon None."""
+    pid, _, sig = token.partition("-")
+    if not pid.isdigit() or not hmac.compare_digest(sig, _caption_sig(int(pid))):
+        return None
+    post = s.get(SocialPost, int(pid))
+    if post is None or post.mode != "draft" or not post.caption:
+        return None
+    if post.created_at and (now or utcnow()) - post.created_at > CAPTION_LINK_TTL:
+        return None
+    return post
 
 
 # ----------------------------------------------------------------------------------------------------------- envoi
