@@ -215,7 +215,7 @@ def delete_video(video_id: int, s: SessionDep) -> Response:
 @router.get("/mails")
 def list_mails(s: SessionDep, to: str, limit: int = Query(20, ge=1, le=100)) -> list[dict]:
     """E-mails mis en file pour une adresse (tests de bout en bout) ; jamais en prod, où les liens sont secrets."""
-    if mailer._use_brevo():
+    if mailer._real_send():
         raise HTTPException(404, "indisponible en production")
     rows = s.scalars(select(EmailOutbox).where(EmailOutbox.to_email == normalize_email(to))
                      .order_by(EmailOutbox.id.desc()).limit(limit))

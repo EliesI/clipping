@@ -5,7 +5,8 @@ export type Privacy = "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER
 export const PRIVACY_ORDER: Privacy[] = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"];
 
 export interface TikTokAccount { platform: "tiktok"; display_name: string; avatar: string | null; status: "ok" | "reconnect" }
-export interface AccountState { enabled: boolean; account: TikTokAccount | null }
+/** `direct` : publication directe ouverte (app auditée par TikTok) ; sinon brouillon seulement. */
+export interface AccountState { enabled: boolean; direct?: boolean; account: TikTokAccount | null }
 
 export interface Creator {
   nickname: string; username: string; display_name: string; avatar: string | null;
@@ -17,6 +18,8 @@ export type PostState = "scheduled" | "sending" | "processing" | "published" | "
 export interface Post {
   id: number; clip_id: number; mode: "direct" | "draft"; state: PostState; scheduled_at: string; scheduled: boolean;
   error: string | null; post_id: string | null; privacy: Privacy | null; caption: string; created_at: string | null;
+  /** Brouillon : jeton de la page publique « copier la description » (TikTok n'accepte pas de légende en brouillon). */
+  caption_token?: string | null;
 }
 
 export interface PostForm {

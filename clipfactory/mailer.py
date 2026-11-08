@@ -3,8 +3,8 @@
 du HTML (gabarit commun layout.html) ; variables `$nom`).
 
 Un e-mail est d'abord écrit dans la file `email_outbox`, dans la transaction qui le décide (inscription, vidéo
-terminée…) ; le worker io l'envoie (`deliver_loop`). En prod : API transactionnelle Brevo. Ailleurs (local, tests) :
-le texte est écrit dans les journaux, aucun appel à Brevo. Après un envoi réel, les variables (liens de connexion ou
+terminée…) ; le worker io l'envoie (`deliver_loop`). En prod : API de Resend (Brevo si seule sa clé est réglée). Ailleurs (local,
+tests) : le texte est écrit dans les journaux, aucun envoi. Après un envoi réel, les variables (liens de connexion ou
 de réinitialisation) sont effacées de la file."""
 import html
 import logging
@@ -23,6 +23,7 @@ from clipfactory.settings import get_settings
 from clipfactory.shutdown import STOP
 
 log = logging.getLogger("clipfactory.mail")
+RESEND_URL = "https://api.resend.com/emails"
 BREVO_URL = "https://api.brevo.com/v3/smtp/email"
 TEMPLATES = ("welcome", "verify_email", "reset_password", "clips_ready", "moments_ready", "low_credits", "admin_alert",
              "tiktok_failed")
@@ -123,7 +124,7 @@ def queue(s: Session, to: str, template: str, locale: str, **ctx) -> EmailOutbox
     return row
 
 
-def _use_brevo() -> bool:
+def _real_send() -> bool:
     return get_settings().env == "prod"
 
 
@@ -131,21 +132,30 @@ def _post(url: str, **kw) -> httpx.Response:
     return httpx.post(url, **kw)
 
 
-def send(to: str, mail: Mail) -> str:
-    """Envoie tout de suite (Brevo en prod, journaux ailleurs) ; MailError si Brevo refuse."""
-    if not _use_brevo():
+def send(to: str, mail: Mail, key: str | None = None) -> str:
+    """Envoie tout de suite (Resend en prod, ou Brevo si seule sa clé est réglée ; journaux ailleurs) ; MailError si
+    le service refuse. `key` : clé d'idempotence (Resend), un nouvel essai après un délai dépassé ne double pas l'envoi."""
+    if not _real_send():
         log.info("e-mail non envoyé (hors prod) à %s — %s\n%s", to, mail.subject, mail.text)
         return "log"
     st = get_settings()
+    if st.resend_api_key:
+        name, url = "resend", RESEND_URL
+        headers = {"Authorization": f"Bearer {st.resend_api_key}", **({"Idempotency-Key": key} if key else {})}
+        body = {"from": f"{st.mail_from_name} <{st.mail_from}>", "to": [to], "subject": mail.subject,
+                "html": mail.html, "text": mail.text}
+    else:
+        name, url = "brevo", BREVO_URL
+        headers = {"api-key": st.brevo_api_key, "accept": "application/json"}
+        body = {"sender": {"name": st.mail_from_name, "email": st.mail_from}, "to": [{"email": to}],
+                "subject": mail.subject, "htmlContent": mail.html, "textContent": mail.text}
     try:
-        r = _post(BREVO_URL, timeout=15, headers={"api-key": st.brevo_api_key, "accept": "application/json"},
-                  json={"sender": {"name": st.mail_from_name, "email": st.mail_from}, "to": [{"email": to}],
-                        "subject": mail.subject, "htmlContent": mail.html, "textContent": mail.text})
+        r = _post(url, timeout=15, headers=headers, json=body)
     except httpx.HTTPError as e:
-        raise MailError(f"Brevo injoignable : {e}") from e
+        raise MailError(f"{name} injoignable : {e}") from e
     if r.status_code >= 300:
-        raise MailError(f"Brevo {r.status_code} : {r.text[:300]}")
-    return "brevo"
+        raise MailError(f"{name} {r.status_code} : {r.text[:300]}")
+    return name
 
 
 def deliver_pending(s: Session, limit: int = 20) -> int:
@@ -161,7 +171,7 @@ def deliver_pending(s: Session, limit: int = 20) -> int:
     for row in rows:
         row.attempts += 1
         try:
-            how = send(row.to_email, render(row.template, row.locale, row.context))
+            how = send(row.to_email, render(row.template, row.locale, row.context), key=f"clipy-outbox-{row.id}")
         except Exception as e:
             row.error = str(e)[:2000]
             log.warning("e-mail %s à %s : échec %s/%s : %s", row.id, row.to_email, row.attempts, MAX_ATTEMPTS, e)
@@ -175,7 +185,7 @@ def deliver_pending(s: Session, limit: int = 20) -> int:
                                        f"{row.attempts} essais. Dernière erreur : {row.error}")
             continue
         row.sent_at, row.error = datetime.now(timezone.utc), None
-        if how == "brevo":
+        if how != "log":
             row.context = {}
         sent += 1
     s.commit()

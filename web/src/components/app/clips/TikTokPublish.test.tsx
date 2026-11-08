@@ -4,7 +4,8 @@ import { NextIntlClientProvider } from "next-intl";
 import fr from "../../../../messages/fr.json";
 import TikTokPublish from "./TikTokPublish";
 
-vi.mock("@/i18n/navigation", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a> }));
+vi.mock("@/i18n/navigation", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
+  getPathname: ({ locale, href }: { locale: string; href: { params: { token: string } } }) => `/${locale}/legende/${href.params.token}` }));
 
 const CREATOR = {
   nickname: "Sly", username: "sly", display_name: "Sly", avatar: null, privacy_options: ["MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],
@@ -111,4 +112,40 @@ it("publication immédiate pas encore envoyée : affichée en envoi, sans annula
   const list = await screen.findByRole("list", { name: "Publications TikTok" });
   expect(within(list).getByText("Envoi en cours")).toBeTruthy();
   expect(within(list).queryByRole("button", { name: "Annuler la publication" })).toBeNull();
+});
+
+it("avant l'audit : brouillon seulement, description générée, copiée, puis QR code vers la page à copier", async () => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status });
+    if (url.endsWith("/tiktok/account")) return json({ ...ACCOUNT, direct: false });
+    if (url.endsWith("/tiktok/creator")) return json(CREATOR);
+    if (url.endsWith("/me/clips/7/description")) return json({ description: "Il craque 😳\n\n#fyp", hashtags: ["#fyp"] });
+    if (url.endsWith("/clips/7/tiktok") && init?.method === "POST") {
+      sent.push(JSON.parse(String(init.body)));
+      return json({ id: 3, mode: "draft", state: "scheduled", caption_token: "3-abc" });
+    }
+    if (url.endsWith("/clips/7/tiktok")) return json({ posts: [] });
+    return json({}, 404);
+  });
+  sent = [];
+  vi.stubGlobal("fetch", fetchMock);
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  render(
+    <NextIntlClientProvider locale="fr" messages={fr} timeZone="Europe/Paris">
+      <TikTokPublish clipId={7} src="/backend/clips/7/video?x=1" ready durationS={20}
+        meta={{ title: "Titre", description: "", hashtags: [] }} fallbackCaption="Le moment" />
+    </NextIntlClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Publier sur TikTok" }));
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => expect((within(dialog).getByLabelText("Légende") as HTMLTextAreaElement).value)
+    .toBe("Il craque 😳\n\n#fyp"));
+  expect(within(dialog).queryByLabelText("Publier directement")).toBeNull();
+  expect(within(dialog).getByText(/publication directe arrive très bientôt/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Envoyer en brouillon" }));
+  expect(await within(dialog).findByText("Envoyé dans ton TikTok")).toBeTruthy();
+  expect(sent[0]).toMatchObject({ mode: "draft", caption: "Il craque 😳\n\n#fyp" });
+  expect(writeText).toHaveBeenCalledWith("Il craque 😳\n\n#fyp");
+  expect(within(dialog).getByText("La description est déjà copiée sur cet appareil.")).toBeTruthy();
+  expect(await within(dialog).findByRole("img", { name: "Description à copier" })).toBeTruthy();
 });

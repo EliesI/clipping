@@ -22,6 +22,7 @@ def client(sf, profile, store, monkeypatch):
     monkeypatch.setenv("CF_TIKTOK_CLIENT_KEY", "cle")
     monkeypatch.setenv("CF_TIKTOK_CLIENT_SECRET", "secret")
     monkeypatch.setenv("CF_TOKEN_KEY", secretbox.new_key())
+    monkeypatch.setenv("CF_TIKTOK_AUDITED", "true")
     get_settings.cache_clear()
     monkeypatch.setattr(tiktok, "exchange_code", lambda *a: TOKENS)
     monkeypatch.setattr(tiktok, "profile", lambda t: tiktok.Profile("open-1", "Sly", None))
@@ -78,6 +79,26 @@ def _start(client):
 def _connect(client):
     _, q = _start(client)
     return client.get(f"/tiktok/callback?state={q['state'][0]}&code=abc", follow_redirects=False)
+
+
+def test_before_audit_drafts_only_with_caption_link(sf, client, user, profile, monkeypatch):
+    monkeypatch.setenv("CF_TIKTOK_AUDITED", "false")
+    get_settings.cache_clear()
+    _allow(sf, user.id)
+    clip_id = _clip(sf, profile, user.id)
+    _connect(client)
+    assert client.get("/tiktok/account").json()["direct"] is False
+    r = client.post(f"/clips/{clip_id}/tiktok", json={"mode": "direct", "caption": "x", "privacy": "SELF_ONLY"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "direct_unavailable"
+    post = client.post(f"/clips/{clip_id}/tiktok", json={"mode": "draft", "caption": "Il craque 😳 #fyp"}).json()
+    token = post["caption_token"]
+    client.cookies.clear()                                                  # page publique, sans connexion
+    assert client.get(f"/tiktok/caption/{token}").json() == {"caption": "Il craque 😳 #fyp"}
+    assert client.get(f"/tiktok/caption/{post['id']}-faux").status_code == 404
+    with sf() as s:
+        s.get(SocialPost, post["id"]).created_at = datetime.now(timezone.utc) - timedelta(days=15)
+        s.commit()
+    assert client.get(f"/tiktok/caption/{token}").status_code == 404     # lien expiré
 
 
 def test_hidden_from_accounts_not_allowed(client, user):
@@ -176,7 +197,7 @@ def test_disconnect(sf, client, user):
     _allow(sf, user.id)
     _connect(client)
     assert client.delete("/tiktok/account").json() == {"ok": True}
-    assert client.get("/tiktok/account").json() == {"enabled": True, "account": None}
+    assert client.get("/tiktok/account").json() == {"enabled": True, "direct": True, "account": None}
     with sf() as s:
         assert s.query(SocialAccount).count() == 0 and s.get(AppUser, user.id) is not None
 
