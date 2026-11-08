@@ -36,13 +36,13 @@ def test_services_ports_and_images():
 def test_env_prod_example_lists_every_required_setting_without_values():
     lines = (ROOT / ".env.prod.example").read_text(encoding="utf-8").splitlines()
     values = dict(l.split("=", 1) for l in lines if l and not l.startswith("#"))
-    for name in ("CF_ADMIN_TOKEN", "CF_STRIPE_SECRET_KEY", "CF_STRIPE_WEBHOOK_SECRET", "CF_BREVO_API_KEY",
+    for name in ("CF_ADMIN_TOKEN", "CF_STRIPE_SECRET_KEY", "CF_STRIPE_WEBHOOK_SECRET", "CF_RESEND_API_KEY",
                  "CF_ADMIN_EMAIL", "CF_SITE_URL", "CF_ALLOWED_ORIGINS", "CF_S3_ENDPOINT", "CF_S3_PUBLIC_ENDPOINT",
                  "CF_S3_ACCESS_KEY_ID", "CF_S3_SECRET_ACCESS_KEY", "CF_S3_BUCKET", "CF_BACKUP_ACCESS_KEY_ID",
                  "CF_BACKUP_SECRET_ACCESS_KEY", "CF_BACKUP_BUCKET", "CF_BRAIN_BACKEND", "ANTHROPIC_API_KEY",
                  "CF_DATABASE_URL", "POSTGRES_PASSWORD", "CLIPY_DOMAIN", "ACME_EMAIL"):
         assert name in values, name
-    secrets = ("CF_ADMIN_TOKEN", "CF_STRIPE_SECRET_KEY", "CF_STRIPE_WEBHOOK_SECRET", "CF_BREVO_API_KEY",
+    secrets = ("CF_ADMIN_TOKEN", "CF_STRIPE_SECRET_KEY", "CF_STRIPE_WEBHOOK_SECRET", "CF_RESEND_API_KEY",
                "CF_S3_SECRET_ACCESS_KEY", "CF_BACKUP_SECRET_ACCESS_KEY", "ANTHROPIC_API_KEY", "POSTGRES_PASSWORD")
     assert all(values[s] == "" for s in secrets)
     assert values["CF_S3_BUCKET"] == "clipy-prod" and values["CF_BACKUP_BUCKET"] == "clipy-backups"

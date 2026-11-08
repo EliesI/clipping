@@ -74,7 +74,32 @@ def test_queue_checks_variables_at_once(session):
         mailer.queue(session, "moi@ex.fr", "verify_email", "fr", username="moi")
 
 
+def test_resend_payload_idempotency_and_secret_context_wiped(session, monkeypatch):
+    monkeypatch.setenv("CF_RESEND_API_KEY", "re_test")
+    monkeypatch.setenv("CF_BREVO_API_KEY", "xkeysib-test")              # Resend prime dès que sa clé est réglée
+    get_settings.cache_clear()
+    calls = []
+
+    def fake_post(url, **kw):
+        calls.append((url, kw))
+        return httpx.Response(200, json={"id": "abc"})
+    monkeypatch.setattr(mailer, "_real_send", lambda: True)
+    monkeypatch.setattr(mailer, "_post", fake_post)
+    row = mailer.queue(session, "moi@ex.fr", "reset_password", "fr", **CTX["reset_password"])
+    session.commit()
+    assert mailer.deliver_pending(session) == 1
+    url, kw = calls[0]
+    assert url == mailer.RESEND_URL and kw["headers"]["Authorization"] == "Bearer re_test"
+    assert kw["headers"]["Idempotency-Key"] == f"clipy-outbox-{row.id}"
+    body = kw["json"]
+    assert body["from"] == "Clipy <no-reply@clipy.fr>" and body["to"] == ["moi@ex.fr"] and body["subject"]
+    assert CTX["reset_password"]["link"] in body["html"] and CTX["reset_password"]["link"] in body["text"]
+    assert session.query(EmailOutbox).one().context == {}
+    get_settings.cache_clear()
+
+
 def test_brevo_payload_and_secret_context_wiped(session, monkeypatch):
+    monkeypatch.setenv("CF_RESEND_API_KEY", "")
     monkeypatch.setenv("CF_BREVO_API_KEY", "xkeysib-test")
     get_settings.cache_clear()
     calls = []
@@ -82,7 +107,7 @@ def test_brevo_payload_and_secret_context_wiped(session, monkeypatch):
     def fake_post(url, **kw):
         calls.append((url, kw))
         return httpx.Response(201, json={"messageId": "<1@brevo>"})
-    monkeypatch.setattr(mailer, "_use_brevo", lambda: True)
+    monkeypatch.setattr(mailer, "_real_send", lambda: True)
     monkeypatch.setattr(mailer, "_post", fake_post)
     mailer.queue(session, "moi@ex.fr", "reset_password", "fr", **CTX["reset_password"])
     session.commit()
@@ -99,7 +124,7 @@ def test_brevo_payload_and_secret_context_wiped(session, monkeypatch):
 
 def test_failures_back_off_then_give_up_and_alert(session, monkeypatch):
     from datetime import datetime, timedelta, timezone
-    monkeypatch.setattr(mailer, "_use_brevo", lambda: True)
+    monkeypatch.setattr(mailer, "_real_send", lambda: True)
     monkeypatch.setattr(mailer, "_post", lambda url, **kw: httpx.Response(500, text="panne"))
     monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@ex.fr")
     get_settings.cache_clear()
@@ -163,7 +188,7 @@ def test_admin_mails_route(sf, data_dir, monkeypatch):
         assert client.get("/admin/mails", params={"to": "Moi@Ex.fr"}).status_code == 403   # jeton exigé
         rows = client.get("/admin/mails", params={"to": "Moi@Ex.fr"}, headers={"X-Admin-Token": admin_token}).json()
         assert [r["template"] for r in rows] == ["verify_email"] and rows[0]["context"]["link"].endswith("abc")
-        monkeypatch.setattr(mailer, "_use_brevo", lambda: True)            # prod : les liens ne sortent jamais
+        monkeypatch.setattr(mailer, "_real_send", lambda: True)            # prod : les liens ne sortent jamais
         r = client.get("/admin/mails", params={"to": "moi@ex.fr"}, headers={"X-Admin-Token": admin_token})
         assert r.status_code == 404
     finally:

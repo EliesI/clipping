@@ -50,7 +50,7 @@ Sur le VPS, dans `/srv/clipy` : `compose.prod.yaml`, `Caddyfile`, `restore.sh`, 
 | `CF_BACKUP_ACCESS_KEY_ID`, `CF_BACKUP_SECRET_ACCESS_KEY` | R2, second jeton limité à `clipy-backups` | idem |
 | `CF_STRIPE_SECRET_KEY` | Stripe, Developers, clés API | `sk_test_…` puis `sk_live_…` |
 | `CF_STRIPE_WEBHOOK_SECRET` | Stripe, Webhooks, point d'accès `https://www.clipy.fr/backend/billing/webhook` avec `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded` (affiliation) | `whsec_…` |
-| `CF_BREVO_API_KEY` | Brevo, SMTP et API, clé « clipy-prod » | `xkeysib-…` |
+| `CF_RESEND_API_KEY` | Resend, API Keys, clé « clipy-prod » en *Sending access* limitée au domaine `clipy.fr` (sinon `CF_BREVO_API_KEY`, clé Brevo) | `re_…` |
 | `ANTHROPIC_API_KEY` | console Anthropic, avec limite de dépense | `sk-ant-…` |
 | `CF_RUNPOD_API_KEY`, `CF_RUNPOD_ENDPOINT_ID` | RunPod, Settings, API Keys (clé limitée au point d'accès) ; identifiant du point d'accès `clipy-gpu` | clé `rpa_…`, identifiant court |
 | `CF_WORKER_TOKEN_LOCAL` | `openssl rand -hex 32` ; le même dans `.env.gpu` du PC (`CF_WORKER_TOKEN`) | 64 caractères hexadécimaux |
@@ -109,9 +109,10 @@ docker compose run --rm backup python -m clipfactory.backup run     # sauvegarde
 
 ## 9. E-mails
 
-Brevo, expéditeur `Clipy <no-reply@clipy.fr>`. Enregistrements DNS à créer chez le registraire : code Brevo (TXT
-`brevo-code:…`), DKIM (copiés tels quels), SPF `v=spf1 include:spf.brevo.com ~all` (fusionné avec un SPF existant, un
-seul enregistrement), DMARC `v=DMARC1; p=none; rua=mailto:<adresse>`. Dans la source d'un e-mail reçu : `spf=pass` et
+Resend, expéditeur `Clipy <no-reply@clipy.fr>`, région eu-west-1. Enregistrements DNS donnés par Resend (Domains) :
+DKIM `resend._domainkey`, MX et SPF du sous-domaine `send` (adresse de retour), DMARC `v=DMARC1; p=none;
+rua=mailto:<adresse>`. Brevo reste possible (clé `CF_BREVO_API_KEY`, Resend vide) : ses enregistrements (code TXT,
+DKIM, SPF `include:spf.brevo.com`) peuvent rester en place. Dans la source d'un e-mail reçu : `spf=pass` et
 `dkim=pass`. Hors production, aucun e-mail n'est envoyé : ils sont écrits dans les journaux
 (`docker compose logs worker-io | grep "e-mail non envoyé"`) et lisibles par `GET /admin/mails?to=<adresse>`.
 

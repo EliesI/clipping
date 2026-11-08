@@ -87,9 +87,10 @@ class Settings(BaseSettings):
     models_dir: Path | None = None            # modèles de détection ; défaut data_dir/models (RunPod : volume réseau)
 
     # environnement (spec D4 §2) : local (PC), staging (plus tard), prod (VPS). En prod : cookie Secure, e-mails par
-    # Brevo, démarrage refusé si un réglage requis manque (production_problems)
+    # Resend (ou Brevo), démarrage refusé si un réglage requis manque (production_problems)
     env: Literal["local", "staging", "prod"] = "local"
-    brevo_api_key: str = ""                  # API transactionnelle Brevo (prod) ; ailleurs, e-mails dans les journaux
+    resend_api_key: str = ""                 # API Resend (prod) ; ailleurs, e-mails dans les journaux
+    brevo_api_key: str = ""                  # ancien service, utilisé seulement sans clé Resend
     mail_from: str = "no-reply@clipy.fr"
     mail_from_name: str = "Clipy"
     admin_email: str = ""                    # alertes : tâches en échec, webhook Stripe, sauvegarde échouée
@@ -173,8 +174,8 @@ class Settings(BaseSettings):
             bad.append("CF_STRIPE_SECRET_KEY")
         if not self.stripe_webhook_secret.startswith("whsec_"):
             bad.append("CF_STRIPE_WEBHOOK_SECRET")
-        if not self.brevo_api_key:
-            bad.append("CF_BREVO_API_KEY")
+        if not (self.resend_api_key or self.brevo_api_key):
+            bad.append("CF_RESEND_API_KEY (ou CF_BREVO_API_KEY)")
         if "@" not in self.admin_email:
             bad.append("CF_ADMIN_EMAIL")
         site = self.site_url.rstrip("/")
