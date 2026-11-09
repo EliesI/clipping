@@ -20,7 +20,7 @@ from clipfactory.media import has_audio, probe
 from clipfactory.montage.apply import plan_fits, stack_spans
 from clipfactory.montage.model import MAX_EXTEND_S, Montage, check_montage
 from clipfactory.montage.store import VersionConflict, get_montage, save_montage, clear_montage
-from clipfactory.pipeline.render.fonts import ass_em_scale, font_file
+from clipfactory.pipeline.render.fonts import FONTS_DIR, ass_em_scale, font_file, safe_font_name
 from clipfactory.pipeline.render.hook import font_query
 from clipfactory.pipeline.render.prepare import NeedsAnalysis, prepare
 from clipfactory.pipeline.render.subtitles import phrases
@@ -222,8 +222,11 @@ def make_router(get_session) -> APIRouter:
 
     @router.get("/fonts")
     def font(name: str) -> FileResponse:
-        path = Path(font_file(name))
-        if not str(path).startswith("/usr/share/fonts/") or not path.is_file():
+        # nom refusé s'il pourrait être lu comme une option de fontconfig ; chemin résolu puis confiné aux polices
+        if not safe_font_name(name):
+            raise HTTPException(404, "police introuvable")
+        path = Path(font_file(name)).resolve()
+        if not path.is_relative_to(FONTS_DIR.resolve()) or not path.is_file():
             raise HTTPException(404, "police introuvable")
         return FileResponse(path)
 
