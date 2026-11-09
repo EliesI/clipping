@@ -234,3 +234,11 @@ def test_upload_goes_to_storage(client, owned, store):
     assert client.put(f"/clips/{owned['clip']}/assets/mon image.png", content=_png()).status_code == 200
     assert store.exists(asset_key(owned["video"], owned["clip"], "mon_image.png"))
     assert "mon_image.png" in client.get(f"/clips/{owned['clip']}/editor").json()["assets"]
+
+
+@pytest.mark.parametrize("name", ["--format=/usr/share/fonts/../../../etc/passwd", "-f", "../../etc/passwd",
+                                  "/etc/passwd", "a" * 101, "DejaVu\nSans"])
+def test_fonts_refuse_options_and_paths(client, name):
+    # un nom lu comme une option de fc-match ou un chemin hors des polices ne sert jamais de fichier
+    r = client.get("/fonts", params={"name": name})
+    assert r.status_code == 404 and b"root:" not in r.content

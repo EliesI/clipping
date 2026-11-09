@@ -8,14 +8,25 @@ from pathlib import Path
 from PIL import ImageFont
 
 
+FONTS_DIR = Path("/usr/share/fonts")
+
+
+def safe_font_name(name: str) -> bool:
+    """Nom de police acceptable pour fontconfig : jamais lu comme une option (« -… ») ni comme un chemin."""
+    return (0 < len(name) <= 100 and not name.startswith("-") and "/" not in name and "\\" not in name
+            and name.isprintable())
+
+
 @lru_cache(maxsize=8)
 def font_file(name: str) -> str:
     """Fichier de police comme libass le choisit : nom complet exact (« Nimbus Sans Bold »), sinon famille."""
+    if not safe_font_name(name):
+        raise ValueError("nom de police invalide")
     exact = subprocess.run(["fc-list", f":fullname={name}", "file"], capture_output=True, text=True, check=True).stdout
     files = sorted(line.rstrip(": \n") for line in exact.splitlines() if line.strip())
     if files:
         return next((f for f in files if f.endswith((".otf", ".ttf"))), files[0])
-    return subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["fc-match", "-f", "%{file}", "--", name], capture_output=True, text=True, check=True).stdout
 
 
 @lru_cache(maxsize=8)
