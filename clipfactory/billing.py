@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from clipfactory import credits
+from clipfactory import credits, pilotage
 from clipfactory.db.models import AppUser, CreditEntry, StripeEvent, Subscription
 from clipfactory.settings import get_settings
 
@@ -441,6 +441,7 @@ def _apply(s: Session, row: Subscription, info: SubInfo, *, upgrade_ref: str | N
     prorata du temps restant à la date `at` de l'événement (le premier événement qui voit le changement l'accorde,
     les suivants ne voient plus de changement)."""
     old_plan, was_active = row.plan, row.status == "active"
+    old_pending, old_cancel = row.pending_plan, row.cancel_at_period_end
     same = row.stripe_subscription_id == info.id
     row.stripe_subscription_id = info.id
     row.plan = info.plan or row.plan
@@ -455,6 +456,28 @@ def _apply(s: Session, row: Subscription, info: SubInfo, *, upgrade_ref: str | N
             remaining, period = info.period_end_ts - at, info.period_end_ts - info.period_start_ts
         credits.upgrade(s, row.user_id, plan_quota(old_plan), plan_quota(info.plan), upgrade_ref,
                         remaining_s=remaining, period_s=period)
+    _notify_changes(s, row, same and was_active, old_plan, old_pending, old_cancel)
+
+
+def _rank(plan: str | None) -> int:
+    return PLANS.index(plan) if plan in PLANS else -1
+
+
+def _notify_changes(s: Session, row: Subscription, active: bool, old_plan: str | None, old_pending: str | None,
+                    old_cancel: bool) -> None:
+    """Pilotage : chaque changement n'est vu qu'une fois (la ligne porte déjà le nouvel état au second événement)."""
+    if active and old_plan and row.plan != old_plan:
+        arrow = "⬆️ Formule supérieure" if _rank(row.plan) > _rank(old_plan) else "⬇️ Formule inférieure"
+        pilotage.subscription(s, row.user_id, arrow, f"{pilotage._plan(old_plan)} → {pilotage._plan(row.plan)}")
+    if row.pending_plan and row.pending_plan != old_pending:
+        pilotage.subscription(s, row.user_id, "⏳ Changement de formule prévu",
+                              f"{pilotage._plan(row.plan)} → {pilotage._plan(row.pending_plan)} en fin de période")
+    end = row.current_period_end.strftime("%d/%m/%Y") if row.current_period_end else "?"
+    if row.cancel_at_period_end and not old_cancel:
+        pilotage.subscription(s, row.user_id, "⚠️ Résiliation demandée",
+                              f"formule {pilotage._plan(row.plan)}, s'arrête le {end}")
+    elif old_cancel and not row.cancel_at_period_end and row.status == "active":
+        pilotage.subscription(s, row.user_id, "↩️ Résiliation annulée", f"formule {pilotage._plan(row.plan)}")
 
 
 def _on_checkout_completed(s: Session, event: dict) -> None:
@@ -466,7 +489,10 @@ def _on_checkout_completed(s: Session, event: dict) -> None:
     if meta["lookup_key"] not in catalog():       # ancien pack (avant les formules en clips) : réglé à la main
         log.error("session %s : pack inconnu %s", cs["id"], meta["lookup_key"])
         return
-    credits.grant_pack(s, int(meta["user_id"]), catalog()[meta["lookup_key"]].quota, cs["id"])
+    price = catalog()[meta["lookup_key"]]
+    if credits.grant_pack(s, int(meta["user_id"]), price.quota, cs["id"]):
+        pilotage.subscription(s, int(meta["user_id"]), f"📦 Pack {price.key.replace('_', ' ')} acheté",
+                              pilotage._euros(cs.get("amount_total", price.amount_cents)))
 
 
 def _on_invoice_paid(s: Session, event: dict) -> None:
@@ -488,8 +514,10 @@ def _on_invoice_paid(s: Session, event: dict) -> None:
     _apply(s, row, info, upgrade_ref=None if renewal else f"upgrade:{event['id']}", at=event.get("created"))
     if row.status != "canceled":   # facture payée : actif, sauf abonnement déjà terminé chez Stripe
         row.status = "active"
-    if renewal:
-        credits.renew(s, row.user_id, plan_quota(info.plan), inv["id"])
+    if renewal and credits.renew(s, row.user_id, plan_quota(info.plan), inv["id"]):
+        first = inv.get("billing_reason") == "subscription_create"
+        pilotage.subscription(s, row.user_id, "💳 Nouvel abonnement" if first else "🔁 Abonnement renouvelé",
+                              f"formule {pilotage._plan(info.plan)}, {pilotage._euros(inv.get('amount_paid'))} payés")
 
 
 def _on_subscription_updated(s: Session, event: dict) -> None:
@@ -506,7 +534,10 @@ def _on_subscription_deleted(s: Session, event: dict) -> None:
     row = _row_for(s, sub.get("customer"))
     if row is None or row.stripe_subscription_id not in (None, sub["id"]):
         return
+    ended = row.status != "canceled"
     row.status, row.pending_plan, row.cancel_at_period_end = "canceled", None, False
+    if ended:
+        pilotage.subscription(s, row.user_id, "❌ Abonnement terminé", f"formule {pilotage._plan(row.plan)}")
     credits.expire(s, row.user_id, f"deleted:{sub['id']}")   # plus de renouvellement : le reliquat du mois expire
 
 
@@ -516,7 +547,18 @@ def _on_payment_failed(s: Session, event: dict) -> None:
     row = _row_for(s, inv.get("customer")) if sub_id else None
     if row is None or row.stripe_subscription_id not in (None, sub_id):
         return
+    refused = row.status != "past_due"
     row.stripe_subscription_id, row.status = sub_id, "past_due"
+    if refused:
+        pilotage.subscription(s, row.user_id, "🚫 Paiement refusé",
+                              f"formule {pilotage._plan(row.plan)}, {pilotage._euros(inv.get('amount_due'))} dus")
+
+
+def _on_refund(s: Session, event: dict) -> None:
+    charge = event["data"]["object"]
+    row = _row_for(s, charge.get("customer"))
+    if row is not None:
+        pilotage.subscription(s, row.user_id, "💸 Remboursement", f"{pilotage._euros(charge.get('amount_refunded'))}")
 
 
 def _affiliation(fn):
@@ -538,7 +580,7 @@ HANDLERS = {
     # moyen de paiement différé (prélèvement SEPA…) : la session finit « unpaid », le pack est crédité à l'encaissement
     "checkout.session.async_payment_succeeded": _affiliation(_on_checkout_completed),
     "invoice.paid": _affiliation(_on_invoice_paid),
-    "charge.refunded": _affiliation(None),
+    "charge.refunded": _affiliation(_on_refund),
     "customer.subscription.updated": _on_subscription_updated,
     "customer.subscription.deleted": _on_subscription_deleted,
     "invoice.payment_failed": _on_payment_failed,
