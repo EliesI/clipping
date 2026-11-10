@@ -42,5 +42,5 @@ def test_generate_stores_tiktok_description(session, video, data_dir):
     assert out == {"description": "Il craque en plein live 😳\n\n🎬 Stream de Anyme023 — clip fait avec Clipy (clipy.fr)"
                                   "\n\n#anyme #twitch #fyp", "hashtags": ["#anyme", "#twitch", "#fyp"], "warning": None}
     row = session.query(ClipMetadata).filter_by(clip_id=c.id, platform="tiktok").one()
-    assert row.description == out["description"] and row.edited and row.prompt_version == "caption/v1"
+    assert row.description == out["description"] and row.edited and row.prompt_version == "caption/v2"
     assert "m15" in brain.prompts[0] and "Anyme023" in brain.prompts[0]
