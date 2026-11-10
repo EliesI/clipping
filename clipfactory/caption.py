@@ -17,7 +17,7 @@ from clipfactory.pipeline.words import words_between
 from clipfactory.settings import get_settings
 from clipfactory.storage import read_transcript
 
-MAX_HASHTAGS = 9
+MAX_HASHTAGS = 5
 CLIPY_MENTION = "clip fait avec Clipy (clipy.fr)"
 
 
