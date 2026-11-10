@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from clipfactory import affiliates, google_oauth, notifications, ratelimit, traffic
+from clipfactory import affiliates, google_oauth, notifications, pilotage, ratelimit, traffic
 from clipfactory.accounts import close_other_sessions, open_session
 from clipfactory.api.auth import set_session_cookie
 from clipfactory.api.deps import SessionDep
@@ -132,6 +132,7 @@ def _find_or_create(s: Session, ident: google_oauth.Identity, locale: str, ref: 
     s.flush()
     notifications.email_confirmed(s, user)
     affiliates.attach_from_cookie(s, user, ref)
+    pilotage.signup(s, user, "Google")
     log.info("connexion Google : compte %s créé", user.id)
     return user
 
