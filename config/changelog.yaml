@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.27"
+    date: 2026-11-18
+    fr:
+      title: "Publication directe sur TikTok"
+      items:
+        - "Publie tes clips sur TikTok en un clic, sans passer par les brouillons : choisis la visibilité, les commentaires, duos et collages, publie tout de suite ou programme l'heure."
+    en:
+      title: "Direct posting to TikTok"
+      items:
+        - "Post your clips to TikTok in one click, no drafts needed: pick the visibility, comments, duets and stitches, post now or schedule a time."
   - version: "0.1.26"
     date: 2026-11-04
     fr:
