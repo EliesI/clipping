@@ -7,12 +7,13 @@ import time
 import httpx
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, not_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory import mailer, ratelimit, youtube_auth
 from clipfactory.accounts import purge_tokens
 from clipfactory.db.models import EmailOutbox, Task, TaskState
+from clipfactory.queue import AGENT_TASK
 from clipfactory.settings import get_settings
 
 log = logging.getLogger("clipfactory.alerts")
@@ -56,8 +57,10 @@ def admin_alert(s: Session, kind: str, text: str) -> bool:
 
 def check_failed_tasks(s: Session, now: datetime | None = None) -> bool:
     now = now or datetime.now(timezone.utc)
+    # sans les tâches de l'agent : celles closes à l'échéance de la passe sont dans son récapitulatif
     n = s.scalar(select(func.count()).select_from(Task).where(
-        Task.state == TaskState.FAILED, Task.finished_at > now - timedelta(hours=1)))
+        Task.state == TaskState.FAILED, Task.finished_at > now - timedelta(hours=1),
+        not_(func.coalesce(AGENT_TASK, False))))
     if n <= FAILED_TASKS_PER_HOUR:
         return False
     return admin_alert(s, "failed_tasks", f"{n} tâches en échec définitif depuis une heure. Détail : "

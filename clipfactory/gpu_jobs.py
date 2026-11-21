@@ -55,7 +55,7 @@ def _elapsed_ms(task: Task | None) -> int:
 
 
 def claim_job(sf: Sf, kinds: Collection[TaskKind], lease_s: int, *, worker: str,
-              runpod: bool = False, youtube_only: bool = False) -> Job | None:
+              runpod: bool = False, youtube_only: bool = False, agent_only: bool = False) -> Job | None:
     """Réserve la prochaine tâche GPU prête (dans l'ordre clip par clip de queue.claim) et calcule ses entrées.
 
     Une tâche dont les entrées sont impossibles (PermanentError, objet absent) échoue tout de suite ; une tâche au
@@ -65,7 +65,8 @@ def claim_job(sf: Sf, kinds: Collection[TaskKind], lease_s: int, *, worker: str,
         kinds = [k for k in kinds if k in RUNPOD_KINDS]
     while True:
         with sf() as s:
-            task = claim(s, kinds, lease_s, exclude_pc_only=runpod, youtube_only=youtube_only)
+            task = claim(s, kinds, lease_s, exclude_pc_only=runpod, youtube_only=youtube_only,
+                         agent_only=agent_only)
             if task is None:
                 return None
             task_id, attempts, kind = task.id, task.attempts, task.kind

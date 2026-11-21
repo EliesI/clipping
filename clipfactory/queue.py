@@ -52,12 +52,16 @@ def busy_owners(s: Session, now: datetime) -> dict[int, int]:
     return {owner: n for owner, n in rows if owner is not None}
 
 
-# tâche réservée au PC (lien YouTube : les IP de datacenter sont bloquées) ; à écarter pour RunPod
-NOT_PC_ONLY = func.coalesce(Task.payload["pc_only"].astext, "") != "true"
+# tâche d'une vidéo de l'agent (vidéo de la tâche, ou vidéo de son clip) : réservée au PC
+AGENT_TASK = (select(Video.agent_run_id.is_not(None)).where(Video.id == func.coalesce(Task.video_id, _CLIP_VIDEO))
+              .correlate(Task).scalar_subquery())
+
+# tâche réservée au PC (lien YouTube : les IP de datacenter sont bloquées, ou vidéo de l'agent) ; à écarter pour RunPod
+NOT_PC_ONLY = and_(func.coalesce(Task.payload["pc_only"].astext, "") != "true", not_(func.coalesce(AGENT_TASK, False)))
 
 
 def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime | None = None, *,
-          exclude_pc_only: bool = False, youtube_only: bool = False) -> Task | None:
+          exclude_pc_only: bool = False, youtube_only: bool = False, agent_only: bool = False) -> Task | None:
     now = now or utcnow()
     ready = and_(Task.state.in_([TaskState.PENDING, TaskState.WAITING_QUOTA]),
                  or_(Task.not_before.is_(None), Task.not_before <= now))
@@ -68,6 +72,8 @@ def claim(s: Session, kinds: Collection[TaskKind], lease_s: int, now: datetime |
         stmt = stmt.where(NOT_PC_ONLY)
     if youtube_only:    # PC en mode runpod : seulement ce que RunPod ne peut pas faire (YouTube)
         stmt = stmt.where(or_(Task.kind == TaskKind.INGEST_REMOTE.value, not_(NOT_PC_ONLY)))
+    if agent_only:      # worker de l'agent : seulement les vidéos de l'agent
+        stmt = stmt.where(func.coalesce(AGENT_TASK, False))
     # partage équitable : d'abord l'utilisateur qui a le moins de tâches en cours (un gros lot ne bloque pas les
     # autres), puis clip par clip
     busy = busy_owners(s, now)

@@ -27,7 +27,7 @@ from clipfactory.shutdown import STOP
 from clipfactory.queue import claim, complete, fail, heartbeat, lock_if_owned, reap_abandoned, wait_quota
 
 log = logging.getLogger("clipfactory.worker")
-BACKGROUND_LOOPS = 5      # boucles de fond du worker-io, hors boucles des tâches (voir main)
+BACKGROUND_LOOPS = 6      # boucles de fond du worker-io, hors boucles des tâches (voir main)
 
 
 class Heartbeat:
@@ -182,13 +182,16 @@ def main(role: str) -> None:
 
     from clipfactory.gpu_dispatch import loop as dispatch_loop
 
-    # un thread par boucle, toutes sans fin : 5 boucles de fond (nettoyage, e-mails, alertes, GPU, publications TikTok)
+    # un thread par boucle, toutes sans fin : 6 boucles de fond (nettoyage, e-mails, alertes, GPU, agent, publications
+    # TikTok)
     # + les boucles des tâches. Un thread de moins et la dernière boucle soumise ne démarre jamais.
     pool = ThreadPoolExecutor(settings.io_concurrency + BACKGROUND_LOOPS)
     pool.submit(periodic, sf)
     pool.submit(deliver_loop, sf)            # e-mails de la file (Brevo en prod, journaux ailleurs)
     pool.submit(watch, sf)                   # alertes de l'administrateur et ménage des tables de passage
     pool.submit(dispatch_loop, sf)           # calcul GPU : envoi à RunPod selon le mode (clip gpu mode)
+    from clipfactory.agent.run import loop as agent_loop
+    pool.submit(agent_loop, sf)              # passes de l'agent du compte Clipy.fr (choix, échéance, programmation)
     from clipfactory.social import loop as social_loop
     loops = [pool.submit(_loop, sf, kinds, handlers, settings.lease_seconds, settings.poll_interval_s)
              for _ in range(settings.io_concurrency)]

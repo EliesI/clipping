@@ -1,0 +1,16 @@
+owner_email: slydeexo@gmail.com
+game: "Grand Theft Auto VI"
+streamers:
+  - {login: domingo, lang: fr}
+  - {login: anyme023, lang: fr}
+  - {login: jltomy, lang: fr}
+  - {login: kaicenat, lang: en}
+vods_per_streamer: 2        # les plus récentes de la fenêtre
+moments_per_vod: 3          # passages montés par rediffusion
+clips_per_run: 8
+spares: 2
+slots: ["12:00", "17:00", "19:00", "21:00"]
+timezone: Europe/Paris
+deadline: "11:00"           # le matin qui suit le lancement
+first_window_days: 3        # première passe : rediffusions des 3 derniers jours
+min_span_s: 600            # passage du jeu plus court : rediffusion ignorée
