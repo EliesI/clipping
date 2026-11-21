@@ -41,10 +41,11 @@ SfDep = Annotated[sessionmaker, Depends(get_sf)]
 KindDep = Annotated[str, Depends(worker_kind)]
 
 
-def _seen(sf: sessionmaker, request: Request, kind: str) -> None:
+def _seen(sf: sessionmaker, request: Request, kind: str, *, keep_agent: bool = True) -> None:
+    """Signe de vie ; `keep_agent` : un PC vu réservé à l'agent (à sa dernière réservation) le reste."""
     name = re.sub(r"[^A-Za-z0-9_.-]", "", request.headers.get("x-worker-name", ""))[:40] or kind
     with sf() as s:
-        touch_worker(s, name, kind)
+        touch_worker(s, name, kind, keep_agent=keep_agent)
         s.commit()
 
 
@@ -80,7 +81,8 @@ class FailIn(TaskRef):
 
 @router.post("/claim")
 def claim(body: ClaimIn, kind: KindDep, request: Request, sf: SfDep):
-    _seen(sf, request, kind)
+    # PC réservé à l'agent : vu `agent`, pas `local` (le mode hybride lui enverrait sinon les tâches des clients)
+    _seen(sf, request, "agent" if body.agent_only and kind == "local" else kind, keep_agent=False)
     kinds = set(body.kinds)
     runpod = kind == "runpod"
     if runpod and body.agent_only:      # les tâches de l'agent sont réservées au PC

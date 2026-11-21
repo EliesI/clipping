@@ -611,7 +611,8 @@ def gpu_status() -> None:
     typer.echo(f"mode GPU : {res['mode']} (initial : {res['initial_mode']}) — tâches prêtes : {res['ready']} "
                f"(réservées au PC : {res['ready_pc_only']}), en cours sur le PC : {res['running_local']}, RunPod "
                f"{'configuré' if res['runpod_configured'] else 'non configuré'} (au plus {res['max_inflight']})")
-    typer.echo(f"PC : {'actif' if res['local_alive'] else 'inactif'}")     # ligne stable, lue par scripts/agent-nuit.sh
+    typer.echo(f"PC : {'actif' if res['local_alive'] else 'inactif'}")
+    typer.echo(f"PC agent : {'actif' if res.get('agent_alive') else 'inactif'}")   # ligne stable, lue par agent-nuit.sh
     typer.echo("workers vus :" if res["workers"] else "aucun worker distant vu")
     for w in res["workers"]:
         typer.echo(f"  {w['name']:<20} {w['kind']:<7} vu il y a {w['seen_s']} s")

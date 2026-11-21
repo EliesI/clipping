@@ -3,7 +3,7 @@
 import socket
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, exists, func, not_, or_, select
+from sqlalchemy import and_, case, exists, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -38,16 +38,31 @@ def set_mode(s: Session, mode: str) -> None:
               .on_conflict_do_update(index_elements=["key"], set_={"value": mode, "updated_at": func.now()}))
 
 
-def touch_worker(s: Session, name: str, kind: str, now: datetime | None = None) -> None:
+def touch_worker(s: Session, name: str, kind: str, now: datetime | None = None, *, keep_agent: bool = False) -> None:
+    """Signe de vie. `kind` : local (PC), agent (PC réservé aux tâches de l'agent), runpod. `keep_agent` (bail, résultat,
+    échec : la demande ne dit pas si le PC est réservé à l'agent) : un PC vu `agent` le reste."""
     now = now or utcnow()
-    s.execute(insert(GpuWorker).values(name=name, kind=kind, last_seen_at=now)
-              .on_conflict_do_update(index_elements=["name"], set_={"kind": kind, "last_seen_at": now}))
+    stmt = insert(GpuWorker).values(name=name, kind=kind, last_seen_at=now)
+    new_kind = (case((and_(GpuWorker.kind == "agent", stmt.excluded.kind == "local"), "agent"),
+                     else_=stmt.excluded.kind) if keep_agent else stmt.excluded.kind)
+    s.execute(stmt.on_conflict_do_update(index_elements=["name"], set_={"kind": new_kind, "last_seen_at": now}))
+
+
+def _alive(s: Session, kind: str, now: datetime | None) -> bool:
+    now = now or utcnow()
+    last = s.scalar(select(func.max(GpuWorker.last_seen_at)).where(GpuWorker.kind == kind))
+    return last is not None and last > now - timedelta(seconds=LOCAL_SEEN_S)
 
 
 def local_alive(s: Session, now: datetime | None = None) -> bool:
-    now = now or utcnow()
-    last = s.scalar(select(func.max(GpuWorker.last_seen_at)).where(GpuWorker.kind == "local"))
-    return last is not None and last > now - timedelta(seconds=LOCAL_SEEN_S)
+    """PC au service des clients (le PC réservé à l'agent ne compte pas : le mode hybride enverrait sinon les tâches
+    des clients au PC, qui ne les prend pas)."""
+    return _alive(s, "local", now)
+
+
+def agent_alive(s: Session, now: datetime | None = None) -> bool:
+    """PC réservé aux tâches de l'agent (CF_WORKER_AGENT_ONLY)."""
+    return _alive(s, "agent", now)
 
 
 def _claimable(now: datetime):
@@ -91,5 +106,6 @@ def status(s: Session, now: datetime | None = None) -> dict:
         Task.id.not_in(select(GpuJob.task_id))))
     return {"mode": get_mode(s), "initial_mode": settings.initial_gpu_mode, "ready": ready_count(s, now), "ready_pc_only": ready_pc_only_count(s, now),
             "running_local": running_local, "local_alive": local_alive(s, now),
+            "agent_alive": agent_alive(s, now),
             "runpod_configured": bool(settings.runpod_api_key and settings.runpod_endpoint_id),
             "max_inflight": settings.runpod_max_inflight, "workers": workers, "inflight": inflight}

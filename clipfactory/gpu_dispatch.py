@@ -175,9 +175,13 @@ class Dispatcher:
         if mode == "runpod" and now - since >= DOWN_ALERT:
             minutes = int((now - since).total_seconds() // 60)
             with self.sf() as s:
+                if gpu_state.agent_alive(s, now):      # PC réservé à l'agent : il ne prendrait pas les tâches clients
+                    fallback = ("Le worker du PC ne sert que l'agent (CF_WORKER_AGENT_ONLY) : pas de bascule possible "
+                                "sur le PC tant qu'il tourne ainsi.")
+                else:
+                    fallback = "Bascule possible sur le PC : docker compose exec api clip gpu mode local (ou hybride)."
                 admin_alert(s, "runpod_down", f"RunPod injoignable depuis {minutes} min ({error[:500]}). Les tâches "
-                                              "GPU attendent. Bascule possible sur le PC : docker compose exec api "
-                                              "clip gpu mode local (ou hybride).")
+                                              f"GPU attendent. {fallback}")
                 s.commit()
 
 

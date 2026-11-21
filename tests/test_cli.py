@@ -334,6 +334,7 @@ def test_billing_portal_setup(monkeypatch):
 def gpu_api(monkeypatch):
     calls = []
     state = {"mode": "runpod", "initial_mode": "runpod", "ready": 2, "ready_pc_only": 3, "running_local": 1, "local_alive": True,
+             "agent_alive": False,
              "runpod_configured": True, "max_inflight": 3,
              "workers": [{"name": "pc-elies", "kind": "local", "seen_s": 4}],
              "inflight": [{"task_id": 12, "kind": "render", "runpod_id": "rp-abc", "since_s": 35}]}
@@ -374,7 +375,8 @@ def test_gpu_status(gpu_api):
 
 
 def test_gpu_status_pc_line(gpu_api, monkeypatch):
-    assert "\nPC : actif\n" in runner.invoke(cli.app, ["gpu", "status"]).output
+    out = runner.invoke(cli.app, ["gpu", "status"]).output
+    assert "\nPC : actif\n" in out and "\nPC agent : inactif\n" in out
     orig = cli.client
 
     def inactive():
@@ -386,10 +388,11 @@ def test_gpu_status_pc_line(gpu_api, monkeypatch):
     class _Inactive:
         def __init__(self, r): self._r = r
         def raise_for_status(self): return self._r.raise_for_status()
-        def json(self): return {**self._r.json(), "local_alive": False}
+        def json(self): return {**self._r.json(), "local_alive": False, "agent_alive": True}
         def __getattr__(self, n): return getattr(self._r, n)
     monkeypatch.setattr(cli, "client", inactive)
-    assert "\nPC : inactif\n" in runner.invoke(cli.app, ["gpu", "status"]).output
+    out = runner.invoke(cli.app, ["gpu", "status"]).output
+    assert "\nPC : inactif\n" in out and "\nPC agent : actif\n" in out
 
 
 def test_usage_runpod_shows_the_gap(gpu_api):

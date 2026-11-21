@@ -2,6 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from clipfactory import gpu_state
 from clipfactory.api.app import app
 from clipfactory.api.deps import get_session
 from clipfactory.api.workers import get_sf
@@ -214,3 +215,16 @@ def test_runpod_cannot_claim_agent_tasks(client, sf, profile, video, monkeypatch
     _agent_and_client_tasks(sf, profile, video)
     r = client.post("/workers/claim", json={"kinds": ["preanalyze"], "agent_only": True}, headers=auth(RUNPOD))
     assert r.status_code == 204
+
+
+def test_agent_only_pc_is_seen_as_agent(client, sf, video):
+    tid = add_task(sf, video)
+    assert client.post("/workers/claim", json={"agent_only": True}, headers=auth()).status_code == 204
+    client.post("/workers/heartbeat", json={"task_id": tid, "attempts": 1}, headers=auth())   # 409, mais vu
+    client.post("/workers/fail", json={"task_id": tid, "attempts": 1, "error": "x"}, headers=auth())
+    with sf() as s:
+        assert s.get(GpuWorker, "pc-test").kind == "agent"
+        assert gpu_state.agent_alive(s) and not gpu_state.local_alive(s)
+    client.post("/workers/claim", json={}, headers=auth())                  # de nouveau au service des clients
+    with sf() as s:
+        assert s.get(GpuWorker, "pc-test").kind == "local" and not gpu_state.agent_alive(s)

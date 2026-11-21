@@ -32,6 +32,24 @@ def test_presence_is_fresh_for_60_seconds(session):
     assert session.query(GpuWorker).count() == 2 and gpu_state.local_alive(session, now + timedelta(seconds=2))
 
 
+def test_agent_pc_does_not_count_as_local(session):
+    now = utcnow()
+    gpu_state.touch_worker(session, "pc-elies", "agent", now)
+    session.commit()
+    assert gpu_state.agent_alive(session, now) and not gpu_state.local_alive(session, now)
+    gpu_state.touch_worker(session, "pc-elies", "local", now, keep_agent=True)    # bail : reste `agent`
+    session.commit()
+    assert session.get(GpuWorker, "pc-elies").kind == "agent"
+    assert gpu_state.agent_alive(session, now + timedelta(seconds=59))
+    assert not gpu_state.agent_alive(session, now + timedelta(seconds=61))
+    st = gpu_state.status(session, now)
+    assert st["agent_alive"] is True and st["local_alive"] is False
+    gpu_state.touch_worker(session, "pc-elies", "local", now)                     # réservation ordinaire
+    session.commit()
+    session.expire_all()
+    assert session.get(GpuWorker, "pc-elies").kind == "local" and gpu_state.local_alive(session, now)
+
+
 def test_ready_count_counts_ready_and_abandoned_gpu_tasks(session, video):
     now = utcnow()
     enqueue(session, TaskKind.TRANSCRIBE, video_id=video.id)
