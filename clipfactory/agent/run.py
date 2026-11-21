@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory import pilotage
+from clipfactory.alerts import admin_alert
 from clipfactory.agent import config, schedule
 from clipfactory.agent.config import AgentConfig, AgentConfigError
 from clipfactory.agent.discover import discover
@@ -24,6 +25,7 @@ log = logging.getLogger("clipfactory.agent")
 ACTIVE = ("analyzing", "scheduling")
 DEADLINE_ERROR = "échéance de la passe"
 FAILED_ERROR = "passe de l'agent en échec"
+STALE = timedelta(hours=50)      # passe tous les 2 jours : au-delà, le planificateur du PC n'a rien lancé
 START_LOCK = 724_310_001         # verrou consultatif de `start` : deux lancements simultanés ne font qu'une passe
 
 
@@ -216,12 +218,27 @@ def tick(s: Session, now: datetime, *, cfg: AgentConfig | None = None) -> None:
                 s.rollback()
 
 
+def check_stale(s: Session, now: datetime, alerted: int | None = None) -> int | None:
+    """Aucune passe lancée depuis plus de 50 h (jamais avant la toute première) : panne côté PC (planificateur, SSH,
+    worker). Une alerte par dernière passe : renvoie l'id de la passe déjà signalée, à repasser à l'appel suivant."""
+    last = s.execute(select(AgentRun.id, AgentRun.started_at).order_by(AgentRun.started_at.desc()).limit(1)).first()
+    if last is None or now - last.started_at <= STALE or last.id == alerted:
+        return alerted
+    hours = int((now - last.started_at).total_seconds() // 3600)
+    admin_alert(s, "agent_stale", f"Aucune passe de l'agent lancée depuis {hours} h (dernière : passe {last.id}). "
+                                  "Vérifier sur le PC le planificateur Windows et scripts/agent-nuit.sh (docs/agent.md).")
+    s.commit()
+    return last.id
+
+
 def loop(sf: sessionmaker[Session], interval_s: float = 300) -> None:
-    """Boucle du worker-io : avancement des passes toutes les `interval_s` secondes."""
+    """Boucle du worker-io : avancement des passes toutes les `interval_s` secondes, alerte si plus aucune passe."""
+    alerted = None
     while not STOP.is_set():
         try:
             with sf() as s:
                 tick(s, utcnow())
+                alerted = check_stale(s, utcnow(), alerted)
         except Exception:
             log.exception("agent du compte Clipy")
         STOP.wait(interval_s)

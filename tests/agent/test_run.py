@@ -479,3 +479,27 @@ def test_concurrent_start_waits_then_busy(session, sf, env, cfg):
         other.commit()
     th.join(10)
     assert out == ["busy"] and session.scalar(select(func.count()).select_from(AgentRun)) == 1
+
+
+def test_stale_alert_once_after_50_hours(session, monkeypatch):
+    from clipfactory.db.models import EmailOutbox
+    monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@clipy.fr")
+    get_settings.cache_clear()
+    now = datetime.now(timezone.utc)
+
+    def alerts():
+        return session.query(EmailOutbox).filter_by(template="admin_alert").all()
+
+    assert agent_run.check_stale(session, now) is None and alerts() == []       # jamais de passe : rien
+    run = AgentRun(state="done", started_at=now - timedelta(hours=49), deadline_at=now, summary={})
+    session.add(run)
+    session.commit()
+    assert agent_run.check_stale(session, now) is None and alerts() == []
+    alerted = agent_run.check_stale(session, now + timedelta(hours=2))
+    assert alerted == run.id
+    [mail] = alerts()
+    assert mail.context["kind"] == "agent_stale" and "51 h" in mail.context["text"]
+    session.query(EmailOutbox).delete()                                          # même sans la limite horaire
+    session.commit()
+    assert agent_run.check_stale(session, now + timedelta(hours=5), alerted) == run.id and alerts() == []
+    get_settings.cache_clear()
