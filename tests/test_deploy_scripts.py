@@ -181,3 +181,21 @@ def test_agent_nuit_script():
     assert "grep -x 'PC agent : actif' >/dev/null" in text
     assert "ssh -o BatchMode=yes" in text
     assert "up -d worker-gpu" in text and "--build" not in text   # image reconstruite à la main après un déploiement
+
+
+def test_twitch_cookies_script():
+    path = SCRIPTS / "twitch-cookies.sh"
+    assert path.stat().st_mode & stat.S_IXUSR
+    assert "set -euo pipefail" in path.read_text(encoding="utf-8").splitlines()
+    assert subprocess.run(["bash", "-n", str(path)]).returncode == 0
+    text = path.read_text(encoding="utf-8")
+    assert "secrets/twitch-cookies.txt" in text and "auth-token" in text and "CF_TWITCH_COOKIES_B64" in text
+    assert "chmod 600" in text and ".env.gpu" in text and "up -d worker-gpu" in text
+
+
+def test_twitch_cookies_script_refuses_a_file_without_twitch_session(tmp_path):
+    bad = tmp_path / "c.txt"
+    bad.write_text("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSAPISID\tx\n")
+    r = subprocess.run(["bash", str(SCRIPTS / "twitch-cookies.sh"), str(bad)], capture_output=True, text=True,
+                       env={**os.environ, "CLIPY_SSH": "nobody@127.0.0.1"}, cwd=tmp_path)
+    assert r.returncode != 0 and "auth-token" in r.stdout

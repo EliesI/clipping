@@ -10,7 +10,7 @@ import httpx
 import numpy as np
 import yt_dlp
 
-from clipfactory import progress, youtube_auth
+from clipfactory import progress, twitch_auth, youtube_auth
 from clipfactory.moments.config import AudioCfg
 from clipfactory.moments.peaks import AUDIO, Peak, rolling_median, runs
 
@@ -115,7 +115,9 @@ def fetch_parts(urls: list[str], dest: Path, http: httpx.Client, workers: int = 
 def download_audio(url: str, dest: Path) -> Path:
     """Piste audio seule : Twitch → playlist « Audio_Only » téléchargée en parallèle ; ailleurs → yt-dlp."""
     if "twitch.tv" in url:
-        with yt_dlp.YoutubeDL({"quiet": True, "format": "Audio_Only/audio_only/worst"}) as ydl:
+        opts = {"quiet": True, "format": "Audio_Only/audio_only/worst",
+                **twitch_auth.ydl_opts(url, allowed=twitch_auth.active())}
+        with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
         return download_hls(info["url"], dest.with_suffix(".ts"))
     opts = {"format": "bestaudio[vcodec=none]/worst", "outtmpl": str(dest.with_suffix(".%(ext)s")), "quiet": True,

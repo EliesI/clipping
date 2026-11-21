@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     youtube_cookies_b64: str = ""
     youtube_proxy: str = ""
     youtube_check_interval_s: int = 6 * 3600  # essai régulier depuis le worker-io (alerte si YouTube bloque)
+    # rediffs Twitch réservées aux abonnés, pour l'agent seulement (twitch_auth.py) : cookies.txt en base64
+    twitch_cookies_b64: str = ""
     # calcul GPU (spec D2) : mode initial, puis `clip gpu mode` (stocké en base) ; vide = runpod en prod, local ailleurs
     gpu_mode: Literal["runpod", "local", "hybride"] | None = None
     runpod_api_key: str = ""                  # VPS seulement : répartiteur et `clip runpod check`
