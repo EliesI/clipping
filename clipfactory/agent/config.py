@@ -2,7 +2,7 @@
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from clipfactory.settings import get_settings
 
@@ -24,7 +24,7 @@ class AgentConfig(BaseModel):
     moments_per_vod: int = 3
     clips_per_run: int = 8
     spares: int = 2
-    slots: list[str]
+    slots: list[str] = Field(min_length=1)    # vide : aucun créneau, select.slots ne finirait jamais
     timezone: str = "Europe/Paris"
     deadline: str = "11:00"
     first_window_days: int = 3

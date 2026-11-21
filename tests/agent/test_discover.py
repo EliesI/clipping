@@ -167,11 +167,12 @@ def test_discover_profile_missing(session, env, cfg):
 
 def test_discover_create_failure_isolated(session, env, cfg, monkeypatch):
     from clipfactory.agent import discover as mod
+    from clipfactory.credits import InsufficientCredits
     real = mod.create_video
 
     def flaky(*a, **kw):
         if kw["url"].endswith("/1"):
-            raise mod.credits.InsufficientCredits(1, 0, "minutes")
+            raise InsufficientCredits(1, 0, "minutes")
         return real(*a, **kw)
 
     monkeypatch.setattr(mod, "create_video", flaky)

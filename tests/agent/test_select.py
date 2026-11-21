@@ -70,3 +70,11 @@ def test_slots_skips_past():
     nb = datetime(2026, 11, 17, 13, 0, tzinfo=PARIS)
     out = slots(start, 1, TIMES, "Europe/Paris", nb)
     assert out[0] == datetime(2026, 11, 17, 16, 0, tzinfo=timezone.utc)
+
+
+def test_config_refuses_empty_slots():
+    import pytest
+    from pydantic import ValidationError
+    from clipfactory.agent.config import AgentConfig
+    with pytest.raises(ValidationError):
+        AgentConfig(owner_email="o@clipy.fr", game="GTA", streamers=[], slots=[])
