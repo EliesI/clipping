@@ -144,3 +144,20 @@ def test_credit_balances_become_clips_and_minutes(scratch_url):
     cols = {r[0] for r in _sql(scratch_url, "SELECT column_name FROM information_schema.columns "
                                             "WHERE table_name = 'credit_balance'")}
     assert cols == {"user_id", "monthly", "pack"}
+
+
+def test_agent_run_and_back(scratch_url):
+    assert alembic(scratch_url, "upgrade", "head").returncode == 0
+    _sql(scratch_url, "INSERT INTO template (id, name, config) VALUES (1, 'classic', '{}')")
+    _sql(scratch_url, "INSERT INTO profile (id, name, template_id, platforms, rules) VALUES (1, 'default', 1, '{}', '{}')")
+    _sql(scratch_url, "INSERT INTO agent_run (id, state, deadline_at) VALUES (1, 'analyzing', now())")
+    _sql(scratch_url, "INSERT INTO video (id, profile_id, state, agent_run_id, created_at) VALUES "
+                      "(1, 1, 'done', 1, now())")
+    down = alembic(scratch_url, "downgrade", "d5f7a9b1c3e5")
+    assert down.returncode == 0, down.stderr
+    cols = {r[0] for r in _sql(scratch_url, "SELECT column_name FROM information_schema.columns "
+                                            "WHERE table_name = 'video'")}
+    assert "agent_run_id" not in cols
+    assert _sql(scratch_url, "SELECT to_regclass('agent_run')")[0][0] is None
+    up = alembic(scratch_url, "upgrade", "head")
+    assert up.returncode == 0, up.stderr

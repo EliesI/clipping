@@ -35,6 +35,21 @@ def test_failed_tasks_alert_above_five_per_hour_and_throttled(session, admin_ema
     assert alerts.admin_alert(session, "backup", "pg_dump") is True   # autre sujet : envoyée
 
 
+def test_failed_tasks_alert_ignores_agent_tasks(session, admin_email, video):
+    from clipfactory.db.models import AgentRun
+    run = AgentRun(state="done", started_at=datetime.now(timezone.utc), deadline_at=datetime.now(timezone.utc))
+    session.add(run)
+    session.flush()
+    video.agent_run_id = run.id
+    for _ in range(6):                                             # tâches de l'agent closes à l'échéance
+        session.add(Task(kind="render", state=TaskState.FAILED, video_id=video.id, error="échéance de la passe",
+                         finished_at=datetime.now(timezone.utc) - timedelta(minutes=5)))
+    failed(session, 5)
+    assert alerts.check_failed_tasks(session) is False
+    failed(session, 1)
+    assert alerts.check_failed_tasks(session) is True
+
+
 def test_without_admin_email_only_logs(session, caplog, monkeypatch):
     monkeypatch.delenv("CF_ADMIN_EMAIL", raising=False)
     get_settings.cache_clear()

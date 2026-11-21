@@ -1,4 +1,5 @@
 """Worker GPU distant : cycle complet contre l'API de test (en processus, stockage RustFS), sans accès à la base."""
+import json
 import time
 
 import httpx
@@ -286,3 +287,24 @@ def test_gpu_role_in_remote_mode_never_opens_the_database(monkeypatch, no_db):
     finally:
         get_settings.cache_clear()
     assert started == [True]
+
+
+def test_remote_claim_sends_agent_only(monkeypatch):
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(204)
+
+    client = ApiClient(httpx.Client(transport=httpx.MockTransport(handler), base_url="http://api"))
+    monkeypatch.setenv("CF_WORKER_AGENT_ONLY", "1")
+    get_settings.cache_clear()
+    try:
+        client.claim(["render"])
+        monkeypatch.delenv("CF_WORKER_AGENT_ONLY")
+        get_settings.cache_clear()
+        client.claim(["render"])
+    finally:
+        get_settings.cache_clear()
+    assert bodies[0] == {"kinds": ["render"], "agent_only": True}
+    assert "agent_only" not in bodies[1]

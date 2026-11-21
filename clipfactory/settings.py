@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     # worker GPU distant (PC, RunPod) : aucune base ; API par CF_API_URL et jeton CF_WORKER_TOKEN, fichiers par R2
     worker_remote: bool = False
     worker_token: str = ""
+    worker_agent_only: bool = False           # le PC ne prend que les tâches de l'agent (CF_WORKER_AGENT_ONLY=1)
     worker_name: str = ""                     # nom affiché par `clip gpu status` (défaut : nom de la machine)
     models_dir: Path | None = None            # modèles de détection ; défaut data_dir/models (RunPod : volume réseau)
 

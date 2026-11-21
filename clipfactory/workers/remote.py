@@ -82,7 +82,10 @@ class ApiClient:
         return r
 
     def claim(self, kinds: Collection) -> dict | None:
-        r = self._post("/workers/claim", {"kinds": sorted(str(k) for k in kinds)})
+        body: dict = {"kinds": sorted(str(k) for k in kinds)}
+        if get_settings().worker_agent_only:
+            body["agent_only"] = True
+        r = self._post("/workers/claim", body)
         if r.status_code == 204:
             return None
         if 400 <= r.status_code < 500:

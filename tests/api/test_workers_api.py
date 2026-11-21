@@ -2,6 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from clipfactory import gpu_state
 from clipfactory.api.app import app
 from clipfactory.api.deps import get_session
 from clipfactory.api.workers import get_sf
@@ -178,3 +179,52 @@ def test_heartbeat_carries_progress(client, sf, video, monkeypatch):
     with sf() as s:
         got = s.get(Task, tid).progress
         assert (got["step"], got["pct"]) == ("transcribe", 30) and got["at"] != p["at"]   # heure du serveur
+
+
+def _agent_and_client_tasks(sf, profile, video):
+    from datetime import timedelta
+
+    from clipfactory.db.models import AgentRun, Video
+    from clipfactory.queue import utcnow
+    with sf() as s:
+        run = AgentRun(deadline_at=utcnow() + timedelta(hours=1))
+        s.add(run)
+        s.flush()
+        av = Video(url="https://www.youtube.com/watch?v=ag", profile_id=profile.id, agent_run_id=run.id)
+        s.add(av)
+        s.commit()
+        agent_vid = av.id
+    client_tid = add_task(sf, video, TaskKind.PREANALYZE)
+    with sf() as s:
+        t = enqueue(s, TaskKind.PREANALYZE, video_id=agent_vid)
+        s.commit()
+        return t.id, client_tid
+
+
+def test_claim_agent_only_endpoint(client, sf, profile, video, monkeypatch):
+    install_fake_steps(monkeypatch)
+    agent_tid, _ = _agent_and_client_tasks(sf, profile, video)
+    r = client.post("/workers/claim", json={"kinds": ["preanalyze"], "agent_only": True}, headers=auth())
+    assert r.status_code == 200 and r.json()["task_id"] == agent_tid
+    assert client.post("/workers/claim", json={"kinds": ["preanalyze"], "agent_only": True},
+                       headers=auth()).status_code == 204
+
+
+def test_runpod_cannot_claim_agent_tasks(client, sf, profile, video, monkeypatch):
+    install_fake_steps(monkeypatch)
+    _agent_and_client_tasks(sf, profile, video)
+    r = client.post("/workers/claim", json={"kinds": ["preanalyze"], "agent_only": True}, headers=auth(RUNPOD))
+    assert r.status_code == 204
+
+
+def test_agent_only_pc_is_seen_as_agent(client, sf, video):
+    tid = add_task(sf, video)
+    assert client.post("/workers/claim", json={"agent_only": True}, headers=auth()).status_code == 204
+    client.post("/workers/heartbeat", json={"task_id": tid, "attempts": 1}, headers=auth())   # 409, mais vu
+    client.post("/workers/fail", json={"task_id": tid, "attempts": 1, "error": "x"}, headers=auth())
+    with sf() as s:
+        assert s.get(GpuWorker, "pc-test").kind == "agent"
+        assert gpu_state.agent_alive(s) and not gpu_state.local_alive(s)
+    client.post("/workers/claim", json={}, headers=auth())                  # de nouveau au service des clients
+    with sf() as s:
+        assert s.get(GpuWorker, "pc-test").kind == "local" and not gpu_state.agent_alive(s)

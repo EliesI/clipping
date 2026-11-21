@@ -98,11 +98,15 @@ def test_caddy_sends_the_workers_api_straight_to_the_api():
 
 def test_gpu_worker_of_the_pc_has_no_database():
     gpu = yaml.safe_load((ROOT / "compose.gpu.yaml").read_text(encoding="utf-8"))
-    assert set(gpu["services"]) == {"worker-gpu"}
+    assert set(gpu["services"]) == {"gpu-base", "worker-gpu"}
     svc = gpu["services"]["worker-gpu"]
     assert svc["env_file"] == [".env.gpu"] and svc["environment"]["CF_WORKER_REMOTE"] == "1"
     assert svc["command"] == "python -m clipfactory.workers.run gpu" and "ports" not in svc
-    assert svc["build"]["dockerfile"] == "docker/gpu.prod.Dockerfile"
+    assert gpu["services"]["gpu-base"]["build"]["dockerfile"] == "docker/gpu.prod.Dockerfile"
+    assert svc["build"]["dockerfile"] == "docker/gpu.agent.Dockerfile"
+    assert svc["environment"]["CF_WORKER_AGENT_ONLY"] == "1" and svc["environment"]["CF_BRAIN_BACKEND"] == "claude_code"
+    assert svc["environment"]["ANTHROPIC_API_KEY"] == ""
+    assert "${HOME}/.claude:/root/.claude" in svc["volumes"] and "${HOME}/.claude.json:/root/.claude.json" in svc["volumes"]
     assert "gpu-work:/tmp/clipfactory" in svc["volumes"]          # travail et cache des moments gardés
     lines = (ROOT / ".env.gpu.example").read_text(encoding="utf-8").splitlines()
     values = dict(l.split("=", 1) for l in lines if l and not l.startswith("#"))

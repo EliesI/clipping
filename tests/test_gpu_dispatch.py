@@ -374,3 +374,25 @@ def test_progress_read_from_runpod_is_copied_for_the_current_attempt_only(sf, vi
     rp.jobs["rp-1"]["output"] = {"step": "render", "pct": 90, "at": "2026-10-04T20:00:10+00:00"}
     d.tick()
     assert task(sf, tid).progress["pct"] == 45
+
+
+def test_runpod_down_alert_says_agent_pc_cannot_help(sf, video, monkeypatch, mode):
+    install_fake_steps(monkeypatch)
+    monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@clipy.fr")
+    get_settings.cache_clear()
+    mode("runpod")
+    add_tasks(sf, video, 1)
+    rp = FakeRunPod()
+    rp.down = True
+    d = Dispatcher(sf, rp)
+    t0 = utcnow()
+    d.tick(t0)
+    with sf() as s:                                          # PC réservé à l'agent, vivant
+        gpu_state.touch_worker(s, "pc-elies", "agent", t0 + timedelta(minutes=6))
+        s.commit()
+    d.tick(t0 + timedelta(minutes=6))
+    with sf() as s:
+        (alert,) = s.query(EmailOutbox).filter(EmailOutbox.template == "admin_alert").all()
+        text = alert.context["text"]
+        assert "ne sert que l'agent" in text and "clip gpu mode local" not in text
+    get_settings.cache_clear()

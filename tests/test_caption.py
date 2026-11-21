@@ -44,3 +44,21 @@ def test_generate_stores_tiktok_description(session, video, data_dir):
     row = session.query(ClipMetadata).filter_by(clip_id=c.id, platform="tiktok").one()
     assert row.description == out["description"] and row.edited and row.prompt_version == "caption/v2"
     assert "m15" in brain.prompts[0] and "Anyme023" in brain.prompts[0]
+
+
+def test_assemble_english_credit():
+    assert caption.assemble("He rages", ["#fyp"], "Kai", True, "en") == (
+        "He rages\n\n🎬 Stream by Kai — clip made with Clipy (clipy.fr)\n\n#fyp")
+
+
+def test_assemble_french_unchanged():
+    assert caption.assemble("Il craque", ["#fyp"], "Kai", True, "fr") == caption.assemble("Il craque", ["#fyp"], "Kai", True)
+
+
+def test_generate_passes_language(session, video, data_dir):
+    video.channel, video.language = "Kai", "en"
+    c = _clip(session, video)
+    brain = FakeBrain([{"hook": "He rages", "hashtags": ["#fyp"], "warning": None}])
+    out = caption.generate(session, c, clipy=True, lang="en", brain=brain)
+    assert "(en)" in brain.prompts[0]
+    assert "🎬 Stream by Kai — clip made with Clipy (clipy.fr)" in out["description"]
