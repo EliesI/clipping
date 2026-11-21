@@ -19,6 +19,7 @@ from clipfactory.storage import read_transcript
 
 MAX_HASHTAGS = 5
 CLIPY_MENTION = "clip fait avec Clipy (clipy.fr)"
+CLIPY_MENTION_EN = "clip made with Clipy (clipy.fr)"
 
 
 class CaptionOut(BaseModel):
@@ -36,12 +37,15 @@ def clip_text(clip: Clip, montage=None) -> str:
     return " ".join(w["w"].strip() for w in kept)
 
 
-def assemble(hook: str, hashtags: list[str], channel: str | None, clipy: bool) -> str:
-    credit = " — ".join(x for x in [f"🎬 Stream de {channel}" if channel else "", CLIPY_MENTION if clipy else ""] if x)
+def assemble(hook: str, hashtags: list[str], channel: str | None, clipy: bool, lang: str = "fr") -> str:
+    en = lang == "en"
+    stream = (f"🎬 Stream by {channel}" if en else f"🎬 Stream de {channel}") if channel else ""
+    mention = (CLIPY_MENTION_EN if en else CLIPY_MENTION) if clipy else ""
+    credit = " — ".join(x for x in [stream, mention] if x)
     return "\n\n".join(x for x in [hook.strip(), credit, " ".join(hashtags)] if x)
 
 
-def generate(s: Session, clip: Clip, *, clipy: bool, brain: Brain | None = None) -> dict:
+def generate(s: Session, clip: Clip, *, clipy: bool, lang: str = "fr", brain: Brain | None = None) -> dict:
     """Écrit la description TikTok du clip (rangée comme ses métadonnées TikTok) et la renvoie avec l'alerte."""
     settings = get_settings()
     video = clip.video
@@ -56,7 +60,7 @@ def generate(s: Session, clip: Clip, *, clipy: bool, brain: Brain | None = None)
     out = ask_validated(s, None, brain or get_brain(settings, "caption"), stage="caption", prompt=prompt,
                         prompt_version=version, model=CaptionOut, limit_per_hour=settings.brain_max_calls_per_hour)
     tags = merge_hashtags([], out.hashtags)[:MAX_HASHTAGS]
-    description = assemble(out.hook, tags, video.channel, clipy)
+    description = assemble(out.hook, tags, video.channel, clipy, lang)
     row = s.scalar(select(ClipMetadata).where(ClipMetadata.clip_id == clip.id, ClipMetadata.platform == "tiktok"))
     row = row or ClipMetadata(clip_id=clip.id, platform="tiktok")
     row.description, row.hashtags, row.prompt_version, row.edited = description, tags, version, True
