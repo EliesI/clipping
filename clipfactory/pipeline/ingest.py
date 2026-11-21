@@ -12,7 +12,7 @@ import yt_dlp
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from clipfactory import blobstore, credits, pricing, youtube_auth
+from clipfactory import blobstore, credits, pricing, twitch_auth as tw, youtube_auth
 from clipfactory.config import profile_config
 from clipfactory.db.models import Task, Video, VideoState
 from clipfactory.errors import PermanentError
@@ -45,11 +45,13 @@ def sha256_file(path: Path) -> str:
 ALLOWED_EXTRACTORS = ["default", "-generic"]
 
 
-def download(url: str, dest_dir: Path, section: tuple[float, float] | None = None) -> tuple[Path, dict]:
+def download(url: str, dest_dir: Path, section: tuple[float, float] | None = None, *,
+             twitch_auth: bool = False) -> tuple[Path, dict]:
     opts = {"format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]/b",
             "merge_output_format": "mp4", "outtmpl": str(dest_dir / "dl.%(ext)s"),
             "quiet": True, "noprogress": True, "allowed_extractors": ALLOWED_EXTRACTORS}
     opts.update(youtube_auth.ydl_opts(url))
+    opts.update(tw.ydl_opts(url, allowed=twitch_auth))
     if section is not None:
         # seule la plage est téléchargée (coupe aux images clés : quelques secondes de marge possibles)
         opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [section])
@@ -68,10 +70,12 @@ def download(url: str, dest_dir: Path, section: tuple[float, float] | None = Non
 TWITCH_VOD = re.compile(r"twitch\.tv/videos/\d+")
 
 
-def twitch_section(url: str, dest_dir: Path, section: tuple[float, float]) -> tuple[Path, dict]:
+def twitch_section(url: str, dest_dir: Path, section: tuple[float, float], *,
+                   twitch_auth: bool = False) -> tuple[Path, dict]:
     """Plage d'une rediff Twitch : seuls les morceaux HLS qui la couvrent (yt-dlp lit ces playlists comme un direct,
     en temps réel, et rend un fichier vide sur les rediffs fMP4), puis coupe au début demandé."""
-    opts = {"format": "best[height<=1080]/best", "quiet": True, "allowed_extractors": ALLOWED_EXTRACTORS}
+    opts = {"format": "best[height<=1080]/best", "quiet": True, "allowed_extractors": ALLOWED_EXTRACTORS,
+            **tw.ydl_opts(url, allowed=twitch_auth)}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
     http = httpx.Client(timeout=30, follow_redirects=True)
@@ -153,14 +157,16 @@ def _drop_upload(key: str) -> None:
     blobstore.delete(upload_meta_key(key))
 
 
-def fetch_url(url: str, ws: Workspace, section: tuple[float, float] | None) -> tuple[Path, dict]:
+def fetch_url(url: str, ws: Workspace, section: tuple[float, float] | None, *,
+              twitch_auth: bool = False) -> tuple[Path, dict]:
     """Télécharge le lien (seulement la plage demandée) et remet l'index au début ; renvoie le fichier et les
-    informations de yt-dlp. Erreur définitive pour une vidéo privée, supprimée, etc."""
+    informations de yt-dlp. Erreur définitive pour une vidéo privée, supprimée, etc. `twitch_auth` : vidéo de
+    l'agent (cookies Twitch du propriétaire), jamais pour un client."""
     if section is not None and TWITCH_VOD.search(url):
-        path, info = twitch_section(url, ws.dir, section)
+        path, info = twitch_section(url, ws.dir, section, twitch_auth=twitch_auth)
         return faststart(path, ws.path("source-faststart.mp4")), info
     try:
-        path, info = download(url, ws.dir, section)
+        path, info = download(url, ws.dir, section, twitch_auth=twitch_auth)
     except yt_dlp.utils.DownloadError as e:
         if is_permanent_download_error(str(e)):
             raise PermanentError(str(e)) from e
@@ -221,7 +227,7 @@ def ingest(s: Session, task: Task) -> None:
     inbox_file = upload = shared = None
     with workspace(task) as ws:
         if video.url:
-            path, info = fetch_url(video.url, ws, section)
+            path, info = fetch_url(video.url, ws, section, twitch_auth=bool(video.agent_run_id))
             video.title = info.get("title") or video.title
             video.channel = info.get("channel") or info.get("uploader")
         elif is_upload_key(video.source_path) or (video.passage and video.source_path):

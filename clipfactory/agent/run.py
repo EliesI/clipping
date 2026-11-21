@@ -57,7 +57,10 @@ def start(s: Session, now: datetime, *, dry_run: bool = False, cfg: AgentConfig 
         st = get_settings()
         twitch = TwitchApi(st.twitch_client_id, st.twitch_client_secret)
     if probe is None:
-        from clipfactory.api.videos import probe_url as probe
+        from clipfactory.api import videos
+
+        def probe(url: str) -> dict:     # cookies Twitch du propriétaire : rediffs réservées aux abonnés
+            return videos.probe_url(url, twitch_auth=True)
     run = AgentRun(started_at=now, deadline_at=next_deadline(now, cfg), dry_run=dry_run, summary={})
     s.add(run)
     s.flush()
