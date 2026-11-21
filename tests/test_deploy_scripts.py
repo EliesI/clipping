@@ -176,3 +176,8 @@ def test_agent_nuit_script():
     lines = path.read_text(encoding="utf-8").splitlines()
     assert "set -euo pipefail" in lines
     assert subprocess.run(["bash", "-n", str(path)]).returncode == 0
+    text = path.read_text(encoding="utf-8")
+    assert "grep -q" not in text                       # grep -q ferme le tube : SIGPIPE sous pipefail
+    assert "grep -x 'PC agent : actif' >/dev/null" in text
+    assert "ssh -o BatchMode=yes" in text
+    assert "up -d worker-gpu" in text and "--build" not in text   # image reconstruite à la main après un déploiement

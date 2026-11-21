@@ -6,12 +6,23 @@ publications. La passe tourne sur le VPS ; le PC fournit le worker GPU et Claude
 ## Fonctionnement
 
 `scripts/agent-nuit.sh` : démarre le worker (`compose.gpu.yaml`, image `clipy-gpu-agent:local` = image gpu.prod locale
-+ Claude Code), attend (5 min au plus, `AGENT_ATTENTE`) que `clip gpu status` le voie en production, puis lance
++ Claude Code, sans reconstruction), attend (5 min au plus, `AGENT_ATTENTE`) que `clip gpu status` affiche
+`PC agent : actif` en production (le PC réservé à l'agent n'est pas compté comme `PC : actif`), puis lance
 `python -m clipfactory.agent lancer` sur le VPS par SSH. Réglages : `CLIPY_SSH` (défaut `clipy@76.13.4.171`),
 `CLIPY_DIR` (défaut `/srv/clipy`).
 
 Prérequis : Docker dans WSL, `.env.gpu` rempli, `~/.claude` et `~/.claude.json` connectés (`claude` lancé une fois sur
 le PC), clé SSH vers le VPS sans mot de passe. Le conteneur monte ces deux chemins en lecture-écriture.
+
+## Après chaque déploiement en production
+
+Le script ne reconstruit pas l'image (pas de construction la nuit depuis une branche quelconque). Après chaque
+déploiement, la reconstruire à la main depuis un `main` à jour, pour que le worker du PC parle la même version que la
+production :
+
+```bash
+git switch main && git pull && docker compose -f compose.gpu.yaml build worker-gpu
+```
 
 ## Planificateur de tâches Windows
 

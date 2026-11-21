@@ -9,13 +9,13 @@ SSH="${CLIPY_SSH:-clipy@76.13.4.171}"
 DIR="${CLIPY_DIR:-/srv/clipy}"
 ATTENTE="${AGENT_ATTENTE:-300}"
 case "${1:-}" in "" | --sans-publier) ;; *) echo "usage : $0 [--sans-publier]" >&2; exit 2 ;; esac
-prod() { ssh "$SSH" "cd '$DIR' && docker compose -f compose.prod.yaml exec -T api $*"; }
+prod() { ssh -o BatchMode=yes "$SSH" "cd '$DIR' && docker compose -f compose.prod.yaml exec -T api $*"; }
 
 echo "Démarrage du worker GPU du PC"
-docker compose -f compose.gpu.yaml up -d --build worker-gpu
+docker compose -f compose.gpu.yaml up -d worker-gpu      # image reconstruite à la main après chaque déploiement
 echo "Attente du worker côté production (${ATTENTE} s au plus)"
 debut=$SECONDS
-until prod clip gpu status 2>/dev/null | grep -qx 'PC : actif'; do
+until prod clip gpu status 2>/dev/null | grep -x 'PC agent : actif' >/dev/null; do
   if [ $((SECONDS - debut)) -ge "$ATTENTE" ]; then
     echo "Le worker du PC n'est pas apparu en production après ${ATTENTE} s : passe annulée." >&2
     docker compose -f compose.gpu.yaml logs --tail 20 worker-gpu >&2 || true
