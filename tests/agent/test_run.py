@@ -4,13 +4,14 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from clipfactory import caption, pilotage, secretbox, social, tiktok
-from clipfactory.agent import run as agent_run
+from clipfactory.agent import run as agent_run, schedule
 from clipfactory.agent.config import AgentConfig, Streamer
 from clipfactory.db.models import (OPEN_TASK_STATES, AgentRun, AppUser, Clip, Moment, Profile, Render, SocialAccount,
                                    SocialPost, Task, TaskKind, Template, Video, VideoState)
+from clipfactory.moments_choice import ChoiceError
 from clipfactory.queue import enqueue
 from clipfactory.settings import get_settings
 from clipfactory.storage import transcript_key
@@ -109,7 +110,9 @@ def ready_clip(session, par, score=8.0, title="Le moment") -> Clip:
 
 def open_tasks(session, run):
     vids = select(Video.id).where(Video.agent_run_id == run.id)
-    return session.scalars(select(Task).where(Task.video_id.in_(vids), Task.state.in_(OPEN_TASK_STATES))).all()
+    clips = select(Clip.id).where(Clip.video_id.in_(vids))
+    return session.scalars(select(Task).where(or_(Task.video_id.in_(vids), Task.clip_id.in_(clips)),
+                                              Task.state.in_(OPEN_TASK_STATES))).all()
 
 
 def test_start_refuses_when_active(session, env, cfg):
@@ -160,14 +163,21 @@ def test_tick_deadline_closes_open_tasks(session, env, cfg, sent):
     run = new_run(session)
     v = parent(session, run, state=VideoState.PROCESSING)
     enqueue(session, TaskKind.INGEST, video_id=v.id)
+    p = parent(session, run, channel="kaicenat", state=VideoState.DONE)
+    clip = ready_clip(session, p)
+    clip.video.state = VideoState.PROCESSING
+    enqueue(session, TaskKind.RENDER, clip_id=clip.id)
     session.commit()
+    assert len(open_tasks(session, run)) == 2
     agent_run.tick(session, DEADLINE, cfg=cfg)
     session.refresh(run)
     session.refresh(v)
+    session.refresh(clip.video)
     assert open_tasks(session, run) == []
     assert v.state == VideoState.FAILED and v.error == "échéance de la passe"
-    assert run.state == "done" and run.summary["closed_tasks"] == 1
-    assert "Tâches closes à l'échéance : 1" in sent[-1]
+    assert clip.video.state == VideoState.FAILED
+    assert run.state == "done" and run.summary["closed_tasks"] == 2
+    assert "Tâches closes à l'échéance : 2" in sent[-1]
 
 
 def _ready_world(session, run, per_parent=2):
@@ -270,25 +280,89 @@ def test_scheduling_unaudited_does_not_publish(session, env, cfg, sent, monkeypa
 
 def test_run_failure_isolated(session, env, cfg, sent, monkeypatch):
     bad, good = new_run(session), new_run(session)
-    vb, vg = parent(session, bad), parent(session, good, channel="kaicenat")
-    proposal(session, vb, 5000)
+    vg = parent(session, good, channel="kaicenat")
     proposal(session, vg, 5000)
     tb = enqueue(session, TaskKind.INGEST, video_id=parent(session, bad, state=VideoState.PROCESSING).id)
     session.commit()
-    real = agent_run.choose
+    real = schedule.schedule
 
-    def choose(s, video, *a, **kw):
-        if video.agent_run_id == bad.id:
+    def fake(s, run, *a, **kw):
+        if run.id == bad.id:
             raise RuntimeError("panne")
-        return real(s, video, *a, **kw)
+        return real(s, run, *a, **kw)
 
-    monkeypatch.setattr(agent_run, "choose", choose)
-    agent_run.tick(session, LAUNCH + timedelta(hours=1), cfg=cfg)
+    monkeypatch.setattr(schedule, "schedule", fake)
+    agent_run.tick(session, DEADLINE, cfg=cfg)
     session.refresh(bad)
     session.refresh(good)
     session.refresh(tb)
     assert bad.state == "failed" and bad.error == "panne" and bad.finished_at is not None
     assert tb.state == "failed"                            # rien d'ouvert ne survit à la passe
-    assert good.state == "analyzing"
+    assert good.state == "done"
     assert session.scalar(select(Video.id).where(Video.parent_id == vg.id)) is not None
     assert any("passe" in t and "échec" in t and "panne" in t for t in sent)
+
+
+def test_error_before_deadline_retries(session, env, cfg, sent, monkeypatch):
+    run = new_run(session)
+    v = parent(session, run)
+    proposal(session, v, 5000)
+    task = enqueue(session, TaskKind.INGEST, video_id=parent(session, run, state=VideoState.PROCESSING).id)
+    session.commit()
+    monkeypatch.setattr(agent_run, "choose", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("panne")))
+    agent_run.tick(session, LAUNCH + timedelta(hours=1), cfg=cfg)
+    session.refresh(run)
+    session.refresh(task)
+    assert run.state == "analyzing" and run.error is None and run.summary["last_error"] == "panne"
+    assert run.summary["vods"] == {"domingo": 2, "kaicenat": 2}
+    assert task.state == "pending" and sent == []
+    monkeypatch.undo()
+    agent_run.tick(session, LAUNCH + timedelta(hours=2), cfg=cfg)       # retentée : le choix passe
+    assert session.scalar(select(Video.id).where(Video.parent_id == v.id)) is not None
+
+
+def test_choose_conflict_leaves_parent(session, env, cfg, monkeypatch):
+    run = new_run(session)
+    v = parent(session, run)
+    proposal(session, v, 5000)
+    w = parent(session, run, channel="kaicenat")
+    proposal(session, w, 5000)
+    session.commit()
+
+    def choose(s, video, *a, **kw):
+        raise ChoiceError(409, "not_choosing") if video.id == v.id else ChoiceError(422, "bad_range")
+
+    monkeypatch.setattr(agent_run, "choose", choose)
+    agent_run.tick(session, LAUNCH + timedelta(hours=1), cfg=cfg)
+    session.refresh(v)
+    session.refresh(w)
+    session.refresh(run)
+    assert v.state == VideoState.CHOOSING and v.error is None         # choisie par un autre worker : rien écrit
+    assert w.state == VideoState.FAILED and "bad_range" in w.error
+    assert run.state != "failed"
+
+
+@pytest.mark.parametrize("state", ["analyzing", "scheduling"])
+def test_locked_run_is_skipped(session, sf, env, cfg, sent, state):
+    run = new_run(session, state=state)
+    v = parent(session, run)
+    proposal(session, v, 5000)
+    _ready_world(session, run, per_parent=1)
+    session.commit()
+    with sf() as other:                                    # autre worker-io en train de traiter la passe
+        other.execute(select(AgentRun).where(AgentRun.id == run.id).with_for_update())
+        agent_run.tick(session, DEADLINE, cfg=cfg)
+        other.rollback()
+    session.refresh(run)
+    session.refresh(v)
+    assert run.state == state and v.state == VideoState.CHOOSING
+    assert session.scalar(select(SocialPost.id)) is None and sent == []
+
+
+def test_recap_one_empty_slot(session, env, cfg, sent):
+    cfg = cfg.model_copy(update={"clips_per_run": 2})
+    run = new_run(session)
+    ready_clip(session, parent(session, run, state=VideoState.DONE))
+    session.commit()
+    agent_run.tick(session, DEADLINE, cfg=cfg)
+    assert "1 créneau vide" in sent[-1] and "créneaux" not in sent[-1]

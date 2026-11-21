@@ -112,7 +112,8 @@ def recap(run: AgentRun, cfg: AgentConfig) -> str:
     else:
         lines.append("⚠️ Aucun clip prêt : rien de programmé")
     if sm.get("empty_slots"):
-        lines.append(f"{sm['empty_slots']} créneaux vides")
+        n = sm["empty_slots"]
+        lines.append(f"{n} créneau vide" if n == 1 else f"{n} créneaux vides")
     if sm.get("discover_errors"):
         lines.append(f"Rediffusions illisibles : {sm['discover_errors']}")
     if sm.get("closed_tasks"):
