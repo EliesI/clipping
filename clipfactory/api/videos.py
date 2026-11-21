@@ -66,11 +66,13 @@ def probe_error_code(message: str) -> str:
     return "private" if "private" in m else "unavailable"
 
 
-def probe_url(url: str) -> dict:
-    """Infos d'un lien sans téléchargement (yt-dlp)."""
+def probe_url(url: str, *, twitch_auth: bool = False) -> dict:
+    """Infos d'un lien sans téléchargement (yt-dlp). `twitch_auth` : agent seulement (rediffs réservées aux
+    abonnés), jamais pour un client."""
+    from clipfactory import twitch_auth as tw
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
             "allowed_extractors": ALLOWED_EXTRACTORS,   # pas d'extracteur générique (adresses internes)
-            **youtube_auth.ydl_opts(url)}
+            **youtube_auth.ydl_opts(url), **tw.ydl_opts(url, allowed=twitch_auth)}
     with yt_dlp.YoutubeDL(opts) as ydl:
         return ydl.extract_info(url, download=False)
 

@@ -91,7 +91,7 @@ def test_duplicate_file_is_marked(session, profile, data_dir, store):
 
 
 def test_url_download(monkeypatch, session, video, data_dir, store):
-    def fake_download(url, dest_dir, section=None):
+    def fake_download(url, dest_dir, section=None, **kw):
         return make_test_video(dest_dir / "dl.mp4"), {"title": "Vegas", "channel": "Sara"}
 
     monkeypatch.setattr(ingest_mod, "download", fake_download)
@@ -114,7 +114,7 @@ def test_download_error_classification(msg, permanent):
 
 
 def fake_dl(name="dl.mp4"):
-    def _dl(url, dest_dir, section=None):
+    def _dl(url, dest_dir, section=None, **kw):
         # contenu mp4 sous un autre nom d'extension (ffmpeg sonde le contenu)
         return make_test_video(dest_dir / "tmp.mp4").rename(dest_dir / name), {"title": "T"}
     return _dl
@@ -164,7 +164,7 @@ def test_symlink_out_of_inbox_is_refused(session, profile, data_dir):
 
 
 def test_temp_dir_removed_when_download_raises(monkeypatch, session, video, data_dir, store):
-    def boom(url, dest_dir, section=None):
+    def boom(url, dest_dir, section=None, **kw):
         (dest_dir / "partial").write_bytes(b"x")
         raise yt_dlp.utils.DownloadError("ERROR: HTTP Error 503")
 
@@ -176,7 +176,7 @@ def test_temp_dir_removed_when_download_raises(monkeypatch, session, video, data
 
 
 def test_permanent_download_error_becomes_permanent(monkeypatch, session, video, data_dir):
-    def boom(url, dest_dir, section=None):
+    def boom(url, dest_dir, section=None, **kw):
         raise yt_dlp.utils.DownloadError("ERROR: Private video")
 
     monkeypatch.setattr(ingest_mod, "download", boom)
@@ -185,7 +185,7 @@ def test_permanent_download_error_becomes_permanent(monkeypatch, session, video,
 
 
 def test_transient_download_error_propagates(monkeypatch, session, video, data_dir):
-    def boom(url, dest_dir, section=None):
+    def boom(url, dest_dir, section=None, **kw):
         raise yt_dlp.utils.DownloadError("ERROR: HTTP Error 503")
 
     monkeypatch.setattr(ingest_mod, "download", boom)
@@ -200,7 +200,7 @@ def test_duplicate_on_url_path(monkeypatch, session, profile, video, data_dir, s
     first = local_video(session, profile, data_dir / "inbox" / "a.mp4")
     run(session, first)
 
-    def dl(url, dest_dir, section=None):
+    def dl(url, dest_dir, section=None, **kw):
         return shutil.copy(src, dest_dir / "dl.mp4") and dest_dir / "dl.mp4", {"title": "T"}
 
     monkeypatch.setattr(ingest_mod, "download", dl)
@@ -219,7 +219,7 @@ def test_retry_overwrites_existing_source(session, profile, data_dir, store):
 def test_url_keeps_existing_title_when_info_has_none(monkeypatch, session, video, data_dir):
     video.title = "Mine"
     monkeypatch.setattr(ingest_mod, "download",
-                        lambda u, d, s=None: (make_test_video(d / "dl.mp4"), {"title": None}))
+                        lambda u, d, s=None, **kw: (make_test_video(d / "dl.mp4"), {"title": None}))
     run(session, video)
     assert video.title == "Mine"
 
@@ -294,7 +294,7 @@ def test_generic_links_are_refused_without_fetching(tmp_path):
 def test_url_ingest_passes_the_range(monkeypatch, session, profile, data_dir, store):
     calls = []
 
-    def fake_download(url, dest_dir, section=None):
+    def fake_download(url, dest_dir, section=None, **kw):
         calls.append(section)
         return make_test_video(dest_dir / "dl.mp4"), {"title": "Vegas"}
 
@@ -407,7 +407,7 @@ def test_source_longer_than_paid_is_permanent(monkeypatch, session, profile, dat
         monkeypatch.setattr(ingest_mod, "cut", lambda src, dest, start, max_s: shutil.copy(src, dest))
         v = paid_video(session, profile, u, source_path=key)
     else:
-        monkeypatch.setattr(ingest_mod, "download", lambda url, dest_dir, section=None: (long, {"title": "t"}))
+        monkeypatch.setattr(ingest_mod, "download", lambda url, dest_dir, section=None, **kw: (long, {"title": "t"}))
         v = paid_video(session, profile, u, url="https://x.y/v")
     with pytest.raises(PermanentError, match="dépasse"):
         run(session, v)
@@ -437,13 +437,13 @@ def test_twitch_vod_passage_skips_ytdlp_ranges(monkeypatch, tmp_path):
     from clipfactory.workspace import Workspace
     calls = []
 
-    def fake_section(url, dest_dir, section):
+    def fake_section(url, dest_dir, section, **kw):
         calls.append(section)
         return tmp_path / "dl.mp4", {"title": "rediff"}
 
     monkeypatch.setattr(ingest_mod, "twitch_section", fake_section)
     monkeypatch.setattr(ingest_mod, "faststart", lambda path, dest: path)
-    monkeypatch.setattr(ingest_mod, "download", lambda *a: pytest.fail("yt-dlp lit les rediffs en temps réel"))
+    monkeypatch.setattr(ingest_mod, "download", lambda *a, **kw: pytest.fail("yt-dlp lit les rediffs en temps réel"))
     ws = Workspace(tmp_path, ExitStack())
     path, info = ingest_mod.fetch_url("https://www.twitch.tv/videos/2893566610", ws, (4244.0, 4370.3))
     assert calls == [(4244.0, 4370.3)] and info["title"] == "rediff"

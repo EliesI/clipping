@@ -20,7 +20,7 @@ def fake_download(monkeypatch, tmp_path):
     src = make_test_video(tmp_path / "src.mp4")
     seen = {}
 
-    def dl(url, dest_dir, section=None):
+    def dl(url, dest_dir, section=None, **kw):
         seen["section"] = section
         return shutil.copy(src, dest_dir / "dl.mp4") and dest_dir / "dl.mp4", {"title": "Vegas", "uploader": "Sara"}
 

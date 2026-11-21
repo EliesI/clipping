@@ -530,3 +530,13 @@ def test_scheduling_hard_stop_six_hours_after_deadline(session, env, cfg, sent, 
     assert run.state == "done" and run.summary["past_slots"] == 2
     assert [p["at"] for p in run.summary["scheduled"]] == [a.isoformat() for a in SLOTS[2:]]
     assert "2 créneaux passés, abandonnés" in sent[-1] and "plus de 6 h après l'échéance" in sent[-1]
+
+
+def test_start_probes_with_twitch_cookies(session, env, cfg, monkeypatch):
+    # seul l'agent lit les rediffs réservées aux abonnés (cookies Twitch du propriétaire), jamais les clients
+    from clipfactory.api import videos
+    calls = []
+    monkeypatch.setattr(videos, "probe_url", lambda url, **kw: calls.append((url, kw)) or {})
+    monkeypatch.setattr(agent_run, "discover", lambda s, run, cfg, twitch, probe, now: probe("u") and [])
+    agent_run.start(session, LAUNCH, dry_run=True, cfg=cfg, twitch=FakeTwitch())
+    assert calls == [("u", {"twitch_auth": True})]

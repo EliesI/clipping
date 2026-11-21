@@ -400,7 +400,9 @@ def twitch_stream(url: str, height: int = HEIGHT) -> str:
     import yt_dlp
     fmt = "720p30/720p/720p60/480p30/480p/best[height<=720]/best" if height <= 720 else \
         "1080p30/1080p/1080p60/best[height<=1080]/best"
-    with yt_dlp.YoutubeDL({"quiet": True, "format": fmt}) as ydl:
+    from clipfactory import twitch_auth
+    with yt_dlp.YoutubeDL({"quiet": True, "format": fmt,
+                           **twitch_auth.ydl_opts(url, allowed=twitch_auth.active())}) as ydl:
         return ydl.extract_info(url, download=False)["url"]
 
 
@@ -408,10 +410,10 @@ def download_video(url: str, dest: Path, window: tuple[float, float] | None = No
     """Vidéo seule en 720p au plus (lien Twitch ou YouTube), limitée à la plage analysée."""
     import yt_dlp
 
-    from clipfactory import youtube_auth
+    from clipfactory import twitch_auth, youtube_auth
     opts = {"format": "bv*[height<=720][vcodec^=avc1]/bv*[height<=720]/b[height<=720]/worst",
             "outtmpl": str(dest.with_suffix(".%(ext)s")), "quiet": True, "noprogress": True,
-            **youtube_auth.ydl_opts(url)}
+            **youtube_auth.ydl_opts(url), **twitch_auth.ydl_opts(url, allowed=twitch_auth.active())}
     if window:
         opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [window])
     with yt_dlp.YoutubeDL(opts) as ydl:
