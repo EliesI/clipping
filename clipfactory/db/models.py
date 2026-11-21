@@ -203,6 +203,19 @@ class Feedback(Base):
     user: Mapped[AppUser] = relationship()
 
 
+class AgentRun(Base):
+    """Une passe de l'agent du compte Clipy.fr : ses vidéos portent `agent_run_id` et ne passent que par le PC."""
+    __tablename__ = "agent_run"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    state: Mapped[str] = mapped_column(String(20), default="analyzing")   # analyzing | scheduling | done | failed
+    started_at: Mapped[datetime] = _now_col()
+    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dry_run: Mapped[bool] = mapped_column(default=False, server_default="false")
+    summary: Mapped[dict | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+
+
 class Video(Base):
     __tablename__ = "video"
     # NULLS NOT DISTINCT est exclu : sha256 est NULL pour toutes les vidéos pas encore ingérées d'un compte (elles
@@ -250,6 +263,8 @@ class Video(Base):
     # vidéo gaming, lecture des kills : {"game", "player", "status" (ok, unknown_game, no_player, error), "category"}
     # (moments/kills.py) ; None : pas de lecture (autre type, ou vidéo antérieure)
     game: Mapped[dict | None] = mapped_column(JSONB)
+    # passe de l'agent du compte Clipy.fr : la vidéo (et ses passages) ne sont traités que par le PC
+    agent_run_id: Mapped[int | None] = mapped_column(ForeignKey("agent_run.id", ondelete="SET NULL"), index=True)
     created_at: Mapped[datetime] = _now_col()
     profile: Mapped[Profile] = relationship()
     owner: Mapped[AppUser | None] = relationship()
