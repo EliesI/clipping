@@ -31,6 +31,21 @@ git switch main && git pull && docker compose -f compose.gpu.yaml build worker-g
 3. Action : programme `wsl.exe`, arguments
    `-d <distribution> -- /home/elies/projets/clipping/scripts/agent-nuit.sh`.
 
+## Rediffs réservées aux abonnés
+
+Sans cookies, l'agent saute les rediffs Twitch réservées aux abonnés (« You must be logged into an account that has
+access to this subscriber-only content »). Avec les cookies d'un compte Twitch abonné au streamer, il les lit — pour
+ses propres vidéos seulement, jamais pour celles des clients :
+
+1. se connecter à Twitch avec le compte abonné (navigation privée), exporter les cookies (extension « Get cookies.txt
+   LOCALLY ») et ne garder que les lignes `twitch.tv` (en-tête Netscape compris) dans `secrets/twitch-cookies.txt` ;
+2. lancer `./scripts/twitch-cookies.sh` depuis le PC : il pose `CF_TWITCH_COOKIES_B64` dans `.env.prod` du VPS
+   (api et worker-io relancés) et dans `.env.gpu` ;
+3. relancer le worker du PC : `docker compose -f compose.gpu.yaml up -d worker-gpu` (aucun rendu en cours).
+
+Les cookies expirent (déconnexion, changement de mot de passe, fin d'abonnement) : les rediffs redeviennent illisibles,
+il suffit de les réexporter et de relancer le script.
+
 ## Commandes utiles
 
 - Passe à la main : `./scripts/agent-nuit.sh` ; sans rien publier : `./scripts/agent-nuit.sh --sans-publier`.
