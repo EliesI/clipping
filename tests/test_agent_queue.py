@@ -53,6 +53,15 @@ def test_agent_only_skips_client_tasks(session, profile, video):
     assert claim(session, GPU, 600, agent_only=True) is None
 
 
+def test_youtube_only_takes_agent_task_and_leaves_client_gpu_task(session, profile, video):
+    client = enqueue(session, TaskKind.PREANALYZE, video_id=video.id)    # client : ni YouTube ni pc_only
+    mine = enqueue(session, TaskKind.PREANALYZE, video_id=_agent_video(session, profile).id)
+    session.commit()
+    assert claim(session, GPU, 600, youtube_only=True).id == mine.id
+    assert claim(session, GPU, 600, youtube_only=True) is None
+    assert claim(session, GPU, 600, exclude_pc_only=True).id == client.id   # reste pour RunPod
+
+
 def test_agent_task_of_clip(session, profile):
     v = _agent_video(session, profile)
     m = Moment(video_id=v.id, start_s=0, end_s=30, score=8, hook="", reason="", title_idea="T", flags=[],
