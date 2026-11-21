@@ -454,3 +454,28 @@ def test_recap_ready_clips_all_failed(session, env, cfg, sent, monkeypatch):
         social.PostRefused("too_long", "clip trop long")))
     agent_run.tick(session, DEADLINE, cfg=cfg)
     assert "4 clip(s) prêt(s), aucun publié (erreurs)" in sent[-1] and "Aucun clip prêt" not in sent[-1]
+
+
+def test_concurrent_start_waits_then_busy(session, sf, env, cfg):
+    import threading
+    from sqlalchemy import func
+    with sf() as other:                                    # premier lancement, pas encore validé
+        other.execute(select(func.pg_advisory_xact_lock(agent_run.START_LOCK)))
+        other.add(AgentRun(state="analyzing", started_at=LAUNCH, deadline_at=DEADLINE, summary={}))
+        other.flush()
+        out = []
+
+        def second():
+            try:
+                agent_run.start(session, LAUNCH, cfg=cfg, twitch=FakeTwitch(), probe=lambda u: {})
+                out.append("lancée")
+            except agent_run.AgentBusy:
+                out.append("busy")
+
+        th = threading.Thread(target=second)
+        th.start()
+        th.join(1)
+        assert th.is_alive()                               # attend le verrou du premier
+        other.commit()
+    th.join(10)
+    assert out == ["busy"] and session.scalar(select(func.count()).select_from(AgentRun)) == 1

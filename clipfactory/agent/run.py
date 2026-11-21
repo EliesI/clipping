@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from clipfactory import pilotage
@@ -24,6 +24,7 @@ log = logging.getLogger("clipfactory.agent")
 ACTIVE = ("analyzing", "scheduling")
 DEADLINE_ERROR = "échéance de la passe"
 FAILED_ERROR = "passe de l'agent en échec"
+START_LOCK = 724_310_001         # verrou consultatif de `start` : deux lancements simultanés ne font qu'une passe
 
 
 class AgentBusy(Exception):
@@ -43,7 +44,8 @@ def next_deadline(now: datetime, cfg: AgentConfig) -> datetime:
 def start(s: Session, now: datetime, *, dry_run: bool = False, cfg: AgentConfig | None = None, twitch=None,
           probe: Callable[[str], dict] | None = None) -> AgentRun:
     """Nouvelle passe : découverte des rediffusions, validée. Sans rediffusion, elle passe droit à la programmation
-    (qui alerte : aucun clip)."""
+    (qui alerte : aucun clip). Un second lancement simultané attend le premier, puis AgentBusy."""
+    s.execute(select(func.pg_advisory_xact_lock(START_LOCK)))      # rendu au commit (ou à l'annulation)
     if s.scalar(select(AgentRun.id).where(AgentRun.state.in_(ACTIVE)).limit(1)) is not None:
         raise AgentBusy("une passe de l'agent est déjà en cours")
     cfg = cfg or config.load()
