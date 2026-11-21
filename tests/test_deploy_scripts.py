@@ -168,3 +168,11 @@ def test_deploy_moves_the_gpu_endpoint_to_the_same_commit(tmp_path):
     calls = (tmp_path / "calls").read_text()
     release = f"exec -T api python -m clipfactory.gpu_release ghcr.io/eliesi/clipy-gpu:{SHA}"
     assert release in calls and calls.index("https://clipy.fr/backend/health") < calls.index(release)
+
+
+def test_agent_nuit_script():
+    path = SCRIPTS / "agent-nuit.sh"
+    assert path.stat().st_mode & stat.S_IXUSR
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert "set -euo pipefail" in lines
+    assert subprocess.run(["bash", "-n", str(path)]).returncode == 0
