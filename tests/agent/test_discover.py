@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from clipfactory.agent.config import AgentConfig, Streamer
+from clipfactory.agent.config import AgentConfig, AgentConfigError, Streamer
 from clipfactory.agent.discover import discover, game_span
 from clipfactory.db.models import AgentRun, AppUser, Profile, Task, TaskKind, Template, Video
 from clipfactory.moments.twitch_api import TwitchUnavailable, VodInfo
@@ -98,8 +98,9 @@ def test_discover_skips_vod_seen_before(session, env, cfg):
 def test_discover_window_since_last_done_run(session, env, cfg):
     session.add(AgentRun(state="done", started_at=NOW - timedelta(hours=12), deadline_at=NOW))
     session.commit()
-    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1, age_h=2), vod(2, age_h=20)]}), gta_probe, NOW)
-    assert urls(out) == ["https://www.twitch.tv/videos/1"]
+    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1, age_h=2), vod(2, age_h=20), vod(3, age_h=40)]}), gta_probe, NOW)
+    # 24 h de marge avant le lancement de la dernière passe : la rediff 2 (en direct lors de la passe) reste éligible
+    assert urls(out) == ["https://www.twitch.tv/videos/1", "https://www.twitch.tv/videos/2"]
 
 
 def test_discover_window_first_run(session, env, cfg):
@@ -149,3 +150,36 @@ def test_config_load():
     from pathlib import Path
     c = config.load(Path(__file__).parents[2] / "config")
     assert c.game == GAME and [x.login for x in c.streamers][:2] == ["domingo", "anyme023"] and c.slots[0] == "12:00"
+
+
+def test_discover_owner_missing(session, env, cfg):
+    cfg.owner_email = "absent@x.fr"
+    with pytest.raises(AgentConfigError):
+        discover(session, env, cfg, FakeTwitch({"domingo": []}), gta_probe, NOW)
+
+
+def test_discover_profile_missing(session, env, cfg):
+    session.delete(session.scalar(select(Profile)))
+    session.commit()
+    with pytest.raises(AgentConfigError):
+        discover(session, env, cfg, FakeTwitch({"domingo": []}), gta_probe, NOW)
+
+
+def test_discover_create_failure_isolated(session, env, cfg, monkeypatch):
+    from clipfactory.agent import discover as mod
+    real = mod.create_video
+
+    def flaky(*a, **kw):
+        if kw["url"].endswith("/1"):
+            raise mod.credits.InsufficientCredits(1, 0, "minutes")
+        return real(*a, **kw)
+
+    monkeypatch.setattr(mod, "create_video", flaky)
+    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1), vod(2)]}), gta_probe, NOW)
+    assert urls(out) == ["https://www.twitch.tv/videos/2"]
+    assert env.summary["discover_errors"] == 1
+
+
+def test_discover_skips_short_span(session, env, cfg):
+    short = lambda u: {"duration": 20000, "chapters": [{"start_time": 100, "end_time": 400, "title": GAME}]}
+    assert discover(session, env, cfg, FakeTwitch({"domingo": [vod(1)]}), short, NOW) == []

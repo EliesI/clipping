@@ -13,3 +13,4 @@ slots: ["12:00", "17:00", "19:00", "21:00"]
 timezone: Europe/Paris
 deadline: "11:00"           # le matin qui suit le lancement
 first_window_days: 3        # première passe : rediffusions des 3 derniers jours
+min_span_s: 600            # passage du jeu plus court : rediffusion ignorée

@@ -7,6 +7,10 @@ from pydantic import BaseModel
 from clipfactory.settings import get_settings
 
 
+class AgentConfigError(Exception):
+    """Réglage ou donnée de base manquant pour lancer l'agent."""
+
+
 class Streamer(BaseModel):
     login: str
     lang: str
@@ -24,6 +28,7 @@ class AgentConfig(BaseModel):
     timezone: str = "Europe/Paris"
     deadline: str = "11:00"
     first_window_days: int = 3
+    min_span_s: float = 600     # passage du jeu plus court : rediffusion ignorée
 
 
 def load(config_dir: Path | None = None) -> AgentConfig:

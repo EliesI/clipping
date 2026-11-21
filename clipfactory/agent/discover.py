@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from clipfactory.agent.config import AgentConfig
+from clipfactory.agent.config import AgentConfig, AgentConfigError
 from clipfactory.api.videos import create_video
 from clipfactory.db.models import AgentRun, AppUser, Profile, Video
 from clipfactory.moments.twitch_api import TwitchApi
@@ -28,7 +28,9 @@ def game_span(chapters: list[dict] | None, category: str | None, duration_s: flo
 def _window_start(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> datetime:
     last = s.scalar(select(AgentRun).where(AgentRun.state == "done", AgentRun.id != run.id)
                     .order_by(AgentRun.started_at.desc()))
-    return last.started_at if last else now - timedelta(days=cfg.first_window_days)
+    # 24 h de marge : une rediffusion en direct pendant la passe précédente (ignorée) reste éligible à la suivante ;
+    # la déduplication par URL évite les doublons
+    return last.started_at - timedelta(hours=24) if last else now - timedelta(days=cfg.first_window_days)
 
 
 def discover(s: Session, run: AgentRun, cfg: AgentConfig, twitch: TwitchApi, probe: Callable[[str], dict],
@@ -37,6 +39,10 @@ def discover(s: Session, run: AgentRun, cfg: AgentConfig, twitch: TwitchApi, pro
     Une erreur sur une chaîne ou une rediffusion est journalisée et comptée (`run.summary["discover_errors"]`)."""
     owner = s.scalar(select(AppUser).where(AppUser.email == cfg.owner_email))
     profile = s.scalar(select(Profile).where(Profile.name == "twitch"))
+    if owner is None:
+        raise AgentConfigError(f"compte propriétaire introuvable : {cfg.owner_email}")
+    if profile is None:
+        raise AgentConfigError("profil « twitch » introuvable")
     start_window = _window_start(s, run, cfg, now)
     errors, out = 0, []
     for streamer in cfg.streamers:
@@ -67,11 +73,20 @@ def discover(s: Session, run: AgentRun, cfg: AgentConfig, twitch: TwitchApi, pro
             span = game_span(info.get("chapters"), (info.get("categories") or [None])[0], duration, cfg.game)
             if span is None:
                 continue
+            if span[1] - span[0] < cfg.min_span_s:
+                continue
             partial = span[0] > 0 or span[1] < duration
-            video = create_video(s, owner, profile, source={"url": url}, title=vod.title, channel=vod.login,
-                                 duration=duration, range_start=span[0] if partial else None,
-                                 range_end=span[1] if partial else None, url=url, kind="gaming")
-            video.agent_run_id, video.language = run.id, streamer.lang
+            try:
+                with s.begin_nested():     # un échec (solde, base) n'abandonne pas la passe
+                    video = create_video(s, owner, profile, source={"url": url}, title=vod.title,
+                                         channel=vod.login, duration=duration,
+                                         range_start=span[0] if partial else None,
+                                         range_end=span[1] if partial else None, url=url, kind="gaming")
+                    video.agent_run_id, video.language = run.id, streamer.lang
+            except Exception:    # dont credits.InsufficientCredits
+                log.exception("agent : %s non créée", url)
+                errors += 1
+                continue
             out.append(video)
             kept += 1
     if errors:
