@@ -1,0 +1,31 @@
+"""Réglages de l'agent du compte Clipy.fr (config/agent.yaml)."""
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel
+
+from clipfactory.settings import get_settings
+
+
+class Streamer(BaseModel):
+    login: str
+    lang: str
+
+
+class AgentConfig(BaseModel):
+    owner_email: str
+    game: str
+    streamers: list[Streamer]
+    vods_per_streamer: int = 2
+    moments_per_vod: int = 3
+    clips_per_run: int = 8
+    spares: int = 2
+    slots: list[str]
+    timezone: str = "Europe/Paris"
+    deadline: str = "11:00"
+    first_window_days: int = 3
+
+
+def load(config_dir: Path | None = None) -> AgentConfig:
+    path = (config_dir or get_settings().config_dir) / "agent.yaml"
+    return AgentConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
