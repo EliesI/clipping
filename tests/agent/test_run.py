@@ -11,6 +11,7 @@ from clipfactory.agent import run as agent_run, schedule
 from clipfactory.agent.config import AgentConfig, Streamer
 from clipfactory.db.models import (OPEN_TASK_STATES, AgentRun, AppUser, Clip, Moment, Profile, Render, SocialAccount,
                                    SocialPost, Task, TaskKind, Template, Video, VideoState)
+from clipfactory.errors import QuotaExceeded
 from clipfactory.moments_choice import ChoiceError
 from clipfactory.queue import enqueue
 from clipfactory.settings import get_settings
@@ -366,3 +367,90 @@ def test_recap_one_empty_slot(session, env, cfg, sent):
     session.commit()
     agent_run.tick(session, DEADLINE, cfg=cfg)
     assert "1 créneau vide" in sent[-1] and "créneaux" not in sent[-1]
+
+
+def _quota(*a, **kw):
+    raise QuotaExceeded(DEADLINE + timedelta(hours=1), "débit maximum du cerveau atteint")
+
+
+def test_scheduling_quota_retries_before_first_slot(session, env, cfg, sent, monkeypatch):
+    run = new_run(session)
+    _ready_world(session, run)
+    session.commit()
+    real = caption.generate
+    monkeypatch.setattr(caption, "generate", _quota)
+    agent_run.tick(session, DEADLINE, cfg=cfg)                       # 1er créneau 11:00 UTC, relance jusqu'à 10:45
+    session.refresh(run)
+    assert run.state == "scheduling" and run.error is None and "débit" in run.summary["last_error"]
+    assert session.scalar(select(SocialPost.id)) is None and sent == []
+    monkeypatch.setattr(caption, "generate", real)
+    agent_run.tick(session, DEADLINE + timedelta(minutes=5), cfg=cfg)
+    session.refresh(run)
+    assert run.state == "done" and len(session.scalars(select(SocialPost)).all()) == 8
+
+
+def test_scheduling_quota_too_late_finishes(session, env, cfg, sent, monkeypatch):
+    run = new_run(session)
+    _ready_world(session, run)
+    session.commit()
+    real, calls = caption.generate, []
+
+    def generate(*a, **kw):
+        calls.append(1)
+        return real(*a, **kw) if len(calls) <= 2 else _quota()
+
+    monkeypatch.setattr(caption, "generate", generate)
+    agent_run.tick(session, DEADLINE + timedelta(minutes=46), cfg=cfg)
+    session.refresh(run)
+    assert run.state == "done" and len(run.summary["scheduled"]) == 2 and run.summary["empty_slots"] == 6
+    assert len(calls) == 3                                           # arrêt au premier refus du débit
+    assert "Programmation arrêtée" in sent[-1] and "débit" in sent[-1]
+
+
+def test_scheduling_tiktok_outage_retries_then_finishes(session, env, cfg, sent, monkeypatch):
+    run = new_run(session)
+    _ready_world(session, run, per_parent=1)
+    session.commit()
+
+    def down(token, **kw):
+        raise tiktok.TikTokError("informations du créateur refusé (HTTP 503, sans code)", retry=True)
+
+    monkeypatch.setattr(tiktok, "creator_info", down)
+    agent_run.tick(session, DEADLINE, cfg=cfg)
+    session.refresh(run)
+    assert run.state == "scheduling" and "HTTP 503" in run.summary["last_error"] and sent == []
+    agent_run.tick(session, DEADLINE + timedelta(minutes=46), cfg=cfg)  # trop tard : programmé sans publication
+    session.refresh(run)
+    assert run.state == "done" and session.scalar(select(SocialPost.id)) is None
+    assert "(non publié)" in sent[-1] and "trop près du premier créneau" in sent[-1]
+
+
+def test_refreshed_token_survives_rollback(session, env, cfg, sent, monkeypatch):
+    acc = session.scalar(select(SocialAccount))
+    acc.access_expires_at = DEADLINE                                  # expiré : renouvelé à la programmation
+    run = new_run(session)
+    _ready_world(session, run, per_parent=1)
+    session.commit()
+    monkeypatch.setattr(tiktok, "refresh", lambda *a: tiktok.Tokens("neuf", "renouv2", "open-1", 86400,
+                                                                     86400 * 300, "video.publish"))
+
+    def down(token, **kw):
+        assert token == "neuf"
+        raise tiktok.TikTokError("informations du créateur : réseau (ConnectError)", retry=True)
+
+    monkeypatch.setattr(tiktok, "creator_info", down)
+    agent_run.tick(session, DEADLINE, cfg=cfg)
+    session.refresh(run)
+    assert run.state == "scheduling"                                  # programmation annulée, retentée
+    session.refresh(acc)
+    assert secretbox.open_(acc.access_token) == "neuf" and secretbox.open_(acc.refresh_token) == "renouv2"
+
+
+def test_recap_ready_clips_all_failed(session, env, cfg, sent, monkeypatch):
+    run = new_run(session)
+    _ready_world(session, run, per_parent=1)
+    session.commit()
+    monkeypatch.setattr(social, "create_post", lambda *a, **kw: (_ for _ in ()).throw(
+        social.PostRefused("too_long", "clip trop long")))
+    agent_run.tick(session, DEADLINE, cfg=cfg)
+    assert "4 clip(s) prêt(s), aucun publié (erreurs)" in sent[-1] and "Aucun clip prêt" not in sent[-1]

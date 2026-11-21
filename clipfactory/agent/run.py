@@ -175,19 +175,33 @@ def _advance(s: Session, run_id: int, cfg: AgentConfig, now: datetime) -> None:
             s.rollback()
             return
     if run.state == "scheduling":
+        s.commit()                                   # `scheduling` acquis : une erreur passagère n'y revient pas
+        run = _lock(s, run_id, ("scheduling",))
+        if run is None:
+            s.rollback()
+            return
         schedule.schedule(s, run, cfg, now)          # sans commit : la passe reste verrouillée jusqu'au bout
     s.commit()
 
 
 def tick(s: Session, now: datetime, *, cfg: AgentConfig | None = None) -> None:
-    """Fait avancer chaque passe active. Une erreur avant l'échéance est notée et retentée au tour suivant ; à partir
-    de l'échéance, la passe passe en `failed` (tâches closes, alerte). Les autres passes ne sont pas touchées."""
+    """Fait avancer chaque passe active. Une erreur avant l'échéance (ou passagère pendant la programmation, assez tôt
+    avant le premier créneau) est notée et retentée au tour suivant ; sinon, à partir de l'échéance, la passe passe en
+    `failed` (tâches closes, alerte). Les autres passes ne sont pas touchées."""
     ids = s.scalars(select(AgentRun.id).where(AgentRun.state.in_(ACTIVE)).order_by(AgentRun.id)).all()
     s.commit()
     for run_id in ids:
         try:
             cfg = cfg or config.load()
             _advance(s, run_id, cfg, now)
+        except schedule.RetrySchedule as e:          # passagère, assez tôt avant le premier créneau
+            log.warning("agent : passe %s, programmation retentée : %s", run_id, e)
+            s.rollback()
+            try:
+                _retry_later(s, run_id, str(e)[:4000], now)
+            except Exception:
+                log.exception("agent : erreur de la passe %s non enregistrée", run_id)
+                s.rollback()
         except Exception as e:
             log.exception("agent : passe %s", run_id)
             s.rollback()

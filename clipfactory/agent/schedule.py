@@ -11,13 +11,20 @@ from clipfactory import caption, pilotage, site_links, social, tiktok
 from clipfactory.agent.config import AgentConfig, AgentConfigError
 from clipfactory.agent.select import Candidate, final_pick, slots
 from clipfactory.api.me import clip_status, current_render
-from clipfactory.db.models import AgentRun, AppUser, Clip, ClipState, Video
+from clipfactory.db.models import AgentRun, AppUser, Clip, ClipState, SocialAccount, Video
+from clipfactory.errors import QuotaExceeded
 from clipfactory.settings import get_settings
 
 log = logging.getLogger("clipfactory.agent")
 MAX_PER_VOD = 2
 MARGIN = timedelta(minutes=10)     # premier créneau au plus tôt 10 min après l'échéance
 PRIVACY = "PUBLIC_TO_EVERYONE"
+RETRY_BEFORE = timedelta(minutes=15)  # erreur passagère : programmation retentée jusqu'à 15 min avant le 1er créneau
+
+
+class RetrySchedule(Exception):
+    """Erreur passagère (débit du cerveau, panne TikTok) assez tôt : la passe reste en `scheduling`, retentée au
+    prochain tour."""
 
 
 def candidates(s: Session, run: AgentRun) -> list[Candidate]:
@@ -33,8 +40,19 @@ def candidates(s: Session, run: AgentRun) -> list[Candidate]:
     return out
 
 
-def _publisher(s: Session, owner: AppUser, errors: list[str]):
-    """(compte, créateur) TikTok du propriétaire ; None (erreur notée) si la publication directe est impossible."""
+def _token(s: Session, acc_id: int, now: datetime) -> str:
+    """Jeton d'accès frais, renouvelé dans sa propre session validée aussitôt : le nouveau jeton (ou le passage en
+    `reconnect`) survit à l'annulation de la programmation (TikTok invalide l'ancien jeton de renouvellement)."""
+    with Session(s.get_bind(), expire_on_commit=False) as ts:
+        try:
+            return social.fresh_token(ts, ts.get(SocialAccount, acc_id), now)
+        finally:
+            ts.commit()
+
+
+def _publisher(s: Session, owner: AppUser, errors: list[str], now: datetime, retry: bool):
+    """(compte, créateur) TikTok du propriétaire ; None (erreur notée) si la publication directe est impossible.
+    Panne passagère de TikTok : RetrySchedule si `retry`."""
     if not get_settings().tiktok_audited:
         errors.append("publication directe indisponible : app TikTok non auditée")
         return None
@@ -43,9 +61,16 @@ def _publisher(s: Session, owner: AppUser, errors: list[str]):
         errors.append("compte TikTok non relié")
         return None
     try:
-        token = social.fresh_token(s, acc)
-        return acc, tiktok.creator_info(token, private_only=False)
-    except (social.Reconnect, tiktok.TikTokError) as e:
+        return acc, tiktok.creator_info(_token(s, acc.id, now), private_only=False)
+    except tiktok.TikTokError as e:
+        if not e.auth:                           # réseau, 5xx, refus de creator_info : passager
+            if retry:
+                raise RetrySchedule(f"TikTok : {e}") from e
+            errors.append(f"TikTok indisponible trop près du premier créneau pour réessayer : {e}")
+            return None
+        errors.append(f"compte TikTok inutilisable : {e}")
+        return None
+    except social.Reconnect as e:
         errors.append(f"compte TikTok inutilisable : {e}")
         return None
 
@@ -75,8 +100,9 @@ def schedule(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> None
     queue = final_pick(candidates(s, run), cfg.clips_per_run + cfg.spares, MAX_PER_VOD)
     times = slots(now, cfg.clips_per_run, cfg.slots, cfg.timezone, max(now, run.deadline_at) + MARGIN)
     errors: list[str] = []
-    publisher = None if run.dry_run or not queue else _publisher(s, owner, errors)
-    placed: list[dict] = []
+    retry = bool(times) and now < times[0] - RETRY_BEFORE
+    publisher = None if run.dry_run or not queue else _publisher(s, owner, errors, now, retry)
+    ready, placed, stopped = len(queue), [], None
     for at in times:
         while queue:
             cand = queue.pop(0)
@@ -85,11 +111,16 @@ def schedule(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> None
                     placed.append(_place(s, cand, at, langs.get(cand.streamer.casefold(), "fr"), owner,
                                          publisher, now))
                 break
+            except QuotaExceeded as e:                # débit du cerveau : les clips suivants échoueraient aussi
+                if retry:
+                    raise RetrySchedule(f"cerveau : {e}") from e
+                stopped = f"débit du cerveau atteint ({e})"[:300]
+                queue.clear()
             except Exception as e:                    # dont social.PostRefused : le remplaçant suivant prend le créneau
                 log.exception("agent : clip %s non programmé", cand.clip_id)
                 errors.append(f"clip {cand.clip_id} : {e}"[:300])
     run.summary = {**(run.summary or {}), "scheduled": placed, "empty_slots": len(times) - len(placed),
-                   "errors": errors}
+                   "errors": errors, "ready": ready, "stopped": stopped}
     run.state, run.finished_at = "done", now
     pilotage.notify(s, recap(run, cfg))
 
@@ -109,8 +140,12 @@ def recap(run: AgentRun, cfg: AgentConfig) -> str:
             link = f"{site_links.link('clips', 'fr')}/{p['clip_id']}"
             unpublished = "" if run.dry_run or p.get("post_id") else " (non publié)"
             lines.append(f"• {at:%d/%m %H:%M} · {p['streamer']} · {p['title']}{unpublished} — {link}")
+    elif sm.get("ready"):
+        lines.append(f"⚠️ {sm['ready']} clip(s) prêt(s), aucun publié (erreurs)")
     else:
         lines.append("⚠️ Aucun clip prêt : rien de programmé")
+    if sm.get("stopped"):
+        lines.append(f"⚠️ Programmation arrêtée trop près du premier créneau pour réessayer : {sm['stopped']}")
     if sm.get("empty_slots"):
         n = sm["empty_slots"]
         lines.append(f"{n} créneau vide" if n == 1 else f"{n} créneaux vides")
