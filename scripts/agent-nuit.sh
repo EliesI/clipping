@@ -15,7 +15,7 @@ echo "Démarrage du worker GPU du PC"
 docker compose -f compose.gpu.yaml up -d --build worker-gpu
 echo "Attente du worker côté production (${ATTENTE} s au plus)"
 debut=$SECONDS
-until prod clip gpu status 2>/dev/null | grep -q 'vu il y a'; do
+until prod clip gpu status 2>/dev/null | grep -qx 'PC : actif'; do
   if [ $((SECONDS - debut)) -ge "$ATTENTE" ]; then
     echo "Le worker du PC n'est pas apparu en production après ${ATTENTE} s : passe annulée." >&2
     docker compose -f compose.gpu.yaml logs --tail 20 worker-gpu >&2 || true

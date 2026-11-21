@@ -373,6 +373,25 @@ def test_gpu_status(gpu_api):
     assert "tâche 12" in out and "rp-abc" in out and "35 s" in out
 
 
+def test_gpu_status_pc_line(gpu_api, monkeypatch):
+    assert "\nPC : actif\n" in runner.invoke(cli.app, ["gpu", "status"]).output
+    orig = cli.client
+
+    def inactive():
+        c = orig()
+        real = c.request
+        c.request = lambda *a, **k: _Inactive(real(*a, **k))
+        return c
+
+    class _Inactive:
+        def __init__(self, r): self._r = r
+        def raise_for_status(self): return self._r.raise_for_status()
+        def json(self): return {**self._r.json(), "local_alive": False}
+        def __getattr__(self, n): return getattr(self._r, n)
+    monkeypatch.setattr(cli, "client", inactive)
+    assert "\nPC : inactif\n" in runner.invoke(cli.app, ["gpu", "status"]).output
+
+
 def test_usage_runpod_shows_the_gap(gpu_api):
     out = runner.invoke(cli.app, ["usage", "--runpod", "--depuis", "2026-10-01"])
     assert out.exit_code == 0
