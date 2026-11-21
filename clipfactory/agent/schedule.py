@@ -20,6 +20,7 @@ MAX_PER_VOD = 2
 MARGIN = timedelta(minutes=10)     # premier créneau au plus tôt 10 min après l'échéance
 PRIVACY = "PUBLIC_TO_EVERYONE"
 RETRY_BEFORE = timedelta(minutes=15)  # erreur passagère : programmation retentée jusqu'à 15 min avant le 1er créneau
+HARD_STOP = timedelta(hours=6)        # et jamais plus de 6 h après l'échéance : la passe finit, récap et erreur
 
 
 class RetrySchedule(Exception):
@@ -66,7 +67,7 @@ def _publisher(s: Session, owner: AppUser, errors: list[str], now: datetime, ret
         if not e.auth:                           # réseau, 5xx, refus de creator_info : passager
             if retry:
                 raise RetrySchedule(f"TikTok : {e}") from e
-            errors.append(f"TikTok indisponible trop près du premier créneau pour réessayer : {e}")
+            errors.append(f"TikTok indisponible, trop tard pour réessayer : {e}")
             return None
         errors.append(f"compte TikTok inutilisable : {e}")
         return None
@@ -98,9 +99,13 @@ def schedule(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> None
         raise AgentConfigError(f"compte propriétaire introuvable : {cfg.owner_email}")
     langs = {st.login.casefold(): st.lang for st in cfg.streamers}
     queue = final_pick(candidates(s, run), cfg.clips_per_run + cfg.spares, MAX_PER_VOD)
-    times = slots(now, cfg.clips_per_run, cfg.slots, cfg.timezone, max(now, run.deadline_at) + MARGIN)
+    # créneaux ancrés sur la passe (pas sur `now`) : le premier ne glisse pas d'un tour à l'autre
+    planned = slots(run.deadline_at, cfg.clips_per_run, cfg.slots, cfg.timezone, run.deadline_at + MARGIN)
     errors: list[str] = []
-    retry = bool(times) and now < times[0] - RETRY_BEFORE
+    retry = bool(planned) and now < min(planned[0] - RETRY_BEFORE, run.deadline_at + HARD_STOP)
+    if now >= run.deadline_at + HARD_STOP:
+        errors.append("programmation finie plus de 6 h après l'échéance")
+    times = [at for at in planned if at >= now + social.MIN_DELAY]   # créneaux trop proches : abandonnés
     publisher = None if run.dry_run or not queue else _publisher(s, owner, errors, now, retry)
     ready, placed, stopped = len(queue), [], None
     for at in times:
@@ -120,7 +125,7 @@ def schedule(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> None
                 log.exception("agent : clip %s non programmé", cand.clip_id)
                 errors.append(f"clip {cand.clip_id} : {e}"[:300])
     run.summary = {**(run.summary or {}), "scheduled": placed, "empty_slots": len(times) - len(placed),
-                   "errors": errors, "ready": ready, "stopped": stopped}
+                   "errors": errors, "ready": ready, "stopped": stopped, "past_slots": len(planned) - len(times)}
     run.state, run.finished_at = "done", now
     pilotage.notify(s, recap(run, cfg))
 
@@ -145,7 +150,10 @@ def recap(run: AgentRun, cfg: AgentConfig) -> str:
     else:
         lines.append("⚠️ Aucun clip prêt : rien de programmé")
     if sm.get("stopped"):
-        lines.append(f"⚠️ Programmation arrêtée trop près du premier créneau pour réessayer : {sm['stopped']}")
+        lines.append(f"⚠️ Programmation arrêtée, trop tard pour réessayer : {sm['stopped']}")
+    if sm.get("past_slots"):
+        n = sm["past_slots"]
+        lines.append(f"{n} créneau passé, abandonné" if n == 1 else f"{n} créneaux passés, abandonnés")
     if sm.get("empty_slots"):
         n = sm["empty_slots"]
         lines.append(f"{n} créneau vide" if n == 1 else f"{n} créneaux vides")

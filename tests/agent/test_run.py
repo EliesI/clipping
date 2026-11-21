@@ -422,7 +422,7 @@ def test_scheduling_tiktok_outage_retries_then_finishes(session, env, cfg, sent,
     agent_run.tick(session, DEADLINE + timedelta(minutes=46), cfg=cfg)  # trop tard : programmé sans publication
     session.refresh(run)
     assert run.state == "done" and session.scalar(select(SocialPost.id)) is None
-    assert "(non publié)" in sent[-1] and "trop près du premier créneau" in sent[-1]
+    assert "(non publié)" in sent[-1] and "trop tard pour réessayer" in sent[-1]
 
 
 def test_refreshed_token_survives_rollback(session, env, cfg, sent, monkeypatch):
@@ -503,3 +503,30 @@ def test_stale_alert_once_after_50_hours(session, monkeypatch):
     session.commit()
     assert agent_run.check_stale(session, now + timedelta(hours=5), alerted) == run.id and alerts() == []
     get_settings.cache_clear()
+
+
+def test_scheduling_quota_51_min_after_deadline_finishes(session, env, cfg, sent, monkeypatch):
+    run = new_run(session, state="scheduling")
+    _ready_world(session, run)
+    session.commit()
+    monkeypatch.setattr(caption, "generate", _quota)
+    agent_run.tick(session, DEADLINE + timedelta(minutes=51), cfg=cfg)   # 1er créneau fixe 11:00, relance finie à 10:45
+    session.refresh(run)
+    assert run.state == "done" and run.summary["scheduled"] == [] and run.summary["past_slots"] == 0
+    assert "Programmation arrêtée" in sent[-1]
+
+
+def test_scheduling_hard_stop_six_hours_after_deadline(session, env, cfg, sent, monkeypatch):
+    run = new_run(session, state="scheduling")
+    _ready_world(session, run)
+    session.commit()
+
+    def down(token, **kw):
+        raise tiktok.TikTokError("informations du créateur refusé (HTTP 503, sans code)", retry=True)
+
+    monkeypatch.setattr(tiktok, "creator_info", down)
+    agent_run.tick(session, DEADLINE + timedelta(hours=6), cfg=cfg)      # 16:00 UTC : 11:00 et 16:00 passés
+    session.refresh(run)
+    assert run.state == "done" and run.summary["past_slots"] == 2
+    assert [p["at"] for p in run.summary["scheduled"]] == [a.isoformat() for a in SLOTS[2:]]
+    assert "2 créneaux passés, abandonnés" in sent[-1] and "plus de 6 h après l'échéance" in sent[-1]
