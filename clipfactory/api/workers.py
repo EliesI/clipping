@@ -50,6 +50,7 @@ def _seen(sf: sessionmaker, request: Request, kind: str) -> None:
 
 class ClaimIn(BaseModel):
     kinds: list[TaskKind] = Field(default_factory=lambda: sorted(GPU_KINDS))
+    agent_only: bool = False        # le PC ne prend que les tâches de l'agent (refusé pour RunPod)
 
     @field_validator("kinds")
     @classmethod
@@ -82,12 +83,14 @@ def claim(body: ClaimIn, kind: KindDep, request: Request, sf: SfDep):
     _seen(sf, request, kind)
     kinds = set(body.kinds)
     runpod = kind == "runpod"
+    if runpod and body.agent_only:      # les tâches de l'agent sont réservées au PC
+        return Response(status_code=204)
     if runpod:      # RunPod : ni téléchargement YouTube ni tâche réservée au PC
         kinds &= RUNPOD_KINDS
     with sf() as s:     # mode runpod : le PC ne prend que les liens YouTube (le reste part sur RunPod)
         youtube_only = not runpod and get_mode(s) == "runpod"
     job = gpu_jobs.claim_job(sf, kinds, get_settings().remote_lease_s, worker=kind, runpod=runpod,
-                             youtube_only=youtube_only)
+                             youtube_only=youtube_only, agent_only=body.agent_only)
     if job is None:
         return Response(status_code=204)
     return job.model_dump()
