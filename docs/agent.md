@@ -46,6 +46,15 @@ ses propres vidéos seulement, jamais pour celles des clients :
 Les cookies expirent (déconnexion, changement de mot de passe, fin d'abonnement) : les rediffs redeviennent illisibles,
 il suffit de les réexporter et de relancer le script.
 
+## Chaînes YouTube de rediffusions
+
+Les rediffs Twitch de Domingo et JLTomy sont réservées aux abonnés : l'agent lit à la place leurs chaînes de
+rediffusions YouTube (`youtube:` dans `config/agent.yaml`, onglet « Vidéos »). Il prend les 15 dernières vidéos
+(liste à plat), ne garde que les titres de GTA (« GTA », « GTA 6 », « GTA VI », « Grand Theft Auto »), écarte les
+directs en cours ou à venir, puis lit chaque candidate pour sa date (même fenêtre, même limite par streamer que
+Twitch). Plage : le chapitre de GTA s'il y en a un, sinon toute la vidéo. Profil `twitch` (webcam + jeu). Les
+cookies YouTube de la production servent aussi à lire la chaîne depuis le VPS.
+
 ## Commandes utiles
 
 - Passe à la main : `./scripts/agent-nuit.sh` ; sans rien publier : `./scripts/agent-nuit.sh --sans-publier`.
