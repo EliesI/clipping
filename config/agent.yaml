@@ -1,9 +1,11 @@
 owner_email: slydeexo@gmail.com
 game: "Grand Theft Auto VI"
+# youtube : chaîne de rediffusions (vidéos de GTA seulement) à la place de Twitch, rediffs Twitch réservées aux abonnés
 streamers:
-  - {login: domingo, lang: fr}
+  - {login: domingo, lang: fr, youtube: "https://www.youtube.com/@domingoreplay/videos"}
   - {login: anyme023, lang: fr}
-  - {login: jltomy, lang: fr}
+  - {login: jltomy, lang: fr, youtube: "https://www.youtube.com/@JLTomyLive/videos"}
+  - {login: kamet0, lang: fr, youtube: "https://www.youtube.com/@KametoYTB/videos"}
   - {login: kaicenat, lang: en}
 vods_per_streamer: 2        # les plus récentes de la fenêtre
 moments_per_vod: 3          # passages montés par rediffusion
