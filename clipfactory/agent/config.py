@@ -14,6 +14,7 @@ class AgentConfigError(Exception):
 class Streamer(BaseModel):
     login: str
     lang: str
+    youtube: str | None = None    # onglet « Vidéos » d'une chaîne de rediffusions : remplace Twitch (rediffs abonnés)
 
 
 class AgentConfig(BaseModel):
@@ -28,6 +29,7 @@ class AgentConfig(BaseModel):
     timezone: str = "Europe/Paris"
     deadline: str = "11:00"
     first_window_days: int = 3
+    exclude_titles: list[str] = []    # chaînes YouTube : titre contenant l'un d'eux (casse ignorée) écarté
     min_span_s: float = 600     # passage du jeu plus court : rediffusion ignorée
 
 
