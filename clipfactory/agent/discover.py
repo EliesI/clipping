@@ -22,9 +22,11 @@ _GTA = re.compile(r"\bgta(?:\s*(?:6|vi))?\b|grand\s+theft\s+auto", re.IGNORECASE
 _LIVE = ("is_live", "is_upcoming", "post_live")    # direct en cours, à venir, ou pas encore traité par YouTube
 
 
-def gta_title(title: str | None) -> bool:
-    """Titre d'une vidéo de GTA (« GTA », « GTA 6 », « GTA VI », « Grand Theft Auto »)."""
-    return bool(_GTA.search(title or ""))
+def gta_title(title: str | None, exclude: list[str] = ()) -> bool:
+    """Titre d'une vidéo de GTA (« GTA », « GTA 6 », « GTA VI », « Grand Theft Auto ») sans aucun des morceaux
+    `exclude` (casse ignorée : « rob run », autre jeu comparé à GTA dans le titre)."""
+    low = (title or "").casefold()
+    return bool(_GTA.search(low)) and not any(x.casefold() in low for x in exclude)
 
 
 def youtube_uploads(channel_url: str, n: int = YOUTUBE_UPLOADS) -> list[dict]:
@@ -96,24 +98,25 @@ def _twitch_info(url, vod, probe, game):
 
 
 def _youtube_candidates(streamer: Streamer, uploads: Callable[[str], list[dict]], probe: Callable[[str], dict],
-                        start_window: datetime, game: str):
+                        start_window: datetime, cfg: AgentConfig):
     """Vidéos de GTA de la chaîne YouTube ; la date (absente de la liste à plat) vient de la lecture complète."""
     for entry in uploads(streamer.youtube):
-        if not gta_title(entry.get("title")) or entry.get("live_status") in _LIVE:
+        if not gta_title(entry.get("title"), cfg.exclude_titles) or entry.get("live_status") in _LIVE:
             continue
         url = f"https://www.youtube.com/watch?v={entry['id']}"
-        yield url, lambda url=url, entry=entry: _youtube_info(url, entry, probe, start_window, game)
+        yield url, lambda url=url, entry=entry: _youtube_info(url, entry, probe, start_window, cfg)
 
 
-def _youtube_info(url, entry, probe, start_window, game):
+def _youtube_info(url, entry, probe, start_window, cfg):
     info = probe(url)
-    if info.get("is_live") or info.get("live_status") in _LIVE or not gta_title(info.get("title") or entry.get("title")):
+    title = info.get("title") or entry.get("title")
+    if info.get("is_live") or info.get("live_status") in _LIVE or not gta_title(title, cfg.exclude_titles):
         return None
     at = _published(info)
     duration = float(info.get("duration") or entry.get("duration") or 0)
     if at is None or at < start_window or duration <= 0:
         return None
-    return info.get("title") or entry.get("title"), duration, youtube_span(info.get("chapters"), duration, game)
+    return title, duration, youtube_span(info.get("chapters"), duration, cfg.game)
 
 
 def discover(s: Session, run: AgentRun, cfg: AgentConfig, twitch: TwitchApi, probe: Callable[[str], dict],
@@ -132,7 +135,7 @@ def discover(s: Session, run: AgentRun, cfg: AgentConfig, twitch: TwitchApi, pro
     errors, out = 0, []
     for streamer in cfg.streamers:
         if streamer.youtube:     # chaîne de rediffusions YouTube : Twitch ignoré (rediffs réservées aux abonnés)
-            candidates = _youtube_candidates(streamer, uploads, probe, start_window, cfg.game)
+            candidates = _youtube_candidates(streamer, uploads, probe, start_window, cfg)
         else:
             candidates = _twitch_candidates(streamer, twitch, probe, start_window, cfg.game)
         kept = 0

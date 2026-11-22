@@ -366,3 +366,16 @@ def test_youtube_uploads_flat(monkeypatch):
     monkeypatch.setattr(mod.yt_dlp, "YoutubeDL", FakeYDL)
     assert [e["id"] for e in mod.youtube_uploads(YT)] == ["a"]
     assert seen["extract_flat"] and seen["playlistend"] == 15 and seen["url"] == YT
+
+
+def test_discover_youtube_exclude_titles(session, env, yt_cfg):
+    yt_cfg.exclude_titles = ["Rob Run"]
+    entries = [yt_entry("a", title="C'EST GTA VI AVANT L'HEURE ! (ROB RUN ft. X)"), yt_entry("b")]
+    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 1, "b": 1}), NOW, uploads=lambda u: entries)
+    assert urls(out) == [yt_url("b")]
+
+
+def test_config_exclude_titles():
+    from clipfactory.agent import config
+    from pathlib import Path
+    assert "rob run" in config.load(Path(__file__).parents[2] / "config").exclude_titles
