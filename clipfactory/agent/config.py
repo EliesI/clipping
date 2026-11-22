@@ -14,6 +14,7 @@ class AgentConfigError(Exception):
 class Streamer(BaseModel):
     login: str
     lang: str
+    youtube: str | None = None    # onglet « Vidéos » d'une chaîne de rediffusions : remplace Twitch (rediffs abonnés)
 
 
 class AgentConfig(BaseModel):

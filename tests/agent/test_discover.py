@@ -184,3 +184,185 @@ def test_discover_create_failure_isolated(session, env, cfg, monkeypatch):
 def test_discover_skips_short_span(session, env, cfg):
     short = lambda u: {"duration": 20000, "chapters": [{"start_time": 100, "end_time": 400, "title": GAME}]}
     assert discover(session, env, cfg, FakeTwitch({"domingo": [vod(1)]}), short, NOW) == []
+
+
+# ---- chaînes YouTube (rediffusions republiées) ----
+
+YT = "https://www.youtube.com/@domingoreplay/videos"
+
+
+def yt_entry(i: str, title="GTA 6 : braquage", **kw):
+    return {"id": i, "url": f"https://www.youtube.com/watch?v={i}", "title": title, **kw}
+
+
+def yt_url(i: str) -> str:
+    return f"https://www.youtube.com/watch?v={i}"
+
+
+def yt_probe(ages: dict[str, float], **extra):
+    """Infos complètes : date de mise en ligne d'après `ages` (heures avant NOW)."""
+    def probe(url):
+        i = url.rsplit("=", 1)[1]
+        return {"duration": 8000, "timestamp": (NOW - timedelta(hours=ages[i])).timestamp(), **extra}
+    return probe
+
+
+@pytest.fixture
+def yt_cfg():
+    return AgentConfig(owner_email="o@x.fr", game=GAME, slots=["12:00"],
+                       streamers=[Streamer(login="domingo", lang="fr", youtube=YT)])
+
+
+def test_gta_title():
+    from clipfactory.agent.discover import gta_title
+    for t in ("GTA 6 RP", "gta vi : le braquage", "[GTA] soirée", "Grand Theft Auto VI", "GTA6 enfin"):
+        assert gta_title(t), t
+    for t in ("Minecraft hardcore", "Fortnite", "Agta", "Just chatting"):
+        assert not gta_title(t), t
+
+
+def test_discover_youtube_channel(session, env, yt_cfg):
+    calls = []
+
+    def uploads(url):
+        calls.append(url)
+        return [yt_entry("a"), yt_entry("b", title="Minecraft avec les potes")]
+
+    def twitch_never(*a):
+        raise AssertionError("Twitch interrogé pour une source YouTube")
+
+    tw = FakeTwitch({})
+    tw.archives = twitch_never
+    out = discover(session, env, yt_cfg, tw, yt_probe({"a": 5, "b": 5}), NOW, uploads=uploads)
+    session.commit()
+    assert calls == [YT] and urls(out) == [yt_url("a")]
+    v = out[0]
+    assert v.channel == "domingo" and v.language == "fr" and v.kind == "gaming" and v.agent_run_id == env.id
+    assert v.range_start_s is None and v.title == "GTA 6 : braquage"
+
+
+def test_discover_youtube_window_from_probe(session, env, yt_cfg):
+    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 10, "b": 100, "c": 5}), NOW,
+                   uploads=lambda u: [yt_entry("a"), yt_entry("b"), yt_entry("c")])
+    assert urls(out) == [yt_url("a"), yt_url("c")]
+
+
+def test_discover_youtube_upload_date_fallback(session, env, yt_cfg):
+    def probe(url):
+        return {"duration": 8000, "upload_date": "20261120" if url.endswith("a") else "20261101"}
+    out = discover(session, env, yt_cfg, FakeTwitch({}), probe, NOW,
+                   uploads=lambda u: [yt_entry("a"), yt_entry("b")])
+    assert urls(out) == [yt_url("a")]
+
+
+def test_discover_youtube_skips_live_and_upcoming(session, env, yt_cfg):
+    probes = []
+    base = yt_probe({"a": 1, "b": 1, "c": 1})
+
+    def probe(url):
+        probes.append(url)
+        return {**base(url), "live_status": "is_live"} if url.endswith("b") else base(url)
+
+    entries = [yt_entry("u", live_status="is_upcoming"), yt_entry("a"), yt_entry("b")]
+    out = discover(session, env, yt_cfg, FakeTwitch({}), probe, NOW, uploads=lambda u: entries)
+    assert urls(out) == [yt_url("a")] and yt_url("u") not in probes
+
+
+def test_discover_youtube_dedup(session, env, yt_cfg):
+    old = AgentRun(deadline_at=NOW)
+    session.add(old)
+    session.flush()
+    session.add(Video(url=yt_url("a"), profile_id=session.scalar(select(Profile.id)), agent_run_id=old.id))
+    session.commit()
+    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 1, "b": 2}), NOW,
+                   uploads=lambda u: [yt_entry("a"), yt_entry("b")])
+    assert urls(out) == [yt_url("b")]
+
+
+def test_discover_youtube_limits_per_streamer(session, env, yt_cfg):
+    ids = "abcde"
+    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({i: 1 for i in ids}), NOW,
+                   uploads=lambda u: [yt_entry(i) for i in ids])
+    assert urls(out) == [yt_url("a"), yt_url("b")]
+
+
+def test_discover_youtube_gta_chapter_or_whole(session, env, yt_cfg):
+    chapters = {"a": [{"start_time": 0, "end_time": 1000, "title": "Intro"},
+                      {"start_time": 1000, "end_time": 8000, "title": "GTA 6"}],
+                "b": [{"start_time": 0, "end_time": 4000, "title": "Partie 1"},
+                      {"start_time": 4000, "end_time": 8000, "title": "Partie 2"}]}
+    base = yt_probe({"a": 1, "b": 2})
+    out = discover(session, env, yt_cfg, FakeTwitch({}), lambda u: {**base(u), "chapters": chapters[u[-1]]}, NOW,
+                   uploads=lambda u: [yt_entry("a"), yt_entry("b")])
+    assert [(v.range_start_s, v.range_end_s) for v in out] == [(1000, 8000), (None, None)]
+
+
+def test_discover_youtube_skips_short(session, env, yt_cfg):
+    base = yt_probe({"a": 1})
+    out = discover(session, env, yt_cfg, FakeTwitch({}), lambda u: {**base(u), "duration": 300}, NOW,
+                   uploads=lambda u: [yt_entry("a")])
+    assert out == []
+
+
+def test_discover_youtube_channel_error_isolated(session, env):
+    cfg = AgentConfig(owner_email="o@x.fr", game=GAME, slots=["12:00"],
+                      streamers=[Streamer(login="jltomy", lang="fr", youtube="https://www.youtube.com/@x/videos"),
+                                 Streamer(login="domingo", lang="fr", youtube=YT)])
+
+    def uploads(url):
+        if url != YT:
+            raise RuntimeError("chaîne introuvable")
+        return [yt_entry("a"), yt_entry("b")]
+
+    def probe(url):
+        if url.endswith("a"):
+            raise RuntimeError("vidéo privée")
+        return yt_probe({"b": 1})(url)
+
+    out = discover(session, env, cfg, FakeTwitch({}), probe, NOW, uploads=uploads)
+    assert urls(out) == [yt_url("b")] and env.summary["discover_errors"] == 2
+
+
+def test_discover_mixes_twitch_and_youtube(session, env):
+    cfg = AgentConfig(owner_email="o@x.fr", game=GAME, slots=["12:00"],
+                      streamers=[Streamer(login="domingo", lang="fr", youtube=YT), Streamer(login="anyme023", lang="fr")])
+
+    def probe(url):
+        return yt_probe({"a": 1})(url) if "youtube" in url else gta_probe(url)
+
+    out = discover(session, env, cfg, FakeTwitch({"anyme023": [vod(7, login="anyme023")]}), probe, NOW,
+                   uploads=lambda u: [yt_entry("a")])
+    assert urls(out) == [yt_url("a"), "https://www.twitch.tv/videos/7"]
+
+
+def test_config_youtube_sources():
+    from clipfactory.agent import config
+    from pathlib import Path
+    c = {x.login: x for x in config.load(Path(__file__).parents[2] / "config").streamers}
+    assert c["domingo"].youtube == "https://www.youtube.com/@domingoreplay/videos"
+    assert c["jltomy"].youtube == "https://www.youtube.com/@JLTomyLive/videos"
+    assert c["kamet0"].youtube == "https://www.youtube.com/@KametoYTB/videos"
+    assert c["anyme023"].youtube is None and c["kaicenat"].youtube is None
+
+
+def test_youtube_uploads_flat(monkeypatch):
+    from clipfactory.agent import discover as mod
+    seen = {}
+
+    class FakeYDL:
+        def __init__(self, opts):
+            seen.update(opts)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def extract_info(self, url, download):
+            seen["url"] = url
+            return {"_type": "playlist", "entries": [yt_entry("a"), None, {"title": "sans id"}]}
+
+    monkeypatch.setattr(mod.yt_dlp, "YoutubeDL", FakeYDL)
+    assert [e["id"] for e in mod.youtube_uploads(YT)] == ["a"]
+    assert seen["extract_flat"] and seen["playlistend"] == 15 and seen["url"] == YT

@@ -64,8 +64,13 @@ def _cookie_file(b64: str) -> str:
 
 def ydl_opts(url: str | None) -> dict:
     """Options yt-dlp à ajouter pour un lien YouTube (cookies, proxy) ; rien pour les autres liens."""
+    return channel_opts() if url and youtube_id(url) else {}
+
+
+def channel_opts() -> dict:
+    """Options yt-dlp (cookies, proxy) pour lire une page YouTube sans identifiant de vidéo (onglet d'une chaîne)."""
     proxy, cookies = _conf()
-    if not (url and youtube_id(url) and cookies):
+    if not cookies:
         return {}
     opts = {"cookiefile": _cookie_file(cookies)}
     if proxy:
