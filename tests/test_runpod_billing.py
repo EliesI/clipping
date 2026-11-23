@@ -25,10 +25,10 @@ def usd_eur_half(tmp_path, monkeypatch):
 def test_sync_sums_records_per_day_and_converts_to_euros(sf, usd_eur_half):
     rp = FakeRunPod()
     rp.billing_records = [
-        {"amount": 1.0, "time": "2026-10-02T00:00:00Z", "timeBilledMs": 3_600_000, "endpointId": "ep123"},
-        {"amount": 0.5, "time": "2026-10-02T00:00:00Z", "timeBilledMs": 600_000},
-        {"amount": 9.0, "time": "2026-10-02T00:00:00Z", "timeBilledMs": 1, "endpointId": "autre"},
-        {"amount": 2.0, "time": "2026-10-03T00:00:00Z", "timeBilledMs": 7_200_000, "endpointId": "ep123"},
+        {"totalAmount": 1.0, "startTime": "2026-10-02T00:00:00Z", "serverlessId": "ep123"},
+        {"totalAmount": 0.5, "startTime": "2026-10-02T00:00:00Z"},
+        {"totalAmount": 9.0, "startTime": "2026-10-02T00:00:00Z", "serverlessId": "autre"},
+        {"totalAmount": 2.0, "startTime": "2026-10-03T00:00:00Z", "serverlessId": "ep123"},
     ]
     rp.endpoint_id = "ep123"
     assert runpod_billing.sync(sf, rp, NOW) == 2
@@ -37,7 +37,7 @@ def test_sync_sums_records_per_day_and_converts_to_euros(sf, usd_eur_half):
         rows = {r.day: r for r in s.query(RunpodBillingDay)}
     assert set(rows) == {date(2026, 10, 2), date(2026, 10, 3)}
     d2 = rows[date(2026, 10, 2)]
-    assert (d2.amount_usd, d2.amount_eur, d2.billed_ms) == (1.5, 0.75, 4_200_000)
+    assert (d2.amount_usd, d2.amount_eur, d2.billed_ms) == (1.5, 0.75, 0)
 
 
 def test_report_shows_the_gap_with_the_tasks(session):
@@ -66,10 +66,10 @@ def test_dispatcher_reads_the_bill_once_an_hour(sf, usd_eur_half):
     from clipfactory.gpu_dispatch import Dispatcher
     rp = FakeRunPod()
     rp.endpoint_id = "ep123"
-    rp.billing_records = [{"amount": 1.0, "time": "2026-10-03T00:00:00Z", "timeBilledMs": 1000}]
+    rp.billing_records = [{"totalAmount": 1.0, "startTime": "2026-10-03T00:00:00Z"}]
     d = Dispatcher(sf, rp)
     d.sync_billing(NOW)
-    rp.billing_records = [{"amount": 3.0, "time": "2026-10-03T00:00:00Z", "timeBilledMs": 1000}]
+    rp.billing_records = [{"totalAmount": 3.0, "startTime": "2026-10-03T00:00:00Z"}]
     d.sync_billing(NOW + timedelta(minutes=30))
     with sf() as s:
         assert s.get(RunpodBillingDay, date(2026, 10, 3)).amount_usd == 1.0

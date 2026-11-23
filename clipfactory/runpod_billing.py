@@ -23,11 +23,11 @@ def sync(sf: sessionmaker[Session], client, now: datetime | None = None, days: i
     start = datetime.combine((now - timedelta(days=days)).date(), time.min, tzinfo=timezone.utc)
     per_day: dict[date, list] = defaultdict(lambda: [0.0, 0])
     for rec in client.billing(start, now):
-        if rec.get("endpointId") not in (None, "", client.endpoint_id):
+        if rec.get("serverlessId") not in (None, "", client.endpoint_id):
             continue
-        day = datetime.fromisoformat(str(rec["time"]).replace("Z", "+00:00")).astimezone(timezone.utc).date()
-        per_day[day][0] += float(rec.get("amount") or 0)
-        per_day[day][1] += int(rec.get("timeBilledMs") or 0)
+        day = datetime.fromisoformat(str(rec["startTime"]).replace("Z", "+00:00")).astimezone(timezone.utc).date()
+        per_day[day][0] += float(rec.get("totalAmount") or 0)
+        per_day[day][1] += int(rec.get("timeBilledMs") or 0)   # absent de l'API v2 : 0 (colonne gardée)
     usd_eur = load_costs(get_settings().config_dir).usd_eur
     with sf() as s:
         for day, (usd, ms) in per_day.items():

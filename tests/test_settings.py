@@ -166,7 +166,7 @@ def test_gpu_settings_defaults(monkeypatch):
     assert (s.runpod_max_inflight, s.runpod_execution_timeout_s, s.remote_lease_s, s.dispatch_interval_s) == \
         (3, 1800, 120, 5.0)
     assert s.runpod_eur_per_second == 0.000165 and s.local_gpu_eur_per_hour == 0.0
-    assert s.runpod_api_url == "https://api.runpod.ai/v2" and s.runpod_rest_url == "https://rest.runpod.io/v1"
+    assert s.runpod_api_url == "https://api.runpod.ai/v2" and s.runpod_rest_url == "https://api.runpod.io/v2"
     assert (s.worker_remote, s.worker_token, s.worker_token_local, s.worker_token_runpod) == (False, "", "", "")
     assert s.models_path == s.data_dir / "models"
     assert Settings(_env_file=None, models_dir="/runpod-volume/models").models_path == Path("/runpod-volume/models")
