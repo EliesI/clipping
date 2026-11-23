@@ -22,7 +22,7 @@ def _iso(when: datetime) -> str:
 
 class RunPodClient:
     def __init__(self, api_key: str, endpoint_id: str, api_url: str = "https://api.runpod.ai/v2",
-                 rest_url: str = "https://rest.runpod.io/v1", transport: httpx.BaseTransport | None = None):
+                 rest_url: str = "https://api.runpod.io/v2", transport: httpx.BaseTransport | None = None):
         self.endpoint_id = endpoint_id
         headers = {"Authorization": f"Bearer {api_key}"}
         self.http = httpx.Client(base_url=f"{api_url.rstrip('/')}/{endpoint_id}", headers=headers, timeout=30,
@@ -60,26 +60,22 @@ class RunPodClient:
     def health(self) -> dict:
         return self._req(self.http, "GET", "/health")
 
-    def template(self) -> dict:
-        """Template du point d'accès (image, variables d'environnement…)."""
-        endpoint = self._req(self.rest, "GET", f"/endpoints/{self.endpoint_id}")
-        # pas de lecture d'un template de point d'accès par son identifiant : il faut passer par la liste
-        templates = self._req(self.rest, "GET", "/templates", params={"includeEndpointBoundTemplates": "true"})
-        return next(t for t in templates if t["id"] == endpoint["templateId"])
+    def endpoint(self) -> dict:
+        """Configuration du point d'accès (API v2 : image, variables d'environnement… en ligne, plus de template)."""
+        return self._req(self.rest, "GET", f"/serverless/{self.endpoint_id}")
 
     def release(self, image: str) -> dict:
         """Nouvelle version du point d'accès sur `image` (même effet que « New Release » de la console : les machines
-        en cours finissent leur tâche, les suivantes démarrent sur la nouvelle image) ; renvoie le template à jour."""
-        current = self.template()
-        if current.get("imageName") != image:
-            self._req(self.rest, "PATCH", f"/templates/{current['id']}", json={"imageName": image})
-        return self.template()
+        en cours finissent leur tâche, les suivantes démarrent sur la nouvelle image) ; renvoie la config à jour."""
+        if self.endpoint().get("image") != image:
+            self._req(self.rest, "PATCH", f"/serverless/{self.endpoint_id}", json={"image": image})
+        return self.endpoint()
 
     def billing(self, start: datetime, end: datetime) -> list[dict]:
-        """Facture du point d'accès par jour (montants en dollars, temps facturé en ms)."""
-        params = {"bucketSize": "day", "endpointId": self.endpoint_id, "grouping": "endpointId",
-                  "startTime": _iso(start), "endTime": _iso(end)}
-        return self._req(self.rest, "GET", "/billing/endpoints", params=params)
+        """Facture Serverless par jour, tous points d'accès du compte (montants en dollars) ; l'appelant filtre sur
+        `serverlessId`. `endTime` est exclu."""
+        params = {"bucketSize": "day", "startTime": _iso(start), "endTime": _iso(end)}
+        return self._req(self.rest, "GET", "/billing/serverless", params=params).get("records") or []
 
 
 def from_settings() -> RunPodClient | None:
