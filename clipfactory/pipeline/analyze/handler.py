@@ -5,6 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clipfactory import blobstore
@@ -54,15 +55,40 @@ def video_speakers(video_id: int, source: Path, detector, aw: int, ah: int, p: F
     return refs
 
 
+MAX_CAM_CANDIDATES = 8
+
+
 def find_cam_box(cam_box: list[int] | None, layout: str | None, source: Path, start: float, end: float,
-                 src_w: int, src_h: int, models_dir: Path) -> list[int] | None:
+                 src_w: int, src_h: int, models_dir: Path,
+                 candidates: list[list[int]] | None = None) -> list[int] | None:
     """Valeur de `video.cam_box` après l'analyse de ce clip : None = pas encore cherchée, [x, y, w, h] = webcam
     (détectée ou corrigée à la main), [] = pas de webcam (détection sans résultat ou forcé à la main). Cherchée une
     seule fois, sur la plage du premier clip analysé, si le modèle du profil est camsplit : le résultat, même
-    négatif, vaut pour tous les clips de la vidéo."""
+    négatif, vaut pour tous les clips de la vidéo. Détection sans résultat : webcams déjà connues (`candidates`)
+    validées sur les images de cette vidéo."""
     if cam_box is None and layout == "camsplit":
-        return detect_cam_box(source, start, end, src_w, src_h, models_dir) or []
+        return detect_cam_box(source, start, end, src_w, src_h, models_dir, candidates or ()) or []
     return cam_box
+
+
+def cam_candidates(s: Session, video: Video) -> list[list[int]]:
+    """Webcams déjà connues pour une vidéo camsplit pas encore cherchée : celles des autres passages de la même vidéo, puis
+    des autres vidéos de la même chaîne et du même compte, les plus récentes d'abord (sans doublon)."""
+    if video.cam_box is not None or video.profile.template.config.get("layout") != "camsplit":
+        return []
+    same_owner = Video.owner_id.is_(None) if video.owner_id is None else Video.owner_id == video.owner_id
+    queries = []
+    if video.parent_id is not None:
+        queries.append(select(Video.cam_box).where(Video.parent_id == video.parent_id))
+    if video.channel:
+        queries.append(select(Video.cam_box).where(Video.channel == video.channel, same_owner))
+    out: list[list[int]] = []
+    for q in queries:
+        for box in s.scalars(q.where(Video.id != video.id, Video.cam_box.is_not(None))
+                             .order_by(Video.id.desc()).limit(50)):
+            if isinstance(box, list) and len(box) == 4 and box not in out:
+                out.append(box)
+    return out[:MAX_CAM_CANDIDATES]
 
 
 def video_cam_box(video: Video, source: Path, start: float, end: float, models_dir: Path) -> list[int] | None:
@@ -83,6 +109,7 @@ def build_inputs(s: Session, task: Task) -> dict:
     return {"video_id": video.id, "clip_id": clip.id, "width": video.width, "height": video.height,
             "fps": video.fps, "fps_str": video.fps_str, "start": start, "end": end, "cam_box": video.cam_box,
             "layout": video.profile.template.config.get("layout"), "follows": follow_targets(montage),
+            "cam_candidates": cam_candidates(s, video),
             "framing": load_framing(get_settings().config_dir).model_dump()}
 
 
@@ -99,7 +126,8 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     detector = _detector(models_dir)
     dets = detector.detect(frames)
     speakers = video_speakers(video_id, src, detector, aw, ah, p)
-    cam_box = find_cam_box(inputs["cam_box"], inputs["layout"], src, start, end, width, height, models_dir)
+    cam_box = find_cam_box(inputs["cam_box"], inputs["layout"], src, start, end, width, height, models_dir,
+                           inputs.get("cam_candidates"))
     plan = build_plan(frames, dets, detect_shots(frames), _ocr(), p, src_w=width, src_h=height,
                       fps=inputs["fps"], fps_str=inputs["fps_str"], start=start, end=end, speakers=speakers,
                       cam_box=cam_box or None, follows=inputs.get("follows") or [])
