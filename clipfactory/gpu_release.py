@@ -11,7 +11,7 @@ def main(image: str) -> int:
         print("  RunPod non configuré : pas de release GPU")
         return 0
     try:
-        now = client.release(image).get("imageName")
+        now = client.release(image).get("image")
     except RunPodUnavailable as e:
         print(f"  ÉCHEC de la release GPU : {e}", file=sys.stderr)
         return 1

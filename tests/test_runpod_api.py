@@ -60,20 +60,21 @@ def test_network_error_is_unavailable():
         client_with(handler).run({}, 60)
 
 
-def test_billing_asks_for_daily_buckets_of_the_endpoint():
+def test_billing_asks_for_daily_serverless_buckets():
     seen = {}
 
     def handler(request):
         seen["url"] = request.url
-        return httpx.Response(200, json=[{"amount": 1.5, "time": "2026-10-03T00:00:00Z", "timeBilledMs": 9000}])
+        return httpx.Response(200, json={"records": [{"totalAmount": 1.5, "serverlessId": "ep123",
+                                                      "startTime": "2026-10-03T00:00:00Z"}], "metadata": {}})
 
     start = datetime(2026, 10, 1, tzinfo=timezone.utc)
     end = datetime(2026, 10, 3, 12, tzinfo=timezone.utc)
-    assert client_with(handler).billing(start, end)[0]["amount"] == 1.5
+    assert client_with(handler).billing(start, end)[0]["totalAmount"] == 1.5
     url = seen["url"]
-    assert url.host == "rest.runpod.io" and url.path == "/v1/billing/endpoints"
-    assert dict(url.params) == {"bucketSize": "day", "endpointId": "ep123", "grouping": "endpointId",
-                                "startTime": "2026-10-01T00:00:00Z", "endTime": "2026-10-03T12:00:00Z"}
+    assert url.host == "api.runpod.io" and url.path == "/v2/billing/serverless"
+    assert dict(url.params) == {"bucketSize": "day", "startTime": "2026-10-01T00:00:00Z",
+                                "endTime": "2026-10-03T12:00:00Z"}
 
 
 def test_from_settings_needs_key_and_endpoint(monkeypatch):
@@ -88,21 +89,19 @@ def test_from_settings_needs_key_and_endpoint(monkeypatch):
     get_settings.cache_clear()
 
 
-def test_release_moves_the_endpoint_template_to_the_new_image_only_once():
-    template = {"id": "tpl1", "imageName": "ghcr.io/x/clipy-gpu:old", "env": {"A": "1"}}
+def test_release_moves_the_endpoint_to_the_new_image_only_once():
+    endpoint = {"id": "ep123", "image": "ghcr.io/x/clipy-gpu:old", "env": {"A": "1"}}
     patches = []
 
     def handler(request):
+        assert request.url.path == "/v2/serverless/ep123"
         if request.method == "PATCH":
-            patches.append((request.url.path, json.loads(request.content)))
-            template.update(json.loads(request.content))
-            return httpx.Response(200, json=template)
-        if request.url.path == "/v1/endpoints/ep123":
-            return httpx.Response(200, json={"id": "ep123", "templateId": "tpl1"})
-        return httpx.Response(200, json=[{"id": "autre"}, template])
+            patches.append(json.loads(request.content))
+            endpoint.update(json.loads(request.content))
+        return httpx.Response(200, json=endpoint)
 
     c = client_with(handler)
-    assert c.release("ghcr.io/x/clipy-gpu:new")["imageName"] == "ghcr.io/x/clipy-gpu:new"
-    assert patches == [("/v1/templates/tpl1", {"imageName": "ghcr.io/x/clipy-gpu:new"})]   # variables intactes
+    assert c.release("ghcr.io/x/clipy-gpu:new")["image"] == "ghcr.io/x/clipy-gpu:new"
+    assert patches == [{"image": "ghcr.io/x/clipy-gpu:new"}]     # variables intactes
     c.release("ghcr.io/x/clipy-gpu:new")
     assert len(patches) == 1                                     # déjà sur cette image : rien à faire
