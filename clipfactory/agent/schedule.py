@@ -28,14 +28,19 @@ class RetrySchedule(Exception):
     prochain tour."""
 
 
-def candidates(s: Session, run: AgentRun) -> list[Candidate]:
-    """Clips des passages de la passe au rendu prêt, à revoir (ou approuvés)."""
+def candidates(s: Session, run: AgentRun, no_webcam: list[int] | None = None) -> list[Candidate]:
+    """Clips des passages de la passe au rendu prêt, à revoir (ou approuvés). Mise en page camsplit sans webcam
+    trouvée : clip écarté (rendu sans la webcam), noté dans `no_webcam`."""
     rows = s.execute(select(Clip, Video).join(Video, Clip.video_id == Video.id)
                      .where(Video.agent_run_id == run.id, Video.passage.is_(True),
                             Clip.state.in_((ClipState.TO_REVIEW, ClipState.APPROVED))).order_by(Clip.id)).all()
     out = []
     for clip, video in rows:
         if current_render(s, clip)[1] is None or clip_status(s, clip) not in ("ready", "to_review"):
+            continue
+        if video.profile.template.config.get("layout") == "camsplit" and not video.cam_box:
+            if no_webcam is not None:
+                no_webcam.append(clip.id)
             continue
         out.append(Candidate(clip.id, str(video.parent_id or video.url), video.channel or "", clip.moment.score))
     return out
@@ -98,7 +103,8 @@ def schedule(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> None
     if owner is None:
         raise AgentConfigError(f"compte propriétaire introuvable : {cfg.owner_email}")
     langs = {st.login.casefold(): st.lang for st in cfg.streamers}
-    queue = final_pick(candidates(s, run), cfg.clips_per_run + cfg.spares, MAX_PER_VOD)
+    no_webcam: list[int] = []
+    queue = final_pick(candidates(s, run, no_webcam), cfg.clips_per_run + cfg.spares, MAX_PER_VOD)
     # créneaux ancrés sur la passe (pas sur `now`) : le premier ne glisse pas d'un tour à l'autre
     planned = slots(run.deadline_at, cfg.clips_per_run, cfg.slots, cfg.timezone, run.deadline_at + MARGIN)
     errors: list[str] = []
@@ -125,7 +131,8 @@ def schedule(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> None
                 log.exception("agent : clip %s non programmé", cand.clip_id)
                 errors.append(f"clip {cand.clip_id} : {e}"[:300])
     run.summary = {**(run.summary or {}), "scheduled": placed, "empty_slots": len(times) - len(placed),
-                   "errors": errors, "ready": ready, "stopped": stopped, "past_slots": len(planned) - len(times)}
+                   "errors": errors, "ready": ready, "stopped": stopped, "past_slots": len(planned) - len(times),
+                   "no_webcam": len(no_webcam)}
     run.state, run.finished_at = "done", now
     pilotage.notify(s, recap(run, cfg))
 
@@ -157,6 +164,9 @@ def recap(run: AgentRun, cfg: AgentConfig) -> str:
     if sm.get("empty_slots"):
         n = sm["empty_slots"]
         lines.append(f"{n} créneau vide" if n == 1 else f"{n} créneaux vides")
+    if sm.get("no_webcam"):
+        n = sm["no_webcam"]
+        lines.append(f"{n} clip écarté : webcam introuvable" if n == 1 else f"{n} clips écartés : webcam introuvable")
     if sm.get("discover_errors"):
         lines.append(f"Rediffusions illisibles : {sm['discover_errors']}")
     if sm.get("closed_tasks"):
