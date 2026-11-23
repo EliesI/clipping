@@ -184,19 +184,23 @@ def _webcam(frames: Sequence[np.ndarray], faces: list[list[Box]]) -> Box | None:
 
 
 def known_box(faces: Sequence[Sequence[Box]], candidates: Sequence[Sequence[int]], sx: float, sy: float,
-              min_share: float = KNOWN_SHARE) -> list[int] | None:
-    """Première webcam déjà connue (pixels source, `sx`/`sy` : source → échantillon) qui contient un visage plus
-    étroit qu'elle sur au moins `min_share` des images, ou None."""
-    n = len(faces)
+              min_share: float = KNOWN_SHARE, face_frac: tuple[float, float] = (0.08, 0.35)) -> list[int] | None:
+    """Webcam déjà connue (pixels source, `sx`/`sy` : source → échantillon) qui contient un visage sur au moins
+    `min_share` des images, visage médian entre `face_frac` de sa largeur (webcams justes : 0,09 à 0,13 ; une boîte
+    trop large qui déborde sur le jeu descend vers 0,06). Parmi les valides, la plus serrée ; sinon None."""
+    n, valid = len(faces), []
     for cand in candidates:
         if len(cand) != 4 or cand[2] <= 0 or cand[3] <= 0:
             continue
         x, y, bw, bh = cand[0] * sx, cand[1] * sy, cand[2] * sx, cand[3] * sy
-        hits = sum(any(x <= f[0] + f[2] / 2 <= x + bw and y <= f[1] + f[3] / 2 <= y + bh and f[2] < 0.6 * bw
-                       for f in fr) for fr in faces)
-        if n and hits >= min_share * n:
-            return [int(v) for v in cand]
-    return None
+        widths = []
+        for fr in faces:
+            inside = [f[2] for f in fr if x <= f[0] + f[2] / 2 <= x + bw and y <= f[1] + f[3] / 2 <= y + bh]
+            if inside:
+                widths.append(max(inside))
+        if n and len(widths) >= min_share * n and face_frac[0] <= float(np.median(widths)) / bw <= face_frac[1]:
+            valid.append(cand)
+    return [int(v) for v in min(valid, key=lambda c: c[2] * c[3])] if valid else None
 
 
 def find_cam_box(frames: Sequence[np.ndarray], face_fn: FaceFn, src_w: int, src_h: int,

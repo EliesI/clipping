@@ -133,16 +133,25 @@ def test_frozen_game_without_inlay_border_is_not_a_webcam():
 
 def test_known_webcam_is_reused_when_a_face_is_inside():
     frames, _ = stream_frames(10)
-    faces = iter([[(30, 200, 20, 24)]] * 5 + [[]] * 5)     # visage sur la moitié des images : pas assez stable seul
+    faces = iter([[(30, 200, 30, 36)]] * 5 + [[]] * 5)     # visage sur la moitié des images : pas assez stable seul
     wrong, right = [900, 500, 300, 200], [0, 270, 400, 230]  # pixels source (1920×1080) ; échantillon 1280×720
     assert find_cam_box(frames, lambda f: next(faces), 1920, 1080, candidates=[wrong, right]) == right
 
 
 def test_known_webcam_needs_a_face_on_half_the_frames():
-    faces = [[(30, 200, 20, 24)]] * 4 + [[]] * 6
+    faces = [[(30, 200, 30, 36)]] * 4 + [[]] * 6
     assert known_box(faces, [[0, 270, 400, 230]], 1280 / 1920, 720 / 1080) is None
     assert known_box(faces, [[0, 270, 400, 230]], 1280 / 1920, 720 / 1080, min_share=0.4) == [0, 270, 400, 230]
     assert known_box([[(30, 200, 300, 300)]] * 10, [[0, 270, 400, 230]], 1280 / 1920, 720 / 1080) is None  # trop grand
+
+
+def test_known_webcam_too_wide_for_the_face_is_refused():
+    # cas Anyme : visage de 33 px (échantillon 1280) ; [0, 0, 834, 442] déborde sur le jeu, [0, 0, 425, 302] est juste
+    faces = [[(76, 72, 33, 44)]] * 10
+    sx, sy = 1280 / 1920, 720 / 1080
+    assert known_box(faces, [[0, 0, 834, 442]], sx, sy) is None
+    assert known_box(faces, [[0, 0, 834, 442], [0, 0, 425, 302]], sx, sy) == [0, 0, 425, 302]
+    assert known_box(faces, [[0, 0, 500, 330], [0, 0, 425, 302]], sx, sy) == [0, 0, 425, 302]   # la plus serrée
 
 
 def test_stability_threshold_rejects_a_face_that_drifts():
