@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     runpod_api_key: str = ""                  # VPS seulement : répartiteur et `clip runpod check`
     runpod_endpoint_id: str = ""
     runpod_api_url: str = "https://api.runpod.ai/v2"
-    runpod_rest_url: str = "https://rest.runpod.io/v1"
+    runpod_rest_url: str = "https://api.runpod.io/v2"
     runpod_max_inflight: int = 3              # tâches envoyées à RunPod en même temps, au plus
     runpod_execution_timeout_s: int = 1800    # 30 min par tâche
     runpod_eur_per_second: float = 0.000165   # L4 ≈ 0,69 $/h × 0,86 ; coût = executionTime RunPod × ce tarif
