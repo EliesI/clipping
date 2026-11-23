@@ -369,6 +369,26 @@ def test_recap_one_empty_slot(session, env, cfg, sent):
     assert "1 créneau vide" in sent[-1] and "créneaux" not in sent[-1]
 
 
+def test_scheduling_skips_gaming_clips_without_webcam(session, env, cfg, sent):
+    cfg = cfg.model_copy(update={"clips_per_run": 2, "spares": 0})
+    gaming = Profile(name="gaming", template=Template(name="gaming", config={"layout": "camsplit"}),
+                     platforms=["tiktok"], rules={})
+    session.add(gaming)
+    session.flush()
+    run = new_run(session)
+    p = parent(session, run, state=VideoState.DONE)
+    lost, found, plain = ready_clip(session, p, score=9), ready_clip(session, p, score=8), ready_clip(session, p, 7)
+    for clip, box in ((lost, []), (found, [0, 430, 392, 222])):
+        clip.video.profile_id, clip.video.cam_box = gaming.id, box
+        session.scalar(select(Render).where(Render.clip_id == clip.id)).template_id = gaming.template_id
+    session.commit()
+    assert [c.clip_id for c in schedule.candidates(session, run)] == [found.id, plain.id]
+    agent_run.tick(session, DEADLINE, cfg=cfg)
+    session.refresh(run)
+    assert {p["clip_id"] for p in run.summary["scheduled"]} == {found.id, plain.id}
+    assert run.summary["no_webcam"] == 1 and "1 clip écarté : webcam introuvable" in sent[-1]
+
+
 def _quota(*a, **kw):
     raise QuotaExceeded(DEADLINE + timedelta(hours=1), "débit maximum du cerveau atteint")
 

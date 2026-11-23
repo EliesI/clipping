@@ -13,7 +13,7 @@ def test_every_gpu_kind_has_its_three_parts():
         st = steps.step(kind)
         assert callable(st.build_inputs) and callable(st.compute) and callable(st.apply_result)
     assert steps.step("refine") is steps.step(TaskKind.REFINE)        # même cache, nom ou type
-    assert steps.STEPS_VERSION == 2                                   # 2 : zones et incrustations du rendu
+    assert steps.STEPS_VERSION == 3                                   # 3 : webcams déjà connues pour analyze
 
 
 def test_roundtrip_is_a_json_copy():
@@ -106,3 +106,55 @@ def test_analyze_inputs_and_result_keep_a_manual_cam_box(session, video):
     video.cam_box = [1, 2, 3, 4]                                        # corrigée à la main pendant le calcul
     handler.apply_result(session, t, {"plan_path": "p.json", "plan_version": "3", "cam_box": []})
     assert video.cam_box == [1, 2, 3, 4]
+
+
+def test_analyze_inputs_offer_known_webcams_of_siblings_then_channel(session, video):
+    from clipfactory.db.models import AppUser, Clip, Moment, Profile, Task, Template, Video
+    from clipfactory.pipeline.analyze import handler
+    owner, other = AppUser(email="a@x.fr", username="a"), AppUser(email="b@x.fr", username="b")
+    session.add_all([owner, other])
+    prof = Profile(name="twitch", template=Template(name="gaming", config={"layout": "camsplit"}), platforms=[],
+                   rules={})
+    session.add(prof)
+    session.flush()
+
+    def vid(**kw):
+        v = Video(url="u", profile_id=prof.id, owner_id=owner.id, channel="kaicenat", **kw)
+        session.add(v)
+        session.flush()
+        return v
+
+    par = vid()
+    old = vid(cam_box=[5, 5, 50, 30])                                   # même chaîne, plus ancienne
+    vid(cam_box=[])                                                     # pas de webcam : ignorée
+    newer = vid(cam_box=[6, 6, 60, 40])                                 # même chaîne, plus récente
+    sib = vid(parent_id=par.id, passage=True, cam_box=[0, 430, 392, 222])
+    session.add(Video(url="u", profile_id=prof.id, owner_id=other.id, channel="kaicenat", cam_box=[9, 9, 9, 9]))
+    session.add(Video(url="u", profile_id=prof.id, owner_id=owner.id, channel="autre", cam_box=[8, 8, 8, 8]))
+    me = vid(parent_id=par.id, passage=True, width=1920, height=1080, fps=25.0, fps_str="25/1")
+    m = Moment(video_id=me.id, start_s=0, end_s=30, score=5, hook="", reason="", title_idea="t", flags=[],
+               selected=True, prompt_version="x")
+    c = Clip(video_id=me.id, moment=m, start_s=0, end_s=30)
+    session.add_all([m, c])
+    session.flush()
+    t = Task(kind="analyze", clip_id=c.id)
+    session.add(t)
+    session.flush()
+    inputs = steps.roundtrip(handler.build_inputs(session, t))
+    assert inputs["cam_candidates"] == [sib.cam_box, newer.cam_box, old.cam_box]
+    me.cam_box = []                                                     # déjà cherchée : rien à proposer
+    assert handler.build_inputs(session, t)["cam_candidates"] == []
+
+
+def test_find_cam_box_passes_known_webcams_to_the_detection(monkeypatch, tmp_path):
+    from clipfactory.pipeline.analyze import handler
+    seen = {}
+
+    def detect(src, start, end, w, h, models, candidates=()):
+        seen["candidates"] = candidates
+        return [0, 430, 392, 222] if candidates else None
+
+    monkeypatch.setattr(handler, "detect_cam_box", detect)
+    got = handler.find_cam_box(None, "camsplit", tmp_path, 0, 30, 1920, 1080, tmp_path, [[0, 430, 392, 222]])
+    assert got == [0, 430, 392, 222] and seen["candidates"] == [[0, 430, 392, 222]]
+    assert handler.find_cam_box(None, "camsplit", tmp_path, 0, 30, 1920, 1080, tmp_path) == []

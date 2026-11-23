@@ -9,6 +9,9 @@ camsplit:
   cam_h: 608        # zone webcam 1080×608 ; le jeu occupe les 1312 px du bas
   sharpen: 0.8
   title_gap: 52     # texte du titre à y = 660
+game_band:          # webcam introuvable : image 16:9 entière sur la largeur, centrée, fond flou
+  frac: 1.0
+  offset_y: 0
 title_bar:
   enabled: true
   font: Montserrat ExtraBold

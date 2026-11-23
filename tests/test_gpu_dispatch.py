@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import pytest
 
+from clipfactory.pipeline.steps import STEPS_VERSION
 from clipfactory import gpu_state
 from clipfactory.db.models import Clip, EmailOutbox, GpuJob, Moment, Task, TaskKind, TaskState, UsageCost, Video
 from clipfactory.gpu_dispatch import Dispatcher, should_send
@@ -59,7 +60,7 @@ def test_runpod_mode_sends_up_to_the_cap(sf, video, monkeypatch, mode):
     assert Dispatcher(sf, rp).tick() == 3                      # CF_RUNPOD_MAX_INFLIGHT = 3
     assert set(jobs(sf)) == set(ids[:3]) and task(sf, ids[3]).state == TaskState.PENDING
     payload = rp.jobs["rp-1"]["payload"]
-    assert payload["task_id"] == ids[0] and payload["v"] == 2 and payload["inputs"]["task"] == ids[0]
+    assert payload["task_id"] == ids[0] and payload["v"] == STEPS_VERSION and payload["inputs"]["task"] == ids[0]
     assert rp.jobs["rp-1"]["timeout_s"] == 1800 and payload["lease_s"] == get_settings().lease_seconds
 
 
