@@ -2,6 +2,18 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.28"
+    date: 2026-11-23
+    fr:
+      title: "Webcam mieux trouvée sur les streams de jeu"
+      items:
+        - "Style « stream de jeu » : la webcam est trouvée même quand le streamer bouge la tête ou que le jeu est en pause, et celle d'un autre passage de la même chaîne est reprise si besoin."
+        - "Webcam introuvable : l'image du jeu entière est affichée au centre, sur un fond flou, au lieu d'un recadrage étroit."
+    en:
+      title: "Better webcam detection on gaming streams"
+      items:
+        - "“Gaming stream” style: the webcam is found even when the streamer moves their head or the game is paused, and the one from another passage of the same channel is reused when needed."
+        - "Webcam not found: the whole game frame is shown in the middle on a blurred background, instead of a narrow crop."
   - version: "0.1.27"
     date: 2026-11-18
     fr:
