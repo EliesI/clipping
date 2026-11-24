@@ -1,7 +1,29 @@
 # Agent Clipy : côté PC
 
-L'agent (compte Clipy, passe tous les 2 jours) découvre les rediffusions, choisit les moments et programme les
-publications. La passe tourne sur le VPS ; le PC fournit le worker GPU et Claude Code (abonnement Claude du PC).
+L'agent (compte Clipy, passe tous les 2 jours) découvre les rediffusions de GTA et en monte le plus de clips
+possible. Il ne publie rien : l'utilisateur trie les clips et les programme lui-même depuis le calendrier du site. La
+passe tourne sur le VPS ; le PC fournit le worker GPU et Claude Code (abonnement Claude du PC).
+
+## Déroulé d'une passe
+
+- **Découverte** (lancement) : nouvelles rediffusions de la fenêtre (`vods_per_streamer` par chaîne), ajoutées aux
+  rediffusions suivies (table `agent_vod` : passage du jeu, curseur, finie ou non). Déjà suivie : ignorée.
+- **Tranches** : chaque rediffusion est analysée par tranches de `chunk_minutes` (60 min) qui se chevauchent de
+  `chunk_overlap_minutes` (3 min), dans le passage du jeu seulement. Une tranche = une vidéo de l'agent (recherche des
+  moments sur le PC). Au plus `parallel_chunks` (2) tranches en attente ou en cours, une par rediffusion ; dès qu'une
+  finit, la suivante part : tour à tour par streamer, la rediffusion la plus récente d'abord.
+- **Choix** : tous les moments proposés dans la tranche sont montés, sans seuil de score, sans doublon (chevauchement
+  de plus de 50 % avec un moment déjà choisi, dans la tranche ou la tranche voisine).
+- **Curseur** : il n'avance que quand la recherche des moments d'une tranche est finie ; la passe suivante reprend
+  là. Une tranche en échec est refaite, et sautée après 3 échecs de suite. Rediffusion finie quand le curseur atteint
+  la fin du passage du jeu.
+- **Échéance** : le prochain 11:00 (Paris) au moins `min_pass_hours` (8 h) après le lancement (lancée à 01:00 :
+  11:00 le jour même ; à 09:14 : le lendemain). Les tâches encore ouvertes sont closes ; la tranche en cours est
+  perdue, son curseur n'a pas bougé, elle est refaite à la passe suivante. La passe finit aussi plus tôt s'il n'y a
+  plus rien à analyser ni à monter.
+- **Telegram** : une ligne par tranche finie (« ✂️ streamer — titre [hh:mm→hh:mm] : N moments, N clips lancés »),
+  puis le récapitulatif (par streamer : tranches, heures analysées, clips prêts, écartés faute de webcam, rediffusions
+  finies et restantes ; lien vers les clips).
 
 ## Fonctionnement
 
@@ -57,8 +79,8 @@ cookies YouTube de la production servent aussi à lire la chaîne depuis le VPS.
 
 ## Commandes utiles
 
-- Passe à la main : `./scripts/agent-nuit.sh` ; sans rien publier : `./scripts/agent-nuit.sh --sans-publier`.
-- État de l'agent : `ssh clipy@76.13.4.171 "cd /srv/clipy && docker compose -f compose.prod.yaml exec -T api python -m clipfactory.agent etat"`.
+- Passe à la main : `./scripts/agent-nuit.sh` (`--sans-publier` est encore accepté, sans effet).
+- État de l'agent (passe et rediffusions suivies) : `ssh clipy@76.13.4.171 "cd /srv/clipy && docker compose -f compose.prod.yaml exec -T api python -m clipfactory.agent etat"`.
 - Vérifier Claude dans l'image : `docker compose -f compose.gpu.yaml run --rm worker-gpu claude -p "réponds ok" --output-format json`.
 
 ## Arrêter l'agent

@@ -2,7 +2,7 @@
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from clipfactory.settings import get_settings
 
@@ -21,16 +21,22 @@ class AgentConfig(BaseModel):
     owner_email: str
     game: str
     streamers: list[Streamer]
-    vods_per_streamer: int = 2
-    moments_per_vod: int = 3
-    clips_per_run: int = 8
-    spares: int = 2
-    slots: list[str] = Field(min_length=1)    # vide : aucun créneau, select.slots ne finirait jamais
+    vods_per_streamer: int = 2          # nouvelles rediffusions retenues par chaîne et par passe
+    chunk_minutes: float = Field(60, gt=0)          # rediffusion analysée par tranches de cette durée
+    chunk_overlap_minutes: float = Field(3, ge=0)   # chevauchement : un moment à cheval sur la coupe est repris
+    parallel_chunks: int = Field(2, ge=1)           # tranches en attente ou en cours en même temps
+    min_pass_hours: float = 8           # échéance : prochain `deadline` au moins ce délai après le lancement
     timezone: str = "Europe/Paris"
     deadline: str = "11:00"
     first_window_days: int = 3
     exclude_titles: list[str] = []    # chaînes YouTube : titre contenant l'un d'eux (casse ignorée) écarté
     min_span_s: float = 600     # passage du jeu plus court : rediffusion ignorée
+
+    @model_validator(mode="after")
+    def _overlap_shorter(self):
+        if self.chunk_overlap_minutes >= self.chunk_minutes:     # le curseur n'avancerait jamais
+            raise ValueError("chunk_overlap_minutes doit être plus court que chunk_minutes")
+        return self
 
 
 def load(config_dir: Path | None = None) -> AgentConfig:

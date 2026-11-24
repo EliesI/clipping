@@ -1,5 +1,6 @@
-"""Découverte des rediffusions du jeu suivi : une vidéo par rediffusion retenue, bornée au passage consacré au jeu.
-Source : les rediffusions Twitch du streamer, ou sa chaîne YouTube de rediffusions (`Streamer.youtube`)."""
+"""Découverte des rediffusions du jeu suivi : une rediffusion suivie (`AgentVod`) par rediffusion retenue, bornée au
+passage consacré au jeu, analysée ensuite par tranches (clipfactory/agent/run.py). Source : les rediffusions Twitch du
+streamer, ou sa chaîne YouTube de rediffusions (`Streamer.youtube`)."""
 import logging
 import re
 from collections.abc import Callable
@@ -10,9 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clipfactory import youtube_auth
-from clipfactory.agent.config import AgentConfig, AgentConfigError, Streamer
-from clipfactory.api.videos import create_video
-from clipfactory.db.models import AgentRun, AppUser, Profile, Video
+from clipfactory.agent.config import AgentConfig, Streamer
+from clipfactory.db.models import AgentRun, AgentVod, Video
 from clipfactory.moments.twitch_api import TwitchApi
 from clipfactory.pipeline.ingest import ALLOWED_EXTRACTORS
 
@@ -75,12 +75,15 @@ def _window_start(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) ->
 
 
 def _seen(s: Session, url: str) -> bool:
+    """Rediffusion déjà suivie (ou analysée d'un bloc par une passe d'avant les tranches)."""
+    if s.scalar(select(AgentVod.id).where(AgentVod.url == url)) is not None:
+        return True
     return s.scalar(select(Video.id).where(Video.url == url, Video.agent_run_id.is_not(None)).limit(1)) is not None
 
 
 def _twitch_candidates(streamer: Streamer, twitch: TwitchApi, probe: Callable[[str], dict], start_window: datetime,
                        game: str):
-    """(url, lecture) des rediffusions Twitch de la fenêtre ; la lecture renvoie (titre, durée, plage) ou None."""
+    """(url, lecture) des rediffusions Twitch de la fenêtre ; la lecture renvoie (titre, durée, plage, date) ou None."""
     for vod in sorted(twitch.archives(streamer.login, 20), key=lambda v: v.created_at, reverse=True):
         if vod.created_at < start_window:
             continue
@@ -94,7 +97,7 @@ def _twitch_info(url, vod, probe, game):
         return None
     duration = float(info.get("duration") or vod.duration_s)
     span = game_span(info.get("chapters"), (info.get("categories") or [None])[0], duration, game)
-    return (vod.title, duration, span) if span else None
+    return (vod.title, duration, span, vod.created_at) if span else None
 
 
 def _youtube_candidates(streamer: Streamer, uploads: Callable[[str], list[dict]], probe: Callable[[str], dict],
@@ -116,20 +119,14 @@ def _youtube_info(url, entry, probe, start_window, cfg):
     duration = float(info.get("duration") or entry.get("duration") or 0)
     if at is None or at < start_window or duration <= 0:
         return None
-    return title, duration, youtube_span(info.get("chapters"), duration, cfg.game)
+    return title, duration, youtube_span(info.get("chapters"), duration, cfg.game), at
 
 
 def discover(s: Session, run: AgentRun, cfg: AgentConfig, twitch: TwitchApi, probe: Callable[[str], dict],
-             now: datetime, uploads: Callable[[str], list[dict]] | None = None) -> list[Video]:
-    """Crée les vidéos de la passe (les plus récentes de la fenêtre, `vods_per_streamer` par chaîne) ; ne valide pas.
-    Une erreur sur une chaîne ou une rediffusion est journalisée et comptée (`run.summary["discover_errors"]`).
-    `uploads` : liste à plat d'une chaîne YouTube (`youtube_uploads` par défaut)."""
-    owner = s.scalar(select(AppUser).where(AppUser.email == cfg.owner_email))
-    profile = s.scalar(select(Profile).where(Profile.name == "twitch"))
-    if owner is None:
-        raise AgentConfigError(f"compte propriétaire introuvable : {cfg.owner_email}")
-    if profile is None:
-        raise AgentConfigError("profil « twitch » introuvable")
+             now: datetime, uploads: Callable[[str], list[dict]] | None = None) -> list[AgentVod]:
+    """Ajoute les nouvelles rediffusions à suivre (les plus récentes de la fenêtre, `vods_per_streamer` par chaîne),
+    curseur au début du passage du jeu ; ne valide pas. Une erreur sur une chaîne ou une rediffusion est journalisée et
+    comptée (`run.summary["discover_errors"]`). `uploads` : liste à plat d'une chaîne YouTube (`youtube_uploads`)."""
     uploads = uploads or youtube_uploads
     start_window = _window_start(s, run, cfg, now)
     errors, out = 0, []
@@ -153,22 +150,20 @@ def discover(s: Session, run: AgentRun, cfg: AgentConfig, twitch: TwitchApi, pro
                     continue
                 if found is None:
                     continue
-                title, duration, span = found
+                title, duration, span, published = found
                 if span[1] - span[0] < cfg.min_span_s:
                     continue
-                partial = span[0] > 0 or span[1] < duration
                 try:
-                    with s.begin_nested():     # un échec (solde, base) n'abandonne pas la passe
-                        video = create_video(s, owner, profile, source={"url": url}, title=title,
-                                             channel=streamer.login, duration=duration,
-                                             range_start=span[0] if partial else None,
-                                             range_end=span[1] if partial else None, url=url, kind="gaming")
-                        video.agent_run_id, video.language = run.id, streamer.lang
-                except Exception:    # dont credits.InsufficientCredits
-                    log.exception("agent : %s non créée", url)
+                    with s.begin_nested():     # un échec (base) n'abandonne pas la passe
+                        vod = AgentVod(url=url, streamer=streamer.login, lang=streamer.lang, title=title,
+                                       duration_s=duration, published_at=published, span_start_s=span[0],
+                                       span_end_s=span[1], cursor_s=span[0])
+                        s.add(vod)
+                except Exception:
+                    log.exception("agent : %s non ajoutée", url)
                     errors += 1
                     continue
-                out.append(video)
+                out.append(vod)
                 kept += 1
         except Exception:    # liste de la chaîne illisible (Twitch ou YouTube)
             log.exception("agent : rediffusions de %s illisibles", streamer.login)

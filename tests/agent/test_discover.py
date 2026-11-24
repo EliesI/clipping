@@ -3,9 +3,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
-from clipfactory.agent.config import AgentConfig, AgentConfigError, Streamer
+from clipfactory.agent.config import AgentConfig, Streamer
 from clipfactory.agent.discover import discover, game_span
-from clipfactory.db.models import AgentRun, AppUser, Profile, Task, TaskKind, Template, Video
+from clipfactory.db.models import AgentRun, AgentVod, AppUser, Profile, Template, Video
 from clipfactory.moments.twitch_api import TwitchUnavailable, VodInfo
 
 GAME = "Grand Theft Auto VI"
@@ -59,8 +59,7 @@ def gta_probe(url):
 
 @pytest.fixture
 def cfg():
-    return AgentConfig(owner_email="o@x.fr", game=GAME, streamers=[Streamer(login="domingo", lang="fr")],
-                       slots=["12:00"])
+    return AgentConfig(owner_email="o@x.fr", game=GAME, streamers=[Streamer(login="domingo", lang="fr")])
 
 
 @pytest.fixture
@@ -114,24 +113,33 @@ def test_discover_limits_per_streamer(session, env, cfg):
     assert urls(out) == ["https://www.twitch.tv/videos/1", "https://www.twitch.tv/videos/2"]
 
 
-def test_discover_sets_range_and_mark(session, env, cfg):
+def test_discover_adds_followed_vod(session, env, cfg):
     out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1)]}), gta_probe, NOW)
     session.commit()
-    v = out[0]
-    assert (v.range_start_s, v.range_end_s) == (3600, 20000)
-    assert v.agent_run_id == env.id and v.language == "fr" and v.kind == "gaming"
-    assert v.owner_id == session.scalar(select(AppUser.id))
-    assert session.scalar(select(Task).where(Task.video_id == v.id)).kind == TaskKind.PREANALYZE
+    v = session.scalar(select(AgentVod))
+    assert out == [v] and v.url == "https://www.twitch.tv/videos/1" and v.title == "vod 1"
+    assert (v.span_start_s, v.span_end_s, v.cursor_s, v.duration_s) == (3600, 20000, 3600, 20000)
+    assert v.streamer == "domingo" and v.lang == "fr" and not v.done and v.chunk_video_id is None
+    assert v.published_at == NOW - timedelta(hours=10)
+    assert session.scalar(select(Video.id)) is None                     # tranches lancées par la passe
 
 
-def test_discover_whole_vod_has_no_range(session, env, cfg):
+def test_discover_skips_followed_vod(session, env, cfg):
+    session.add(AgentVod(url="https://www.twitch.tv/videos/1", streamer="domingo", lang="fr", duration_s=100,
+                         span_start_s=0, span_end_s=100, cursor_s=0))
+    session.commit()
+    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1), vod(2)]}), gta_probe, NOW)
+    assert urls(out) == ["https://www.twitch.tv/videos/2"]
+
+
+def test_discover_whole_vod_span(session, env, cfg):
     whole = lambda u: {"duration": 20000, "chapters": [{"start_time": 0, "end_time": 20000, "title": GAME}]}
     out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1)]}), whole, NOW)
-    assert out[0].range_start_s is None and out[0].range_end_s is None
+    assert (out[0].span_start_s, out[0].span_end_s) == (0, 20000)
 
 
 def test_discover_error_does_not_stop_others(session, env):
-    cfg = AgentConfig(owner_email="o@x.fr", game=GAME, slots=["12:00"],
+    cfg = AgentConfig(owner_email="o@x.fr", game=GAME,
                       streamers=[Streamer(login="bad", lang="fr"), Streamer(login="domingo", lang="fr")])
     twitch = FakeTwitch({"bad": TwitchUnavailable("introuvable"), "domingo": [vod(1), vod(2)]})
 
@@ -149,36 +157,8 @@ def test_config_load():
     from clipfactory.agent import config
     from pathlib import Path
     c = config.load(Path(__file__).parents[2] / "config")
-    assert c.game == GAME and [x.login for x in c.streamers][:2] == ["domingo", "anyme023"] and c.slots[0] == "12:00"
-
-
-def test_discover_owner_missing(session, env, cfg):
-    cfg.owner_email = "absent@x.fr"
-    with pytest.raises(AgentConfigError):
-        discover(session, env, cfg, FakeTwitch({"domingo": []}), gta_probe, NOW)
-
-
-def test_discover_profile_missing(session, env, cfg):
-    session.delete(session.scalar(select(Profile)))
-    session.commit()
-    with pytest.raises(AgentConfigError):
-        discover(session, env, cfg, FakeTwitch({"domingo": []}), gta_probe, NOW)
-
-
-def test_discover_create_failure_isolated(session, env, cfg, monkeypatch):
-    from clipfactory.agent import discover as mod
-    from clipfactory.credits import InsufficientCredits
-    real = mod.create_video
-
-    def flaky(*a, **kw):
-        if kw["url"].endswith("/1"):
-            raise InsufficientCredits(1, 0, "minutes")
-        return real(*a, **kw)
-
-    monkeypatch.setattr(mod, "create_video", flaky)
-    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1), vod(2)]}), gta_probe, NOW)
-    assert urls(out) == ["https://www.twitch.tv/videos/2"]
-    assert env.summary["discover_errors"] == 1
+    assert c.game == GAME and [x.login for x in c.streamers][:2] == ["domingo", "anyme023"]
+    assert (c.chunk_minutes, c.chunk_overlap_minutes, c.parallel_chunks, c.min_pass_hours) == (60, 3, 2, 8)
 
 
 def test_discover_skips_short_span(session, env, cfg):
@@ -209,7 +189,7 @@ def yt_probe(ages: dict[str, float], **extra):
 
 @pytest.fixture
 def yt_cfg():
-    return AgentConfig(owner_email="o@x.fr", game=GAME, slots=["12:00"],
+    return AgentConfig(owner_email="o@x.fr", game=GAME,
                        streamers=[Streamer(login="domingo", lang="fr", youtube=YT)])
 
 
@@ -237,8 +217,8 @@ def test_discover_youtube_channel(session, env, yt_cfg):
     session.commit()
     assert calls == [YT] and urls(out) == [yt_url("a")]
     v = out[0]
-    assert v.channel == "domingo" and v.language == "fr" and v.kind == "gaming" and v.agent_run_id == env.id
-    assert v.range_start_s is None and v.title == "GTA 6 : braquage"
+    assert v.streamer == "domingo" and v.lang == "fr" and v.published_at == NOW - timedelta(hours=5)
+    assert (v.span_start_s, v.span_end_s) == (0, 8000) and v.title == "GTA 6 : braquage"
 
 
 def test_discover_youtube_window_from_probe(session, env, yt_cfg):
@@ -294,7 +274,7 @@ def test_discover_youtube_gta_chapter_or_whole(session, env, yt_cfg):
     base = yt_probe({"a": 1, "b": 2})
     out = discover(session, env, yt_cfg, FakeTwitch({}), lambda u: {**base(u), "chapters": chapters[u[-1]]}, NOW,
                    uploads=lambda u: [yt_entry("a"), yt_entry("b")])
-    assert [(v.range_start_s, v.range_end_s) for v in out] == [(1000, 8000), (None, None)]
+    assert [(v.span_start_s, v.span_end_s) for v in out] == [(1000, 8000), (0, 8000)]
 
 
 def test_discover_youtube_skips_short(session, env, yt_cfg):
@@ -305,7 +285,7 @@ def test_discover_youtube_skips_short(session, env, yt_cfg):
 
 
 def test_discover_youtube_channel_error_isolated(session, env):
-    cfg = AgentConfig(owner_email="o@x.fr", game=GAME, slots=["12:00"],
+    cfg = AgentConfig(owner_email="o@x.fr", game=GAME,
                       streamers=[Streamer(login="jltomy", lang="fr", youtube="https://www.youtube.com/@x/videos"),
                                  Streamer(login="domingo", lang="fr", youtube=YT)])
 
@@ -324,7 +304,7 @@ def test_discover_youtube_channel_error_isolated(session, env):
 
 
 def test_discover_mixes_twitch_and_youtube(session, env):
-    cfg = AgentConfig(owner_email="o@x.fr", game=GAME, slots=["12:00"],
+    cfg = AgentConfig(owner_email="o@x.fr", game=GAME,
                       streamers=[Streamer(login="domingo", lang="fr", youtube=YT), Streamer(login="anyme023", lang="fr")])
 
     def probe(url):

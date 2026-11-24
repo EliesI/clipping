@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Passe de l'agent, lancée depuis le PC (planificateur Windows, voir docs/agent.md) :
-#   ./scripts/agent-nuit.sh [--sans-publier]
+#   ./scripts/agent-nuit.sh   (--sans-publier : accepté, sans effet, l'agent ne publie plus rien)
 # Démarre le worker GPU du PC, attend qu'il soit vu par la production, puis lance la passe sur le VPS par SSH.
 # Réglages : CLIPY_SSH (défaut clipy@76.13.4.171), CLIPY_DIR (/srv/clipy), AGENT_ATTENTE (secondes, défaut 300).
 set -euo pipefail

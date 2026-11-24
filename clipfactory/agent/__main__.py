@@ -1,10 +1,10 @@
-"""`python -m clipfactory.agent lancer [--sans-publier]` : lance une passe ; `etat` : passe en cours ou dernière."""
+"""`python -m clipfactory.agent lancer` : lance une passe ; `etat` : passe en cours ou dernière, rediffusions suivies."""
 import json
 
 import typer
 from sqlalchemy import select
 
-from clipfactory.db.models import AgentRun
+from clipfactory.db.models import AgentRun, AgentVod
 
 app = typer.Typer(help="Agent du compte Clipy.fr", no_args_is_help=True)
 
@@ -15,13 +15,15 @@ def _session():
 
 
 @app.command()
-def lancer(sans_publier: bool = typer.Option(False, "--sans-publier", help="essai : rien n'est publié")) -> None:
+def lancer(sans_publier: bool = typer.Option(False, "--sans-publier", hidden=True,
+                                             help="sans effet : l'agent ne publie plus rien")) -> None:
     """Découvre les rediffusions et lance une passe (avancée ensuite par le worker-io)."""
+    del sans_publier            # accepté pour les anciens appels de scripts/agent-nuit.sh
     from clipfactory.agent.run import AgentBusy, start
     from clipfactory.queue import utcnow
     with _session() as s:
         try:
-            run = start(s, utcnow(), dry_run=sans_publier)
+            run = start(s, utcnow())
         except AgentBusy as e:
             typer.echo(str(e), err=True)
             raise typer.Exit(1) from None
@@ -38,12 +40,15 @@ def etat() -> None:
         if run is None:
             typer.echo("aucune passe")
             return
-        typer.echo(f"passe {run.id} : {run.state}{' (essai)' if run.dry_run else ''}")
+        typer.echo(f"passe {run.id} : {run.state}")
         typer.echo(f"lancée {run.started_at.isoformat()} · échéance {run.deadline_at.isoformat()}"
                    + (f" · finie {run.finished_at.isoformat()}" if run.finished_at else ""))
         if run.error:
             typer.echo(f"erreur : {run.error}")
         typer.echo(json.dumps(run.summary or {}, ensure_ascii=False, indent=2))
+        for v in s.scalars(select(AgentVod).where(AgentVod.done.is_(False)).order_by(AgentVod.streamer, AgentVod.id)):
+            typer.echo(f"{v.streamer} · {v.title} : {v.cursor_s / 3600:.1f} h / {v.span_end_s / 3600:.1f} h"
+                       + (" (tranche en cours)" if v.chunk_video_id else ""))
 
 
 if __name__ == "__main__":
