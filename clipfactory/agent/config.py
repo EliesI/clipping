@@ -26,6 +26,7 @@ class AgentConfig(BaseModel):
     chunk_overlap_minutes: float = Field(3, ge=0)   # chevauchement : un moment à cheval sur la coupe est repris
     parallel_chunks: int = Field(2, ge=1)           # tranches en attente ou en cours en même temps
     min_pass_hours: float = 8           # échéance : prochain `deadline` au moins ce délai après le lancement
+    max_vod_age_days: float = 7         # rediffusion publiée depuis plus longtemps : abandonnée
     timezone: str = "Europe/Paris"
     deadline: str = "11:00"
     first_window_days: int = 3

@@ -62,12 +62,17 @@ def recap(run: AgentRun, cfg: AgentConfig) -> str:
                 f"{c.get('ready', 0)} clip(s) prêt(s)")
         if c.get("no_webcam"):
             line += f", {c['no_webcam']} sans webcam"
-        line += f" ; rediffusions : {p.get('vods_done', 0)} finie(s), {left.get(key, 0)} restante(s)"
+        line += f" ; rediffusions : {p.get('vods_done', 0)} finie(s)"
+        if p.get("vods_abandoned"):
+            line += f", {p['vods_abandoned']} abandonnée(s)"
+        line += f", {left.get(key, 0)} restante(s)"
         lines.append(line)
     if sm.get("skipped_chunks"):
         lines.append(f"Tranches abandonnées après échecs répétés : {sm['skipped_chunks']}")
-    if sm.get("launch_errors"):
-        lines.append(f"Tranches non lancées (erreur) : {sm['launch_errors']}")
+    if sm.get("launch_failed"):
+        lines.append(f"Rediffusions dont la tranche n'a pas pu être lancée : {len(sm['launch_failed'])}")
+    if sm.get("credits_alerted"):
+        lines.append("⚠️ Crédits insuffisants pendant la passe : tranches en attente")
     if sm.get("discover_errors"):
         lines.append(f"Rediffusions illisibles : {sm['discover_errors']}")
     if sm.get("closed_tasks"):

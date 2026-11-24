@@ -27,6 +27,7 @@ def upgrade() -> None:
         sa.Column('cursor_s', sa.Float(), nullable=False),
         sa.Column('done', sa.Boolean(), server_default='false', nullable=False),
         sa.Column('failures', sa.Integer(), server_default='0', nullable=False),
+        sa.Column('abandoned', sa.Text()),
         sa.Column('chunk_video_id', sa.Integer(), sa.ForeignKey('video.id', ondelete='SET NULL')),
         sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),

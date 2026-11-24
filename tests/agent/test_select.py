@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from clipfactory.agent.config import AgentConfig
-from clipfactory.agent.select import chunk, next_cursor, pick_moments
+from clipfactory.agent.select import chunk, next_cursor, pick_moments, pick_window
 
 
 def m(i, s, e, score):
@@ -60,3 +60,11 @@ def test_chunks_cover_span_with_overlap():
 def test_config_overlap_shorter_than_chunk():
     with pytest.raises(ValidationError):
         AgentConfig(owner_email="o@clipy.fr", game="GTA", streamers=[], chunk_minutes=3, chunk_overlap_minutes=3)
+
+
+def test_pick_window_trims_half_overlap_except_vod_edges():
+    assert pick_window((7020, 10620), (3600, 20000), 180) == (7110, 10530)
+    assert pick_window((3600, 7200), (3600, 20000), 180) == (3600, 7110)
+    assert pick_window((16000, 20000), (3600, 20000), 180) == (16090, float("inf"))
+    # bornes communes : la fin de l'une est le début de la suivante (curseur = fin − chevauchement)
+    assert pick_window((3600, 7200), (3600, 20000), 180)[1] == pick_window((7020, 10620), (3600, 20000), 180)[0]

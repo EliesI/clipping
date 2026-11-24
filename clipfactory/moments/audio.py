@@ -11,6 +11,7 @@ import numpy as np
 import yt_dlp
 
 from clipfactory import progress, twitch_auth, youtube_auth
+from clipfactory.errors import PermanentError
 from clipfactory.moments.config import AudioCfg
 from clipfactory.moments.peaks import AUDIO, Peak, rolling_median, runs
 
@@ -125,7 +126,7 @@ def download_audio(url: str, dest: Path, window: tuple[float, float] | None = No
         http = httpx.Client(timeout=30, follow_redirects=True)
         urls, t0, fmp4 = hls_section(http.get(info["url"]).raise_for_status().text, info["url"], *window)
         if not urls:
-            raise ValueError("plage hors de la rediff")
+            raise PermanentError("plage hors de la rediff")
         raw = fetch_parts(urls, dest.with_name(f"{dest.stem}-raw{'.mp4' if fmp4 else '.ts'}"), http)
         return _section_audio(raw, dest, window[0] - t0, window[1] - window[0])
     opts = {"format": "bestaudio[vcodec=none]/worst", "quiet": True, "noprogress": True, **youtube_auth.ydl_opts(url)}

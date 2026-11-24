@@ -10,12 +10,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from clipfactory import pilotage
+from clipfactory import credits, pilotage
 from clipfactory.alerts import admin_alert
 from clipfactory.agent import config, recap
 from clipfactory.agent.config import AgentConfig, AgentConfigError
 from clipfactory.agent.discover import discover
-from clipfactory.agent.select import chunk, next_cursor, pick_moments
+from clipfactory.agent.select import chunk, next_cursor, pick_moments, pick_window
 from clipfactory.api.videos import create_video
 from clipfactory.db.models import (OPEN_TASK_STATES, AgentRun, AgentVod, AppUser, Clip, Moment, Profile, Task,
                                    TaskState, Video, VideoState)
@@ -30,6 +30,11 @@ FAILED_ERROR = "passe de l'agent en échec"
 STALE = timedelta(hours=50)      # passe tous les 2 jours : au-delà, le planificateur du PC n'a rien lancé
 START_LOCK = 724_310_001         # verrou consultatif de `start` : deux lancements simultanés ne font qu'une passe
 MAX_FAILURES = 3                 # échecs de suite d'une même tranche : elle est sautée (curseur avancé)
+CHUNKED = "chunked"              # marque du résumé des passes par tranches (les autres datent d'avant)
+LEGACY_ERROR = "passe d'avant les tranches"
+RELEASED_ERROR = "tranche reprise à la passe suivante"
+DEFINITIVE = ("vidéo inaccessible", "plage hors de la rediff")     # erreurs de pré-analyse : rediffusion abandonnée
+HARVEST = (VideoState.CHOOSING, VideoState.NO_CLIPS, VideoState.DONE, VideoState.FAILED)
 
 
 class AgentBusy(Exception):
@@ -76,7 +81,7 @@ def start(s: Session, now: datetime, *, cfg: AgentConfig | None = None, twitch=N
 
         def probe(url: str) -> dict:     # cookies Twitch du propriétaire : rediffs réservées aux abonnés
             return videos.probe_url(url, twitch_auth=True)
-    run = AgentRun(started_at=now, deadline_at=next_deadline(now, cfg), summary={})
+    run = AgentRun(started_at=now, deadline_at=next_deadline(now, cfg), summary={CHUNKED: True})
     s.add(run)
     s.flush()
     # aucune passe active : une tranche encore notée en cours date d'une passe finie, elle sera refaite
@@ -84,7 +89,8 @@ def start(s: Session, now: datetime, *, cfg: AgentConfig | None = None, twitch=N
     vods = discover(s, run, cfg, twitch, probe, now)
     run.summary = {**(run.summary or {}), "vods": {
         st.login: sum(1 for v in vods if v.streamer.casefold() == st.login.casefold()) for st in cfg.streamers}}
-    if _fill(s, run, cfg) == 0:
+    busy, blocked = _fill(s, run, cfg, now)
+    if busy == 0 and not blocked:
         _finish(s, run, cfg, now)
     s.commit()
     log.info("agent : passe %s lancée, %d nouvelle(s) rediffusion(s)", run.id, len(vods))
@@ -117,9 +123,16 @@ def close_open_tasks(s: Session, run: AgentRun, now: datetime, reason: str) -> i
 
 
 def _release(s: Session, run: AgentRun) -> None:
-    """Tranches en cours de la passe abandonnées sans avancer le curseur : refaites à la passe suivante."""
-    s.execute(update(AgentVod).where(AgentVod.chunk_video_id.in_(_run_videos(run))).values(chunk_video_id=None)
-              .execution_options(synchronize_session="fetch"))
+    """Tranches en cours de la passe abandonnées sans avancer le curseur (refaites à la passe suivante) : vidéos en
+    échec, minutes réservées rendues."""
+    videos = s.scalars(select(Video).join(AgentVod, AgentVod.chunk_video_id == Video.id)
+                       .where(Video.agent_run_id == run.id)).all()
+    for video in videos:
+        video.state, video.error = VideoState.FAILED, RELEASED_ERROR
+        credits.refund(s, video, RELEASED_ERROR)
+    if videos:
+        s.execute(update(AgentVod).where(AgentVod.chunk_video_id.in_([v.id for v in videos]))
+                  .values(chunk_video_id=None).execution_options(synchronize_session="fetch"))
 
 
 def _lock(s: Session, run_id: int, states=ACTIVE) -> AgentRun | None:
@@ -133,9 +146,34 @@ def _in_flight(s: Session) -> int:
     return s.scalar(select(func.count()).select_from(AgentVod).where(AgentVod.chunk_video_id.is_not(None)))
 
 
-def _launch(s: Session, run: AgentRun, vod: AgentVod, cfg: AgentConfig, owner: AppUser, profile: Profile) -> bool:
+def _stats(run: AgentRun, vod: AgentVod, **inc: float) -> None:
+    """Compteurs de la passe par streamer (récapitulatif)."""
+    sm = dict(run.summary or {})
+    per = dict(sm.get("streamers") or {})
+    key = vod.streamer.casefold()
+    st = {"chunks": 0, "seconds": 0.0, "vods_done": 0, "vods_abandoned": 0, "moments": 0, "launched": 0,
+          **(per.get(key) or {})}
+    for k, n in inc.items():
+        st[k] += n
+    per[key] = st
+    run.summary = {**sm, "streamers": per}
+
+
+def _abandon(run: AgentRun, vod: AgentVod, reason: str) -> None:
+    vod.done, vod.abandoned, vod.chunk_video_id = True, reason[:500], None
+    _stats(run, vod, vods_abandoned=1)
+
+
+def _credits_alert(s: Session, run: AgentRun) -> None:
+    """Crédits du propriétaire épuisés : une alerte par passe ; les tranches attendent, réessayées au tour suivant."""
+    if not (run.summary or {}).get("credits_alerted"):
+        run.summary = {**(run.summary or {}), "credits_alerted": True}
+        pilotage.notify(s, f"🤖⚠️ Agent Clipy : crédits insuffisants, tranches en attente (passe {run.id})")
+
+
+def _launch(s: Session, run: AgentRun, vod: AgentVod, cfg: AgentConfig, owner: AppUser, profile: Profile) -> str:
     """Tranche suivante de la rediffusion : une vidéo de l'agent bornée à [curseur, curseur + tranche] (recherche des
-    moments sur le PC). False (erreur comptée) si elle n'a pas pu être créée."""
+    moments sur le PC). Renvoie "ok", "credits" (solde insuffisant) ou "error" (comptée une fois par rediffusion)."""
     a, b = chunk(vod.cursor_s, vod.span_end_s, cfg.chunk_minutes * 60)
     whole = a <= 0 and b >= vod.duration_s
     try:
@@ -145,35 +183,50 @@ def _launch(s: Session, run: AgentRun, vod: AgentVod, cfg: AgentConfig, owner: A
                                  range_end=None if whole else b, url=vod.url, kind="gaming")
             video.agent_run_id, video.language = run.id, vod.lang
             vod.chunk_video_id = video.id
-    except Exception:    # dont credits.InsufficientCredits
+    except credits.InsufficientCredits:
+        return "credits"
+    except Exception:
         log.exception("agent : tranche de %s non lancée", vod.url)
-        run.summary = {**(run.summary or {}), "launch_errors": (run.summary or {}).get("launch_errors", 0) + 1}
-        return False
-    return True
+        failed = list((run.summary or {}).get("launch_failed") or [])
+        if vod.id not in failed:
+            run.summary = {**(run.summary or {}), "launch_failed": [*failed, vod.id]}
+        return "error"
+    return "ok"
 
 
-def _fill(s: Session, run: AgentRun, cfg: AgentConfig) -> int:
+def _fill(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> tuple[int, bool]:
     """Lance des tranches jusqu'à `parallel_chunks` en cours : tour à tour par streamer (après le dernier servi), la
-    rediffusion la plus récente d'abord, une tranche à la fois par rediffusion. Renvoie le nombre de tranches en
-    cours."""
+    rediffusion la plus récente d'abord, une tranche à la fois par rediffusion. Rediffusions trop anciennes
+    abandonnées. Renvoie (tranches en cours, bloqué faute de crédits)."""
     owner, profile = _owner_profile(s, cfg)
+    too_old = now - timedelta(days=cfg.max_vod_age_days)
+    for vod in s.scalars(select(AgentVod).where(
+            AgentVod.done.is_(False), AgentVod.chunk_video_id.is_(None),
+            func.coalesce(AgentVod.published_at, AgentVod.created_at) < too_old)):
+        _abandon(run, vod, f"publiée depuis plus de {cfg.max_vod_age_days:g} jours")
     busy = _in_flight(s)
-    logins = [st.login for st in cfg.streamers]
+    logins = [st.login.casefold() for st in cfg.streamers]
     vods = s.scalars(select(AgentVod).where(AgentVod.done.is_(False), AgentVod.chunk_video_id.is_(None),
-                                            AgentVod.streamer.in_(logins))
+                                            func.lower(AgentVod.streamer).in_([x.lower() for x in logins]))
                      .order_by(AgentVod.published_at.desc().nulls_last(), AgentVod.id.desc())).all()
-    queues = {login: [v for v in vods if v.streamer == login] for login in logins}
+    queues = {login: [v for v in vods if v.streamer.casefold() == login] for login in logins}
     last = (run.summary or {}).get("last_streamer")
-    i = logins.index(last) + 1 if last in logins else 0
+    i = logins.index(last.casefold()) + 1 if last and last.casefold() in logins else 0
     order = logins[i:] + logins[:i]
     while busy < cfg.parallel_chunks and any(queues.values()):
         for login in order:
             if busy >= cfg.parallel_chunks:
                 break
-            if queues[login] and _launch(s, run, queues[login].pop(0), cfg, owner, profile):
+            if not queues[login]:
+                continue
+            got = _launch(s, run, queues[login].pop(0), cfg, owner, profile)
+            if got == "credits":
+                _credits_alert(s, run)
+                return busy, True
+            if got == "ok":
                 busy += 1
                 run.summary = {**(run.summary or {}), "last_streamer": login}
-    return busy
+    return busy, False
 
 
 def _taken(s: Session, vod: AgentVod, video: Video) -> list[Moment]:
@@ -195,23 +248,17 @@ def _done_chunk(s: Session, run: AgentRun, vod: AgentVod, video: Video, cfg: Age
     vod.cursor_s = next_cursor(b, vod.span_end_s, cfg.chunk_overlap_minutes * 60)
     vod.done = vod.cursor_s >= vod.span_end_s
     vod.failures, vod.chunk_video_id = 0, None
-    sm = dict(run.summary or {})
-    per = dict(sm.get("streamers") or {})
-    key = vod.streamer.casefold()
-    st = dict(per.get(key) or {"chunks": 0, "seconds": 0.0, "vods_done": 0, "moments": 0, "launched": 0})
-    st["chunks"] += 1
-    st["seconds"] += b - a
-    st["vods_done"] += int(vod.done)
-    st["moments"] += moments
-    st["launched"] += clips
-    per[key] = st
-    run.summary = {**sm, "streamers": per}
+    _stats(run, vod, chunks=1, seconds=b - a, vods_done=int(vod.done), moments=moments, launched=clips)
     pilotage.notify(s, recap.chunk_line(vod, a, b, moments, clips))
 
 
 def _failed_chunk(run: AgentRun, vod: AgentVod, cfg: AgentConfig, video: Video) -> None:
-    """Tranche en échec : refaite au tour suivant ; après `MAX_FAILURES` échecs de suite, sautée."""
+    """Tranche en échec : rediffusion inaccessible (supprimée, expirée, réservée aux abonnés…) abandonnée ; sinon
+    tranche refaite au tour suivant, et sautée après `MAX_FAILURES` échecs de suite."""
     vod.chunk_video_id = None
+    if (video.error or "").startswith(DEFINITIVE):
+        _abandon(run, vod, video.error)
+        return
     vod.failures += 1
     if vod.failures >= MAX_FAILURES:
         vod.cursor_s = next_cursor(min(_span(video)[1], vod.span_end_s), vod.span_end_s,
@@ -220,53 +267,81 @@ def _failed_chunk(run: AgentRun, vod: AgentVod, cfg: AgentConfig, video: Video) 
         run.summary = {**(run.summary or {}), "skipped_chunks": (run.summary or {}).get("skipped_chunks", 0) + 1}
 
 
-def _harvest(s: Session, run_id: int, cfg: AgentConfig) -> bool:
-    """Tranches finies de la passe : tous les moments proposés choisis (sans doublon avec les tranches voisines),
-    passages lancés, curseur avancé. Un commit par tranche, passe reverrouillée à chaque fois. False si un autre
-    worker l'a prise entre deux tranches."""
+def _harvest_one(s: Session, run_id: int, vod_id: int, cfg: AgentConfig, owner_id: int) -> str:
+    """Une tranche finie : tous les moments proposés dans sa fenêtre choisis (sans doublon avec les tranches
+    voisines), passages lancés, curseur avancé, validé. Renvoie "ok", "credits" (402 : la tranche reste à choisir,
+    réessayée au tour suivant) ou "lost" (passe prise par un autre worker)."""
+    run = _lock(s, run_id, ("analyzing",))
+    if run is None:
+        return "lost"
+    vod = s.get(AgentVod, vod_id, populate_existing=True)
+    video = s.get(Video, vod.chunk_video_id) if vod.chunk_video_id else None
+    if video is None or video.agent_run_id != run_id or video.state not in HARVEST:
+        s.commit()
+        return "ok"
+    if video.state == VideoState.FAILED:
+        _failed_chunk(run, vod, cfg, video)
+        s.commit()
+        return "ok"
+    proposals = s.scalars(select(Moment).where(Moment.video_id == video.id, Moment.proposal.is_(True))).all()
+    window = pick_window(_span(video), (vod.span_start_s, vod.span_end_s), cfg.chunk_overlap_minutes * 60)
+    moments = sum(1 for p in proposals if window[0] <= (p.start_s + p.end_s) / 2 < window[1])
+    clips = 0
+    if video.state == VideoState.CHOOSING:
+        picked = pick_moments(proposals, window, _taken(s, vod, video))
+        if not picked:
+            video.state = VideoState.DONE                # rien de nouveau dans la tranche : pas de passage
+        else:
+            try:
+                clips = len(choose(s, video, s.get(AppUser, owner_id), picked))
+            except ChoiceError as e:                     # 402 : choose a déjà annulé la transaction
+                s.rollback()
+                if e.status == 409:                      # déjà choisie ailleurs : finie au tour suivant
+                    return "ok"
+                run = _lock(s, run_id, ("analyzing",))
+                if run is None:
+                    return "lost"
+                if e.status == 402:                      # ni échec ni nouvelle recherche : la tranche attend
+                    _credits_alert(s, run)
+                    s.commit()
+                    return "credits"
+                vod, video = s.get(AgentVod, vod_id), s.get(Video, video.id)
+                video.state, video.error = VideoState.FAILED, f"choix des moments refusé : {e.code}"
+                _failed_chunk(run, vod, cfg, video)
+                s.commit()
+                return "ok"
+    _done_chunk(s, run, vod, video, cfg, moments, clips)
+    s.commit()                                           # une tranche à la fois : un échec suivant ne défait rien
+    return "ok"
+
+
+def _harvest(s: Session, run_id: int, cfg: AgentConfig) -> tuple[bool, bool]:
+    """Tranches finies de la passe, une par une. Une erreur sur une tranche la compte en échec sans bloquer les
+    autres. Renvoie (passe toujours tenue, bloquée faute de crédits)."""
     owner_id = _owner_profile(s, cfg)[0].id
     ids = s.scalars(select(AgentVod.id).join(Video, Video.id == AgentVod.chunk_video_id)
-                    .where(Video.agent_run_id == run_id, Video.state != VideoState.PREANALYZING)
-                    .order_by(AgentVod.id)).all()
+                    .where(Video.agent_run_id == run_id, Video.state.in_(HARVEST)).order_by(AgentVod.id)).all()
+    blocked = False
     for vod_id in ids:
-        run = _lock(s, run_id, ("analyzing",))
-        if run is None:
-            return False
-        vod = s.get(AgentVod, vod_id, populate_existing=True)
-        video = s.get(Video, vod.chunk_video_id) if vod.chunk_video_id else None
-        if video is None or video.agent_run_id != run_id or video.state == VideoState.PREANALYZING:
+        try:
+            got = _harvest_one(s, run_id, vod_id, cfg, owner_id)
+        except Exception as e:
+            log.exception("agent : tranche de la rediffusion suivie %s", vod_id)
+            s.rollback()
+            run = _lock(s, run_id, ("analyzing",))
+            if run is None:
+                return False, blocked
+            vod = s.get(AgentVod, vod_id, populate_existing=True)
+            video = s.get(Video, vod.chunk_video_id) if vod.chunk_video_id else None
+            if video is not None:
+                video.state, video.error = VideoState.FAILED, f"erreur de l'agent : {e}"[:500]
+                _failed_chunk(run, vod, cfg, video)
             s.commit()
             continue
-        if video.state == VideoState.FAILED:
-            _failed_chunk(run, vod, cfg, video)
-            s.commit()
-            continue
-        proposals = s.scalars(select(Moment).where(Moment.video_id == video.id, Moment.proposal.is_(True))).all()
-        span = _span(video)
-        moments = sum(1 for p in proposals if span[0] <= (p.start_s + p.end_s) / 2 <= span[1])
-        clips = 0
-        if video.state == VideoState.CHOOSING:
-            picked = pick_moments(proposals, span, _taken(s, vod, video))
-            if not picked:
-                video.state = VideoState.DONE            # rien de nouveau dans la tranche : pas de passage
-            else:
-                try:
-                    clips = len(choose(s, video, s.get(AppUser, owner_id), picked))
-                except ChoiceError as e:                 # 402 : choose a déjà annulé la transaction
-                    s.rollback()
-                    if e.status == 409:                  # déjà choisie ailleurs : finie au tour suivant
-                        continue
-                    run = _lock(s, run_id, ("analyzing",))
-                    if run is None:
-                        return False
-                    vod, video = s.get(AgentVod, vod_id), s.get(Video, video.id)
-                    video.state, video.error = VideoState.FAILED, f"choix des moments refusé : {e.code}"
-                    _failed_chunk(run, vod, cfg, video)
-                    s.commit()
-                    continue
-        _done_chunk(s, run, vod, video, cfg, moments, clips)
-        s.commit()                                       # une tranche à la fois : un échec suivant ne défait rien
-    return True
+        if got == "lost":
+            return False, blocked
+        blocked = blocked or got == "credits"
+    return True, blocked
 
 
 def _finish(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> None:
@@ -281,24 +356,31 @@ def _advance(s: Session, run_id: int, cfg: AgentConfig, now: datetime) -> None:
     if run is None:                                  # tenue par un autre worker-io
         s.rollback()
         return
-    if run.state == "analyzing" and now < run.deadline_at:
-        s.commit()                                   # _harvest reverrouille tranche par tranche
-        if not _harvest(s, run_id, cfg):
-            s.rollback()
-            return
-        run = _lock(s, run_id)
-        if run is None:
-            s.rollback()
-            return
-    if now >= run.deadline_at or run.state == "scheduling":
+    if run.state == "scheduling" or not (run.summary or {}).get(CHUNKED):
+        # passe lancée avant les tranches (déploiement en cours de passe) : finie proprement
+        closed = close_open_tasks(s, run, now, LEGACY_ERROR)
+        if closed:
+            run.summary = {**(run.summary or {}), "closed_tasks": closed}
+        _finish(s, run, cfg, now)
+        s.commit()
+        return
+    s.commit()                                       # _harvest reverrouille tranche par tranche
+    held, blocked = _harvest(s, run_id, cfg)         # même à l'échéance : une tranche finie fait avancer son curseur
+    run = _lock(s, run_id) if held else None
+    if run is None:
+        s.rollback()
+        return
+    if now >= run.deadline_at:
         # la tranche en cours est perdue, son curseur n'avance pas : refaite à la passe suivante
         closed = close_open_tasks(s, run, now, DEADLINE_ERROR)
         if closed:
             run.summary = {**(run.summary or {}), "closed_tasks": closed}
         _release(s, run)
         _finish(s, run, cfg, now)
-    elif _fill(s, run, cfg) == 0 and s.scalar(_open_tasks(run).limit(1)) is None:
-        _finish(s, run, cfg, now)                    # plus rien à analyser ni à monter
+    elif not blocked:
+        busy, blocked = _fill(s, run, cfg, now)
+        if busy == 0 and not blocked and s.scalar(_open_tasks(run).limit(1)) is None:
+            _finish(s, run, cfg, now)                # plus rien à analyser ni à monter
     s.commit()
 
 

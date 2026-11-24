@@ -11,6 +11,7 @@ vods_per_streamer: 2        # nouvelles rediffusions retenues par chaîne et par
 chunk_minutes: 60           # chaque rediffusion est analysée par tranches d'une heure, reprises d'une passe à l'autre
 chunk_overlap_minutes: 3    # chevauchement des tranches : un moment à cheval sur la coupe est repris par la suivante
 parallel_chunks: 2          # tranches en attente ou en cours en même temps sur le PC
+max_vod_age_days: 7         # rediffusion plus ancienne pas encore finie : abandonnée
 timezone: Europe/Paris
 deadline: "11:00"           # échéance : le prochain 11:00…
 min_pass_hours: 8           # …au moins 8 h après le lancement (lancée à 09:14 : le lendemain)

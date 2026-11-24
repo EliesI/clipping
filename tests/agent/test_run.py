@@ -50,7 +50,8 @@ def env(session, store, sent):
 
 
 def new_run(session, state="analyzing") -> AgentRun:
-    run = AgentRun(state=state, started_at=LAUNCH, deadline_at=DEADLINE, summary={"vods": {"domingo": 1}})
+    run = AgentRun(state=state, started_at=LAUNCH, deadline_at=DEADLINE, summary={"chunked": True,
+                                                                                    "vods": {"domingo": 1}})
     session.add(run)
     session.flush()
     return run
@@ -265,9 +266,9 @@ def test_duplicate_moment_across_chunks_not_chosen_twice(session, env, cfg):
     run = new_run(session)
     vod = add_vod(session, cursor=7020)
     prev = chunk_video(session, run, vod, 3600, 7200, state=VideoState.DONE)
-    proposal(session, prev, 7005, selected=True)          # choisi dans la tranche précédente, dans le chevauchement
+    proposal(session, prev, 7105, selected=True)          # choisi par la tranche précédente (passe d'avant)
     v = chunk_video(session, run, vod, 7020, 10620)
-    proposal(session, v, 7010, score=9)                   # même moment revu par la tranche suivante
+    proposal(session, v, 7110, score=9)                   # même moment revu par la tranche suivante
     proposal(session, v, 9000, score=5)
     session.commit()
     agent_run.tick(session, DURING, cfg=cfg)
@@ -284,7 +285,8 @@ def test_deadline_closes_tasks_without_advancing_cursor(session, env, cfg, sent)
     session.refresh(run)
     session.refresh(vod)
     session.refresh(v)
-    assert open_tasks(session, run) == [] and v.state == VideoState.FAILED and v.error == "échéance de la passe"
+    assert open_tasks(session, run) == [] and v.state == VideoState.FAILED
+    assert v.error == "tranche reprise à la passe suivante"
     assert vod.cursor_s == 3600 and vod.chunk_video_id is None and vod.failures == 0   # refaite à la passe suivante
     assert run.state == "done" and run.summary["closed_tasks"] == 1
     assert "Tâches closes à l'échéance : 1" in sent[-1]
@@ -398,19 +400,38 @@ def test_run_failure_isolated(session, env, cfg, sent, monkeypatch):
 
 def test_error_before_deadline_retries(session, env, cfg, sent, monkeypatch):
     run = new_run(session)
-    vod = add_vod(session)
-    v = chunk_video(session, run, vod, 3600, 7200)
-    proposal(session, v, 5000)
+    add_vod(session)
     session.commit()
-    monkeypatch.setattr(agent_run, "choose", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("panne")))
+    monkeypatch.setattr(agent_run, "_fill", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("panne")))
     agent_run.tick(session, DURING, cfg=cfg)
     session.refresh(run)
-    session.refresh(vod)
-    assert run.state == "analyzing" and run.error is None and run.summary["last_error"] == "panne"
-    assert vod.cursor_s == 3600 and vod.chunk_video_id == v.id and sent == []
+    assert run.state == "analyzing" and run.error is None and run.summary["last_error"] == "panne" and sent == []
     monkeypatch.undo()
-    agent_run.tick(session, DURING + timedelta(minutes=5), cfg=cfg)       # retentée : le choix passe
-    assert len(passages(session, v)) == 1
+    agent_run.tick(session, DURING + timedelta(minutes=5), cfg=cfg)       # retentée : la tranche part
+    assert len(chunks_of(session, run)) == 1
+
+
+def test_chunk_error_does_not_block_the_others(session, env, cfg, monkeypatch):
+    run = new_run(session)
+    bad, good = add_vod(session), add_vod(session, "kaicenat")
+    vb = chunk_video(session, run, bad, 3600, 7200)
+    proposal(session, vb, 5000)
+    vg = chunk_video(session, run, good, 3600, 7200)
+    proposal(session, vg, 5000)
+    session.commit()
+    real = agent_run.choose
+
+    def choose(s, video, *a, **kw):
+        if video.id == vb.id:
+            raise RuntimeError("panne")
+        return real(s, video, *a, **kw)
+    monkeypatch.setattr(agent_run, "choose", choose)
+    agent_run.tick(session, DURING, cfg=cfg)
+    session.refresh(bad)
+    session.refresh(good)
+    session.refresh(vb)
+    assert vb.state == VideoState.FAILED and "panne" in vb.error and bad.failures == 1 and bad.cursor_s == 3600
+    assert good.cursor_s == 7020 and len(passages(session, vg)) == 1
 
 
 def test_choose_refused_counts_as_failure(session, env, cfg, monkeypatch):
@@ -467,3 +488,131 @@ def test_stale_alert_once_after_50_hours(session, monkeypatch):
     session.commit()
     assert agent_run.check_stale(session, now + timedelta(hours=5), alerted) == run.id and alerts() == []
     get_settings.cache_clear()
+
+
+def test_insufficient_credits_waits_without_failure(session, env, cfg, sent, monkeypatch):
+    run = new_run(session)
+    vod = add_vod(session)
+    add_vod(session, "kaicenat")
+    v = chunk_video(session, run, vod, 3600, 7200)
+    proposal(session, v, 5000)
+    session.commit()
+    monkeypatch.setattr(agent_run, "choose", lambda *a, **kw: (_ for _ in ()).throw(
+        ChoiceError(402, "insufficient_credits")))
+    for minute in (0, 5):
+        agent_run.tick(session, DURING + timedelta(minutes=minute), cfg=cfg)
+    session.refresh(v)
+    session.refresh(vod)
+    assert v.state == VideoState.CHOOSING and vod.failures == 0 and vod.chunk_video_id == v.id
+    assert len(chunks_of(session, run)) == 1                       # rien de nouveau lancé
+    assert [t for t in sent if "crédits insuffisants" in t] == [sent[0]] and len(sent) == 1   # une seule alerte
+    monkeypatch.undo()
+    agent_run.tick(session, DURING + timedelta(minutes=10), cfg=cfg)
+    session.refresh(vod)
+    assert len(passages(session, v)) == 1 and vod.cursor_s == 7020
+
+
+def test_launch_without_credits_stops_filling(session, env, cfg, sent, monkeypatch):
+    from clipfactory.credits import InsufficientCredits
+    run = new_run(session)
+    add_vod(session)
+    session.commit()
+    monkeypatch.setattr(agent_run, "create_video", lambda *a, **kw: (_ for _ in ()).throw(
+        InsufficientCredits(60, 0, "minutes")))
+    agent_run.tick(session, DURING, cfg=cfg)
+    session.refresh(run)
+    assert run.state == "analyzing" and "launch_failed" not in run.summary and "crédits insuffisants" in sent[0]
+
+
+def test_launch_error_counted_once_per_vod(session, env, cfg, monkeypatch):
+    run = new_run(session)
+    vod = add_vod(session)
+    session.commit()
+    monkeypatch.setattr(agent_run, "create_video", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("base")))
+    for minute in (0, 5):
+        agent_run.tick(session, DURING + timedelta(minutes=minute), cfg=cfg)
+    session.refresh(run)
+    assert run.summary["launch_failed"] == [vod.id]
+
+
+def test_streamer_login_case_insensitive(session, env, cfg):
+    vod = add_vod(session, "Domingo")
+    session.commit()
+    run = agent_run.start(session, LAUNCH, cfg=cfg, twitch=FakeTwitch(), probe=lambda u: {})
+    assert [c.url for c in chunks_of(session, run)] == [vod.url]
+
+
+def test_moments_near_a_cut_go_to_the_chunk_where_they_are_far_from_it(session, env, cfg):
+    run = new_run(session)
+    vod = add_vod(session, cursor=7020)
+    v = chunk_video(session, run, vod, 7020, 10620)       # tranche du milieu : 90 s rognées de chaque côté
+    for start in (7090, 7100, 10500, 10520):              # milieux 7105, 7115 | 10515, 10535 ; fenêtre [7110, 10530[
+        proposal(session, v, start)
+    session.commit()
+    agent_run.tick(session, DURING, cfg=cfg)
+    assert [k.focus_start_s for k in passages(session, v)] == [7100, 10500]
+
+
+def test_first_and_last_chunks_keep_their_outer_edges(session, env, cfg):
+    run = new_run(session)
+    first, last = add_vod(session), add_vod(session, "kaicenat", cursor=16000)
+    v1 = chunk_video(session, run, first, 3600, 7200)
+    proposal(session, v1, 3600)                           # tout début de la rediffusion
+    v2 = chunk_video(session, run, last, 16000, 20000)
+    proposal(session, v2, 19970)                          # toute fin
+    session.commit()
+    agent_run.tick(session, DURING, cfg=cfg)
+    assert len(passages(session, v1)) == 1 and len(passages(session, v2)) == 1
+
+
+def test_deadline_harvests_chunks_finished_just_before(session, env, cfg):
+    run = new_run(session)
+    vod = add_vod(session)
+    v = chunk_video(session, run, vod, 3600, 7200)
+    proposal(session, v, 5000)
+    session.commit()
+    agent_run.tick(session, DEADLINE, cfg=cfg)
+    session.refresh(vod)
+    session.refresh(run)
+    assert vod.cursor_s == 7020 and vod.chunk_video_id is None and run.state == "done"
+    assert len(chunks_of(session, run)) == 1                       # rien de relancé à l'échéance
+
+
+def test_inaccessible_vod_is_abandoned(session, env, cfg, sent):
+    run = new_run(session)
+    vod = add_vod(session)
+    v = chunk_video(session, run, vod, 3600, 7200, state=VideoState.FAILED)
+    v.error = "vidéo inaccessible : ERROR: [twitch:vod] 123: This video is only available to subscribers"
+    session.commit()
+    agent_run.tick(session, DURING, cfg=cfg)
+    session.refresh(vod)
+    session.refresh(run)
+    assert vod.done and vod.abandoned.startswith("vidéo inaccessible") and vod.cursor_s == 3600
+    assert run.state == "done" and "1 abandonnée(s)" in sent[-1]
+
+
+def test_old_vod_is_abandoned(session, env, cfg):
+    run = new_run(session)
+    old = add_vod(session, age_h=8 * 24)
+    session.commit()
+    agent_run.tick(session, DURING, cfg=cfg)
+    session.refresh(old)
+    assert old.done and "7 jours" in old.abandoned and chunks_of(session, run) == []
+
+
+def test_pass_started_before_chunks_is_finished(session, env, cfg, sent):
+    run = AgentRun(state="analyzing", started_at=LAUNCH, deadline_at=DEADLINE, summary={"vods": {"domingo": 1}})
+    session.add(run)
+    session.flush()
+    whole = Video(url="https://www.twitch.tv/videos/9", owner_id=session.scalar(select(AppUser.id)),
+                  profile_id=session.scalar(select(Profile.id)), agent_run_id=run.id, state=VideoState.PREANALYZING,
+                  channel="domingo", duration_s=40000)
+    session.add(whole)
+    session.flush()
+    enqueue(session, TaskKind.PREANALYZE, video_id=whole.id)
+    session.commit()
+    agent_run.tick(session, DURING, cfg=cfg)
+    session.refresh(run)
+    session.refresh(whole)
+    assert run.state == "done" and open_tasks(session, run) == [] and whole.error == "passe d'avant les tranches"
+    assert "finie" in sent[-1]
