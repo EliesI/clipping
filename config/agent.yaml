@@ -7,7 +7,7 @@ streamers:
   - {login: jltomy, lang: fr, youtube: "https://www.youtube.com/@JLTomyLive/videos"}
   - {login: kamet0, lang: fr, youtube: "https://www.youtube.com/@KametoYTB/videos"}
   - {login: kaicenat, lang: en}
-vods_per_streamer: 2        # nouvelles rediffusions retenues par chaîne et par passe (les plus récentes de la fenêtre)
+vods_per_streamer: 10       # nouvelles rediffusions retenues par chaîne et par passe (les plus récentes de la fenêtre)
 chunk_minutes: 60           # chaque rediffusion est analysée par tranches d'une heure, reprises d'une passe à l'autre
 chunk_overlap_minutes: 3    # chevauchement des tranches : un moment à cheval sur la coupe est repris par la suivante
 parallel_chunks: 2          # tranches en attente ou en cours en même temps sur le PC
