@@ -1,11 +1,10 @@
-from datetime import datetime, timezone
 from types import SimpleNamespace as NS
-from zoneinfo import ZoneInfo
 
-from clipfactory.agent.select import Candidate, final_pick, pick_moments, slots
+import pytest
+from pydantic import ValidationError
 
-PARIS = ZoneInfo("Europe/Paris")
-TIMES = ["12:00", "17:00", "19:00", "21:00"]
+from clipfactory.agent.config import AgentConfig
+from clipfactory.agent.select import chunk, next_cursor, pick_moments, pick_window
 
 
 def m(i, s, e, score):
@@ -14,67 +13,58 @@ def m(i, s, e, score):
 
 def test_pick_moments_in_span():
     props = [m(1, 0, 30, 9), m(2, 100, 130, 5), m(3, 500, 530, 8)]
-    assert pick_moments(props, (90, 200), 3) == [2]
+    assert pick_moments(props, (90, 200)) == [2]
 
 
 def test_pick_moments_no_overlap():
     props = [m(1, 100, 130, 9), m(2, 105, 135, 8), m(3, 200, 230, 7)]
-    assert pick_moments(props, (0, 300), 3) == [1, 3]
-    assert pick_moments(props, (0, 300), 1) == [1]
+    assert pick_moments(props, (0, 300)) == [1, 3]
 
 
-def c(i, vod, streamer, score):
-    return Candidate(clip_id=i, vod=vod, streamer=streamer, score=score)
+def test_pick_moments_all_without_threshold():
+    props = [m(i, i * 100, i * 100 + 30, score) for i, score in enumerate((9, 0.5, 2, 7, 0, 4, 1, 3, 6, 5))]
+    assert sorted(pick_moments(props, (0, 2000))) == list(range(10))
 
 
-def test_final_pick_alternates():
-    cands = [c(1, "a", "A", 9), c(2, "b", "A", 8.9), c(3, "c", "B", 8), c(4, "d", "B", 7.9),
-             c(5, "e", "C", 7), c(6, "f", "C", 6.9), c(7, "g", "D", 6), c(8, "h", "D", 5.9)]
-    out = final_pick(cands, 8, 2)
-    assert len(out) == 8
-    assert all(a.streamer != b.streamer for a, b in zip(out, out[1:]))
+def test_pick_moments_skips_taken_from_neighbour_chunk():
+    taken = [m(90, 3590, 3620, 8)]                     # choisi dans la tranche précédente (chevauchement)
+    props = [m(1, 3595, 3625, 9), m(2, 3610, 3640, 6), m(3, 4000, 4030, 5)]
+    assert pick_moments(props, (3420, 7020), taken) == [2, 3]   # 2 ne recouvre que 10 s sur 30
 
 
-def test_final_pick_max_per_vod():
-    cands = [c(1, "v", "A", 9), c(2, "v", "B", 8), c(3, "v", "C", 7)]
-    assert [x.clip_id for x in final_pick(cands, 5, 2)] == [1, 2]
+def test_chunk_basic_and_span_end():
+    assert chunk(3600, 20000, 3600) == (3600, 7200)
+    assert chunk(16000, 20000, 3600) == (16000, 20000)            # dernière tranche bornée au passage du jeu
 
 
-def test_final_pick_single_streamer():
-    cands = [c(i, f"v{i % 3}", "A", 10 - i) for i in range(5)]
-    assert len(final_pick(cands, 8, 2)) == 5
+def test_chunk_merges_short_tail():
+    assert chunk(3600, 7500, 3600) == (3600, 7500)                # 5 min restantes : rattachées
+    assert chunk(3600, 7800, 3600) == (3600, 7200)                # 10 min restantes : tranche suivante
 
 
-def test_final_pick_fewer_than_n():
-    assert len(final_pick([c(1, "a", "A", 1)], 4, 2)) == 1
+def test_next_cursor_overlap_and_done():
+    assert next_cursor(7200, 20000, 180) == 7020
+    assert next_cursor(20000, 20000, 180) == 20000
 
 
-def test_slots_basic():
-    start = datetime(2026, 11, 17, 1, 0, tzinfo=PARIS)  # mardi
-    nb = datetime(2026, 11, 17, 11, 0, tzinfo=PARIS)
-    out = slots(start, 8, TIMES, "Europe/Paris", nb)
-    got = [(d.day, d.hour) for d in out]
-    assert got == [(17, 11), (17, 16), (17, 18), (17, 20), (18, 11), (18, 16), (18, 18), (18, 20)]
-    assert all(d.utcoffset().total_seconds() == 0 for d in out)
+def test_chunks_cover_span_with_overlap():
+    cursor, span_end, out = 3600.0, 3600 + 5.5 * 3600, []
+    while cursor < span_end:
+        a, b = chunk(cursor, span_end, 3600)
+        out.append((a, b))
+        cursor = next_cursor(b, span_end, 180)
+    assert out[0] == (3600, 7200) and out[1][0] == 7200 - 180 and out[-1][1] == span_end
+    assert all(b - a >= 600 for a, b in out) and all(a2 < b1 for (_, b1), (a2, _) in zip(out, out[1:]))
 
 
-def test_slots_dst():
-    start = datetime(2026, 10, 25, 1, 0, tzinfo=PARIS)
-    nb = datetime(2026, 10, 25, 0, 0, tzinfo=PARIS)
-    out = slots(start, 2, TIMES, "Europe/Paris", nb)
-    assert out[0] == datetime(2026, 10, 25, 11, 0, tzinfo=timezone.utc)
-
-
-def test_slots_skips_past():
-    start = datetime(2026, 11, 17, 1, 0, tzinfo=PARIS)
-    nb = datetime(2026, 11, 17, 13, 0, tzinfo=PARIS)
-    out = slots(start, 1, TIMES, "Europe/Paris", nb)
-    assert out[0] == datetime(2026, 11, 17, 16, 0, tzinfo=timezone.utc)
-
-
-def test_config_refuses_empty_slots():
-    import pytest
-    from pydantic import ValidationError
-    from clipfactory.agent.config import AgentConfig
+def test_config_overlap_shorter_than_chunk():
     with pytest.raises(ValidationError):
-        AgentConfig(owner_email="o@clipy.fr", game="GTA", streamers=[], slots=[])
+        AgentConfig(owner_email="o@clipy.fr", game="GTA", streamers=[], chunk_minutes=3, chunk_overlap_minutes=3)
+
+
+def test_pick_window_trims_half_overlap_except_vod_edges():
+    assert pick_window((7020, 10620), (3600, 20000), 180) == (7110, 10530)
+    assert pick_window((3600, 7200), (3600, 20000), 180) == (3600, 7110)
+    assert pick_window((16000, 20000), (3600, 20000), 180) == (16090, float("inf"))
+    # bornes communes : la fin de l'une est le début de la suivante (curseur = fin − chevauchement)
+    assert pick_window((3600, 7200), (3600, 20000), 180)[1] == pick_window((7020, 10620), (3600, 20000), 180)[0]

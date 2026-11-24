@@ -83,13 +83,14 @@ def _page(http: httpx.Client, vod_id: str, offset: int) -> tuple[list[tuple[str,
     return out, bool(comments["pageInfo"]["hasNextPage"])
 
 
-def fetch_chat(vod_id: str, duration_s: float, cfg: ChatCfg,
-               http: httpx.Client | None = None) -> tuple[ChatCounts | None, str]:
-    """Compteurs du chat de la VOD, ou (None, raison) si le replay est indisponible."""
+def fetch_chat(vod_id: str, duration_s: float, cfg: ChatCfg, http: httpx.Client | None = None,
+               start: float = 0.0) -> tuple[ChatCounts | None, str]:
+    """Compteurs du chat de la VOD, ou (None, raison) si le replay est indisponible. `start` : seul le chat de
+    [start, duration_s] est lu, compteurs relatifs à `start` (une tranche de rediffusion)."""
     http = http or httpx.Client()
     seen: set[str] = set()
     comments: list[tuple[float, str]] = []
-    offset = 0
+    offset = int(start)
     try:
         while duration_s <= 0 or offset <= duration_s:
             page, more = _page(http, vod_id, offset)
@@ -106,4 +107,6 @@ def fetch_chat(vod_id: str, duration_s: float, cfg: ChatCfg,
     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
         log.warning("chat de la VOD %s indisponible : %s", vod_id, e)
         return None, f"chat indisponible : {e}"
-    return count_chat(comments, duration_s, cfg), ""
+    if start:
+        comments = [(t - start, text) for t, text in comments]
+    return count_chat(comments, max(duration_s - start, 0.0) if duration_s > 0 else 0.0, cfg), ""

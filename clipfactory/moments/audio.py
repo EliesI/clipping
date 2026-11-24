@@ -11,6 +11,7 @@ import numpy as np
 import yt_dlp
 
 from clipfactory import progress, twitch_auth, youtube_auth
+from clipfactory.errors import PermanentError
 from clipfactory.moments.config import AudioCfg
 from clipfactory.moments.peaks import AUDIO, Peak, rolling_median, runs
 
@@ -112,19 +113,43 @@ def fetch_parts(urls: list[str], dest: Path, http: httpx.Client, workers: int = 
     return dest
 
 
-def download_audio(url: str, dest: Path) -> Path:
-    """Piste audio seule : Twitch → playlist « Audio_Only » téléchargée en parallèle ; ailleurs → yt-dlp."""
+def download_audio(url: str, dest: Path, window: tuple[float, float] | None = None) -> Path:
+    """Piste audio seule : Twitch → playlist « Audio_Only » téléchargée en parallèle ; ailleurs → yt-dlp.
+    `window=(début, fin)` : seule cette plage est téléchargée, rendue en `dest` (AAC mono, temps relatifs au début)."""
     if "twitch.tv" in url:
         opts = {"quiet": True, "format": "Audio_Only/audio_only/worst",
                 **twitch_auth.ydl_opts(url, allowed=twitch_auth.active())}
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
-        return download_hls(info["url"], dest.with_suffix(".ts"))
-    opts = {"format": "bestaudio[vcodec=none]/worst", "outtmpl": str(dest.with_suffix(".%(ext)s")), "quiet": True,
-            "noprogress": True, **youtube_auth.ydl_opts(url)}
+        if window is None:
+            return download_hls(info["url"], dest.with_suffix(".ts"))
+        http = httpx.Client(timeout=30, follow_redirects=True)
+        urls, t0, fmp4 = hls_section(http.get(info["url"]).raise_for_status().text, info["url"], *window)
+        if not urls:
+            raise PermanentError("plage hors de la rediff")
+        raw = fetch_parts(urls, dest.with_name(f"{dest.stem}-raw{'.mp4' if fmp4 else '.ts'}"), http)
+        return _section_audio(raw, dest, window[0] - t0, window[1] - window[0])
+    opts = {"format": "bestaudio[vcodec=none]/worst", "quiet": True, "noprogress": True, **youtube_auth.ydl_opts(url)}
+    if window is None:
+        opts["outtmpl"] = str(dest.with_suffix(".%(ext)s"))
+    else:       # plage seule (comme kills.download_video)
+        opts["outtmpl"] = str(dest.with_name(f"{dest.stem}-raw.%(ext)s"))
+        opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [window])
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
-        return Path(ydl.prepare_filename(info))
+        got = Path(ydl.prepare_filename(info))
+    return got if window is None else _section_audio(got, dest, 0.0, window[1] - window[0])
+
+
+def _section_audio(raw: Path, dest: Path, start: float, length: float) -> Path:
+    """Plage téléchargée → `dest` (AAC mono) coupée à [start, start + length] ; le fichier brut est supprimé."""
+    try:
+        cmd = ["ffmpeg", "-v", "error", "-y"] + (["-ss", f"{start:.3f}"] if start > 0 else [])
+        subprocess.run([*cmd, "-t", f"{length:.3f}", "-i", str(raw), "-vn", "-ac", "1", "-c:a", "aac", "-b:a", "96k",
+                        str(dest)], check=True)
+    finally:
+        raw.unlink(missing_ok=True)
+    return dest
 
 
 def extract_audio(src: Path, dest: Path) -> Path:

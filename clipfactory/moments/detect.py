@@ -132,13 +132,16 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
            brain: Brain | None = None, transcribe_fn: Callable[[Path], dict] | None = None,
            twitch: TwitchApi | None = None, signals_to_opus: bool = True,
            window: tuple[float, float] | None = None, kind: str | None = None,
-           title: str | None = None) -> Detection:
+           title: str | None = None, section: bool = False) -> Detection:
     """`signals_to_opus=False` : référence « Opus seul » du banc (texte sans marqueurs, sans candidats).
     `kind` : type de vidéo (scoring.KINDS), qui règle les consignes d'Opus et la notation ; vidéo gaming : kills lus à
     l'écran (`title` aide à reconnaître le jeu).
     `window=(début, fin)` en secondes : seule cette tranche est analysée (banc court) ; les temps rendus sont relatifs
-    au début de la tranche."""
+    au début de la tranche. `section=True` (tranche d'une rediffusion de l'agent) : seuls l'audio et le chat de la
+    tranche sont téléchargés, au lieu de toute la source."""
     cache.mkdir(parents=True, exist_ok=True)
+    sfx = f"-{int(window[0])}-{int(window[1])}" if window else ""
+    part_only = bool(section and window and source.kind != "file")
     settings = get_settings()
     missing: list[str] = []
     peaks: list[Peak] = []
@@ -169,9 +172,13 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
             missing.append(f"clips des spectateurs indisponibles : {type(e).__name__}"
                            + (f" (HTTP {status})" if status else ""))
         progress.report("chat", 0)
-        chat_path, absent = cache / "chat.json", cache / "chat-absent.txt"
+        chat_path = cache / (f"chat{sfx}.json" if part_only else "chat.json")
+        absent = cache / "chat-absent.txt"
         if not chat_path.exists() and not absent.exists():
-            counts, why = fetch_chat(source.ref, float(info.get("duration_s", 0) or 0), cfg.chat)
+            if part_only:       # chat de la tranche seule, compteurs relatifs à son début
+                counts, why = fetch_chat(source.ref, window[1], cfg.chat, start=window[0])
+            else:
+                counts, why = fetch_chat(source.ref, float(info.get("duration_s", 0) or 0), cfg.chat)
             if counts is None and why.startswith("chat temporairement"):
                 missing.append(why)                     # panne passagère : pas mise en cache, retentée au prochain passage
             elif counts is None:
@@ -179,19 +186,21 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
             else:
                 chat_path.write_text(json.dumps(asdict(counts)), encoding="utf-8")
         if chat_path.exists():
-            peaks += chat_peaks(ChatCounts(**json.loads(chat_path.read_text(encoding="utf-8"))), cfg.chat)
+            shift = window[0] if part_only else 0.0
+            peaks += [Peak(p.t + shift, p.strength, p.kind, p.detail) for p in
+                      chat_peaks(ChatCounts(**json.loads(chat_path.read_text(encoding="utf-8"))), cfg.chat)]
         elif absent.exists():
             missing.append(absent.read_text(encoding="utf-8") or "chat indisponible")
     else:
         missing += ["clips des spectateurs : source hors Twitch", "chat : source hors Twitch"]
 
-    sfx = f"-{int(window[0])}-{int(window[1])}" if window else ""
-
     def audio_path() -> Path:
+        part = cache / f"audio{sfx}.m4a"
+        if part_only:           # plage seule téléchargée
+            return part if part.exists() else audio_sig.download_audio(source.url, part, window)
         full = _audio_file(source, cache)
         if not window:
             return full
-        part = cache / f"audio{sfx}.m4a"
         if not part.exists():
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(window[0]), "-t", str(window[1] - window[0]),
                             "-i", str(full), "-vn", "-ac", "1", "-c:a", "aac", "-b:a", "96k", str(part)], check=True)
