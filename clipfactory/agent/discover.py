@@ -7,12 +7,12 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
 import yt_dlp
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, select
+from sqlalchemy.orm import Session, aliased
 
 from clipfactory import youtube_auth
 from clipfactory.agent.config import AgentConfig, Streamer
-from clipfactory.db.models import AgentRun, AgentVod, Video
+from clipfactory.db.models import AgentRun, AgentVod, Video, VideoState
 from clipfactory.moments.twitch_api import TwitchApi
 from clipfactory.pipeline.ingest import ALLOWED_EXTRACTORS
 
@@ -66,19 +66,22 @@ def game_span(chapters: list[dict] | None, category: str | None, duration_s: flo
     return max(blocks, key=lambda b: b[1] - b[0]) if blocks else None
 
 
-def _window_start(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime) -> datetime:
-    last = s.scalar(select(AgentRun).where(AgentRun.state == "done", AgentRun.id != run.id)
-                    .order_by(AgentRun.started_at.desc()))
-    # 24 h de marge : une rediffusion en direct pendant la passe précédente (ignorée) reste éligible à la suivante ;
-    # la déduplication par URL évite les doublons
-    return last.started_at - timedelta(hours=24) if last else now - timedelta(days=cfg.first_window_days)
+def _window_start(cfg: AgentConfig, now: datetime) -> datetime:
+    """Rediffusions des `max_vod_age_days` derniers jours : les curseurs (agent_vod) évitent de refaire le travail, et
+    une passe finie sans rien analyser ne cache plus rien à la suivante."""
+    return now - timedelta(days=cfg.max_vod_age_days)
 
 
 def _seen(s: Session, url: str) -> bool:
-    """Rediffusion déjà suivie (ou analysée d'un bloc par une passe d'avant les tranches)."""
+    """Rediffusion déjà suivie, ou analysée d'un bloc par une passe d'avant les tranches qui en a vraiment tiré des
+    passages. Les anciennes en échec (échéance, jamais analysées) sont redécouvertes et reprises par tranches."""
     if s.scalar(select(AgentVod.id).where(AgentVod.url == url)) is not None:
         return True
-    return s.scalar(select(Video.id).where(Video.url == url, Video.agent_run_id.is_not(None)).limit(1)) is not None
+    old = aliased(Video)
+    return s.scalar(select(old.id).where(old.url == url, old.agent_run_id.is_not(None), old.passage.is_(False),
+                                         old.state == VideoState.DONE,
+                                         exists().where(Video.parent_id == old.id, Video.passage.is_(True)))
+                    .limit(1)) is not None
 
 
 def _twitch_candidates(streamer: Streamer, twitch: TwitchApi, probe: Callable[[str], dict], start_window: datetime,
@@ -128,7 +131,7 @@ def discover(s: Session, run: AgentRun, cfg: AgentConfig, twitch: TwitchApi, pro
     curseur au début du passage du jeu ; ne valide pas. Une erreur sur une chaîne ou une rediffusion est journalisée et
     comptée (`run.summary["discover_errors"]`). `uploads` : liste à plat d'une chaîne YouTube (`youtube_uploads`)."""
     uploads = uploads or youtube_uploads
-    start_window = _window_start(s, run, cfg, now)
+    start_window = _window_start(cfg, now)
     errors, out = 0, []
     for streamer in cfg.streamers:
         if streamer.youtube:     # chaîne de rediffusions YouTube : Twitch ignoré (rediffs réservées aux abonnés)

@@ -6,8 +6,11 @@ passe tourne sur le VPS ; le PC fournit le worker GPU et Claude Code (abonnement
 
 ## Déroulé d'une passe
 
-- **Découverte** (lancement) : nouvelles rediffusions de la fenêtre (`vods_per_streamer` par chaîne), ajoutées aux
-  rediffusions suivies (table `agent_vod` : passage du jeu, curseur, finie ou non). Déjà suivie : ignorée.
+- **Découverte** (lancement) : nouvelles rediffusions des `max_vod_age_days` (7) derniers jours
+  (`vods_per_streamer` par chaîne), ajoutées aux rediffusions suivies (table `agent_vod` : passage du jeu, curseur,
+  finie ou non). Déjà suivie, ou entièrement analysée par une passe d'avant les tranches qui en a tiré des passages :
+  ignorée. Les autres rediffusions des anciennes passes (closes à l'échéance, jamais analysées) sont reprises par
+  tranches depuis le début.
 - **Tranches** : chaque rediffusion est analysée par tranches de `chunk_minutes` (60 min) qui se chevauchent de
   `chunk_overlap_minutes` (3 min), dans le passage du jeu seulement. Une tranche = une vidéo de l'agent (recherche des
   moments sur le PC). Au plus `parallel_chunks` (2) tranches en attente ou en cours, une par rediffusion ; dès qu'une

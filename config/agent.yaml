@@ -7,15 +7,14 @@ streamers:
   - {login: jltomy, lang: fr, youtube: "https://www.youtube.com/@JLTomyLive/videos"}
   - {login: kamet0, lang: fr, youtube: "https://www.youtube.com/@KametoYTB/videos"}
   - {login: kaicenat, lang: en}
-vods_per_streamer: 2        # nouvelles rediffusions retenues par chaîne et par passe (les plus récentes de la fenêtre)
+vods_per_streamer: 10       # nouvelles rediffusions retenues par chaîne et par passe (les plus récentes de la fenêtre)
 chunk_minutes: 60           # chaque rediffusion est analysée par tranches d'une heure, reprises d'une passe à l'autre
 chunk_overlap_minutes: 3    # chevauchement des tranches : un moment à cheval sur la coupe est repris par la suivante
 parallel_chunks: 2          # tranches en attente ou en cours en même temps sur le PC
-max_vod_age_days: 7         # rediffusion plus ancienne pas encore finie : abandonnée
+max_vod_age_days: 7         # fenêtre de découverte ; rediffusion plus ancienne pas encore finie : abandonnée
 timezone: Europe/Paris
 # pas d'échéance : la passe tourne jusqu'à `python -m clipfactory.agent arreter` ou jusqu'à ce qu'il ne reste rien
 # à faire. Pour une échéance automatique : deadline: "11:00" (le prochain 11:00 au moins min_pass_hours après)
 min_pass_hours: 8
-first_window_days: 3        # première passe : rediffusions des 3 derniers jours
 exclude_titles: ["rob run"]   # chaînes YouTube : autre jeu comparé à GTA dans le titre
 min_span_s: 600            # passage du jeu plus court : rediffusion ignorée

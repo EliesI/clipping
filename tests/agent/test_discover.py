@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from clipfactory.agent.config import AgentConfig, Streamer
 from clipfactory.agent.discover import discover, game_span
-from clipfactory.db.models import AgentRun, AgentVod, AppUser, Profile, Template, Video
+from clipfactory.db.models import AgentRun, AgentVod, AppUser, Profile, Template, Video, VideoState
 from clipfactory.moments.twitch_api import TwitchUnavailable, VodInfo
 
 GAME = "Grand Theft Auto VI"
@@ -83,28 +83,51 @@ def test_discover_skips_live_vod(session, env, cfg):
     assert out == []
 
 
-def test_discover_skips_vod_seen_before(session, env, cfg):
-    old = AgentRun(deadline_at=NOW)
+def old_whole_vod(session, url, state=VideoState.FAILED, passages=0):
+    """Vidéo d'une passe d'avant les tranches (rediffusion entière), avec ses passages éventuels."""
+    old = AgentRun(state="done", started_at=NOW - timedelta(hours=30), deadline_at=NOW - timedelta(hours=20))
     session.add(old)
     session.flush()
-    session.add(Video(url="https://www.twitch.tv/videos/1", profile_id=session.scalar(select(Profile.id)),
-                      agent_run_id=old.id))
+    pid = session.scalar(select(Profile.id))
+    v = Video(url=url, profile_id=pid, agent_run_id=old.id, state=state,
+              error="échéance de la passe" if state == VideoState.FAILED else None)
+    session.add(v)
+    session.flush()
+    for _ in range(passages):
+        session.add(Video(url=url, profile_id=pid, agent_run_id=old.id, parent_id=v.id, passage=True,
+                          state=VideoState.DONE))
     session.commit()
+    return v
+
+
+def test_discover_skips_vod_seen_before(session, env, cfg):
+    old_whole_vod(session, "https://www.twitch.tv/videos/1", state=VideoState.DONE, passages=2)   # vraiment clippée
     out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1), vod(2)]}), gta_probe, NOW)
     assert urls(out) == ["https://www.twitch.tv/videos/2"]
 
 
-def test_discover_window_since_last_done_run(session, env, cfg):
-    session.add(AgentRun(state="done", started_at=NOW - timedelta(hours=12), deadline_at=NOW))
+def test_discover_takes_back_old_vods_never_clipped(session, env, cfg):
+    # état de la passe 4 : passes 1 à 3 finies sans rien tirer de leurs rediffusions entières
+    old_whole_vod(session, "https://www.twitch.tv/videos/1")                                 # close à l'échéance
+    old_whole_vod(session, "https://www.twitch.tv/videos/2", state=VideoState.PREANALYZING)  # jamais analysée
+    old_whole_vod(session, "https://www.twitch.tv/videos/3", state=VideoState.DONE)          # sans passage
+    for h in (2, 50):
+        session.add(AgentRun(state="done", started_at=NOW - timedelta(hours=h), deadline_at=NOW))
     session.commit()
-    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1, age_h=2), vod(2, age_h=20), vod(3, age_h=40)]}), gta_probe, NOW)
-    # 24 h de marge avant le lancement de la dernière passe : la rediff 2 (en direct lors de la passe) reste éligible
+    cfg.vods_per_streamer = 5
+    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1, age_h=60), vod(2, age_h=30),
+                                                              vod(3, age_h=90)]}), gta_probe, NOW)
+    assert urls(out) == ["https://www.twitch.tv/videos/2", "https://www.twitch.tv/videos/1",
+                         "https://www.twitch.tv/videos/3"]
+    assert all(v.cursor_s == v.span_start_s for v in out)                    # reprises par tranches depuis le début
+
+
+def test_discover_window_is_max_vod_age(session, env, cfg):
+    session.add(AgentRun(state="done", started_at=NOW - timedelta(hours=2), deadline_at=NOW))   # récente : sans effet
+    session.commit()
+    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1, age_h=20), vod(2, age_h=6 * 24),
+                                                              vod(3, age_h=8 * 24)]}), gta_probe, NOW)
     assert urls(out) == ["https://www.twitch.tv/videos/1", "https://www.twitch.tv/videos/2"]
-
-
-def test_discover_window_first_run(session, env, cfg):
-    out = discover(session, env, cfg, FakeTwitch({"domingo": [vod(1, age_h=60), vod(2, age_h=80)]}), gta_probe, NOW)
-    assert urls(out) == ["https://www.twitch.tv/videos/1"]
 
 
 def test_discover_limits_per_streamer(session, env, cfg):
@@ -222,7 +245,7 @@ def test_discover_youtube_channel(session, env, yt_cfg):
 
 
 def test_discover_youtube_window_from_probe(session, env, yt_cfg):
-    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 10, "b": 100, "c": 5}), NOW,
+    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 10, "b": 200, "c": 5}), NOW,
                    uploads=lambda u: [yt_entry("a"), yt_entry("b"), yt_entry("c")])
     assert urls(out) == [yt_url("a"), yt_url("c")]
 
@@ -249,10 +272,8 @@ def test_discover_youtube_skips_live_and_upcoming(session, env, yt_cfg):
 
 
 def test_discover_youtube_dedup(session, env, yt_cfg):
-    old = AgentRun(deadline_at=NOW)
-    session.add(old)
-    session.flush()
-    session.add(Video(url=yt_url("a"), profile_id=session.scalar(select(Profile.id)), agent_run_id=old.id))
+    session.add(AgentVod(url=yt_url("a"), streamer="domingo", lang="fr", duration_s=100, span_start_s=0,
+                         span_end_s=100, cursor_s=0))
     session.commit()
     out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 1, "b": 2}), NOW,
                    uploads=lambda u: [yt_entry("a"), yt_entry("b")])
