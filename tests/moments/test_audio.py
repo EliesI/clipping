@@ -76,3 +76,75 @@ def test_a_slice_gets_its_own_playlist_read_from_the_start():
         "#EXTINF:10.000,", "https://cdn.example/vod/2.mp4", "#EXT-X-DISCONTINUITY",
         '#EXT-X-MAP:URI="https://cdn.example/vod/init-1.mp4"', "#EXTINF:10.000,", "https://cdn.example/vod/3.mp4",
         "#EXT-X-ENDLIST"]
+
+
+class _FakeYDL:
+    """yt-dlp factice : `opts` vus, fichier « téléchargé » créé à l'adresse de `outtmpl`."""
+    seen: list[dict] = []
+
+    def __init__(self, opts):
+        self.opts = opts
+        _FakeYDL.seen.append(opts)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def extract_info(self, url, download):
+        info = {"url": "https://cdn.example/vod/index.m3u8", "ext": "webm"}
+        if download:
+            from pathlib import Path
+            Path(self.prepare_filename(info)).write_bytes(b"raw")
+        return info
+
+    def prepare_filename(self, info):
+        return self.opts["outtmpl"].replace("%(ext)s", info["ext"])
+
+
+def _ffmpeg(calls):
+    def run(cmd, check=True, **kw):
+        from pathlib import Path
+        calls.append(cmd)
+        Path(cmd[-1]).write_bytes(b"m4a")
+    return run
+
+
+def test_twitch_slice_downloads_only_its_audio_segments(tmp_path, monkeypatch):
+    import httpx
+
+    from clipfactory.moments import audio
+    playlist = "".join(f"#EXTINF:10,\n{i}.ts\n" for i in range(10))
+    fetched = []
+
+    def answer(req):
+        name = req.url.path.rsplit("/", 1)[1]
+        fetched.append(name)
+        return httpx.Response(200, text=playlist if name == "index.m3u8" else f"[{name}]")
+    real_client = httpx.Client
+    monkeypatch.setattr(audio.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(audio.yt_dlp, "YoutubeDL", _FakeYDL)
+    calls = []
+    monkeypatch.setattr(audio.subprocess, "run", _ffmpeg(calls))
+    out = audio.download_audio("https://www.twitch.tv/videos/123", tmp_path / "audio-25-48.m4a", (25, 48))
+    assert out == tmp_path / "audio-25-48.m4a" and out.exists()
+    assert sorted(fetched) == ["2.ts", "3.ts", "4.ts", "index.m3u8"]             # jamais toute la rediff
+    cmd = calls[0]
+    assert cmd[cmd.index("-ss") + 1] == "5.000" and cmd[cmd.index("-t") + 1] == "23.000"
+    assert [p.name for p in tmp_path.iterdir()] == ["audio-25-48.m4a"]           # brut supprimé
+
+
+def test_youtube_slice_downloads_only_its_range(tmp_path, monkeypatch):
+    from clipfactory.moments import audio
+    _FakeYDL.seen = []
+    monkeypatch.setattr(audio.yt_dlp, "YoutubeDL", _FakeYDL)
+    calls = []
+    monkeypatch.setattr(audio.subprocess, "run", _ffmpeg(calls))
+    out = audio.download_audio("https://www.youtube.com/watch?v=x", tmp_path / "audio-100-200.m4a", (100, 200))
+    assert out.exists() and "download_ranges" in _FakeYDL.seen[0]
+    assert "-ss" not in calls[0] and calls[0][calls[0].index("-t") + 1] == "100.000"
+    assert [p.name for p in tmp_path.iterdir()] == ["audio-100-200.m4a"]
+    _FakeYDL.seen = []
+    audio.download_audio("https://www.youtube.com/watch?v=x", tmp_path / "audio", None)
+    assert "download_ranges" not in _FakeYDL.seen[0]                               # vidéo entière : inchangé

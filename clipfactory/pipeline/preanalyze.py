@@ -2,7 +2,10 @@
 son, « clippez », Opus). Ne télécharge que l'audio ; un fichier envoyé est lu depuis le stockage. Trois temps :
 voir steps.py ; la détection entière tourne sur le worker GPU."""
 import logging
+import shutil
+import time
 from dataclasses import asdict
+from pathlib import Path
 
 import yt_dlp
 from sqlalchemy.orm import Session
@@ -20,6 +23,7 @@ from clipfactory.storage import is_upload_key, source_key, upload_meta_key
 from clipfactory.workspace import Workspace
 
 log = logging.getLogger(__name__)
+STALE_CACHE_S = 2 * 86400     # dossier de recherche des moments d'une tâche abandonnée : supprimé après 2 jours
 
 
 def window_of(video: Video) -> tuple[float, float] | None:
@@ -37,7 +41,24 @@ def build_inputs(s: Session, task: Task) -> dict:
             "window": list(window) if window else None, "youtube": youtube_auth.for_inputs(video.url),
             "kind": video.kind, "title": video.title,
             # droit aux cookies Twitch (vidéo de l'agent) ; les cookies eux-mêmes restent dans .env.gpu du PC
-            "twitch_auth": bool(video.agent_run_id)}
+            "twitch_auth": bool(video.agent_run_id),
+            # tranche d'une rediffusion de l'agent : seuls l'audio et le chat de la plage sont téléchargés
+            "section": bool(video.agent_run_id)}
+
+
+def sweep_cache(root: Path, keep: Path, now: float | None = None) -> None:
+    """Dossiers de recherche des moments (`moments/<vidéo>`) restés d'une tâche interrompue, intouchés depuis
+    `STALE_CACHE_S` : supprimés (l'éviction du cache ne regarde que les fichiers du premier niveau)."""
+    now = time.time() if now is None else now
+    if not root.is_dir():
+        return
+    for d in root.iterdir():
+        try:
+            if d.is_dir() and d != keep and now - max((f.stat().st_mtime for f in d.rglob("*")),
+                                                      default=d.stat().st_mtime) > STALE_CACHE_S:
+                shutil.rmtree(d, ignore_errors=True)
+        except FileNotFoundError:            # supprimé entre-temps par un autre worker
+            continue
 
 
 def compute(inputs: dict, ws: Workspace) -> dict:
@@ -60,13 +81,17 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     if inputs.get("youtube"):
         youtube_auth.use(inputs["youtube"])
     twitch_auth.use(inputs.get("twitch_auth", False))
+    cache = settings.cache_dir / "moments" / str(video_id)
+    sweep_cache(cache.parent, cache)
     try:
-        det = detect(source, settings.cache_dir / "moments" / str(video_id), load_config(settings.config_dir),
+        det = detect(source, cache, load_config(settings.config_dir),
                      window=tuple(w) if w else None, kind=inputs.get("kind"),
-                     title=inputs.get("title"))
+                     title=inputs.get("title"), section=inputs.get("section", False))
+        shutil.rmtree(cache, ignore_errors=True)     # fini : audio et signaux ne resservent plus
     except yt_dlp.utils.DownloadError as e:
         if youtube_auth.is_blocked(str(e)):     # blocage : réessayé (et signalé à l'administrateur par queue.fail)
             raise
+        shutil.rmtree(cache, ignore_errors=True)
         raise PermanentError(f"vidéo inaccessible : {str(e).splitlines()[0][:200]}") from e
     finally:
         youtube_auth.use(None)

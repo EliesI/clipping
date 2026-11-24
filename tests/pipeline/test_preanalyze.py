@@ -109,3 +109,42 @@ def test_known_game_sends_no_alert(session, profile, monkeypatch):
     _, v, t = parent(session, profile, kind="gaming")
     pre.preanalyze(session, t)
     assert v.game["status"] == "ok" and sent == []
+
+
+def test_search_cache_is_removed_after_the_search(session, profile, monkeypatch, tmp_path):
+    from clipfactory.settings import get_settings
+    monkeypatch.setenv("CF_CACHE_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    seen = {}
+
+    def fake_detect(source, cache, cfg, **kw):
+        seen.update(kw)
+        cache.mkdir(parents=True, exist_ok=True)
+        (cache / "audio.ts").write_bytes(b"x" * 10)
+        return Detection(600, [])
+    monkeypatch.setattr(pre, "detect", fake_detect)
+    stale, fresh = tmp_path / "moments" / "999", tmp_path / "moments" / "998"
+    for d in (stale, fresh):
+        d.mkdir(parents=True)
+        (d / "audio.ts").write_bytes(b"x")
+    import os
+    import time
+    old = time.time() - pre.STALE_CACHE_S - 60
+    os.utime(stale / "audio.ts", (old, old))
+    u, v, t = parent(session, profile)
+    pre.preanalyze(session, t)
+    assert seen["section"] is False                       # client : toute la plage, comme avant
+    assert not (tmp_path / "moments" / str(v.id)).exists()
+    assert not stale.exists() and fresh.exists()          # reste d'une tâche interrompue : supprimé après 2 jours
+    get_settings.cache_clear()
+
+
+def test_agent_chunk_asks_for_the_slice_only(session, profile):
+    from clipfactory.db.models import AgentRun
+    from datetime import datetime, timezone
+    u, v, t = parent(session, profile, range_start_s=3600, range_end_s=7200)
+    run = AgentRun(deadline_at=datetime.now(timezone.utc))
+    session.add(run)
+    session.flush()
+    v.agent_run_id = run.id
+    assert pre.build_inputs(session, t)["section"] is True

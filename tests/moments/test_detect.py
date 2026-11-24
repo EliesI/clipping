@@ -61,3 +61,30 @@ def test_window_limits_the_analysis_to_one_slice(tmp_path):
                                                               "segments": []}))
     det = detect(Source("file", str(tmp_path / "v.mp4")), cache, MomentsConfig(), use_ai=False, window=(10, 70))
     assert det.duration_s == 60 and det.proposals and all(0 <= p.start < p.end <= 60 for p in det.proposals)
+
+
+def test_agent_slice_fetches_only_its_chat_and_audio(tmp_path, monkeypatch):
+    from clipfactory.moments import detect as mod
+    from clipfactory.moments.chat import ChatCounts
+    cache = tmp_path / "c"
+    cache.mkdir()
+    (cache / "info.json").write_text(json.dumps({"duration_s": 20000}))
+    (cache / "clips.json").write_text("[]")
+    (cache / "transcript-3600-7200.json").write_text(json.dumps({"language": "fr", "duration": 3600, "words": [],
+                                                                  "segments": []}))
+    seen = {}
+
+    def chat(ref, end, cfg, start=0.0):
+        seen["chat"] = (ref, end, start)
+        msgs = [1] * 3601
+        return ChatCounts(msgs, [0] * 3601, [0] * 3601), ""
+
+    def download(url, dest, window=None):
+        seen["audio"] = (dest.name, window)
+        return dest
+    monkeypatch.setattr(mod, "fetch_chat", chat)
+    monkeypatch.setattr(mod.audio_sig, "download_audio", download)
+    monkeypatch.setattr(mod.audio_sig, "loudness", lambda path: [-30.0] * 3600)
+    detect(Source("twitch_vod", "42"), cache, MomentsConfig(), use_ai=False, window=(3600, 7200), section=True)
+    assert seen == {"chat": ("42", 7200, 3600), "audio": ("audio-3600-7200.m4a", (3600, 7200))}
+    assert (cache / "chat-3600-7200.json").exists() and not (cache / "chat.json").exists()
