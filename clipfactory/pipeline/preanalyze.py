@@ -86,7 +86,7 @@ def compute(inputs: dict, ws: Workspace) -> dict:
     try:
         det = detect(source, cache, load_config(settings.config_dir),
                      window=tuple(w) if w else None, kind=inputs.get("kind"),
-                     title=inputs.get("title"), section=inputs.get("section", False))
+                     title=inputs.get("title"), **({"section": True} if inputs.get("section") else {}))
         shutil.rmtree(cache, ignore_errors=True)     # fini : audio et signaux ne resservent plus
     except yt_dlp.utils.DownloadError as e:
         if youtube_auth.is_blocked(str(e)):     # blocage : réessayé (et signalé à l'administrateur par queue.fail)

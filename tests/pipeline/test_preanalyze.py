@@ -133,7 +133,7 @@ def test_search_cache_is_removed_after_the_search(session, profile, monkeypatch,
     os.utime(stale / "audio.ts", (old, old))
     u, v, t = parent(session, profile)
     pre.preanalyze(session, t)
-    assert seen["section"] is False                       # client : toute la plage, comme avant
+    assert "section" not in seen                          # client : toute la plage, appel inchangé
     assert not (tmp_path / "moments" / str(v.id)).exists()
     assert not stale.exists() and fresh.exists()          # reste d'une tâche interrompue : supprimé après 2 jours
     get_settings.cache_clear()
