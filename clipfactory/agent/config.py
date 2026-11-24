@@ -29,7 +29,6 @@ class AgentConfig(BaseModel):
     max_vod_age_days: float = 7         # rediffusion publiée depuis plus longtemps : abandonnée
     timezone: str = "Europe/Paris"
     deadline: str | None = None         # heure d'échéance ("11:00") ; aucune par défaut : passe arrêtée à la main
-    first_window_days: int = 3
     exclude_titles: list[str] = []    # chaînes YouTube : titre contenant l'un d'eux (casse ignorée) écarté
     min_span_s: float = 600     # passage du jeu plus court : rediffusion ignorée
 
