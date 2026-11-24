@@ -12,14 +12,22 @@ passe tourne sur le VPS ; le PC fournit le worker GPU et Claude Code (abonnement
   `chunk_overlap_minutes` (3 min), dans le passage du jeu seulement. Une tranche = une vidéo de l'agent (recherche des
   moments sur le PC). Au plus `parallel_chunks` (2) tranches en attente ou en cours, une par rediffusion ; dès qu'une
   finit, la suivante part : tour à tour par streamer, la rediffusion la plus récente d'abord.
+- **Téléchargement** : seuls l'audio et le chat de la tranche sont lus (pas toute la rediffusion) ; le dossier de
+  recherche `moments/<vidéo>` du cache est supprimé à la fin de la recherche.
 - **Choix** : tous les moments proposés dans la tranche sont montés, sans seuil de score, sans doublon (chevauchement
-  de plus de 50 % avec un moment déjà choisi, dans la tranche ou la tranche voisine).
+  de plus de 50 % avec un moment déjà choisi, dans la tranche ou la tranche voisine). Une tranche ne garde que les
+  moments dont le milieu est à plus d'un demi-chevauchement de ses coupes (sauf début et fin de la rediffusion) :
+  chaque moment revient à la tranche où il n'est pas tronqué.
 - **Curseur** : il n'avance que quand la recherche des moments d'une tranche est finie ; la passe suivante reprend
-  là. Une tranche en échec est refaite, et sautée après 3 échecs de suite. Rediffusion finie quand le curseur atteint
-  la fin du passage du jeu.
+  là. Une tranche en échec est refaite, et sautée après 3 échecs de suite ; rediffusion inaccessible (supprimée,
+  expirée, réservée aux abonnés) ou publiée depuis plus de `max_vod_age_days` (7) jours : abandonnée. Rediffusion
+  finie quand le curseur atteint la fin du passage du jeu. Crédits insuffisants : une alerte, les tranches attendent
+  (ni échec ni nouvelle recherche) et reprennent au tour suivant.
 - **Échéance** : le prochain 11:00 (Paris) au moins `min_pass_hours` (8 h) après le lancement (lancée à 01:00 :
-  11:00 le jour même ; à 09:14 : le lendemain). Les tâches encore ouvertes sont closes ; la tranche en cours est
-  perdue, son curseur n'a pas bougé, elle est refaite à la passe suivante. La passe finit aussi plus tôt s'il n'y a
+  11:00 le jour même ; à 09:14 : le lendemain). **Une passe lancée tard dure donc jusqu'au 11:00 du lendemain : le
+  PC doit rester allumé jusque-là.** À l'échéance, les tranches déjà finies sont encore choisies (curseur avancé),
+  les tâches encore ouvertes sont closes ; la tranche en cours est perdue (minutes rendues), son curseur n'a pas
+  bougé, elle est refaite à la passe suivante. La passe finit aussi plus tôt s'il n'y a
   plus rien à analyser ni à monter.
 - **Telegram** : une ligne par tranche finie (« ✂️ streamer — titre [hh:mm→hh:mm] : N moments, N clips lancés »),
   puis le récapitulatif (par streamer : tranches, heures analysées, clips prêts, écartés faute de webcam, rediffusions
