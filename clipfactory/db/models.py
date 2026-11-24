@@ -216,6 +216,28 @@ class AgentRun(Base):
     error: Mapped[str | None] = mapped_column(Text)
 
 
+class AgentVod(Base):
+    """Rediffusion suivie par l'agent, analysée par tranches d'une passe à l'autre : `cursor_s` = analysée jusque-là
+    (dans le passage du jeu `span_start_s`–`span_end_s`), `chunk_video_id` = tranche en cours."""
+    __tablename__ = "agent_vod"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(Text, unique=True)
+    streamer: Mapped[str] = mapped_column(String(64))
+    lang: Mapped[str] = mapped_column(String(8))
+    title: Mapped[str | None] = mapped_column(Text)
+    duration_s: Mapped[float]
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    span_start_s: Mapped[float]
+    span_end_s: Mapped[float]
+    cursor_s: Mapped[float]
+    done: Mapped[bool] = mapped_column(default=False, server_default="false")
+    failures: Mapped[int] = mapped_column(default=0, server_default="0")   # échecs de suite de la tranche au curseur
+    chunk_video_id: Mapped[int | None] = mapped_column(ForeignKey("video.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now_col()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
 class Video(Base):
     __tablename__ = "video"
     # NULLS NOT DISTINCT est exclu : sha256 est NULL pour toutes les vidéos pas encore ingérées d'un compte (elles

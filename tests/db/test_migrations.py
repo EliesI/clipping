@@ -161,3 +161,15 @@ def test_agent_run_and_back(scratch_url):
     assert _sql(scratch_url, "SELECT to_regclass('agent_run')")[0][0] is None
     up = alembic(scratch_url, "upgrade", "head")
     assert up.returncode == 0, up.stderr
+
+
+def test_agent_vod_and_back(scratch_url):
+    assert alembic(scratch_url, "upgrade", "head").returncode == 0
+    _sql(scratch_url, "INSERT INTO agent_vod (url, streamer, lang, duration_s, span_start_s, span_end_s, cursor_s) "
+                      "VALUES ('https://www.twitch.tv/videos/1', 'domingo', 'fr', 20000, 3600, 20000, 3600)")
+    assert _sql(scratch_url, "SELECT done, failures, chunk_video_id FROM agent_vod")[0] == (False, 0, None)
+    down = alembic(scratch_url, "downgrade", "e6a8b0c2d4f6")
+    assert down.returncode == 0, down.stderr
+    assert _sql(scratch_url, "SELECT to_regclass('agent_vod')")[0][0] is None
+    up = alembic(scratch_url, "upgrade", "head")
+    assert up.returncode == 0, up.stderr
