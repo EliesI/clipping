@@ -49,3 +49,19 @@ def test_transient_failure_is_flagged_and_unknown_duration_keeps_comments():
     counts, why = fetch_chat("1", 600, ChatCfg(), http=httpx.Client(transport=httpx.MockTransport(boom)))
     assert counts is None and why.startswith("chat temporairement indisponible")
     assert sum(count_chat([(10.0, "a"), (500.0, "b")], 0, ChatCfg()).messages) == 2
+
+
+def test_chat_of_a_slice_starts_at_its_offset_and_is_relative():
+    offsets = []
+
+    def answer(req):
+        off = int(__import__("json").loads(req.read().decode())[0]["variables"]["contentOffsetSeconds"])
+        offsets.append(off)
+        edges = [{"cursor": "x", "node": {"id": "a", "contentOffsetSeconds": 3605, "message": {"fragments": [
+            {"text": "KEKW"}]}}}] if off == 3600 else []
+        return httpx.Response(200, json=[{"data": {"video": {"comments": {
+            "edges": edges, "pageInfo": {"hasNextPage": bool(edges)}}}}}])
+
+    counts, why = fetch_chat("123", 7200, ChatCfg(), http=httpx.Client(transport=httpx.MockTransport(answer)),
+                             start=3600)
+    assert offsets[0] == 3600 and len(counts.messages) == 3601 and counts.messages[5] == 1
