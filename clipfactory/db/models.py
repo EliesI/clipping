@@ -209,7 +209,7 @@ class AgentRun(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     state: Mapped[str] = mapped_column(String(20), default="analyzing")   # analyzing | scheduling | done | failed
     started_at: Mapped[datetime] = _now_col()
-    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # aucune : arrêt à la main
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     dry_run: Mapped[bool] = mapped_column(default=False, server_default="false")
     summary: Mapped[dict | None] = mapped_column(JSONB)

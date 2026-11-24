@@ -23,12 +23,17 @@ passe tourne sur le VPS ; le PC fournit le worker GPU et Claude Code (abonnement
   expirée, réservée aux abonnés) ou publiée depuis plus de `max_vod_age_days` (7) jours : abandonnée. Rediffusion
   finie quand le curseur atteint la fin du passage du jeu. Crédits insuffisants : une alerte, les tranches attendent
   (ni échec ni nouvelle recherche) et reprennent au tour suivant.
-- **Échéance** : le prochain 11:00 (Paris) au moins `min_pass_hours` (8 h) après le lancement (lancée à 01:00 :
-  11:00 le jour même ; à 09:14 : le lendemain). **Une passe lancée tard dure donc jusqu'au 11:00 du lendemain : le
-  PC doit rester allumé jusque-là.** À l'échéance, les tranches déjà finies sont encore choisies (curseur avancé),
-  les tâches encore ouvertes sont closes ; la tranche en cours est perdue (minutes rendues), son curseur n'a pas
-  bougé, elle est refaite à la passe suivante. La passe finit aussi plus tôt s'il n'y a
-  plus rien à analyser ni à monter.
+- **Fin de la passe** : aucune échéance par défaut. La passe tourne jusqu'à ce que l'utilisateur l'arrête
+  (`./scripts/agent-nuit.sh --arreter`, ou `python -m clipfactory.agent arreter` sur le VPS ; alias `stop`), ou
+  d'elle-même quand il ne reste rien à analyser ni à monter. L'arrêt est immédiat et sans effet s'il n'y a pas de
+  passe : les tranches déjà finies sont encore choisies, les tâches ouvertes closes, la tranche en cours relâchée
+  (minutes rendues, curseur pas avancé : refaite à la passe suivante), puis le récapitulatif part.
+- **Échéance automatique (option)** : `deadline: "11:00"` dans `config/agent.yaml` → le prochain 11:00 (Paris) au
+  moins `min_pass_hours` (8 h) après le lancement (lancée à 01:00 : le jour même ; à 09:14 : le lendemain, le PC doit
+  alors rester allumé jusque-là), puis même fin que l'arrêt.
+- **Sans terminal** : `lancer` rend la main aussitôt ; la passe vit dans la boucle du worker-io du VPS (un tour
+  toutes les 5 min) et le worker du PC est un conteneur qui redémarre seul. Fermer le terminal ou la session SSH
+  n'arrête rien. L'alerte « aucune passe depuis 50 h » ne part pas tant qu'une passe est en cours.
 - **Telegram** : une ligne par tranche finie (« ✂️ streamer — titre [hh:mm→hh:mm] : N moments, N clips lancés »),
   puis le récapitulatif (par streamer : tranches, heures analysées, clips prêts, écartés faute de webcam, rediffusions
   finies et restantes ; lien vers les clips).
@@ -87,11 +92,11 @@ cookies YouTube de la production servent aussi à lire la chaîne depuis le VPS.
 
 ## Commandes utiles
 
-- Passe à la main : `./scripts/agent-nuit.sh` (`--sans-publier` est encore accepté, sans effet).
+- Passe à la main : `./scripts/agent-nuit.sh` ; l'arrêter : `./scripts/agent-nuit.sh --arreter`.
 - État de l'agent (passe et rediffusions suivies) : `ssh clipy@76.13.4.171 "cd /srv/clipy && docker compose -f compose.prod.yaml exec -T api python -m clipfactory.agent etat"`.
 - Vérifier Claude dans l'image : `docker compose -f compose.gpu.yaml run --rm worker-gpu claude -p "réponds ok" --output-format json`.
 
 ## Arrêter l'agent
 
-Désactiver la tâche planifiée, puis `docker compose -f compose.gpu.yaml down` pour arrêter le worker du PC. Sans
+Arrêter la passe en cours (`./scripts/agent-nuit.sh --arreter`), désactiver la tâche planifiée, puis `docker compose -f compose.gpu.yaml down` pour arrêter le worker du PC. Sans
 worker agent, les tâches de l'agent attendent ; le worker de production normal n'est pas touché.

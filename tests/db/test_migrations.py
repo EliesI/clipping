@@ -173,3 +173,11 @@ def test_agent_vod_and_back(scratch_url):
     assert _sql(scratch_url, "SELECT to_regclass('agent_vod')")[0][0] is None
     up = alembic(scratch_url, "upgrade", "head")
     assert up.returncode == 0, up.stderr
+
+
+def test_agent_run_without_deadline_and_back(scratch_url):
+    assert alembic(scratch_url, "upgrade", "head").returncode == 0
+    _sql(scratch_url, "INSERT INTO agent_run (id, state) VALUES (1, 'analyzing')")
+    down = alembic(scratch_url, "downgrade", "e6a8b0c2d4f6")
+    assert down.returncode == 0, down.stderr
+    assert _sql(scratch_url, "SELECT deadline_at IS NOT NULL FROM agent_run")[0][0] is True

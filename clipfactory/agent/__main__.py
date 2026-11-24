@@ -1,4 +1,5 @@
-"""`python -m clipfactory.agent lancer` : lance une passe ; `etat` : passe en cours ou dernière, rediffusions suivies."""
+"""`python -m clipfactory.agent lancer` : lance une passe (rend la main aussitôt, la passe vit dans le worker-io) ;
+`arreter` (ou `stop`) : l'arrête proprement ; `etat` : passe en cours ou dernière, rediffusions suivies."""
 import json
 
 import typer
@@ -27,8 +28,32 @@ def lancer(sans_publier: bool = typer.Option(False, "--sans-publier", hidden=Tru
         except AgentBusy as e:
             typer.echo(str(e), err=True)
             raise typer.Exit(1) from None
-        typer.echo(f"passe {run.id} lancée ({run.state}), échéance {run.deadline_at.isoformat()}")
+        typer.echo(f"passe {run.id} lancée ({run.state}), échéance {_at(run.deadline_at)}")
         typer.echo(json.dumps(run.summary, ensure_ascii=False))
+
+
+def _at(at) -> str:
+    return at.isoformat() if at else "aucune (arrêt : python -m clipfactory.agent arreter)"
+
+
+@app.command("arreter")
+def arreter() -> None:
+    """Arrête la passe en cours : tranches finies choisies, tâches closes, tranches en cours reprises à la passe
+    suivante, récapitulatif. Sans passe en cours : sans effet."""
+    from clipfactory.agent.recap import recap
+    from clipfactory.agent.run import stop
+    from clipfactory.agent import config
+    from clipfactory.queue import utcnow
+    with _session() as s:
+        cfg = config.load()
+        run = stop(s, utcnow(), cfg=cfg)
+        if run is None:
+            typer.echo("aucune passe en cours")
+            return
+        typer.echo(recap(run, cfg))
+
+
+app.command("stop", hidden=True)(arreter)
 
 
 @app.command()
@@ -41,7 +66,7 @@ def etat() -> None:
             typer.echo("aucune passe")
             return
         typer.echo(f"passe {run.id} : {run.state}")
-        typer.echo(f"lancée {run.started_at.isoformat()} · échéance {run.deadline_at.isoformat()}"
+        typer.echo(f"lancée {run.started_at.isoformat()} · échéance {_at(run.deadline_at)}"
                    + (f" · finie {run.finished_at.isoformat()}" if run.finished_at else ""))
         if run.error:
             typer.echo(f"erreur : {run.error}")

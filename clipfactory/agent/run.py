@@ -3,6 +3,7 @@ rediffusions par tranches (`AgentVod.cursor_s`, repris d'une passe à l'autre), 
 récapitulatif Telegram (clipfactory/agent/recap.py). Aucune publication : l'utilisateur trie et programme lui-même.
 Boucle du worker-io : `loop`."""
 import logging
+import time as _time
 from collections.abc import Callable
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -26,6 +27,7 @@ from clipfactory.shutdown import STOP
 log = logging.getLogger("clipfactory.agent")
 ACTIVE = ("analyzing", "scheduling")   # `scheduling` : passe d'avant les tranches, finie au tour suivant
 DEADLINE_ERROR = "échéance de la passe"
+STOP_ERROR = "passe arrêtée"
 FAILED_ERROR = "passe de l'agent en échec"
 STALE = timedelta(hours=50)      # passe tous les 2 jours : au-delà, le planificateur du PC n'a rien lancé
 START_LOCK = 724_310_001         # verrou consultatif de `start` : deux lancements simultanés ne font qu'une passe
@@ -41,9 +43,12 @@ class AgentBusy(Exception):
     """Une passe est déjà en cours."""
 
 
-def next_deadline(now: datetime, cfg: AgentConfig) -> datetime:
+def next_deadline(now: datetime, cfg: AgentConfig) -> datetime | None:
     """Prochaine heure d'échéance (`cfg.deadline`, heure locale) au moins `cfg.min_pass_hours` après `now`, en UTC :
-    lancée à 01:00, 11:00 le jour même ; à 09:14, 11:00 le lendemain."""
+    lancée à 01:00, 11:00 le jour même ; à 09:14, 11:00 le lendemain. Sans `deadline` (par défaut) : None, la passe
+    tourne jusqu'à `arreter` ou jusqu'à ce qu'il ne reste plus rien à faire."""
+    if not cfg.deadline:
+        return None
     zone, h = ZoneInfo(cfg.timezone), time.fromisoformat(cfg.deadline)
     earliest = now + timedelta(hours=cfg.min_pass_hours)
     day = now.astimezone(zone).date()
@@ -370,18 +375,57 @@ def _advance(s: Session, run_id: int, cfg: AgentConfig, now: datetime) -> None:
     if run is None:
         s.rollback()
         return
-    if now >= run.deadline_at:
-        # la tranche en cours est perdue, son curseur n'avance pas : refaite à la passe suivante
-        closed = close_open_tasks(s, run, now, DEADLINE_ERROR)
-        if closed:
-            run.summary = {**(run.summary or {}), "closed_tasks": closed}
-        _release(s, run)
-        _finish(s, run, cfg, now)
+    if _due(run, now):
+        _close(s, run, cfg, now, DEADLINE_ERROR)
     elif not blocked:
         busy, blocked = _fill(s, run, cfg, now)
         if busy == 0 and not blocked and s.scalar(_open_tasks(run).limit(1)) is None:
             _finish(s, run, cfg, now)                # plus rien à analyser ni à monter
     s.commit()
+
+
+def _due(run: AgentRun, now: datetime) -> bool:
+    return run.deadline_at is not None and now >= run.deadline_at
+
+
+def _close(s: Session, run: AgentRun, cfg: AgentConfig, now: datetime, reason: str) -> None:
+    """Fin forcée (échéance ou `arreter`) : tâches ouvertes closes, tranches en cours relâchées (curseur pas avancé :
+    refaites à la passe suivante), récapitulatif."""
+    closed = close_open_tasks(s, run, now, reason)
+    if closed:
+        run.summary = {**(run.summary or {}), "closed_tasks": closed}
+    _release(s, run)
+    _finish(s, run, cfg, now)
+
+
+def stop(s: Session, now: datetime, *, cfg: AgentConfig | None = None, tries: int = 5) -> AgentRun | None:
+    """Arrêt propre de la passe active, tout de suite : tranches finies choisies (rien de nouveau lancé), puis en une
+    transaction verrouillée tâches closes, tranches en cours relâchées, passe finie, récapitulatif. None si aucune
+    passe n'est active (sans effet : arrêt idempotent)."""
+    cfg = cfg or config.load()
+    for _ in range(tries):
+        run_id = s.scalar(select(AgentRun.id).where(AgentRun.state.in_(ACTIVE)).order_by(AgentRun.id).limit(1))
+        if run_id is None:
+            s.rollback()
+            return None
+        # attend la fin du tour du worker-io en cours, puis reprend la passe comme lui
+        s.execute(select(AgentRun.id).where(AgentRun.id == run_id).with_for_update())
+        s.commit()
+        run = _lock(s, run_id)
+        if run is not None and (run.state == "scheduling" or not (run.summary or {}).get(CHUNKED)):
+            _close(s, run, cfg, now, LEGACY_ERROR)
+            s.commit()
+            return run
+        s.rollback()
+        held, _ = _harvest(s, run_id, cfg)
+        run = _lock(s, run_id) if held else None
+        if run is not None:
+            _close(s, run, cfg, now, STOP_ERROR)
+            s.commit()
+            return run
+        s.rollback()
+        _time.sleep(1)                               # tenue entre-temps par un tour du worker-io
+    raise AgentBusy("passe tenue par le worker-io, réessayer")
 
 
 def _fail(s: Session, run_id: int, error: str, now: datetime) -> None:
@@ -419,7 +463,8 @@ def tick(s: Session, now: datetime, *, cfg: AgentConfig | None = None) -> None:
             error = (str(e) or repr(e))[:4000]
             try:
                 deadline = s.scalar(select(AgentRun.deadline_at).where(AgentRun.id == run_id))
-                (_fail if now >= deadline else _retry_later)(s, run_id, error, now)
+                late = deadline is not None and now >= deadline
+                (_fail if late else _retry_later)(s, run_id, error, now)
             except Exception:
                 log.exception("agent : erreur de la passe %s non enregistrée", run_id)
                 s.rollback()
@@ -428,6 +473,8 @@ def tick(s: Session, now: datetime, *, cfg: AgentConfig | None = None) -> None:
 def check_stale(s: Session, now: datetime, alerted: int | None = None) -> int | None:
     """Aucune passe lancée depuis plus de 50 h (jamais avant la toute première) : panne côté PC (planificateur, SSH,
     worker). Une alerte par dernière passe : renvoie l'id de la passe déjà signalée, à repasser à l'appel suivant."""
+    if s.scalar(select(AgentRun.id).where(AgentRun.state.in_(ACTIVE)).limit(1)) is not None:
+        return alerted                               # passe en cours (sans échéance, elle peut durer des jours)
     last = s.execute(select(AgentRun.id, AgentRun.started_at).order_by(AgentRun.started_at.desc()).limit(1)).first()
     if last is None or now - last.started_at <= STALE or last.id == alerted:
         return alerted

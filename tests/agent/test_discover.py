@@ -158,7 +158,7 @@ def test_config_load():
     from pathlib import Path
     c = config.load(Path(__file__).parents[2] / "config")
     assert c.game == GAME and [x.login for x in c.streamers][:2] == ["domingo", "anyme023"]
-    assert (c.chunk_minutes, c.chunk_overlap_minutes, c.parallel_chunks, c.min_pass_hours) == (60, 3, 2, 8)
+    assert (c.chunk_minutes, c.chunk_overlap_minutes, c.parallel_chunks, c.min_pass_hours) == (60, 3, 2, 8) and c.deadline is None
 
 
 def test_discover_skips_short_span(session, env, cfg):

@@ -13,8 +13,9 @@ chunk_overlap_minutes: 3    # chevauchement des tranches : un moment à cheval s
 parallel_chunks: 2          # tranches en attente ou en cours en même temps sur le PC
 max_vod_age_days: 7         # rediffusion plus ancienne pas encore finie : abandonnée
 timezone: Europe/Paris
-deadline: "11:00"           # échéance : le prochain 11:00…
-min_pass_hours: 8           # …au moins 8 h après le lancement (lancée à 09:14 : le lendemain)
+# pas d'échéance : la passe tourne jusqu'à `python -m clipfactory.agent arreter` ou jusqu'à ce qu'il ne reste rien
+# à faire. Pour une échéance automatique : deadline: "11:00" (le prochain 11:00 au moins min_pass_hours après)
+min_pass_hours: 8
 first_window_days: 3        # première passe : rediffusions des 3 derniers jours
 exclude_titles: ["rob run"]   # chaînes YouTube : autre jeu comparé à GTA dans le titre
 min_span_s: 600            # passage du jeu plus court : rediffusion ignorée

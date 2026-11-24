@@ -28,7 +28,7 @@ class FakeTwitch:
 
 @pytest.fixture
 def cfg():
-    return AgentConfig(owner_email="o@clipy.fr", game=GAME,
+    return AgentConfig(owner_email="o@clipy.fr", game=GAME, deadline="11:00",
                        streamers=[Streamer(login="domingo", lang="fr"), Streamer(login="kaicenat", lang="en"),
                                   Streamer(login="anyme023", lang="fr")])
 
@@ -616,3 +616,63 @@ def test_pass_started_before_chunks_is_finished(session, env, cfg, sent):
     session.refresh(whole)
     assert run.state == "done" and open_tasks(session, run) == [] and whole.error == "passe d'avant les tranches"
     assert "finie" in sent[-1]
+
+
+# ---- sans échéance, arrêt à la main ----
+
+def test_start_without_deadline_never_closes_by_time(session, env, cfg, sent):
+    cfg.deadline = None
+    vod = add_vod(session)
+    session.commit()
+    run = agent_run.start(session, LAUNCH, cfg=cfg, twitch=FakeTwitch(), probe=lambda u: {})
+    assert run.deadline_at is None and run.state == "analyzing"
+    agent_run.tick(session, LAUNCH + timedelta(days=5), cfg=cfg)
+    session.refresh(run)
+    session.refresh(vod)
+    assert run.state == "analyzing" and vod.chunk_video_id is not None and open_tasks(session, run)
+    assert agent_run.check_stale(session, LAUNCH + timedelta(days=5)) is None     # passe en cours : pas d'alerte
+
+
+def test_error_without_deadline_is_retried(session, env, cfg, monkeypatch):
+    run = new_run(session)
+    run.deadline_at = None
+    session.commit()
+    monkeypatch.setattr(agent_run, "_fill", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("panne")))
+    agent_run.tick(session, LAUNCH + timedelta(days=3), cfg=cfg)
+    session.refresh(run)
+    assert run.state == "analyzing" and run.summary["last_error"] == "panne"
+
+
+def test_stop_harvests_closes_releases_and_recaps(session, env, cfg, sent):
+    run = new_run(session)
+    run.deadline_at = None
+    done_vod, busy_vod = add_vod(session), add_vod(session, "kaicenat")
+    finished = chunk_video(session, run, done_vod, 3600, 7200)
+    proposal(session, finished, 5000)
+    running = chunk_video(session, run, busy_vod, 3600, 7200, state=VideoState.PREANALYZING)
+    enqueue(session, TaskKind.PREANALYZE, video_id=running.id)
+    session.commit()
+    stopped = agent_run.stop(session, DURING, cfg=cfg)
+    assert stopped.id == run.id
+    for o in (run, done_vod, busy_vod, running):
+        session.refresh(o)
+    assert run.state == "done" and run.finished_at == DURING and open_tasks(session, run) == []
+    assert done_vod.cursor_s == 7020 and len(passages(session, finished)) == 1       # tranche finie : choisie
+    assert busy_vod.cursor_s == 3600 and busy_vod.chunk_video_id is None              # en cours : refaite plus tard
+    assert running.state == VideoState.FAILED and len(chunks_of(session, run)) == 2   # rien de nouveau lancé
+    assert any(t.startswith("✂️ domingo") for t in sent) and f"passe {run.id} finie" in sent[-1]
+    n = len(sent)
+    assert agent_run.stop(session, DURING, cfg=cfg) is None and len(sent) == n        # idempotent
+
+
+def test_deadline_config_still_closes(session, env, cfg):
+    run = agent_run.start(session, LAUNCH, cfg=cfg, twitch=FakeTwitch(), probe=lambda u: {})
+    assert run.deadline_at == DEADLINE
+    vod = add_vod(session)
+    session.commit()
+    run.state, run.finished_at = "analyzing", None
+    session.commit()
+    agent_run.tick(session, DEADLINE, cfg=cfg)
+    session.refresh(run)
+    session.refresh(vod)
+    assert run.state == "done" and vod.cursor_s == 3600

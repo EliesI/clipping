@@ -1,4 +1,4 @@
-"""agent du compte Clipy.fr : rediffusions suivies et analysées par tranches (table agent_vod)
+"""agent du compte Clipy.fr : rediffusions suivies et analysées par tranches (table agent_vod), passe sans échéance
 
 Revision ID: f7b9c1d3e5a7
 Revises: e6a8b0c2d4f6
@@ -13,6 +13,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.alter_column('agent_run', 'deadline_at', existing_type=sa.DateTime(timezone=True), nullable=True)
     op.create_table(
         'agent_vod',
         sa.Column('id', sa.Integer(), primary_key=True),
@@ -36,3 +37,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table('agent_vod')
+    op.execute("UPDATE agent_run SET deadline_at = coalesce(finished_at, started_at) WHERE deadline_at IS NULL")
+    op.alter_column('agent_run', 'deadline_at', existing_type=sa.DateTime(timezone=True), nullable=False)
