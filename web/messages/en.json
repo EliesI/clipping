@@ -1372,7 +1372,8 @@
       "generic": "Something went wrong, try again in a moment",
       "email_unverified": "Confirm your email address before adding a video: a link was sent to you.",
       "rate_limited": "Too many attempts, try again in a few minutes.",
-      "sub_only": "This VOD is for subscribers only: Clipy can't fetch it from Twitch. Upload the file instead."
+      "sub_only": "This VOD is for subscribers only: Clipy can't fetch it from Twitch. Upload the file instead.",
+      "youtube_unavailable": "YouTube is unavailable for now: upload the video file instead."
     },
     "directCost": "Clips reserved",
     "directHint": "Not enough VOD hours left: this video (10 min max) is built directly, without the moment search. Up to {count, plural, one {# clip} other {# clips}}: only the clips you get are counted, the rest are given back.",

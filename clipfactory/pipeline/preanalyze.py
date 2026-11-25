@@ -38,7 +38,9 @@ def build_inputs(s: Session, task: Task) -> dict:
     window = window_of(video)
     return {"video_id": video.id, "url": video.url, "source_path": video.source_path,
             "upload": bool(video.source_path) and is_upload_key(video.source_path),
-            "window": list(window) if window else None, "youtube": youtube_auth.for_inputs(video.url),
+            "window": list(window) if window else None,
+            # vidéo de l'agent : sur le PC, son IP résidentielle suffit (ni cookies ni proxy du serveur)
+            "youtube": None if video.agent_run_id else youtube_auth.for_inputs(video.url),
             "kind": video.kind, "title": video.title,
             # droit aux cookies Twitch (vidéo de l'agent) ; les cookies eux-mêmes restent dans .env.gpu du PC
             "twitch_auth": bool(video.agent_run_id),

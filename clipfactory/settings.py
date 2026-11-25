@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     # (http://utilisateur:mot_de_passe@hôte:port) ; cookies vides = YouTube reste sur le PC
     youtube_cookies_b64: str = ""
     youtube_proxy: str = ""
+    # liens YouTube des clients (CF_YOUTUBE_PUBLIC) : refusés tant que rien ne peut les télécharger (plus de proxy) ;
+    # l'agent garde YouTube (liste et API depuis le VPS, téléchargement sur le PC)
+    youtube_public: bool = False
     youtube_check_interval_s: int = 6 * 3600  # essai régulier depuis le worker-io (alerte si YouTube bloque)
     # rediffs Twitch réservées aux abonnés, pour l'agent seulement (twitch_auth.py) : cookies.txt en base64
     twitch_cookies_b64: str = ""
@@ -130,6 +133,9 @@ class Settings(BaseSettings):
     debug_videos: bool = False   # debug-<modèle>.mp4 (cadrage annoté + rendu) envoyé dans le stockage avec le rendu
     source_retention_days: int = 30   # source, transcription et orateurs d'une vidéo
     clip_retention_days: int = 90     # fichiers d'un clip, comptés depuis son dernier rendu
+    # vidéos de l'agent : fichiers d'un clip jamais publié supprimés après ce délai (compté depuis son dernier rendu)
+    unpublished_clip_retention_days: int = 30
+    storage_alert_gb: float = 100     # alerte quotidienne à l'administrateur au-delà de cette taille du stockage
     lease_seconds: int = 600
     io_concurrency: int = 4
     poll_interval_s: float = 2.0

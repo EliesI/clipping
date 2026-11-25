@@ -89,15 +89,28 @@ def iso_duration_s(value: str | None) -> int:
     return d * 86400 + h * 3600 + mi * 60 + sec
 
 
+class YoutubeApiError(Exception):
+    """API YouTube injoignable ou en erreur ; le message ne contient jamais l'adresse (elle porte la clé)."""
+
+
+def youtube_api_items(ids: list[str], key: str) -> list[dict]:
+    """Fiches de vidéos YouTube (titre, date, durée, direct) par l'API officielle, 50 au plus par appel."""
+    try:
+        r = httpx.get("https://www.googleapis.com/youtube/v3/videos", timeout=10,
+                      params={"part": "snippet,contentDetails", "id": ",".join(ids), "key": key})
+        r.raise_for_status()
+        return r.json().get("items") or []
+    except (httpx.HTTPError, ValueError) as e:
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        raise YoutubeApiError(f"API YouTube indisponible ({type(e).__name__}{f', {status}' if status else ''})") from None
+
+
 def probe_youtube_api(vid: str, key: str) -> dict:
     """Infos d'une vidéo YouTube par l'API officielle ; 422 si introuvable, privée, en direct ou sans durée."""
     try:
-        r = httpx.get("https://www.googleapis.com/youtube/v3/videos", timeout=10,
-                      params={"part": "snippet,contentDetails", "id": vid, "key": key})
-        r.raise_for_status()
-        items = r.json().get("items") or []
-    except (httpx.HTTPError, ValueError) as e:
-        log.warning("API YouTube indisponible (%s)", type(e).__name__)   # jamais l'adresse : elle contient la clé
+        items = youtube_api_items([vid], key)
+    except YoutubeApiError as e:
+        log.warning("%s", e)
         raise _err(422, "unavailable") from None
     if not items:
         raise _err(422, "unavailable")
@@ -111,10 +124,11 @@ def probe_youtube_api(vid: str, key: str) -> dict:
             "duration_s": float(duration), "thumbnail": thumb, "category": snippet.get("categoryId")}
 
 
-def ingest_kind(url: str | None) -> TaskKind:
-    """Les liens YouTube se téléchargent sur le PC quand le réglage est actif et qu'aucun cookie YouTube n'est
-    configuré ; le reste (et YouTube avec cookies) sur worker-io."""
-    if url and youtube_id(url) and get_settings().youtube_ingest_on_gpu and not youtube_auth.enabled():
+def ingest_kind(url: str | None, agent: bool = False) -> TaskKind:
+    """Lien YouTube d'une vidéo de l'agent : téléchargé sur le PC (IP résidentielle ; sans proxy, YouTube bloque le
+    VPS). Pour les autres, sur le PC quand le réglage est actif et qu'aucun cookie YouTube n'est configuré ; le reste
+    (et YouTube avec cookies) sur worker-io."""
+    if url and youtube_id(url) and (agent or (get_settings().youtube_ingest_on_gpu and not youtube_auth.enabled())):
         return TaskKind.INGEST_REMOTE
     return TaskKind.INGEST
 
@@ -158,6 +172,20 @@ def _probe(user_id: int, url: str) -> dict:
     return out
 
 
+YOUTUBE_UNAVAILABLE = "YouTube est indisponible pour le moment : envoie le fichier de la vidéo."
+
+
+def _refuse_youtube(s: Session, user: AppUser, url: str) -> None:
+    """Sans proxy, rien ne télécharge YouTube pour un client (le VPS est bloqué, le PC réservé à l'agent) : lien
+    refusé avant tout débit, et le propriétaire est prévenu (Telegram). `CF_YOUTUBE_PUBLIC=1` rétablit YouTube."""
+    if get_settings().youtube_public or not youtube_id(url):
+        return
+    from clipfactory import pilotage
+    pilotage.youtube_refused(s, user, url)
+    s.commit()                        # envoie la notification (et garde le compteur de limite de débit)
+    raise _err(422, "youtube_unavailable", message=YOUTUBE_UNAVAILABLE)
+
+
 class ProbeIn(BaseModel):
     url: str = Field(min_length=1, max_length=2000)
 
@@ -166,7 +194,9 @@ class ProbeIn(BaseModel):
 def probe_link(body: ProbeIn, request: Request, s: SessionDep) -> dict:
     user = verified_user(request, s)
     ratelimit.enforce(s, "probe_user", f"u{user.id}")
-    out = _probe(user.id, _http_url(body.url))
+    url = _http_url(body.url)
+    _refuse_youtube(s, user, url)
+    out = _probe(user.id, url)
     prof = s.scalar(select(Profile).where(Profile.name == out["profile"]))
     # au-delà d'un clip : recherche des moments puis écran de choix (le site compare avec la plage choisie)
     return {**out, "max_clip_s": profile_config(s, prof.id).rules.max_duration_s if prof else 90}
@@ -310,6 +340,7 @@ def add_video(body: AddVideoIn, request: Request, response: Response, s: Session
     url = game_category = None
     if body.url is not None:
         url = _http_url(body.url)
+        _refuse_youtube(s, user, url)
         info = _probe(user.id, url)    # yt-dlp (parfois lent) avant de prendre le verrou du solde
         source, duration, title, channel = {"url": url}, info["duration_s"], info["title"], info["channel"]
         guessed, game_category = info.get("kind"), info.get("game_category")

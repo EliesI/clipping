@@ -3,6 +3,10 @@ robot ». Les cookies d'un compte Google dédié (CF_YOUTUBE_COOKIES_B64, fichie
 (CF_YOUTUBE_PROXY) font passer les téléchargements ; sans cookies, YouTube reste réservé au PC. Les machines RunPod
 reçoivent les mêmes réglages dans les entrées de la tâche (`for_inputs`, `use`).
 
+Sans proxy (abonnement résilié le 2026-11-25), ces réglages restent vides : l'agent se passe d'eux (liste à plat de
+la chaîne et API officielle depuis le VPS, téléchargements sur son PC) et les liens YouTube des clients sont refusés
+(`CF_YOUTUBE_PUBLIC`, api/videos.py).
+
 Quand YouTube bloque malgré tout (cookies expirés, proxy repéré), l'administrateur est prévenu : à chaque tâche en
 échec pour ce motif (queue.fail) et par un essai régulier depuis le worker-io (`check`)."""
 import base64

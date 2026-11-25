@@ -64,6 +64,10 @@ def _counts(s: Session) -> tuple[int, int]:
     return users or 0, subs or 0
 
 
+def youtube_refused(s: Session, user: AppUser, url: str) -> None:
+    notify(s, f"🚫 Lien YouTube refusé (YouTube indisponible) : {_who(user)}\n{url}")
+
+
 def signup(s: Session, user: AppUser, method: str) -> None:
     s.flush()
     users, _ = _counts(s)
