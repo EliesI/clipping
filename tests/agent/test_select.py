@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from clipfactory.agent.config import AgentConfig
-from clipfactory.agent.select import chunk, next_cursor, pick_moments, pick_window
+from clipfactory.agent.select import chunk, moment_limit, next_cursor, pick_moments, pick_window
 
 
 def m(i, s, e, score):
@@ -24,6 +24,30 @@ def test_pick_moments_no_overlap():
 def test_pick_moments_all_without_threshold():
     props = [m(i, i * 100, i * 100 + 30, score) for i, score in enumerate((9, 0.5, 2, 7, 0, 4, 1, 3, 6, 5))]
     assert sorted(pick_moments(props, (0, 2000))) == list(range(10))
+
+
+def test_pick_moments_threshold_and_limit_best_first():
+    props = [m(i, i * 100, i * 100 + 30, score) for i, score in enumerate((9, 7.4, 8, 7.5, 9.5, 2))]
+    assert pick_moments(props, (0, 2000), min_score=7.5) == [4, 0, 2, 3]
+    assert pick_moments(props, (0, 2000), min_score=7.5, limit=3) == [4, 0, 2]
+    assert pick_moments(props, (0, 2000), min_score=9.9) == []
+
+
+def test_pick_moments_limit_counts_only_kept_after_overlap():
+    props = [m(1, 100, 130, 9), m(2, 105, 135, 8.9), m(3, 500, 530, 8)]
+    assert pick_moments(props, (0, 2000), min_score=7.5, limit=2) == [1, 3]
+
+
+def test_moment_limit_per_chunk_hour():
+    assert moment_limit((3600, 7200), 3) == 3
+    assert moment_limit((3600, 3600 + 4200), 3) == 4            # dernière tranche rallongée (70 min)
+    assert moment_limit((0, 600), 3) == 1                       # jamais zéro
+    assert moment_limit((0, float("inf")), 3) == 3              # bornes inconnues : une heure
+
+
+def test_agent_config_selectivity_defaults():
+    cfg = AgentConfig(owner_email="o@clipy.fr", game="GTA", streamers=[])
+    assert (cfg.min_score, cfg.max_moments_per_hour) == (7.5, 3)
 
 
 def test_pick_moments_skips_taken_from_neighbour_chunk():

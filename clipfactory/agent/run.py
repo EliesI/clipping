@@ -16,7 +16,7 @@ from clipfactory.alerts import admin_alert
 from clipfactory.agent import config, recap
 from clipfactory.agent.config import AgentConfig, AgentConfigError
 from clipfactory.agent.discover import discover
-from clipfactory.agent.select import chunk, next_cursor, pick_moments, pick_window
+from clipfactory.agent.select import chunk, moment_limit, next_cursor, pick_moments, pick_window
 from clipfactory.api.videos import create_video
 from clipfactory.db.models import (OPEN_TASK_STATES, AgentRun, AgentVod, AppUser, Clip, Moment, Profile, Task,
                                    TaskState, Video, VideoState)
@@ -273,8 +273,8 @@ def _failed_chunk(run: AgentRun, vod: AgentVod, cfg: AgentConfig, video: Video) 
 
 
 def _harvest_one(s: Session, run_id: int, vod_id: int, cfg: AgentConfig, owner_id: int) -> str:
-    """Une tranche finie : tous les moments proposés dans sa fenêtre choisis (sans doublon avec les tranches
-    voisines), passages lancés, curseur avancé, validé. Renvoie "ok", "credits" (402 : la tranche reste à choisir,
+    """Une tranche finie : les meilleurs moments proposés dans sa fenêtre choisis (note minimale, nombre par heure,
+    sans doublon avec les tranches voisines), passages lancés, curseur avancé, validé. Renvoie "ok", "credits" (402 : la tranche reste à choisir,
     réessayée au tour suivant) ou "lost" (passe prise par un autre worker)."""
     run = _lock(s, run_id, ("analyzing",))
     if run is None:
@@ -293,7 +293,9 @@ def _harvest_one(s: Session, run_id: int, vod_id: int, cfg: AgentConfig, owner_i
     moments = sum(1 for p in proposals if window[0] <= (p.start_s + p.end_s) / 2 < window[1])
     clips = 0
     if video.state == VideoState.CHOOSING:
-        picked = pick_moments(proposals, window, _taken(s, vod, video))
+        a, b = _span(video)
+        picked = pick_moments(proposals, window, _taken(s, vod, video), min_score=cfg.min_score,
+                              limit=moment_limit((a, min(b, vod.span_end_s)), cfg.max_moments_per_hour))
         if not picked:
             video.state = VideoState.DONE                # rien de nouveau dans la tranche : pas de passage
         else:
