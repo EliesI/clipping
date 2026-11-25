@@ -34,14 +34,25 @@ def _chevauchement(a, b) -> float:
     return inter / court if court > 0 and inter > 0 else 0.0
 
 
-def pick_moments(proposals: list, span: tuple[float, float], taken: Iterable = ()) -> list[int]:
-    """Ids de toutes les propositions dont le milieu tombe dans `span` = [début, fin[, meilleurs scores d'abord, sans
-    chevauchement de plus de 50 % entre elles ni avec `taken` (moments déjà choisis dans les tranches voisines). Aucun
-    seuil de score."""
+def moment_limit(span: tuple[float, float], per_hour: float) -> int:
+    """Nombre maximal de moments choisis dans une tranche : `per_hour` par heure de tranche (au moins un). Bornes
+    inconnues : une heure."""
+    a, b = span
+    hours = (b - a) / 3600 if b != float("inf") else 1.0
+    return max(1, round(per_hour * hours))
+
+
+def pick_moments(proposals: list, span: tuple[float, float], taken: Iterable = (), *, min_score: float = 0.0,
+                 limit: int | None = None) -> list[int]:
+    """Ids des propositions notées au moins `min_score` dont le milieu tombe dans `span` = [début, fin[, meilleurs
+    scores d'abord, sans chevauchement de plus de 50 % entre elles ni avec `taken` (moments déjà choisis dans les
+    tranches voisines), `limit` au plus."""
     debut, fin = span
-    dans = [p for p in proposals if debut <= (p.start_s + p.end_s) / 2 < fin]
+    dans = [p for p in proposals if debut <= (p.start_s + p.end_s) / 2 < fin and p.score >= min_score]
     deja, choisis = list(taken), []
     for p in sorted(dans, key=lambda p: p.score, reverse=True):
+        if limit is not None and len(choisis) >= limit:
+            break
         if all(_chevauchement(p, q) <= 0.5 for q in (*deja, *choisis)):
             choisis.append(p)
     return [p.id for p in choisis]

@@ -104,7 +104,7 @@ def test_select_creates_moments_and_clips(session, video, data_dir):
     run(session, video, brain)
     moments = session.query(Moment).order_by(Moment.start_s).all()
     assert [(m.selected, m.rejection_reason) for m in moments] == [(True, None), (False, "score")]
-    assert moments[0].prompt_version == "select/v4"
+    assert moments[0].prompt_version == "select/v5"
     clip = session.query(Clip).one()
     assert (clip.start_s, clip.end_s, clip.state) == (10.0, 45.4, "analyzing")
     assert session.query(BrainCall).count() == 1
@@ -348,3 +348,66 @@ def test_direct_video_gives_back_the_clips_it_did_not_get(session, video, data_d
     assert credits.balance(session, u.id) == (0, 4)                    # 3 réservés, 1 obtenu : 2 rendus
     run(session, video, FakeBrain([{"moments": [moment(10.1, 45.3, 9)]}]))
     assert credits.balance(session, u.id) == (0, 4)                    # relancée : rien n'est rendu deux fois
+
+
+def passage_of(session, video, kind="gaming", title_idea="Il détruit sa voiture", hook=""):
+    """Passage (vidéo d'origine « Rediff du jour ») du moment proposé à 1045–1060 s."""
+    from clipfactory.db.models import Video
+    parent = Video(url="https://x.y/v", title="Rediff du jour", profile_id=video.profile_id, kind=kind)
+    session.add(parent)
+    session.flush()
+    session.add(Moment(video_id=parent.id, start_s=1045.0, end_s=1060.0, score=8.2, hook=hook, reason="r",
+                       title_idea=title_idea, flags=[], selected=False, prompt_version="propose/v3", proposal=True))
+    video.parent_id, video.passage, video.kind, video.title = parent.id, True, kind, "Rediff du jour · 0:17:25"
+    video.range_start_s, video.focus_start_s, video.focus_end_s = 1000.0, 1045.0, 1060.0
+    video.duration_s = 100.0
+    write_transcript(video, make_words())
+
+
+@pytest.mark.parametrize(("title_idea", "hook", "banner"), [
+    ("Il détruit sa voiture", "", "Il détruit sa voiture"),
+    ("Moment à 0:17:25", "Mais non !", "Mais non !"),
+    ("Moment à 0:17:25", "", ""),                     # rien de mieux : pas de bandeau, jamais le titre du live
+])
+def test_passage_fallback_title_comes_from_the_proposal_never_the_video(session, video, data_dir, title_idea,
+                                                                        hook, banner):
+    passage_of(session, video, title_idea=title_idea, hook=hook)
+    run(session, video, FakeBrain([{"moments": []}]))
+    m = session.query(Moment).filter_by(video_id=video.id, selected=True).one()
+    assert m.title_idea == banner
+
+
+def test_gaming_clip_never_longer_than_the_kind_maximum(session, video, data_dir):
+    passage_of(session, video)                         # profil : 90 s au plus ; gaming : 40 s
+    run(session, video, FakeBrain([{"moments": [graded(10.0, 80.4, emotion=9, payoff=9)]}]))
+    clip = session.query(Clip).one()
+    assert clip.end_s - clip.start_s <= 40
+
+
+def test_gaming_video_rejects_moments_longer_than_the_kind_maximum(session, video, data_dir):
+    video.kind = "gaming"
+    write_transcript(video, make_words())
+    run(session, video, FakeBrain([{"moments": [graded(10.0, 70.4, emotion=10, payoff=10, hook=10),
+                                                graded(75.0, 99.4, emotion=10, payoff=10, hook=10)]}]))
+    rows = session.query(Moment).order_by(Moment.start_s).all()
+    assert [r.rejection_reason for r in rows] == ["duration", None]
+
+
+def test_agent_video_keeps_the_streamer_language(session, video, data_dir):
+    from types import SimpleNamespace as NS
+
+    from clipfactory.db.models import AgentRun
+    from clipfactory.pipeline import transcribe
+    run_ = AgentRun(state="analyzing")
+    session.add(run_)
+    session.flush()
+    video.agent_run_id, video.language = run_.id, "fr"
+    transcribe.apply_result(session, NS(video_id=video.id), {"language": "en"})   # PNJ anglais : Whisper se trompe
+    assert video.language == "fr"
+    write_transcript(video, make_words(), language="en")
+    brain = FakeBrain([{"moments": []}])
+    run(session, video, brain)
+    assert "(langue : fr)" in brain.prompts[0]
+    video.agent_run_id = None
+    transcribe.apply_result(session, NS(video_id=video.id), {"language": "en"})
+    assert video.language == "en"

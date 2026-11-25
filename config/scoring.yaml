@@ -4,8 +4,11 @@
 # Poids en points (total 100). Sans chat ni clips de spectateurs, le poids des signaux est réparti sur les autres.
 kinds:
   gaming:
-    weights: {hook: 15, standalone: 5, payoff: 15, emotion: 25, value: 0, rhythm: 10, signals: 30}
-    duration: [15, 45]
+    # signaux ramenés de 30 à 15 le 2026-11-25 : le son fort d'un jeu (explosions, musique) gonflait des moments sans
+    # réaction ; la réaction (émotion) et la chute font le clip
+    weights: {hook: 15, standalone: 5, payoff: 23, emotion: 32, value: 0, rhythm: 10, signals: 15}
+    duration: [18, 35]
+    max_duration_s: 40      # durée maximale d'un clip de ce type, quelle que soit celle du profil
     # réglé le 2026-10-07 sur la rediff H1Z1 complète (2 h 32, kills lus) : brut 52–83 → affiché 55–96, médiane 73,
     # 11 pré-cochés sur 51 (doublés, triplé, kills avec réaction)
     calibration: {a: 1.3, b: -12.0}
@@ -15,6 +18,10 @@ kinds:
       écrite. Les moments courts et intenses sont bons ; « valeur » compte peu ici. Un signal « doublé », « triplé », « ace »
       ou « série de N kills » est une action de jeu lue à l'écran : propose ce moment même si personne ne parle
       (10 à 30 s autour des kills, note l'émotion et la chute comme pour un temps fort de jeu).
+      Il faut une action visible dans le jeu (crash, bagarre, accident, échec, exploit, situation absurde) ET une
+      réaction du streamer. Un dialogue de PNJ, une cinématique, la lecture d'un texte ou d'un SMS du jeu, ou une
+      discussion avec le chat ne sont pas des moments. La transcription contient aussi les voix du jeu : l'accroche
+      et le titre viennent des mots du streamer ou décrivent la scène, jamais d'une réplique de PNJ.
   discussion:
     weights: {hook: 15, standalone: 15, payoff: 15, emotion: 20, value: 5, rhythm: 10, signals: 20}
     duration: [20, 60]

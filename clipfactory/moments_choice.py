@@ -61,7 +61,8 @@ def choose(s: Session, video: Video, user: AppUser, moment_ids: list[int],
         kid = Video(url=video.url, source_path=video.source_path, title=f"{video.title or 'Vidéo'} · {hms(a)}",
                     channel=video.channel, owner_id=video.owner_id, profile_id=video.profile_id, parent_id=video.id,
                     passage=True, range_start_s=start, range_end_s=end, focus_start_s=a, focus_end_s=b, kind=video.kind,
-                    credits_reserved=pricing.CLIP_CREDITS, agent_run_id=video.agent_run_id)
+                    credits_reserved=pricing.CLIP_CREDITS, agent_run_id=video.agent_run_id,
+                    language=video.language if video.agent_run_id else None)   # agent : langue du streamer
         s.add(kid)
         kids.append(kid)
     s.flush()

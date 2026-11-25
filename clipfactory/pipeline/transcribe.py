@@ -71,7 +71,10 @@ def compute(inputs: dict, ws: Workspace) -> dict:
 
 
 def apply_result(s: Session, task: Task, result: dict) -> None:
-    s.get(Video, task.video_id).language = result["language"]
+    video = s.get(Video, task.video_id)
+    # vidéo de l'agent : langue du streamer (config/agent.yaml) ; Whisper se trompe quand le jeu parle une autre langue
+    if not (video.agent_run_id and video.language):
+        video.language = result["language"]
 
 
 def transcribe(s: Session, task: Task) -> None:

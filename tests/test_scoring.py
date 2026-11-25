@@ -42,7 +42,7 @@ def test_without_chat_the_signal_weight_is_shared_not_lost():
     no_chat = potential("gaming", strong, duration_s=30, signals=0.0, chat=False)[0]
     silent_chat = potential("gaming", strong, duration_s=30, signals=0.0, chat=True)[0]
     hot_chat = potential("gaming", strong, duration_s=30, signals=1.0, chat=True)[0]
-    assert no_chat == 80.0 and silent_chat == 56.0 and hot_chat == 86.0
+    assert no_chat == 80.0 and silent_chat == 68.0 and hot_chat == 83.0
 
 
 @pytest.mark.parametrize(("duration", "penalty"), [(40, 0), (80, 5), (95, 10), (120, 15), (15, 5)])
@@ -59,7 +59,7 @@ def test_requested_or_viewer_clipped_moments_have_a_floor():
 def test_badges_are_the_strongest_weighted_criteria():
     c = Criteria(hook=9, standalone=6, payoff=8, emotion=2, value=10, rhythm=7)
     assert potential("podcast", c, duration_s=40)[1] == ["value", "hook", "payoff"]
-    assert potential("gaming", c, duration_s=30)[1] == ["hook", "payoff", "rhythm"]   # « valeur » ne compte pas
+    assert potential("gaming", c, duration_s=30)[1] == ["payoff", "hook", "rhythm"]   # « valeur » ne compte pas
 
 
 @pytest.mark.parametrize(("args", "kind"), [
@@ -80,3 +80,14 @@ def test_gaming_has_its_own_scale(monkeypatch):
     from clipfactory.scoring import config
     gaming = config().kinds["gaming"]
     assert calibrate(83, kind=gaming) == pytest.approx(95.9) and calibrate(83) == 99.5   # podcast : 1,5 × − 25
+
+
+def test_gaming_weighs_reaction_over_loud_signals():
+    w = scoring.config().kinds["gaming"].weights
+    assert sum(w.values()) == 100 and w["signals"] == 15 and w["emotion"] == 32 and w["payoff"] == 23
+
+
+def test_gaming_duration_target_and_hard_max():
+    assert scoring.config().kinds["gaming"].duration == (18, 35)
+    assert scoring.max_duration("gaming") == 40
+    assert scoring.max_duration("podcast") is None and scoring.max_duration(None) is None

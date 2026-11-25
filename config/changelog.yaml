@@ -2,6 +2,18 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.30"
+    date: 2026-11-25
+    fr:
+      title: "Moments de stream de jeu plus sélectifs"
+      items:
+        - "Streams de jeu : seuls les moments où une action se voit à l'écran et fait réagir le streamer sont proposés ; un dialogue du jeu, une cinématique ou un son fort sans réaction ne suffisent plus."
+        - "Clips de jeu de 40 s au plus, et titres qui décrivent la scène dans la langue du streamer (plus jamais le titre du live)."
+    en:
+      title: "More selective gaming stream moments"
+      items:
+        - "Gaming streams: only moments where an on-screen action makes the streamer react are suggested; game dialogue, a cutscene or a loud sound without a reaction are no longer enough."
+        - "Gaming clips last 40 s at most, with titles describing the scene in the streamer's language (never the stream title again)."
   - version: "0.1.29"
     date: 2026-11-25
     fr:

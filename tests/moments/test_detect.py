@@ -26,13 +26,27 @@ def test_file_source_without_chat_or_clips_still_gives_moments(tmp_path):
     lufs[300:303] = [-12.0] * 3
     (cache / "lufs.json").write_text(json.dumps(lufs))
     (cache / "info.json").write_text(json.dumps({"duration_s": 600, "title": "x"}))
-    transcript = {"language": "fr", "duration": 600, "words": [],
+    transcript = {"language": "fr", "duration": 600, "words": [{"w": "aaah", "s": 300.5, "e": 301.5}],
                   "segments": [{"start": float(t), "end": float(t + 10), "text": "bla"} for t in range(0, 600, 10)]}
     (cache / "transcript.json").write_text(json.dumps(transcript))
     det = detect(Source("file", str(tmp_path / "v.mp4")), cache, MomentsConfig(), brain=FakeBrain())
     assert det.proposals[0].title == "Il hurle" and det.proposals[0].reasons
     assert "clips des spectateurs" in " ".join(det.missing) and "chat" in " ".join(det.missing)
     assert det.input_tokens == 1000 and det.brain_eur > 0
+
+
+def test_loud_peak_counts_only_when_someone_speaks(tmp_path):
+    cache = tmp_path / "c"
+    cache.mkdir()
+    lufs = [-30.0] * 600
+    lufs[100:103] = [-12.0] * 3                 # cri du streamer
+    lufs[400:403] = [-12.0] * 3                 # explosion du jeu, sans un mot
+    (cache / "lufs.json").write_text(json.dumps(lufs))
+    (cache / "info.json").write_text(json.dumps({"duration_s": 600}))
+    (cache / "transcript.json").write_text(json.dumps({"language": "fr", "duration": 600, "segments": [],
+                                                       "words": [{"w": "non", "s": 100.4, "e": 101.0}]}))
+    det = detect(Source("file", str(tmp_path / "v.mp4")), cache, MomentsConfig(), use_ai=False)
+    assert len(det.proposals) == 1 and 95 <= (det.proposals[0].start + det.proposals[0].end) / 2 <= 105
 
 
 def test_failed_twitch_auth_reason_has_no_url(tmp_path):
@@ -57,7 +71,8 @@ def test_window_limits_the_analysis_to_one_slice(tmp_path):
     lufs[30:32] = [-10.0, -10.0]
     (cache / "info.json").write_text(json.dumps({"duration_s": 7200}))
     (cache / "lufs-10-70.json").write_text(json.dumps(lufs))
-    (cache / "transcript-10-70.json").write_text(json.dumps({"language": "fr", "duration": 60, "words": [],
+    (cache / "transcript-10-70.json").write_text(json.dumps({"language": "fr", "duration": 60,
+                                                              "words": [{"w": "quoi", "s": 30.2, "e": 30.8}],
                                                               "segments": []}))
     det = detect(Source("file", str(tmp_path / "v.mp4")), cache, MomentsConfig(), use_ai=False, window=(10, 70))
     assert det.duration_s == 60 and det.proposals and all(0 <= p.start < p.end <= 60 for p in det.proposals)

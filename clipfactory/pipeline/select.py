@@ -299,6 +299,25 @@ def proposal_of(s: Session, video: Video) -> Moment | None:
                                          func.abs(Moment.end_s - video.focus_end_s) < 0.5))
 
 
+def proposal_title(m: Moment | None) -> str:
+    """Titre du bandeau quand aucun moment du cerveau ne convient : l'idée de titre du moment proposé, sinon son
+    accroche, sinon rien (pas de bandeau). Jamais le titre de la vidéo : celui du live, le même pour tous ses clips."""
+    if m is None:
+        return ""
+    title = (m.title_idea or "").strip()
+    if title and not title.startswith("Moment à "):     # moment des seuls signaux : titre sans contenu
+        return title
+    return (m.hook or "").strip()
+
+
+def capped_rules(rules: ProfileRules, kind: str | None) -> ProfileRules:
+    """Règles du profil, durée maximale ramenée à celle du type de vidéo (clip gaming : 40 s au plus)."""
+    cap = scoring.max_duration(kind)
+    if cap is None or cap >= rules.max_duration_s:
+        return rules
+    return rules.model_copy(update={"max_duration_s": cap, "min_duration_s": min(rules.min_duration_s, cap)})
+
+
 def proposal_note(s: Session, video: Video) -> tuple[float, dict | None]:
     """Note et grille du moment proposé d'où vient ce passage (5,0 sans grille s'il est introuvable)."""
     m = proposal_of(s, video)
@@ -330,17 +349,19 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
     video = s.get(Video, task.video_id)
     transcript = read_transcript(video.id)
     words: list[Word] = transcript["words"]
-    rules = profile_config(s, video.profile_id).rules
+    rules = capped_rules(profile_config(s, video.profile_id).rules, video.kind)
     short_source = video.duration_s is not None and video.duration_s <= rules.max_duration_s
     template, version = load_prompt("select")
     kind = video.kind
+    # vidéo de l'agent : langue du streamer, pas celle devinée par la transcription (voix du jeu dans une autre langue)
+    language = video.language if video.agent_run_id and video.language else transcript["language"]
     cands: list[Candidate] = []
     for chunk in chunk_segments(transcript["segments"]):
         brain = brain or get_brain(settings, "select")
         brief = (f"Consignes de ce compte, prioritaires sur les critères ci-dessus :\n{rules.brief.strip()}\n"
                  if rules.brief.strip() else "") + (SHORT_SOURCE if short_source else "")
         prompt = Template(template).safe_substitute(
-            language=transcript["language"], min_duration=int(rules.min_duration_s),
+            language=language, min_duration=int(rules.min_duration_s),
             max_duration=int(rules.max_duration_s), brief=brief, kind_brief=kind_brief(kind),
             transcript=format_transcript(chunk))
         out = ask_validated(s, task, brain, stage="select", prompt=prompt, prompt_version=version,
@@ -368,7 +389,7 @@ def select_moments(s: Session, task: Task, brain: Brain | None = None) -> None:
         proposal = proposal_of(s, video)
         signals = passage_signals(proposal, base)
         selected = cover(selected, cands, video.duration_s, rules,
-                         focus=(video.focus_start_s - base, video.focus_end_s - base), fallback_title=video.title or "Clip",
+                         focus=(video.focus_start_s - base, video.focus_end_s - base), fallback_title=proposal_title(proposal),
                          words=words, siblings=siblings,
                          fallback=(proposal.score, proposal.criteria) if proposal is not None else (5.0, None),
                          keep=kill_window(signals))

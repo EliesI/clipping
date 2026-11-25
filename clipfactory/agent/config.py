@@ -31,6 +31,8 @@ class AgentConfig(BaseModel):
     deadline: str | None = None         # heure d'échéance ("11:00") ; aucune par défaut : passe arrêtée à la main
     exclude_titles: list[str] = []    # chaînes YouTube : titre contenant l'un d'eux (casse ignorée) écarté
     min_span_s: float = 600     # passage du jeu plus court : rediffusion ignorée
+    min_score: float = Field(7.5, ge=0, le=10)       # proposition notée moins : jamais clippée
+    max_moments_per_hour: float = Field(3, gt=0)     # au plus, par heure de tranche, les meilleures d'abord
 
     @model_validator(mode="after")
     def _overlap_shorter(self):
