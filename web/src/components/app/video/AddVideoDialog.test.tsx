@@ -181,6 +181,16 @@ it("fichier : progression de l'envoi puis aperçu", async () => {
   expect((screen.getByLabelText("Fin") as HTMLInputElement).value).toBe("00:00:12");
 });
 
+it("YouTube indisponible : message clair et bascule sur l'envoi du fichier", async () => {
+  billing.fetchBalance.mockResolvedValue(balance(240, 20));
+  videos.probeUrl.mockRejectedValue(new AddVideoError("youtube_unavailable"));
+  view();
+  fireEvent.change(screen.getByLabelText("Lien de la vidéo"), { target: { value: "https://youtu.be/abc" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("YouTube est indisponible");
+  expect(screen.getByRole("tab", { name: "Fichier" }).getAttribute("aria-selected")).toBe("true");
+});
+
 it("rediff réservée aux abonnés : message clair et bascule sur l'envoi du fichier", async () => {
   billing.fetchBalance.mockResolvedValue(balance(240, 20));
   videos.probeUrl.mockRejectedValue(new AddVideoError("sub_only"));

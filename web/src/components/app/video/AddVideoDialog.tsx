@@ -93,6 +93,7 @@ export default function AddVideoDialog({ open, onOpenChange, initialUrl = "" }: 
     } catch (e) {
       setError(message(e));
       if (e instanceof AddVideoError && e.code === "sub_only") { setSubOnly(true); setMode("file"); }
+      if (e instanceof AddVideoError && e.code === "youtube_unavailable") setMode("file");
     } finally {
       setBusy(false);
     }

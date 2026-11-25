@@ -202,12 +202,24 @@ def yt_url(i: str) -> str:
     return f"https://www.youtube.com/watch?v={i}"
 
 
-def yt_probe(ages: dict[str, float], **extra):
-    """Infos complètes : date de mise en ligne d'après `ages` (heures avant NOW)."""
-    def probe(url):
-        i = url.rsplit("=", 1)[1]
-        return {"duration": 8000, "timestamp": (NOW - timedelta(hours=ages[i])).timestamp(), **extra}
-    return probe
+def yt_item(i: str, age_h: float, duration="PT2H13M20S", live="none", title=None):
+    """Fiche de l'API YouTube (videos.list) : mise en ligne `age_h` heures avant NOW, 8000 s par défaut."""
+    at = (NOW - timedelta(hours=age_h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    snippet = {"publishedAt": at, "liveBroadcastContent": live, **({"title": title} if title else {})}
+    return {"id": i, "snippet": snippet, "contentDetails": {"duration": duration}}
+
+
+def yt_api(ages: dict[str, float], calls: list | None = None, **extra):
+    """Fausse API YouTube : fiches des identifiants demandés présents dans `ages`."""
+    def details(ids):
+        if calls is not None:
+            calls.append(list(ids))
+        return {i: yt_item(i, ages[i], **extra) for i in ids if i in ages}
+    return details
+
+
+def no_probe(url):
+    raise AssertionError(f"vidéo lue par yt-dlp : {url}")
 
 
 @pytest.fixture
@@ -225,7 +237,7 @@ def test_gta_title():
 
 
 def test_discover_youtube_channel(session, env, yt_cfg):
-    calls = []
+    calls, api_calls = [], []
 
     def uploads(url):
         calls.append(url)
@@ -236,103 +248,114 @@ def test_discover_youtube_channel(session, env, yt_cfg):
 
     tw = FakeTwitch({})
     tw.archives = twitch_never
-    out = discover(session, env, yt_cfg, tw, yt_probe({"a": 5, "b": 5}), NOW, uploads=uploads)
+    out = discover(session, env, yt_cfg, tw, no_probe, NOW, uploads=uploads, youtube=yt_api({"a": 5}, api_calls))
     session.commit()
     assert calls == [YT] and urls(out) == [yt_url("a")]
+    assert api_calls == [["a"]]                    # une requête pour la chaîne, titres hors GTA écartés avant
     v = out[0]
     assert v.streamer == "domingo" and v.lang == "fr" and v.published_at == NOW - timedelta(hours=5)
-    assert (v.span_start_s, v.span_end_s) == (0, 8000) and v.title == "GTA 6 : braquage"
+    assert (v.span_start_s, v.span_end_s) == (0, 8000) and v.duration_s == 8000 and v.title == "GTA 6 : braquage"
 
 
-def test_discover_youtube_window_from_probe(session, env, yt_cfg):
-    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 10, "b": 200, "c": 5}), NOW,
-                   uploads=lambda u: [yt_entry("a"), yt_entry("b"), yt_entry("c")])
+def test_discover_youtube_window_from_api(session, env, yt_cfg):
+    out = discover(session, env, yt_cfg, FakeTwitch({}), no_probe, NOW,
+                   uploads=lambda u: [yt_entry("a"), yt_entry("b"), yt_entry("c")],
+                   youtube=yt_api({"a": 10, "b": 200, "c": 5}))
     assert urls(out) == [yt_url("a"), yt_url("c")]
 
 
-def test_discover_youtube_upload_date_fallback(session, env, yt_cfg):
-    def probe(url):
-        return {"duration": 8000, "upload_date": "20261120" if url.endswith("a") else "20261101"}
-    out = discover(session, env, yt_cfg, FakeTwitch({}), probe, NOW,
-                   uploads=lambda u: [yt_entry("a"), yt_entry("b")])
-    assert urls(out) == [yt_url("a")]
-
-
 def test_discover_youtube_skips_live_and_upcoming(session, env, yt_cfg):
-    probes = []
-    base = yt_probe({"a": 1, "b": 1, "c": 1})
+    calls = []
+    api = yt_api({"a": 1, "b": 1, "c": 1}, calls)
 
-    def probe(url):
-        probes.append(url)
-        return {**base(url), "live_status": "is_live"} if url.endswith("b") else base(url)
+    def details(ids):
+        found = api(ids)
+        found["b"] = yt_item("b", 1, live="live")
+        found["c"] = yt_item("c", 1, duration="P0D")          # direct fini, pas encore traité
+        return found
 
-    entries = [yt_entry("u", live_status="is_upcoming"), yt_entry("a"), yt_entry("b")]
-    out = discover(session, env, yt_cfg, FakeTwitch({}), probe, NOW, uploads=lambda u: entries)
-    assert urls(out) == [yt_url("a")] and yt_url("u") not in probes
+    entries = [yt_entry("u", live_status="is_upcoming"), yt_entry("a"), yt_entry("b"), yt_entry("c")]
+    out = discover(session, env, yt_cfg, FakeTwitch({}), no_probe, NOW, uploads=lambda u: entries, youtube=details)
+    assert urls(out) == [yt_url("a")] and calls == [["a", "b", "c"]]
+
+
+def test_discover_youtube_skips_missing_video(session, env, yt_cfg):
+    out = discover(session, env, yt_cfg, FakeTwitch({}), no_probe, NOW,
+                   uploads=lambda u: [yt_entry("a"), yt_entry("b")], youtube=yt_api({"b": 1}))
+    assert urls(out) == [yt_url("b")] and "discover_errors" not in (env.summary or {})
 
 
 def test_discover_youtube_dedup(session, env, yt_cfg):
     session.add(AgentVod(url=yt_url("a"), streamer="domingo", lang="fr", duration_s=100, span_start_s=0,
                          span_end_s=100, cursor_s=0))
     session.commit()
-    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 1, "b": 2}), NOW,
-                   uploads=lambda u: [yt_entry("a"), yt_entry("b")])
+    out = discover(session, env, yt_cfg, FakeTwitch({}), no_probe, NOW,
+                   uploads=lambda u: [yt_entry("a"), yt_entry("b")], youtube=yt_api({"a": 1, "b": 2}))
     assert urls(out) == [yt_url("b")]
 
 
 def test_discover_youtube_limits_per_streamer(session, env, yt_cfg):
     ids = "abcde"
-    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({i: 1 for i in ids}), NOW,
-                   uploads=lambda u: [yt_entry(i) for i in ids])
+    out = discover(session, env, yt_cfg, FakeTwitch({}), no_probe, NOW,
+                   uploads=lambda u: [yt_entry(i) for i in ids], youtube=yt_api({i: 1 for i in ids}))
     assert urls(out) == [yt_url("a"), yt_url("b")]
 
 
-def test_discover_youtube_gta_chapter_or_whole(session, env, yt_cfg):
-    chapters = {"a": [{"start_time": 0, "end_time": 1000, "title": "Intro"},
-                      {"start_time": 1000, "end_time": 8000, "title": "GTA 6"}],
-                "b": [{"start_time": 0, "end_time": 4000, "title": "Partie 1"},
-                      {"start_time": 4000, "end_time": 8000, "title": "Partie 2"}]}
-    base = yt_probe({"a": 1, "b": 2})
-    out = discover(session, env, yt_cfg, FakeTwitch({}), lambda u: {**base(u), "chapters": chapters[u[-1]]}, NOW,
-                   uploads=lambda u: [yt_entry("a"), yt_entry("b")])
-    assert [(v.span_start_s, v.span_end_s) for v in out] == [(1000, 8000), (0, 8000)]
-
-
 def test_discover_youtube_skips_short(session, env, yt_cfg):
-    base = yt_probe({"a": 1})
-    out = discover(session, env, yt_cfg, FakeTwitch({}), lambda u: {**base(u), "duration": 300}, NOW,
-                   uploads=lambda u: [yt_entry("a")])
+    out = discover(session, env, yt_cfg, FakeTwitch({}), no_probe, NOW,
+                   uploads=lambda u: [yt_entry("a")], youtube=yt_api({"a": 1}, duration="PT5M"))
     assert out == []
 
 
 def test_discover_youtube_channel_error_isolated(session, env):
     cfg = AgentConfig(owner_email="o@x.fr", game=GAME,
                       streamers=[Streamer(login="jltomy", lang="fr", youtube="https://www.youtube.com/@x/videos"),
+                                 Streamer(login="kamet0", lang="fr", youtube="https://www.youtube.com/@k/videos"),
                                  Streamer(login="domingo", lang="fr", youtube=YT)])
 
     def uploads(url):
-        if url != YT:
+        if url == "https://www.youtube.com/@x/videos":
             raise RuntimeError("chaîne introuvable")
-        return [yt_entry("a"), yt_entry("b")]
+        return [yt_entry("k")] if "@k" in url else [yt_entry("b")]
 
-    def probe(url):
-        if url.endswith("a"):
-            raise RuntimeError("vidéo privée")
-        return yt_probe({"b": 1})(url)
+    def details(ids):
+        if ids == ["k"]:
+            raise RuntimeError("API YouTube indisponible")
+        return yt_api({"b": 1})(ids)
 
-    out = discover(session, env, cfg, FakeTwitch({}), probe, NOW, uploads=uploads)
+    out = discover(session, env, cfg, FakeTwitch({}), no_probe, NOW, uploads=uploads, youtube=details)
     assert urls(out) == [yt_url("b")] and env.summary["discover_errors"] == 2
+
+
+def test_discover_youtube_without_api_key(session, env, monkeypatch):
+    from types import SimpleNamespace
+    from clipfactory import settings
+    monkeypatch.setattr(settings, "get_settings", lambda: SimpleNamespace(youtube_api_key=""))
+    cfg = AgentConfig(owner_email="o@x.fr", game=GAME,
+                      streamers=[Streamer(login="domingo", lang="fr", youtube=YT), Streamer(login="anyme023", lang="fr")])
+
+    def uploads(url):
+        raise AssertionError("chaîne lue sans clé d'API")
+
+    out = discover(session, env, cfg, FakeTwitch({"anyme023": [vod(7, login="anyme023")]}), gta_probe, NOW,
+                   uploads=uploads)
+    assert urls(out) == ["https://www.twitch.tv/videos/7"] and env.summary["discover_errors"] == 1
+
+
+def test_youtube_api_details_uses_key(monkeypatch):
+    from clipfactory.agent.discover import youtube_api_details
+    from clipfactory.api import videos
+    seen = []
+    monkeypatch.setattr(videos, "youtube_api_items", lambda ids, key: seen.append((ids, key)) or [yt_item("a", 1)])
+    assert list(youtube_api_details("K")(["a", "b"])) == ["a"] and seen == [(["a", "b"], "K")]
+    assert youtube_api_details("K")([]) == {} and len(seen) == 1
 
 
 def test_discover_mixes_twitch_and_youtube(session, env):
     cfg = AgentConfig(owner_email="o@x.fr", game=GAME,
                       streamers=[Streamer(login="domingo", lang="fr", youtube=YT), Streamer(login="anyme023", lang="fr")])
-
-    def probe(url):
-        return yt_probe({"a": 1})(url) if "youtube" in url else gta_probe(url)
-
-    out = discover(session, env, cfg, FakeTwitch({"anyme023": [vod(7, login="anyme023")]}), probe, NOW,
-                   uploads=lambda u: [yt_entry("a")])
+    out = discover(session, env, cfg, FakeTwitch({"anyme023": [vod(7, login="anyme023")]}), gta_probe, NOW,
+                   uploads=lambda u: [yt_entry("a")], youtube=yt_api({"a": 1}))
     assert urls(out) == [yt_url("a"), "https://www.twitch.tv/videos/7"]
 
 
@@ -367,12 +390,14 @@ def test_youtube_uploads_flat(monkeypatch):
     monkeypatch.setattr(mod.yt_dlp, "YoutubeDL", FakeYDL)
     assert [e["id"] for e in mod.youtube_uploads(YT)] == ["a"]
     assert seen["extract_flat"] and seen["playlistend"] == 15 and seen["url"] == YT
+    assert "proxy" not in seen and "cookiefile" not in seen     # le VPS lit la liste sans proxy ni cookies
 
 
 def test_discover_youtube_exclude_titles(session, env, yt_cfg):
     yt_cfg.exclude_titles = ["Rob Run"]
     entries = [yt_entry("a", title="C'EST GTA VI AVANT L'HEURE ! (ROB RUN ft. X)"), yt_entry("b")]
-    out = discover(session, env, yt_cfg, FakeTwitch({}), yt_probe({"a": 1, "b": 1}), NOW, uploads=lambda u: entries)
+    out = discover(session, env, yt_cfg, FakeTwitch({}), no_probe, NOW, uploads=lambda u: entries,
+                   youtube=yt_api({"a": 1, "b": 1}))
     assert urls(out) == [yt_url("b")]
 
 

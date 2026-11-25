@@ -1372,7 +1372,8 @@
       "generic": "Erreur, réessaie dans un instant",
       "email_unverified": "Confirme ton adresse e-mail avant d'ajouter une vidéo : un lien t'a été envoyé.",
       "rate_limited": "Trop de tentatives, réessaie dans quelques minutes.",
-      "sub_only": "Cette rediff est réservée aux abonnés : Clipy ne peut pas la récupérer depuis Twitch. Envoie le fichier à la place."
+      "sub_only": "Cette rediff est réservée aux abonnés : Clipy ne peut pas la récupérer depuis Twitch. Envoie le fichier à la place.",
+      "youtube_unavailable": "YouTube est indisponible pour le moment : envoie le fichier de la vidéo."
     },
     "directCost": "Clips réservés",
     "directHint": "Plus assez d'heures de rediff : cette vidéo (10 min au plus) est montée directement, sans recherche des moments. Jusqu'à {count, plural, one {# clip} other {# clips}} : seuls les clips obtenus sont décomptés, les autres te sont rendus.",
