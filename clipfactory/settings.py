@@ -133,6 +133,9 @@ class Settings(BaseSettings):
     debug_videos: bool = False   # debug-<modèle>.mp4 (cadrage annoté + rendu) envoyé dans le stockage avec le rendu
     source_retention_days: int = 30   # source, transcription et orateurs d'une vidéo
     clip_retention_days: int = 90     # fichiers d'un clip, comptés depuis son dernier rendu
+    # vidéos de l'agent : fichiers d'un clip jamais publié supprimés après ce délai (compté depuis son dernier rendu)
+    unpublished_clip_retention_days: int = 30
+    storage_alert_gb: float = 100     # alerte quotidienne à l'administrateur au-delà de cette taille du stockage
     lease_seconds: int = 600
     io_concurrency: int = 4
     poll_interval_s: float = 2.0
