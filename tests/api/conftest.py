@@ -5,6 +5,16 @@ from clipfactory.settings import get_settings
 ORIGIN = "http://localhost:3010"
 
 
+@pytest.fixture(autouse=True)
+def youtube_public(monkeypatch):
+    """Les tests de l'ajout utilisent des liens YouTube comme liens ordinaires : YouTube ouvert aux clients (le refus
+    par défaut est testé à part, test_customer_youtube_link_refused_and_owner_notified)."""
+    monkeypatch.setenv("CF_YOUTUBE_PUBLIC", "1")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def admin_token(monkeypatch):
     monkeypatch.setenv("CF_ADMIN_TOKEN", "test-admin")

@@ -321,7 +321,8 @@ def _settings(monkeypatch, **kw):
     from types import SimpleNamespace
     monkeypatch.setattr(videos_api, "get_settings",
                         lambda: SimpleNamespace(youtube_api_key=kw.get("key", ""),
-                                                youtube_ingest_on_gpu=kw.get("gpu", False)))
+                                                youtube_ingest_on_gpu=kw.get("gpu", False),
+                                                youtube_public=kw.get("public", True)))
 
 
 def _fake_api(monkeypatch, payload):
@@ -372,3 +373,40 @@ def test_youtube_routes_to_ingest_remote_when_enabled(client, sf, links, monkeyp
     with sf() as s:
         assert [t.kind for t in s.query(Task).filter_by(video_id=a)] == ["ingest_remote"]
         assert [t.kind for t in s.query(Task).filter_by(video_id=b)] == ["ingest"]
+
+
+def test_customer_youtube_link_refused_and_owner_notified(client, sf, links, monkeypatch):
+    """Sans proxy, rien ne télécharge YouTube pour un client : lien refusé (aperçu et ajout), propriétaire prévenu."""
+    from clipfactory import pilotage
+    sent = []
+    monkeypatch.setattr(pilotage, "_start", sent.extend)
+    known, calls = links
+    known[YT] = INFO
+    known["https://www.twitch.tv/videos/1"] = INFO
+    _settings(monkeypatch, key="K", public=False)
+    u = account(sf, client, pack=20)
+    r = client.post("/me/videos/probe", json={"url": "https://youtu.be/abc"})
+    assert r.status_code == 422
+    assert r.json()["detail"] == {"code": "youtube_unavailable",
+                                  "message": "YouTube est indisponible pour le moment : envoie le fichier de la vidéo."}
+    r = client.post("/me/videos", json={"url": YT, "end_s": 60})
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "youtube_unavailable")
+    assert len(sent) == 2 and all("moi@ex.fr" in m and YT in m for m in sent)
+    assert calls == []                                             # ni yt-dlp ni API YouTube
+    with sf() as s:
+        assert s.query(Video).filter_by(owner_id=u.id).count() == 0
+        assert sum(credits.balance(s, u.id)) == 20                 # rien de réservé
+    assert client.post("/me/videos", json={"url": "https://www.twitch.tv/videos/1", "end_s": 60}).status_code == 201
+
+
+def test_youtube_public_keeps_youtube_links(client, sf, links, monkeypatch):
+    from clipfactory import pilotage
+    sent = []
+    monkeypatch.setattr(pilotage, "_start", sent.extend)
+    known, _ = links
+    known[YT] = INFO
+    _settings(monkeypatch, public=True)
+    account(sf, client, pack=20)
+    assert client.post("/me/videos/probe", json={"url": YT}).status_code == 200
+    assert client.post("/me/videos", json={"url": YT, "end_s": 60}).status_code == 201
+    assert sent == []
