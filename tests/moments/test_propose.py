@@ -46,6 +46,27 @@ def test_too_long_and_duplicate_moments_are_dropped():
     assert [(p.start, p.end) for p in out] == [(100, 160)]
 
 
+def test_gaming_moments_follow_the_kind_maximum():
+    cfg = ProposeCfg(min_score=0, max_duration_s=90)
+    out = combine([graded(100, 135), graded(300, 360)], [], cfg, duration_s=3600, kind="gaming")
+    assert [(p.start, p.end) for p in out] == [(100, 135)]                 # 60 s > 40 s (× 1,2) : écarté
+
+
+def test_gaming_prompt_asks_for_the_kind_durations():
+    from clipfactory.brain.base import BrainResult
+    from clipfactory.moments import propose
+    prompts = []
+
+    class Brain:
+        def complete_json(self, prompt, schema):
+            prompts.append(prompt)
+            return BrainResult({"moments": []}, "m", 1, 1, 1)
+    segs = [{"start": 0, "end": 10, "text": "a"}]
+    propose.ask_opus(segs, [], Brain(), "fr", ProposeCfg(min_duration_s=10, max_duration_s=90), kind="gaming")
+    assert "entre 10 et 40 secondes" in prompts[0] and "0 à 4 par heure" in prompts[0]
+    assert "dialogue de PNJ" in prompts[0]
+
+
 def test_empty_transcript_window_is_skipped(monkeypatch):
     from clipfactory.brain.base import BrainResult
     from clipfactory.moments import propose
