@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.29"
+    date: 2026-11-25
+    fr:
+      title: "Liens YouTube indisponibles pour le moment"
+      items:
+        - "Les liens YouTube ne peuvent plus être ajoutés pour le moment : envoie le fichier de la vidéo à la place. Les liens Twitch et les fichiers envoyés fonctionnent comme avant."
+    en:
+      title: "YouTube links unavailable for now"
+      items:
+        - "YouTube links can't be added for now: upload the video file instead. Twitch links and uploaded files work as before."
   - version: "0.1.28"
     date: 2026-11-23
     fr:

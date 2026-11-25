@@ -169,6 +169,16 @@ dédié, extension « Get cookies.txt LOCALLY », fichier dans `secrets/yt-cooki
 `docker compose exec api clip youtube check`. Alerte `youtube_blocked` à `CF_ADMIN_EMAIL` dès qu'une tâche échoue
 sur « not a bot » ou que l'essai du worker-io (toutes les 6 h) échoue : réexporter les cookies.
 
+**Depuis la fin du proxy (2026-11-25).** L'abonnement IPRoyal est résilié : sans proxy, le VPS lit encore la liste
+« Vidéos » d'une chaîne (yt-dlp à plat) mais plus une vidéo (« Sign in to confirm you're not a bot »). Donc :
+- retirer `CF_YOUTUBE_PROXY` et `CF_YOUTUBE_COOKIES_B64` de `.env.prod` (sinon l'essai régulier alerte pour rien et
+  les liens YouTube partent sur le worker-io, qui échoue) ; garder `CF_YOUTUBE_API_KEY` ;
+- agent : la découverte lit la chaîne à plat depuis le VPS, puis date, durée et direct par l'API officielle (sans
+  `CF_YOUTUBE_API_KEY`, les chaînes YouTube sont sautées et comptées en erreur) ; recherche des moments et
+  téléchargement des passages (`INGEST_REMOTE`) se font sur le PC de l'agent (`CF_WORKER_AGENT_ONLY`), IP résidentielle ;
+- clients : les liens YouTube sont refusés à l'ajout (code `youtube_unavailable`, « envoie le fichier ») et le
+  propriétaire est prévenu sur Telegram. `CF_YOUTUBE_PUBLIC=1` rétablit l'ancien fonctionnement si un proxy revient.
+
 ### Bascule de la mise en service
 
 Avant D2, le PC fait tourner `clipy-gpu-prod` (tunnel SSH et accès direct à la base). Le premier déploiement après la
