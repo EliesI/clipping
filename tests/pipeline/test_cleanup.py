@@ -101,3 +101,134 @@ def test_cleanup_reports_deleted_uploads(session, store):
     task = enqueue(session, TaskKind.CLEANUP)
     cleanup(session, task)
     assert task.payload["uploads_deleted"] == 0
+
+
+# --- ménage des vidéos de l'agent et alerte de taille du stockage ---
+
+def make_agent_video(session, profile, store, age_days=1, state="done", parent=None):
+    from clipfactory.db.models import AgentRun
+    run = AgentRun(state="done")
+    session.add(run)
+    session.flush()
+    v = make_video(session, profile, store, age_days)
+    v.agent_run_id, v.state = run.id, state
+    if parent is not None:
+        v.parent_id, v.passage = parent.id, True
+    store.put_bytes(f"videos/{v.id}/editor/strip-0-10.jpg", b"jpg")
+    session.flush()
+    return v
+
+
+def post(session, clip, state):
+    from clipfactory.db.models import AppUser, SocialPost
+    user = session.query(AppUser).first()
+    if user is None:
+        user = AppUser(email="owner@ex.fr", username="owner", locale="fr")
+        session.add(user)
+        session.flush()
+    session.add(SocialPost(user_id=user.id, clip_id=clip.id, mode="direct", scheduled_at=utcnow(), state=state))
+    session.flush()
+
+
+def test_agent_source_deleted_once_rendered(session, profile, store):
+    v = make_agent_video(session, profile, store)
+    clip = make_clip(session, v, store, render_age_days=0)
+    task = enqueue(session, TaskKind.CLEANUP)
+    cleanup(session, task)
+    assert not store.exists(source_key(v.id)) and v.source_expired_at is not None
+    assert list(store.list_keys(f"videos/{v.id}/editor/")) == []
+    assert store.exists(transcript_key(v.id))                 # paroles gardées : descriptions TikTok
+    assert store.exists(render_key(v.id, clip.id, "classic"))  # le rendu reste
+    assert task.payload["agent_sources_deleted"] == 1
+
+
+def test_agent_source_kept_while_tasks_open(session, profile, store):
+    v = make_agent_video(session, profile, store)
+    clip = make_clip(session, v, store)
+    enqueue(session, TaskKind.RENDER, clip_id=clip.id)
+    processing = make_agent_video(session, profile, store, state="processing")
+    parent = make_agent_video(session, profile, store)
+    kid = make_agent_video(session, profile, store, state="processing", parent=parent)
+    enqueue(session, TaskKind.RENDER, video_id=kid.id)
+    cleanup(session, enqueue(session, TaskKind.CLEANUP))
+    for busy in (v, processing, parent, kid):
+        assert store.exists(source_key(busy.id)) and busy.source_expired_at is None
+
+
+def test_customer_source_untouched_by_agent_rule(session, profile, store):
+    v = make_video(session, profile, store, 1)
+    v.state = "done"
+    make_clip(session, v, store, render_age_days=0)
+    task = enqueue(session, TaskKind.CLEANUP)
+    cleanup(session, task)
+    assert store.exists(source_key(v.id)) and v.source_expired_at is None
+    assert task.payload["agent_sources_deleted"] == 0
+
+
+def test_unpublished_agent_clips_deleted_after_30_days(session, profile, store):
+    v = make_agent_video(session, profile, store)
+    old = make_clip(session, v, store, render_age_days=31)
+    recent = make_clip(session, v, store, render_age_days=29)
+    published = make_clip(session, v, store, render_age_days=31)
+    post(session, published, "published")
+    inbox = make_clip(session, v, store, render_age_days=31)
+    post(session, inbox, "inbox")
+    scheduled = make_clip(session, v, store, render_age_days=31)
+    post(session, scheduled, "scheduled")                     # publication à venir : gardé
+    failed = make_clip(session, v, store, render_age_days=31)
+    post(session, failed, "failed")                           # publication ratée : jamais publié
+    marked = make_clip(session, v, store, render_age_days=31)
+    marked.state = "published"
+    customer = make_video(session, profile, store, 1)
+    theirs = make_clip(session, customer, store, render_age_days=31)
+    session.flush()
+    task = enqueue(session, TaskKind.CLEANUP)
+    cleanup(session, task)
+    for gone in (old, failed):
+        assert list(store.list_keys(clip_prefix(v.id, gone.id))) == [] and gone.files_expired_at is not None
+        assert session.get(Clip, gone.id) is not None         # la fiche reste
+    for kept in (recent, published, inbox, scheduled, marked):
+        assert store.exists(render_key(v.id, kept.id, "classic")) and kept.files_expired_at is None
+    assert store.exists(render_key(customer.id, theirs.id, "classic")) and theirs.files_expired_at is None
+    assert task.payload["agent_clips_deleted"] == 2
+
+
+def test_agent_cleanup_is_idempotent(session, profile, store):
+    v = make_agent_video(session, profile, store)
+    make_clip(session, v, store, render_age_days=31)
+    cleanup(session, enqueue(session, TaskKind.CLEANUP))
+    task = enqueue(session, TaskKind.CLEANUP)
+    cleanup(session, task)
+    assert task.payload["agent_sources_deleted"] == 0 and task.payload["agent_clips_deleted"] == 0
+
+
+@pytest.fixture
+def admin_email(monkeypatch):
+    from clipfactory.settings import get_settings
+    monkeypatch.setenv("CF_ADMIN_EMAIL", "admin@clipy.fr")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_storage_alert_above_threshold(session, store, admin_email, monkeypatch):
+    from clipfactory.db.models import EmailOutbox
+    from clipfactory.pipeline.cleanup import check_storage_size
+    from clipfactory.settings import get_settings
+    store.put_bytes("videos/1/source.mp4", b"x" * 2000)
+    monkeypatch.setenv("CF_STORAGE_ALERT_GB", str(1000 / 1e9))
+    get_settings.cache_clear()
+    assert check_storage_size(session) == 2000
+    [mail] = session.query(EmailOutbox).filter_by(template="admin_alert").all()
+    assert mail.context["kind"] == "storage_size"
+    check_storage_size(session)                               # limitée : une alerte par jour
+    assert session.query(EmailOutbox).filter_by(template="admin_alert").count() == 1
+
+
+def test_no_storage_alert_below_threshold(session, store, admin_email):
+    from clipfactory.db.models import EmailOutbox
+    store.put_bytes("videos/1/source.mp4", b"x" * 2000)
+    task = enqueue(session, TaskKind.CLEANUP)
+    cleanup(session, task)
+    assert task.payload["storage_bytes"] >= 2000
+    assert session.query(EmailOutbox).filter_by(template="admin_alert").count() == 0
