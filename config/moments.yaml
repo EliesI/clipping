@@ -7,6 +7,6 @@ propose:
   # opus_weight* : ancienne notation (note globale du cerveau) ; la grille par type est dans scoring.yaml
   opus_weight: 0.6
   opus_weight_no_chat: 0.85
-  max_per_hour: 40
+  max_per_hour: 12
   min_score: 5.0
   precheck_min: 8.5

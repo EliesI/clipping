@@ -1,4 +1,5 @@
-from clipfactory.moments.audio import audio_peaks, parse_ebur128
+from clipfactory.moments.audio import audio_peaks, parse_ebur128, spoken_peaks
+from clipfactory.moments.peaks import AUDIO, Peak
 from clipfactory.moments.config import AudioCfg
 
 
@@ -7,6 +8,13 @@ def test_shout_is_a_peak():
     lufs[300:303] = [-15.0, -14.0, -16.0]
     peaks = audio_peaks(lufs, AudioCfg(min_lu=8))
     assert len(peaks) == 1 and peaks[0].t == 301 and "son +16" in peaks[0].detail
+
+
+def test_loud_game_without_the_streamer_speaking_is_not_a_signal():
+    peaks = [Peak(100.0, 0.9, AUDIO, "son +18 LU"), Peak(300.0, 0.8, AUDIO, "son +16 LU")]
+    words = [{"w": "non", "s": 98.0, "e": 98.6}, {"w": "explosion", "s": 310.0, "e": 310.5}]
+    assert [p.t for p in spoken_peaks(peaks, words)] == [100.0]       # 300 : explosion sans un mot autour
+    assert spoken_peaks(peaks, []) == []
 
 
 def test_sound_coming_back_after_silence_is_not_a_peak():

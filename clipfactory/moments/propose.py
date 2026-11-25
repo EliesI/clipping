@@ -78,6 +78,12 @@ def annotate(segments: list[dict], candidates: list[Candidate], compact: bool = 
     return "\n".join(lines)
 
 
+def max_duration(cfg: ProposeCfg, kind: str | None) -> float:
+    """Durée maximale d'un moment : celle de la recherche, ramenée à celle du type de vidéo (gaming : 40 s)."""
+    cap = scoring.max_duration(kind)
+    return min(cfg.max_duration_s, cap) if cap is not None else cfg.max_duration_s
+
+
 def ask_opus(segments: list[dict], candidates: list[Candidate], brain: Brain, language: str,
              cfg: ProposeCfg, kind: str | None = None, compact: bool = False) -> tuple[list[MomentOut], int, int]:
     template, _ = load_prompt("propose")
@@ -88,7 +94,7 @@ def ask_opus(segments: list[dict], candidates: list[Candidate], brain: Brain, la
         lo, hi = chunk[0]["start"], chunk[-1]["end"]
         inside = [c for c in candidates if lo <= (c.start + c.end) / 2 < hi]
         prompt = Template(template).safe_substitute(language=language, min_duration=cfg.min_duration_s,
-                                                    max_duration=cfg.max_duration_s,
+                                                    max_duration=round(max_duration(cfg, kind)),
                                                     kind_brief=scoring.brief(kind),
                                                     transcript=annotate(chunk, inside, compact))
         res = brain.complete_json(prompt, SelectOut.model_json_schema())
@@ -136,8 +142,9 @@ def combine(moments: list[MomentOut], candidates: list[Candidate], cfg: ProposeC
     graded = any(mo.criteria is not None for mo in moments)
     used: set[int] = set()
     out: list[Proposal] = []
+    longest = max_duration(cfg, kind) * 1.2
     for mo in moments:
-        if not (0 <= mo.start < mo.end <= duration_s) or mo.end - mo.start > cfg.max_duration_s * 1.2:
+        if not (0 <= mo.start < mo.end <= duration_s) or mo.end - mo.start > longest:
             continue
         if "sponsor" in mo.flags:
             continue

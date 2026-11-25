@@ -196,3 +196,22 @@ def audio_peaks(lufs: list[float], cfg: AudioCfg) -> list[Peak]:
         i = a + int(np.argmax(excess[a:b]))
         peaks.append(Peak(float(i), min(1.0, excess[i] / (cfg.min_lu * 2)), AUDIO, f"son +{excess[i]:.0f} LU"))
     return peaks
+
+
+SPOKEN_BEFORE_S, SPOKEN_AFTER_S = 2.0, 3.0     # parole autour du pic : le cri commence avant, la phrase suit
+
+
+def spoken_peaks(peaks: list[Peak], words: list[dict], before_s: float = SPOKEN_BEFORE_S,
+                 after_s: float = SPOKEN_AFTER_S) -> list[Peak]:
+    """Pics de son gardés seulement si quelqu'un parle autour (mot transcrit dans [t − before_s, t + after_s]) : le son
+    d'un jeu (explosion, musique, cinématique) monte sans que le streamer réagisse, ce n'est pas un signal."""
+    spans = sorted((float(w["s"]), float(w["e"])) for w in words)
+    starts = np.asarray([s for s, _ in spans])
+    ends = np.maximum.accumulate(np.asarray([e for _, e in spans])) if spans else np.asarray([])
+    out = []
+    for p in peaks:
+        lo, hi = p.t - before_s, p.t + after_s
+        i = int(np.searchsorted(starts, hi, side="right"))     # mots commencés avant la fin de la fenêtre
+        if i and ends[i - 1] >= lo:                              # l'un d'eux finit après son début
+            out.append(p)
+    return out

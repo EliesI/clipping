@@ -217,24 +217,25 @@ def test_concurrent_start_waits_then_busy(session, sf, env, cfg):
 
 # ---- tranches ----
 
-def test_finished_chunk_chooses_every_moment_and_advances_cursor(session, env, cfg, sent):
+def test_finished_chunk_chooses_best_moments_and_advances_cursor(session, env, cfg, sent):
     run = new_run(session)
     vod = add_vod(session)
     v = chunk_video(session, run, vod, 3600, 7200)
     proposal(session, v, 100, score=9)                    # hors de la tranche
-    for start, score in ((4000, 0.5), (5000, 9), (5010, 3), (6000, 1), (7000, 2)):
+    for start, score in ((4000, 8), (5000, 9), (5010, 8.5), (6000, 7), (6500, 7.6), (7000, 8.2)):
         proposal(session, v, start, score=score)
     session.commit()
     agent_run.tick(session, DURING, cfg=cfg)
     kids = passages(session, v)
-    assert [k.focus_start_s for k in kids] == [4000, 5000, 6000, 7000]    # aucun seuil, sans doublon (5010)
+    # note ≥ 7,5, 3 par heure, les meilleurs d'abord, sans doublon (5010) : 6000 (7) et 6500 (4e) écartés
+    assert [k.focus_start_s for k in kids] == [4000, 5000, 7000]
     assert {k.agent_run_id for k in kids} == {run.id}
     session.refresh(vod)
     assert vod.cursor_s == 7200 - 180 and not vod.done and vod.failures == 0
     assert vod.chunk_video_id != v.id                     # tranche suivante lancée
     nxt = session.get(Video, vod.chunk_video_id)
     assert (nxt.range_start_s, nxt.range_end_s) == (7020, 10620)
-    assert sent == ["✂️ domingo — Rediff 1 [01:00→02:00] : 5 moments, 4 clips lancés"]
+    assert sent == ["✂️ domingo — Rediff 1 [01:00→02:00] : 6 moments, 3 clips lancés"]
     session.refresh(run)
     st = run.summary["streamers"]["domingo"]
     assert st["chunks"] == 1 and st["seconds"] == 3600 and st["vods_done"] == 0
@@ -269,7 +270,7 @@ def test_duplicate_moment_across_chunks_not_chosen_twice(session, env, cfg):
     proposal(session, prev, 7105, selected=True)          # choisi par la tranche précédente (passe d'avant)
     v = chunk_video(session, run, vod, 7020, 10620)
     proposal(session, v, 7110, score=9)                   # même moment revu par la tranche suivante
-    proposal(session, v, 9000, score=5)
+    proposal(session, v, 9000, score=8)
     session.commit()
     agent_run.tick(session, DURING, cfg=cfg)
     assert [k.focus_start_s for k in passages(session, v)] == [9000]

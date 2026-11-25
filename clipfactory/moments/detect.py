@@ -215,10 +215,11 @@ def detect(source: Source, cache: Path, cfg: MomentsConfig, *, blind: bool = Fal
     if not (cache / "info.json").exists():
         (cache / "info.json").write_text(json.dumps({"duration_s": float(len(lufs))}), encoding="utf-8")
     duration = float(window[1] - window[0]) if window else float(info.get("duration_s") or len(lufs))
-    peaks += audio_sig.audio_peaks(lufs, cfg.audio)
+    loud = audio_sig.audio_peaks(lufs, cfg.audio)
 
     progress.report("transcript", 0)
     transcript = _cached(cache / f"transcript{sfx}.json", lambda: (transcribe_fn or transcribe_file)(audio_path()))
+    peaks += audio_sig.spoken_peaks(loud, transcript["words"])     # son fort sans parole : le jeu, pas une réaction
     peaks += voice_peaks(transcript["words"], cfg.voice)
     kills = None
     if kind == "gaming":

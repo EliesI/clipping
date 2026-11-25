@@ -18,3 +18,5 @@ timezone: Europe/Paris
 min_pass_hours: 8
 exclude_titles: ["rob run"]   # chaînes YouTube : autre jeu comparé à GTA dans le titre
 min_span_s: 600            # passage du jeu plus court : rediffusion ignorée
+min_score: 7.5             # proposition notée moins (sur 10) : jamais clippée
+max_moments_per_hour: 3    # au plus par heure de tranche, les meilleures d'abord

@@ -48,6 +48,7 @@ class KindCfg(BaseModel):
     duration: tuple[float, float]
     brief: str = ""
     calibration: dict[str, float] | None = None    # étalement propre au type (sinon celui de tous les types)
+    max_duration_s: float | None = None             # durée maximale d'un clip de ce type (sinon celle du profil)
 
 
 class ScoringCfg(BaseModel):
@@ -75,6 +76,11 @@ def kind_of(value: str | None) -> str:
 def brief(kind: str | None, config_dir: Path | None = None) -> str:
     """Consignes du type de vidéo, ajoutées aux prompts de recherche et de sélection."""
     return config(config_dir).kinds[kind_of(kind)].brief.strip()
+
+
+def max_duration(kind: str | None, config_dir: Path | None = None) -> float | None:
+    """Durée maximale d'un clip de ce type de vidéo, prioritaire sur celle du profil (None : celle du profil)."""
+    return config(config_dir).kinds[kind_of(kind)].max_duration_s if kind else None
 
 
 def _duration_penalty(duration_s: float, ideal: tuple[float, float]) -> float:
