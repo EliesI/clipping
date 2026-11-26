@@ -172,6 +172,9 @@ class FramingParams(BaseModel):
     speaker_min_share: float = 0.10  # part des images échantillonnées où un visage doit apparaître
     speaker_sim: float = 0.363       # similarité cosinus SFace « même personne »
     speaker_min_match: float = 0.5   # part des empreintes d'une piste qui doivent ressembler à un orateur
+    # zone jeu (camsplit) : False = cadrage fixe au centre (jeu à la 3e personne : le perso y est presque toujours ;
+    # suivre les corps détectés faisait sauter le cadre d'un PNJ à l'autre et à chaque angle de caméra du jeu)
+    game_follow: bool = False
 
 
 def _read(path: Path) -> dict:

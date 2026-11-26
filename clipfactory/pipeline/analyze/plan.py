@@ -187,7 +187,7 @@ def build_plan(frames: np.ndarray, dets: list[FrameDets], shots: list[tuple[int,
     if cam_box is not None:
         cam = (cam_box[0] / src_w, cam_box[1] / src_h, cam_box[2] / src_w, cam_box[3] / src_h)
         for shot in out:
-            shot.gx = game_path(dets, shot.a, shot.b, fps, cam, p)
+            shot.gx = game_path(dets, shot.a, shot.b, fps, cam, p) if p.game_follow else [0.5] * (shot.b - shot.a)
     follows = sorted(follows or [])
     if follows:
         follow_paths(out, dets, follows, start, fps, p)

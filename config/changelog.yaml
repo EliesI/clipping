@@ -2,6 +2,16 @@
 # utilisateurs y est noté (français et anglais). Page « Notes de version » de la barre latérale, et fenêtre sur le
 # tableau de bord tant que la dernière n'a pas été vue (clipfactory/changelog.py).
 releases:
+  - version: "0.1.31"
+    date: 2026-11-26
+    fr:
+      title: "Zone de jeu stable"
+      items:
+        - "Streams de jeu : la partie jeu sous la webcam reste cadrée au centre, sans sauter d'un personnage à l'autre ni à chaque changement de caméra du jeu."
+    en:
+      title: "Steady game area"
+      items:
+        - "Gaming streams: the game area below the webcam stays centered, without jumping between characters or at every in-game camera change."
   - version: "0.1.30"
     date: 2026-11-25
     fr:
