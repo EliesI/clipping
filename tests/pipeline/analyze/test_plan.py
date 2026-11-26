@@ -243,6 +243,10 @@ def test_build_plan_records_game_path_only_with_a_webcam():
     assert plan_for(gray(n), dets, [(0, n)]).shots[0].gx is None
     plan = build_plan(gray(n), dets, [(0, n)], no_ocr, P, src_w=1920, src_h=1080, fps=25.0, fps_str="25/1",
                       start=0.0, end=n / 25, cam_box=[16, 266, 304, 168])
+    assert plan.shots[0].gx == [0.5] * n             # par défaut : zone jeu fixe au centre
+    follow = P.model_copy(update={"game_follow": True})
+    plan = build_plan(gray(n), dets, [(0, n)], no_ocr, follow, src_w=1920, src_h=1080, fps=25.0, fps_str="25/1",
+                      start=0.0, end=n / 25, cam_box=[16, 266, 304, 168])
     assert all(abs(v - 0.3) < 0.01 for v in plan.shots[0].gx)
 
 
