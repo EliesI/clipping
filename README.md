@@ -252,3 +252,7 @@ Les durées doublent ou triplent quand le GPU est partagé avec une autre applic
 
 **Mesure sur une vidéo de 30 minutes (critère ≤ 900 s) : pas encore faite**, elle demande le vrai cerveau
 (jeton `CLAUDE_CODE_OAUTH_TOKEN`). À relever avec `clip status <id>` et à reporter ici, étape par étape.
+
+## Licence
+
+MIT, voir [LICENSE](LICENSE).
